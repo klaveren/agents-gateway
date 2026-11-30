@@ -1,6 +1,7 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
-import { envSecrets, parseEnvFile } from './Env.File'
+import { envSecrets, parseEnvFile, weakEnvNames } from './Env.File'
+import { maskText } from './Secret.Mask'
 import { cercoPlan } from './Cerco.Plan'
 import { decide } from './Permission.Policy'
 
@@ -33,14 +34,37 @@ describe('Env.File — só o segredo do .env vai para a máscara', () => {
   ].join('\n')
 
   it('⚖️ bucket, client id, banco, URL e porta NÃO entram (mascarar tudo deixava o board ilegível); token, senha, chave, sim', () => {
-    const labels = envSecrets(env).map((item) => item.label.replace(' (.env)', ''))
+    const labels = envSecrets(env).map((item) => item.label.replace('ENV.', ''))
     for (const name of ['MINIO_BUCKET', 'KAFKA_CLIENT_ID', 'MONGO_PROVIDER_DATABASE', 'AGENTS_GATEWAY_BASE_URL', 'AUTH_URL', 'PORT', 'REQUEST_ID_HEADER'])
       assert.ok(!labels.includes(name), name)
     for (const name of ['JWT_SECRET', 'GITHUB_TOKEN', 'MINIO_SECRET_KEY', 'ENCRYPTION_KEY', 'DB_PASSWORD', 'PAY_SK']) assert.ok(labels.includes(name), name)
   })
 
   it('a URL com senha entra só pela senha (decodificada): o resto da URL segue legível', () => {
-    assert.deepStrictEqual(envSecrets('MONGO_URI=mongodb://app:S3nha%40forte@db:27017/logiccus'), [{ value: 'S3nha@forte', label: 'MONGO_URI (.env)' }])
+    assert.deepStrictEqual(envSecrets('MONGO_URI=mongodb://app:S3nha%40forte@db:27017/logiccus'), [{ value: 'S3nha@forte', label: 'ENV.MONGO_URI' }])
+  })
+
+  it('⚖️ palavra comum curta (só letras) não vira segredo: `MINIO_ACCESS_KEY=infoccus` deixa o nome da empresa legível', () => {
+    assert.deepStrictEqual(envSecrets('MINIO_ACCESS_KEY=infoccus\nDB_PASSWORD=senhafraca'), [])
+    const known = envSecrets('MINIO_ACCESS_KEY=infoccus\nJWT_SECRET=Abc123xyzSecret')
+    assert.strictEqual(maskText('infoccus e Abc123xyzSecret', known), 'infoccus e [MASKED: ENV.JWT_SECRET]')
+    // Com dígito ou símbolo, ou longa demais para ser uma palavra, segue mascarada.
+    const labels = envSecrets('A_KEY=Abc12345xyz\nB_KEY=abc-defghij\nC_KEY=umapalavralongademais').map((item) => item.label)
+    assert.deepStrictEqual(labels, ['ENV.A_KEY', 'ENV.B_KEY', 'ENV.C_KEY'])
+    // Token aleatório com maiúscula, minúscula e dígito, pelo valor e não pelo nome.
+    assert.deepStrictEqual(
+      envSecrets('PAY=Zx98Yw76Vu54Ts32Rq10Po98Nm').map((item) => item.label),
+      ['ENV.PAY'],
+    )
+  })
+})
+
+describe('Env.File — aviso de valor fraco', () => {
+  it('⚠️ nome de segredo com palavra comum gera o aviso (só o nome); valor forte e nome comum não', () => {
+    const env = 'MINIO_ACCESS_KEY=infoccus\nDB_PASSWORD=Abc123xyzSecret\nMINIO_BUCKET=logiccus\nPAY_SK=Zx98Yw76Vu54Ts32Rq10Po98Nm'
+    assert.deepStrictEqual(weakEnvNames(env), ['MINIO_ACCESS_KEY'])
+    assert.ok(!JSON.stringify(weakEnvNames(env)).includes('infoccus'))
+    assert.deepStrictEqual(weakEnvNames('DB_PASSWORD=Abc123xyzSecret'), [])
   })
 })
 

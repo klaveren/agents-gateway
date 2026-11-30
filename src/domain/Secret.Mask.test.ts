@@ -15,7 +15,7 @@ describe('Secret.Mask (a máscara de segredos)', () => {
       onHit: (hit) => hits.push(hit),
     })
     assert.ok(!out.includes('senha-do-mongo-123') && !out.includes('SuperSecreta99'))
-    assert.match(out, /\[segredo:MONGO_PASSWORD\].*\[segredo:MONGO_PASSWORD\].*\[segredo:MONGO_URL\]; curto fica/)
+    assert.match(out, /\[MASKED: MONGO_PASSWORD\].*\[MASKED: MONGO_PASSWORD\].*\[MASKED: MONGO_URL\]; curto fica/)
     assert.ok(
       hits.every((hit) => !JSON.stringify(hit).includes('senha')),
       'o acerto guarda só metadado',
@@ -33,16 +33,16 @@ describe('Secret.Mask (a máscara de segredos)', () => {
       'APP_NAME=logiccus-api-servidor-principal',
     ].join('\n')
     const out = maskText(text, [])
-    assert.match(out, /"apiKey": "\[segredo:apiKey\]"/)
+    assert.match(out, /"apiKey": "\[MASKED: FIELD.apiKey\]"/)
     assert.match(out, /"clientId":"Zx81kLmnQ2pRt5vWy7"/)
     assert.match(out, /"host":"Zx81kLmnQ2pRt5vWy7"/)
-    assert.match(out, /DB_PASSWORD=\[segredo:DB_PASSWORD\]/)
-    assert.match(out, /export STRIPE_TOKEN=\[segredo:STRIPE_TOKEN\]/)
-    assert.match(out, /auth_token: \[segredo:auth_token\]/)
+    assert.match(out, /DB_PASSWORD=\[MASKED: FIELD.DB_PASSWORD\]/)
+    assert.match(out, /export STRIPE_TOKEN=\[MASKED: FIELD.STRIPE_TOKEN\]/)
+    assert.match(out, /auth_token: \[MASKED: FIELD.auth_token\]/)
     assert.match(out, /DB_HOST=Zx81kLmnQ2pRt5vWy7d/)
     assert.match(out, /SESSION_TIMEOUT=3600/)
     assert.match(out, /APP_NAME=logiccus-api-servidor-principal/)
-    assert.match(maskText('MEU_CAMPO=Zx81kLmnQ2pRt5vWy7e', [], { extraSecretNames: ['MEU_CAMPO'] }), /\[segredo:MEU_CAMPO\]/)
+    assert.match(maskText('MEU_CAMPO=Zx81kLmnQ2pRt5vWy7e', [], { extraSecretNames: ['MEU_CAMPO'] }), /\[MASKED: FIELD.MEU_CAMPO\]/)
     assert.match(maskText('DB_PASSWORD_HINT=Zx81kLmnQ2pRt5vWy7f', [], { extraSafeNames: ['_HINT'] }), /Zx81kLmnQ2pRt5vWy7f/)
   })
 
@@ -55,14 +55,14 @@ describe('Secret.Mask (a máscara de segredos)', () => {
       'a -----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY----- meio -----BEGIN PRIVATE KEY-----\nBBBB\n-----END PRIVATE KEY----- fim -----BEGIN PRIVATE KEY-----\nresto'
     const hits: number[] = []
     const out = maskText(two, [], { onHit: (hit) => hits.push(hit.length) })
-    assert.strictEqual(out, 'a [segredo:chave privada] meio [segredo:chave privada] fim -----BEGIN PRIVATE KEY-----\nresto')
+    assert.strictEqual(out, 'a [MASKED: FORMAT.PRIVATE_KEY] meio [MASKED: FORMAT.PRIVATE_KEY] fim -----BEGIN PRIVATE KEY-----\nresto')
     assert.strictEqual(hits.length, 2)
   })
 
   it('o valor conhecido dentro de um JSON em texto (aspas e barras escapadas) também some', () => {
     const forms = knownForms([{ value: 'se"nha\\com\nquebra', label: 'DB_PASS' }])
     const out = maskText(JSON.stringify({ banco: { senha: 'se"nha\\com\nquebra' } }), forms)
-    assert.ok(out.includes('[segredo:DB_PASS]'), out)
+    assert.ok(out.includes('[MASKED: DB_PASS]'), out)
     assert.ok(!out.includes('quebra'), out)
   })
 
@@ -80,10 +80,10 @@ describe('Secret.Mask (a máscara de segredos)', () => {
       `ghp_${'a'.repeat(36)} sk-ant-${'b'.repeat(30)} AKIAABCDEFGHIJKLMNOP ya29.${'c'.repeat(30)} eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJlLWZha2U\n-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----`,
       [],
     )
-    for (const label of ['token do GitHub', 'chave de API', 'chave da AWS', 'token do Google', 'JWT', 'chave privada']) assert.ok(out.includes(`[segredo:${label}]`), label)
+    for (const label of ['GITHUB_TOKEN', 'API_KEY', 'AWS_KEY', 'GOOGLE_TOKEN', 'JWT', 'PRIVATE_KEY']) assert.ok(out.includes(`[MASKED: FORMAT.${label}]`), label)
     assert.ok(!/AAAA|ghp_|AKIA/.test(out))
     assert.deepStrictEqual(maskDeep({ data: { password: 'Zx81kLmnQ2pRt5vWy7', host: 'Zx81kLmnQ2pRt5vWy7', note: 'senha-do-mongo-123' } }, known), {
-      data: { password: '[segredo:password]', host: 'Zx81kLmnQ2pRt5vWy7', note: '[segredo:MONGO_PASSWORD]' },
+      data: { password: '[MASKED: FIELD.password]', host: 'Zx81kLmnQ2pRt5vWy7', note: '[MASKED: MONGO_PASSWORD]' },
     })
   })
 

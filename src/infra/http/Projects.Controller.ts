@@ -26,6 +26,8 @@ export interface IProjectsControllerDeps {
   installation?: () => Promise<{ baseBranch?: string; name?: string }>
   /** 🖥️ Os agentes de máquina valem nesta instalação (Configurações, sem a trava do deploy)? Ausente = não. */
   machineAgentsOn?: () => boolean
+  /** ⚠️ Os avisos de senha fraca dos `.env` do projeto: só nome e arquivo (relativo à pasta do projeto), nunca o valor. */
+  envWarnings?: (projectId: string) => Promise<Array<{ file: string; name: string }>>
 }
 
 const createSchema = z.object({ id: z.string().max(64), name: z.string().max(200), description: z.string().max(4000).optional() })
@@ -99,6 +101,7 @@ export class ProjectsController {
       'update',
       'setColor',
       'setEnvFiles',
+      'envWarnings',
       'setMachineAgents',
       'models',
       'setAllowedModels',
@@ -241,6 +244,22 @@ export class ProjectsController {
       const by = await requireProjectAdmin(this.deps.proof, id, 'setProjectEnvFiles')
       if (!(viaSessionCookie(res) && !viaAccessToken(res))) throw new HttpError(403, 'forbidden', 'Só quem administra o projeto, entrando pela tela, libera a leitura dos .env.')
       return this.toDto(this.deps.projects.setEnvFileAgents(id, parseBody(envFilesSchema, req.body).agents, by), 'admin')
+    })
+  }
+
+  /**
+   * `GET /projects/:id/env-warnings` — ⚠️ os `.env` do projeto com valor FRACO (palavra comum) num nome que diz segredo: ele não é
+   * mascarado na conversa, e o admin é avisado para trocar. ⛔ Só o admin do projeto; só nome e arquivo, nunca o valor.
+   */
+  async envWarnings(req: Request, res: Response): Promise<void> {
+    await this.respond(res, async () => {
+      const id = req.params.id as string
+      await requireProjectAdmin(this.deps.proof, id, 'projectEnvWarnings')
+      const warnings = (await this.deps.envWarnings?.(id)) ?? []
+      return warnings.map((item) => ({
+        ...item,
+        message: `${item.name} em ${item.file} tem valor fraco (palavra comum) e não é mascarado na conversa; troque por um valor forte.`,
+      }))
     })
   }
 

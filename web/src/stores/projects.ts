@@ -129,6 +129,11 @@ export const useProjectsStore = defineStore('projects', () => {
     putOne(await api<IProject>(`/projects/${encodeURIComponent(id)}/env-files`, { method: 'PUT', body: { agents } }))
   }
 
+  /** ⚠️ `.env` com valor fraco em nome de segredo (só nome e arquivo). Só o admin lê. */
+  async function envWarnings(id: string): Promise<Array<{ file: string; name: string; message: string }>> {
+    return await api<Array<{ file: string; name: string; message: string }>>(`/projects/${encodeURIComponent(id)}/env-warnings`)
+  }
+
   /** 🖥️ A lista INTEIRA dos agentes de máquina do projeto (vazia = nenhum). Só pela tela. */
   async function setMachineAgents(id: string, agents: string[]): Promise<void> {
     putOne(await api<IProject>(`/projects/${encodeURIComponent(id)}/machine-agents`, { method: 'PUT', body: { agents } }))
@@ -182,6 +187,7 @@ export const useProjectsStore = defineStore('projects', () => {
     update,
     setColor,
     setEnvFileAgents,
+    envWarnings,
     setMachineAgents,
     remove,
     memberLists,

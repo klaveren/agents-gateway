@@ -12,6 +12,15 @@
   const projects = useProjectsStore()
   const agents = useAgentsStore()
   const saved = computed(() => projects.list.find((item) => item.id === props.projectId)?.envFileAgents ?? [])
+  /** ⚠️ `.env` com valor fraco em nome de segredo: não é mascarado, o admin troca por um forte. Só nome e arquivo. */
+  const weak = ref<Array<{ file: string; name: string; message: string }>>([])
+  watch(
+    () => props.projectId,
+    async (id) => {
+      weak.value = (await projects.envWarnings(id).catch(() => [])) ?? []
+    },
+    { immediate: true },
+  )
   const chosen = ref<string[]>([])
   watch(saved, (list) => (chosen.value = [...list]), { immediate: true })
 
@@ -68,6 +77,9 @@
       <code>secrets.*</code>
       seguem fechados sempre.
     </p>
+    <ul v-if="weak.length" class="flex flex-col gap-1 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-amber-200" data-test="env-weak">
+      <li v-for="item in weak" :key="item.file + item.name">⚠️ {{ item.message }}</li>
+    </ul>
     <ul class="flex flex-col gap-1" data-test="env-files-agents">
       <li v-for="row in rows" :key="row.id">
         <label class="flex items-center gap-2 text-zinc-200">

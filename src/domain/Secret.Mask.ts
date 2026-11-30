@@ -34,7 +34,11 @@ export interface IMaskOptions {
   onHit?: (hit: IMaskHit) => void
 }
 
-const MIN_LENGTH = 8
+/**
+ * O menor valor que a máscara troca. ⚖️ Abaixo disso, a palavra aparece em texto comum e a troca só estraga a conversa. O `.env`
+ * tem um filtro a mais para palavra comum maior que isto (ver `envSecrets`).
+ */
+export const MIN_LENGTH = 8
 
 const SECRET_NAME = /(SECRET|PASSWORD|PASSWD|PASS|TOKEN|APIKEY|API_KEY|PRIVATE|CREDENTIAL|SESSION|JWT|SIGNATURE|PASSPHRASE|AUTH)/i
 const SAFE_NAME =
@@ -44,21 +48,27 @@ const OPAQUE = /^[A-Za-z0-9+/=_\-.~]{16,}$/
 
 /** Os formatos de token que se reconhecem sozinhos. */
 const FORMATS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
-  { label: 'token do GitHub', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/g },
-  { label: 'token do GitLab', pattern: /\bglpat-[A-Za-z0-9_-]{20,}\b/g },
-  { label: 'chave de API', pattern: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b/g },
-  { label: 'token do Google', pattern: /\bya29\.[A-Za-z0-9_-]{20,}\b/g },
-  { label: 'chave do Google', pattern: /\bAIza[A-Za-z0-9_-]{35}\b/g },
-  { label: 'chave da AWS', pattern: /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g },
-  { label: 'token do Slack', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/g },
+  { label: 'GITHUB_TOKEN', pattern: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})\b/g },
+  { label: 'GITLAB_TOKEN', pattern: /\bglpat-[A-Za-z0-9_-]{20,}\b/g },
+  { label: 'API_KEY', pattern: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}\b/g },
+  { label: 'GOOGLE_TOKEN', pattern: /\bya29\.[A-Za-z0-9_-]{20,}\b/g },
+  { label: 'GOOGLE_KEY', pattern: /\bAIza[A-Za-z0-9_-]{35}\b/g },
+  { label: 'AWS_KEY', pattern: /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g },
+  { label: 'SLACK_TOKEN', pattern: /\bxox[abposr]-[A-Za-z0-9-]{10,}\b/g },
   // ⛔ Começa só no INÍCIO de uma sequência do alfabeto (não em `\b`, que existe depois de cada `-`): com `\b`, um texto
   // `eyJaaaa-eyJaaaa-…` fazia cada `eyJ` varrer a sequência inteira de novo (300 KB = 6 s com o gateway parado).
   { label: 'JWT', pattern: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g },
 ]
 
-const tag = (label: string) => `[segredo:${label}]`
+/**
+ * ⛔ O rótulo que troca o valor: `[MASKED: ORIGEM.NOME]`, em inglês e em maiúsculas para ficar claro que a palavra foi mascarada.
+ * Quem registra o valor conhecido já manda o rótulo com a origem (`ENV.NOME`, `SECRET.NOME`, `VAR.NOME`, `ACCOUNT.NOME`,
+ * `PROVIDER.id`…); as camadas de forma e de formato levam `FIELD.` e `FORMAT.`.
+ */
+export const MASK_OPEN = '[MASKED: '
+const tag = (label: string) => `${MASK_OPEN}${label}]`
 
-const PRIVATE_KEY = 'chave privada'
+const PRIVATE_KEY = 'PRIVATE_KEY'
 
 /**
  * O bloco de chave privada, do `BEGIN` ao primeiro `END` depois dele. ⛔ Busca linear, não uma regex só: com
@@ -80,7 +90,7 @@ function maskPrivateKeys(text: string, options: IMaskOptions): string {
     if (!stop) break
     const close = stop.index + stop[0].length
     options.onHit?.({ layer: 'format', label: PRIVATE_KEY, length: close - start.index })
-    out += text.slice(from, start.index) + tag(PRIVATE_KEY)
+    out += text.slice(from, start.index) + tag(`FORMAT.${PRIVATE_KEY}`)
     from = close
   }
   return from ? out + text.slice(from) : text
@@ -126,7 +136,7 @@ export function maskText(text: string, known: readonly IKnownSecret[], options: 
     for (const format of FORMATS) {
       out = out.replace(format.pattern, (match) => {
         options.onHit?.({ layer: 'format', label: format.label, length: match.length })
-        return tag(format.label)
+        return tag(`FORMAT.${format.label}`)
       })
     }
     return out
@@ -147,7 +157,7 @@ export function sensitive(name: string, options: IMaskOptions = {}): boolean {
 function maskShape(text: string, options: IMaskOptions): string {
   const hit = (field: string, value: string) => {
     options.onHit?.({ layer: 'shape', label: field, field, length: value.length })
-    return tag(field)
+    return tag(`FIELD.${field}`)
   }
   let out = text.replace(/"([A-Za-z0-9_.-]+)"\s*:\s*"([^"\\]{8,})"/g, (whole, name: string, value: string) =>
     sensitive(name, options) && OPAQUE.test(value) ? `"${name}": "${hit(name, value)}"` : whole,
@@ -166,7 +176,7 @@ export function maskDeep(value: unknown, known: readonly IKnownSecret[], options
   if (typeof value === 'string') {
     if (key && sensitive(key, options) && OPAQUE.test(value)) {
       options.onHit?.({ layer: 'shape', label: key, field: key, length: value.length })
-      return tag(key)
+      return tag(`FIELD.${key}`)
     }
     return maskText(value, known, options)
   }

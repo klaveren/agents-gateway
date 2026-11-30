@@ -157,6 +157,6 @@ describe('AgentController: o início de turno recusado vai para o registro de er
     const stored = (await refused(ANA)).items.find((item: { code: string }) => item.code === 'validation_error')
     assert.ok(stored)
     assert.ok(!stored.message.includes('ghp_abcdefghijklmnopqrstuvwxyz0123456789AB'), stored.message)
-    assert.ok(stored.message.includes('[segredo:'))
+    assert.ok(stored.message.includes('[MASKED: '))
   })
 })

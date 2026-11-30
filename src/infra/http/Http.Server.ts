@@ -512,6 +512,7 @@ function buildRoutes(
     { method: 'post', path: '/projects', handler: projects.create },
     { method: 'put', path: '/projects/:id', handler: projects.update },
     { method: 'put', path: '/projects/:id/color', handler: projects.setColor },
+    { method: 'get', path: '/projects/:id/env-warnings', handler: projects.envWarnings },
     { method: 'put', path: '/projects/:id/env-files', handler: projects.setEnvFiles },
     { method: 'put', path: '/projects/:id/machine-agents', handler: projects.setMachineAgents },
     { method: 'get', path: '/projects/:id/models', handler: projects.models },

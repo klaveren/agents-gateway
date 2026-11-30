@@ -15,10 +15,10 @@ describe('SecretMasker', () => {
     masker.register('s1', [{ value: 'token-da-conta-777', label: 'GH_TOKEN' }])
     masker.saveValue('binance', 'Binance', 'segredo-cadastrado-42', 'admin')
 
-    assert.strictEqual(masker.text('token-da-conta-777', 's1'), '[segredo:GH_TOKEN]')
+    assert.strictEqual(masker.text('token-da-conta-777', 's1'), '[MASKED: GH_TOKEN]')
     assert.strictEqual(masker.text('token-da-conta-777', 's2'), 'token-da-conta-777')
-    assert.strictEqual(masker.text('sk-provider-key-0001 e segredo-cadastrado-42'), '[segredo:chave openai] e [segredo:Binance]')
-    assert.strictEqual(masker.literalIn('curl -H "x: segredo-cadastrado-42"'), 'Binance')
+    assert.strictEqual(masker.text('sk-provider-key-0001 e segredo-cadastrado-42'), '[MASKED: chave openai] e [MASKED: SECRET.Binance]')
+    assert.strictEqual(masker.literalIn('curl -H "x: segredo-cadastrado-42"'), 'SECRET.Binance')
     assert.deepStrictEqual(
       masker.values().map((value) => [value.id, value.label, value.last4]),
       [['binance', 'Binance', 'o-42']],
@@ -32,7 +32,7 @@ describe('SecretMasker', () => {
   it('os nomes da tela entram na forma; remover para de mascarar', () => {
     const masker = new SecretMasker(new SecretBox(randomBytes(32)))
     masker.saveNames({ secret: ['CHAVE_PIX'], safe: [] })
-    assert.strictEqual(masker.text('CHAVE_PIX=Zx81kLmnQ2pRt5vWy7'), 'CHAVE_PIX=[segredo:CHAVE_PIX]')
+    assert.strictEqual(masker.text('CHAVE_PIX=Zx81kLmnQ2pRt5vWy7'), 'CHAVE_PIX=[MASKED: FIELD.CHAVE_PIX]')
     masker.saveValue('x', 'X', 'valor-qualquer-99', 'admin')
     assert.ok(masker.removeValue('x'))
     assert.strictEqual(masker.text('valor-qualquer-99'), 'valor-qualquer-99')

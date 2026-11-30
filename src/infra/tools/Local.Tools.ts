@@ -358,8 +358,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       deps.mask?.register(context.sessionId, [
         ...Object.entries(accounts.env)
           .filter(([name]) => !name.startsWith('GIT_CONFIG_'))
-          .map(([name, value]) => ({ value, label: name })),
-        ...(accounts.ssh ?? []).map((identity) => ({ value: identity.privateKey, label: `ssh ${identity.id}` })),
+          .map(([name, value]) => ({ value, label: `ACCOUNT.${name}` })),
+        ...(accounts.ssh ?? []).map((identity) => ({ value: identity.privateKey, label: `SSH.${identity.id}` })),
       ])
     const literal = deps.mask?.literalIn(command, context?.sessionId)
     const notes = [
@@ -387,7 +387,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       return { allowed: verdict.allowed, reason: verdict.reason, ...(verdict.rule ? { pattern: verdict.rule.pattern } : {}), ...(machine && verdict.allowed ? { open: true } : {}) }
     })
     // ⛔ O token de rede deste comando também é segredo da conversa: se aparecer em qualquer saída (`processes`, `run_bash`), sai mascarado.
-    if (context?.sessionId) deps.mask?.register(context.sessionId, [{ value: token, label: 'token de rede' }])
+    if (context?.sessionId) deps.mask?.register(context.sessionId, [{ value: token, label: 'NETWORK.token' }])
     // ⛔ A pasta PRIVADA deste comando (a chave SSH, o proxychains com o token de rede): na pasta de dados, que nenhum comando
     // lê; o cerco libera só esta, só para ele. Sai com o comando.
     const privateDir = commandDirOf(runDir(), token)
@@ -508,7 +508,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
         const helper = join(own, 'askpass')
         writeFileSync(helper, `#!/bin/sh\ncat '${secret.replace(/'/g, "'\\''")}'\n`, { mode: 0o700 })
         env.SUDO_ASKPASS = helper
-        deps.mask?.register(context.sessionId!, [{ value: answer.password!, label: 'senha da máquina' }])
+        deps.mask?.register(context.sessionId!, [{ value: answer.password!, label: 'MACHINE.password' }])
         line = `sudo() { command sudo -A "$@"; }; ${command}`
       }
       const logDir = logDirOf(context.sessionId)

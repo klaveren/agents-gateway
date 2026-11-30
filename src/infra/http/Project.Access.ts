@@ -143,7 +143,7 @@ const CONNECTED_WRITABLE: readonly RegExp[] = [
   /^\/mcp-servers\/:id\/(env|secret|oauth|test|install|stop)(\/|$)/,
   // Os MCPs do projeto conectado são desta máquina (endereços e chaves do ambiente): chegam uma vez e mudam por aqui.
   /^\/mcp-servers(\/:id)?$/,
-  /^\/projects\/:id\/(members|color|env-files|machine-agents)$/,
+  /^\/projects\/:id\/(members|color|env-files|env-warnings|machine-agents)$/,
   // 🔌 Os grupos de modelos e o modelo padrão são desta máquina (os provedores dela): da origem vem só o nome do grupo do agente.
   /^\/projects\/:id\/model-groups$/,
   /^\/projects\/:projectId\/(accounts|permissions\/test)(\/|$)/,

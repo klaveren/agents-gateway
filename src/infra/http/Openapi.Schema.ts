@@ -2323,6 +2323,14 @@ export const OPENAPI_DOCUMENT = {
         responses: { '201': { description: 'Created', ...json(envelope(projectSchema)) }, '401': failures['401'], '404': failures['404'], '422': failures['422'] },
       },
     },
+    '/projects/{id}/env-warnings': {
+      get: {
+        summary:
+          'The `.env` files of this project with a WEAK value (a common word) under a name that says secret: it is not masked in the conversation, and the administrator is told to use a strong value. Only the variable NAME and the file (relative to the project folder) — never the value. Project administrators',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'The warnings', ...json(envelope({ type: 'array', items: { type: 'object' } })) }, '403': failures['403'], '404': failures['404'] },
+      },
+    },
     '/projects/{id}/env-files': {
       put: {
         summary:

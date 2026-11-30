@@ -13,7 +13,7 @@ import {
   TCatalogFiles,
 } from '@domain/Catalog.Files'
 import { ProjectNotFoundError } from '@domain/errors/Domain.Error'
-import type { IMaskHit } from '@domain/Secret.Mask'
+import { MASK_OPEN, type IMaskHit } from '@domain/Secret.Mask'
 
 /** A máscara de segredos do gateway (`SecretMasker.scan`): o valor mascarado e os acertos desta chamada. */
 export interface ISecretScanner {
@@ -152,9 +152,9 @@ export class CatalogExportUseCase {
     if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return value
     let out = value.replace(URL_PASSWORD, (whole, prefix: string, password: string) => {
       // Já mascarada pelo valor conhecido: um acerto só.
-      if (password.startsWith('[segredo:')) return whole
-      hits.push({ field, layer: 'shape', label: 'senha na URL' })
-      return `${prefix}:[segredo:senha na URL]@`
+      if (password.startsWith(MASK_OPEN)) return whole
+      hits.push({ field, layer: 'shape', label: 'URL_PASSWORD' })
+      return `${prefix}:[MASKED: FORMAT.URL_PASSWORD]@`
     })
     out = out.replace(URL_QUERY, (whole, sep: string, name: string, param: string) => {
       if (!param) return whole

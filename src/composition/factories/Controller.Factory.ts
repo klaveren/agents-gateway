@@ -13,7 +13,9 @@ import { makeResourceSecrets } from './ResourceSecrets.Factory'
 import { makeCatalogEvents } from './CatalogEvents.Factory'
 import { readFileSync } from 'node:fs'
 import { AsyncResource } from 'node:async_hooks'
-import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
+import { weakEnvNames } from '@domain/Env.File'
 import { installationRules, makePermissions } from './Permissions.Factory'
 import { makeProjectAccounts } from './ProjectAccounts.Factory'
 import { callbackSecret } from '@infra/http/Turn.Callbacks'
@@ -391,6 +393,17 @@ export function makeProjectsController(): ProjectsController {
     proof: makeAuth().proof,
     gitCredentials: (projectId, accountId) => makeProjectAccounts().gitEnv(projectId, accountId),
     machineAgentsOn,
+    envWarnings: async (projectId) => {
+      const folder = makeProjects().folderOf(projectId)
+      const out: Array<{ file: string; name: string }> = []
+      for (const path of (await projectSandbox()
+        .envFiles?.(folder)
+        .catch(() => [])) ?? []) {
+        const text = await readFile(path, 'utf8').catch(() => '')
+        for (const name of weakEnvNames(text)) out.push({ file: relative(folder, path), name })
+      }
+      return out
+    },
     busy: (projectId, repository) =>
       makeSessionStore()
         .list()

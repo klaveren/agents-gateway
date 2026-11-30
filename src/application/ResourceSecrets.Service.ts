@@ -167,7 +167,7 @@ export class ResourceSecretsService {
       const value = this.deps.store.value(MCP_SECRET_SCOPE, serverKey, item.name, projectId)
       if (value === undefined) continue
       env[item.name] = value
-      known.push({ value, label: item.name })
+      known.push({ value, label: `SECRET.${item.name}` })
     }
     if (sessionId && known.length) this.deps.mask?.register(sessionId, known)
     return env
@@ -210,7 +210,7 @@ export class ResourceSecretsService {
       if (value === undefined) continue
       env[source.name] = value
       secret.add(source.name)
-      known.push({ value, label: source.name })
+      known.push({ value, label: `${source.scope === PROJECT_SECRET_SCOPE ? 'VAR' : 'SECRET'}.${source.name}` })
     }
     if (sessionId && known.length) this.deps.mask?.register(sessionId, known)
     return { env, sources: sources.filter((source) => secret.has(source.name)) }
