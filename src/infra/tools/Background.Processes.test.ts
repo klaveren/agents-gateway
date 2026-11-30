@@ -261,10 +261,10 @@ describe('o terminal com o executor novo (spawn)', () => {
     })
     const ctx = { sessionId: 'mask-1', agentId: 'dev', conversationProjectId: 'p1' }
     const out = await find(list, 'run_bash').execute({ command: 'printenv GITLAB_TOKEN; echo DB_PASSWORD=Zx81kLmnQ2pRt5vWy7' }, ctx)
-    assert.match(out.result, /\[segredo:GITLAB_TOKEN\]\nDB_PASSWORD=\[segredo:DB_PASSWORD\]/)
+    assert.match(out.result, /\[MASKED: ACCOUNT.GITLAB_TOKEN\]\nDB_PASSWORD=\[MASKED: FIELD.DB_PASSWORD\]/)
     assert.ok(!out.result.includes('glpat-valor'))
     assert.match((await find(list, 'run_bash').execute({ command: 'kubectl get secret app -o json' }, ctx)).result, /describe secret/)
     const literal = await find(list, 'run_bash').execute({ command: 'echo chave-do-provider-XYZ1' }, ctx)
-    assert.match(literal.result, /segredo escrito por extenso \(chave openai\)[\s\S]*\[segredo:chave openai\]/)
+    assert.match(literal.result, /segredo escrito por extenso \(chave openai\)[\s\S]*\[MASKED: chave openai\]/)
   })
 })

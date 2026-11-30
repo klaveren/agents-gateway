@@ -177,27 +177,27 @@ describe('CatalogExportUseCase — ⛔ segredo nunca sai', () => {
 
   it('o corpo da skill: formato de token, forma (`NOME=valor`) e valor conhecido', () => {
     const body = parseFrontmatter(files['projects/alfa/skills/deploy/SKILL.md']).body
-    assert.strictEqual(body, 'Use o token [segredo:token do GitHub]\nAPI_TOKEN=[segredo:API_TOKEN]\nA senha é [segredo:senha do banco].\n')
+    assert.strictEqual(body, 'Use o token [MASKED: FORMAT.GITHUB_TOKEN]\nAPI_TOKEN=[MASKED: FIELD.API_TOKEN]\nA senha é [MASKED: SECRET.senha do banco].\n')
   })
 
   it('o env do agente: o nome ancora a forma; o que não é segredo fica', () => {
     const agent = JSON.parse(files['projects/alfa/agents/vazador/agent.json'])
-    assert.deepStrictEqual(agent.env, { GIT_AUTHOR_NAME: 'Bot da Silva', GH_TOKEN: '[segredo:GH_TOKEN]', HOST: 'api.example.com' })
-    assert.strictEqual(files['projects/alfa/agents/vazador/prompt.md'], 'Chame com [segredo:chave de API]')
+    assert.deepStrictEqual(agent.env, { GIT_AUTHOR_NAME: 'Bot da Silva', GH_TOKEN: '[MASKED: FIELD.GH_TOKEN]', HOST: 'api.example.com' })
+    assert.strictEqual(files['projects/alfa/agents/vazador/prompt.md'], 'Chame com [MASKED: FORMAT.API_KEY]')
   })
 
   it('a url e os args do MCP: senha da URL, parâmetro da query, `--flag valor`, `--flag=valor` e URI do banco', () => {
     const mcp = JSON.parse(files['projects/alfa/mcps/banco.json'])
-    assert.strictEqual(mcp.url, 'https://user:[segredo:senha na URL]@n8n.example.com/mcp?access_token=[segredo:access_token]&region=sa-east-1')
+    assert.strictEqual(mcp.url, 'https://user:[MASKED: FORMAT.URL_PASSWORD]@n8n.example.com/mcp?access_token=[MASKED: FIELD.access_token]&region=sa-east-1')
     assert.deepStrictEqual(mcp.process.args, [
       '-y',
       'pg-mcp',
       '--password',
-      '[segredo:password]',
-      '--api-key=[segredo:api_key]',
+      '[MASKED: FIELD.password]',
+      '--api-key=[MASKED: FIELD.api_key]',
       '--port',
       '5432',
-      'postgres://app:[segredo:senha do banco]@db:5432/app',
+      'postgres://app:[MASKED: SECRET.senha do banco]@db:5432/app',
     ])
     // O que o servidor pede ao cofre segue (é nome, não valor); as variáveis secretas são de cada projeto, não dele.
     assert.deepStrictEqual(mcp.secrets, ['header'])
@@ -206,21 +206,21 @@ describe('CatalogExportUseCase — ⛔ segredo nunca sai', () => {
   it('o relatório: arquivo, campo, camada e rótulo — nunca o valor', () => {
     const report = manifest.masked.map((item) => `${item.path} · ${item.field} · ${item.layer} · ${item.label}`)
     assert.deepStrictEqual(report, [
-      'projects/alfa/skills/deploy/SKILL.md · body · value · senha do banco',
+      'projects/alfa/skills/deploy/SKILL.md · body · value · SECRET.senha do banco',
       'projects/alfa/skills/deploy/SKILL.md · body · shape · API_TOKEN',
-      'projects/alfa/skills/deploy/SKILL.md · body · format · token do GitHub',
+      'projects/alfa/skills/deploy/SKILL.md · body · format · GITHUB_TOKEN',
       'projects/alfa/mcps/banco.json · process.args[3] · shape · password',
       'projects/alfa/mcps/banco.json · process.args[4] · shape · api_key',
-      'projects/alfa/mcps/banco.json · process.args[7] · value · senha do banco',
-      'projects/alfa/mcps/banco.json · url · shape · senha na URL',
+      'projects/alfa/mcps/banco.json · process.args[7] · value · SECRET.senha do banco',
+      'projects/alfa/mcps/banco.json · url · shape · URL_PASSWORD',
       'projects/alfa/mcps/banco.json · url · shape · access_token',
-      'projects/alfa/agents/vazador/prompt.md · systemPrompt · format · chave de API',
+      'projects/alfa/agents/vazador/prompt.md · systemPrompt · format · API_KEY',
       'projects/alfa/agents/vazador/agent.json · env.GH_TOKEN · shape · GH_TOKEN',
     ])
     assert.ok(manifest.masked.every((item) => item.kind && item.id && item.projectId === 'alfa'))
     assert.ok(!JSON.stringify(manifest).includes(OPAQUE))
     // Os acertos da máscara também vão para a lista da tela (só metadado); a senha da URL é do export.
-    assert.ok(masker.recentHits().length >= manifest.masked.filter((item) => item.label !== 'senha na URL').length)
+    assert.ok(masker.recentHits().length >= manifest.masked.filter((item) => item.label !== 'URL_PASSWORD').length)
   })
 
   it('⛔ só os campos permitidos: nada fora da forma no agent.json, no MCP e no projeto', () => {

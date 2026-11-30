@@ -546,7 +546,7 @@ history and to the screen, so it passes through a mask first (Sistema → Segred
 
 1. **Known value:** the values a project account handed to the command, the provider keys and the
    ones registered on that screen, also in base64 and as the password inside a URI. They become
-   `[segredo:<label>]`.
+   `[MASKED: <SOURCE>.<NAME>]` (`ENV.`, `SECRET.`, `VAR.`, `ACCOUNT.`, `PROVIDER.`).
 2. **Shape:** a field whose name says secret (`…PASSWORD`, `…TOKEN`, `…API_KEY`) with an opaque
    value, in JSON, YAML and `.env`. `HOST`, `PORT`, `URL`, `…_ID` never count. Both name lists can
    be extended on the screen.

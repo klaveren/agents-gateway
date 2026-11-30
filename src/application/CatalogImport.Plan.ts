@@ -2,6 +2,7 @@ import type { TCatalogScope } from '@application/Catalog.Reader'
 import { agentIssues, IAgentRules } from '@domain/Agent.Policy'
 import { CORE_AGENT_IDS } from '@domain/Builder.Agents'
 import { CATALOG_KINDS, ICatalogDocument, parseProtocolItemId, TCanonicalValue, TCatalogKind } from '@domain/Catalog.Document'
+import { MASK_OPEN } from '@domain/Secret.Mask'
 import type { ICatalogFilesError, ICatalogMasked } from '@domain/Catalog.Files'
 import {
   attentionsOf,
@@ -96,7 +97,7 @@ interface IDraft {
 }
 
 /** O marcador da máscara de segredos do export (`Secret.Mask`). */
-const MASK_MARK = '[segredo:'
+const MASK_MARKS = [MASK_OPEN, '[segredo:'] // o segundo é o marcador antigo, de pacotes já exportados
 
 const DOC_KINDS_SET: readonly TCatalogKind[] = ['spec', 'adr', 'knowledge']
 const RESOURCE_KINDS_SET: readonly TCatalogKind[] = ['skill', 'command']
@@ -386,7 +387,7 @@ export class CatalogImportPlanner {
         continue
       }
       // ⛔ O export mascarou um campo: o valor do pacote é o marcador, não o real. Não sobrescreve sem decisão.
-      if (masked.has(ref) || (!mirror && document.text.includes(MASK_MARK))) {
+      if (masked.has(ref) || (!mirror && MASK_MARKS.some((mark) => document.text.includes(mark)))) {
         draft.op = 'conflict'
         draft.issues.push({ field: 'body', message: 'a field was masked by the export (secret): the package does not carry the real value' })
         continue

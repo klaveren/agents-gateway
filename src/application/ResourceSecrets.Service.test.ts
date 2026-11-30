@@ -49,7 +49,7 @@ describe('ResourceSecretsService', () => {
     assert.strictEqual(service.envFor('theo', 'c1').env.GITLAB_TOKEN, 'glpat-do-command')
 
     // ⛔ O que foi entregue entra na máscara da conversa, com o nome como rótulo.
-    assert.ok(masked.some((entry) => entry.sessionId === 'c1' && entry.secrets.some((secret) => secret.label === 'GITLAB_TOKEN' && secret.value === 'glpat-do-command')))
+    assert.ok(masked.some((entry) => entry.sessionId === 'c1' && entry.secrets.some((secret) => secret.label === 'SECRET.GITLAB_TOKEN' && secret.value === 'glpat-do-command')))
   })
 
   it('⚖️ as FIXAS da skill carregada entram por baixo das secretas, fora da máscara e fora dos nomes de secretas', () => {

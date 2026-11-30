@@ -164,7 +164,7 @@ export class SecretMasker {
   private context(sessionId: string | undefined) {
     this.cache ??= {
       stored: (this.db.prepare('SELECT id, label, sealed FROM secret_mask_values').all() as TRow[])
-        .map((row) => ({ value: this.box.open(String(row.sealed), `mascara:${String(row.id)}`) ?? '', label: String(row.label) }))
+        .map((row) => ({ value: this.box.open(String(row.sealed), `mascara:${String(row.id)}`) ?? '', label: `SECRET.${String(row.label)}` }))
         .filter((secret) => secret.value),
       names: this.names(),
     }

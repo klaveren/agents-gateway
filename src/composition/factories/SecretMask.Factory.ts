@@ -12,7 +12,7 @@ export function makeSecretMasker(): SecretMasker {
   instance = new SecretMasker(makeSecretBox(), configured === 'off' ? ':memory:' : configured || DEFAULT_DB_PATH, () =>
     makeProviders()
       .list()
-      .map((provider) => ({ value: makeCredentials().get(provider.id) ?? '', label: `chave ${provider.id}` }))
+      .map((provider) => ({ value: makeCredentials().get(provider.id) ?? '', label: `PROVIDER.${provider.id}` }))
       .filter((secret) => secret.value),
   )
   return instance
