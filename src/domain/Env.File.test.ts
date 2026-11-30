@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
-import { envSecrets, parseEnvFile } from './Env.File'
+import { envSecrets, parseEnvFile, weakEnvNames } from './Env.File'
 import { maskText } from './Secret.Mask'
 import { cercoPlan } from './Cerco.Plan'
 import { decide } from './Permission.Policy'
@@ -56,6 +56,15 @@ describe('Env.File — só o segredo do .env vai para a máscara', () => {
       envSecrets('PAY=Zx98Yw76Vu54Ts32Rq10Po98Nm').map((item) => item.label),
       ['ENV.PAY'],
     )
+  })
+})
+
+describe('Env.File — aviso de valor fraco', () => {
+  it('⚠️ nome de segredo com palavra comum gera o aviso (só o nome); valor forte e nome comum não', () => {
+    const env = 'MINIO_ACCESS_KEY=infoccus\nDB_PASSWORD=Abc123xyzSecret\nMINIO_BUCKET=logiccus\nPAY_SK=Zx98Yw76Vu54Ts32Rq10Po98Nm'
+    assert.deepStrictEqual(weakEnvNames(env), ['MINIO_ACCESS_KEY'])
+    assert.ok(!JSON.stringify(weakEnvNames(env)).includes('infoccus'))
+    assert.deepStrictEqual(weakEnvNames('DB_PASSWORD=Abc123xyzSecret'), [])
   })
 })
 

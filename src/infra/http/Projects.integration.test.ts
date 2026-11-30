@@ -189,6 +189,7 @@ describe('Projetos (integração)', () => {
         proof,
         busy: (projectId, repository) => inTurn.has(`${projectId}/${repository}`),
         installation: async () => ({ baseBranch: 'develop', name: 'gateway de teste' }),
+        envWarnings: async () => [{ file: 'apps/api/.env', name: 'MINIO_ACCESS_KEY' }],
         gitCredentials: async (_projectId, accountId) => {
           if (accountId === 'sem-segredo') throw new Error('conta sem-segredo: o segredo não abre; cadastre de novo')
           return undefined
@@ -265,6 +266,13 @@ describe('Projetos (integração)', () => {
     const cleared = await call(ADMIN, 'PUT', '/projects/alfa/color', { color: null })
     assert.strictEqual(cleared.status, 200)
     assert.strictEqual(cleared.body.result.color, undefined)
+  })
+
+  it('⚠️ o aviso de senha fraca do .env: o admin lê (nome e arquivo, sem valor); o membro comum, 404', async () => {
+    const seen = await call(ADMIN, 'GET', '/projects/alfa/env-warnings')
+    assert.strictEqual(seen.status, 200)
+    assert.match(JSON.stringify(seen.body.result), /MINIO_ACCESS_KEY em apps\/api\/\.env tem valor fraco/)
+    assert.strictEqual((await call(ANA, 'GET', '/projects/alfa/env-warnings')).status, 404)
   })
 
   it('⚠️ a leitura dos .env: ⛔ só na tela — com token (agente, integração) é 403; membro comum, 404', async () => {

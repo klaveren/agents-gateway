@@ -44,7 +44,7 @@ describe('a leitura dos .env, por agente', () => {
 
     ;(host.querySelector('[data-test="env-files-open"]') as HTMLElement).click()
     await nextTick()
-    expect(vi.mocked(api)).not.toHaveBeenCalled()
+    expect(vi.mocked(api)).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'PUT' }))
     vi.mocked(api).mockResolvedValueOnce({ ...projects.list[0], envFileAgents: ['atlas', 'zeus'] } as never)
     button('Deixar ler').click()
     await flush()
@@ -79,7 +79,7 @@ describe('a leitura dos .env, por agente', () => {
     await nextTick()
     save.click()
     await nextTick()
-    expect(vi.mocked(api)).not.toHaveBeenCalled()
+    expect(vi.mocked(api)).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ method: 'PUT' }))
     vi.mocked(api).mockResolvedValueOnce({ ...projects.list[0], envFileAgents: ['zeus'] } as never)
     button('Deixar ler').click()
     await flush()

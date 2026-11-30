@@ -46,11 +46,27 @@ export function envSecrets(text: string): Array<{ value: string; label: string }
   for (const { name, value } of parseEnvFile(text)) {
     const label = `ENV.${name}`
     const password = /:\/\/[^:/@\s]+:([^@/\s]+)@/.exec(value)?.[1]
-    if (sensitive(name) || ENV_SECRET_NAME.test(name) || RANDOM_TOKEN.test(value)) {
+    if (nameSaysSecret(name) || RANDOM_TOKEN.test(value)) {
       if (!isCommonWord(value) || value.length < MIN_LENGTH) out.push({ value, label })
     } else if (password) out.push({ value: decodeURIComponentSafe(password), label })
   }
   return out
+}
+
+const nameSaysSecret = (name: string) => sensitive(name) || ENV_SECRET_NAME.test(name)
+
+/**
+ * ⚠️ Os nomes que dizem segredo mas têm valor FRACO (palavra comum: ver `isCommonWord`) e por isso ficam fora da máscara. O admin
+ * do projeto é avisado para trocar por um valor forte. ⛔ Só o NOME: nunca o valor, nem pedaço dele.
+ */
+export function weakEnvNames(text: string): string[] {
+  return [
+    ...new Set(
+      parseEnvFile(text)
+        .filter(({ name, value }) => nameSaysSecret(name) && !RANDOM_TOKEN.test(value) && isCommonWord(value))
+        .map(({ name }) => name),
+    ),
+  ]
 }
 
 function decodeURIComponentSafe(value: string): string {
