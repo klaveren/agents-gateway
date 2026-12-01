@@ -67,8 +67,10 @@ export interface ITalkBridge {
   inbound(projectId: string): readonly IInboundTalk[]
   /** A conta é membro do projeto (qualquer papel)? */
   isMember(projectId: string, userId: string): boolean
+  /** A conta é ADMINISTRADORA do projeto? Abre o agente `adminOnly` pela ponte (a pessoa da conversa, nunca o agente). */
+  isAdmin(projectId: string, userId: string): boolean
   /** O agente como o gateway o conhece; `runnable` = pode abrir conversa agora. */
-  agent(agentId: string): { name?: string; projectId?: string; sharedWith?: readonly string[]; modes?: readonly EMode[]; runnable: boolean } | undefined
+  agent(agentId: string): { name?: string; adminOnly?: boolean; projectId?: string; sharedWith?: readonly string[]; modes?: readonly EMode[]; runnable: boolean } | undefined
   /** O texto como a conversa de destino o mascara (os segredos dela). */
   mask(text: string, sessionId: string): string
 }
@@ -187,7 +189,16 @@ export class DelegationService {
     const target = this.bridge.agent(agentId)
     if (!target || !target.runnable) return `unknown agent, or not available now: ${ref}`
     if (!reaches(target, projectId)) return `${agentId} does not work in project ${projectId}`
+    // ⛔ Agente só de administradores: a ponte o abre só se quem é dono da conversa administra o projeto de destino.
+    if (target.adminOnly && !this.bridge.isAdmin(projectId, owner.id))
+      return `${target.name ?? agentId} é só de administradores do projeto ${projectId}; a pessoa desta conversa não administra esse projeto.`
     return undefined
+  }
+
+  /** O dono da conversa administra o projeto de destino da ponte? */
+  private ownerAdministers(metadata: Record<string, unknown>, projectId: string): boolean {
+    const owner = ownerOf(metadata)
+    return typeof owner?.id === 'string' && !!this.bridge?.isAdmin(projectId, owner.id)
   }
 
   /** A chave com que o `talk` cita o agente de uma conversa: `<projeto>/<agente>` na chamada vinda de outro projeto, senão o id. */
@@ -379,6 +390,8 @@ export class DelegationService {
           mode,
           delegated: true,
           parentSessionId: parent.id,
+          // 🌉 Calculado aqui, depois do `bridgeIssue`: o dono da conversa administra o projeto de destino (só vale para o `adminOnly`).
+          ...(cross && this.ownerAdministers(metadata, cross.projectId) ? { bridgeAdmin: true } : {}),
           ...(mode === EMode.CHAT ? { tools: true } : {}),
           metadata: {
             ...(metadata.owner ? { owner: metadata.owner } : {}),

@@ -32,7 +32,13 @@ describe('DelegationService — ponte entre projetos', () => {
   const GRANT: IInboundTalk = { fromProject: 'pessoal', fromAgent: 'assistente', toAgent: 'maya' }
 
   const build = (
-    options: { inbound?: IInboundTalk[]; members?: string[]; parent?: Record<string, unknown>; agents?: Record<string, { projectId?: string; runnable?: boolean }> } = {},
+    options: {
+      inbound?: IInboundTalk[]
+      members?: string[]
+      admins?: string[]
+      parent?: Record<string, unknown>
+      agents?: Record<string, { projectId?: string; runnable?: boolean; adminOnly?: boolean }>
+    } = {},
   ) => {
     const sessions = new Map<string, ISession>([
       ['pai', session('pai', 'assistente', options.parent ?? { owner: { id: 'ana' }, project: 'pessoal' })],
@@ -68,6 +74,7 @@ describe('DelegationService — ponte entre projetos', () => {
       projectName: (id) => (id === 'logiccus' ? 'Logiccus' : undefined),
       inbound: (id) => (id === 'logiccus' ? (options.inbound ?? [GRANT]) : []),
       isMember: (project, user) => project === 'logiccus' && (options.members ?? ['ana']).includes(user),
+      isAdmin: (project, user) => project === 'logiccus' && (options.admins ?? []).includes(user),
       agent: (id) => (agents[id] ? { name: id === 'maya' ? 'Maya' : id, ...agents[id], runnable: agents[id].runnable ?? true, modes: [EMode.CHAT] } : undefined),
       mask: (text) => text.replaceAll('segredo-123', '***'),
     }
@@ -100,6 +107,27 @@ describe('DelegationService — ponte entre projetos', () => {
       delegationDepth: 1,
       delegationChain: ['assistente', 'maya'],
     })
+  })
+
+  it('🌉 agente adminOnly: abre quando o dono administra o projeto de destino, e passa bridgeAdmin só então', async () => {
+    const { service, created } = build({ agents: { maya: { projectId: 'logiccus', adminOnly: true } }, admins: ['ana'] })
+    const result = await ask(service)
+    assert.ok(result.ok)
+    assert.strictEqual(created[0].bridgeAdmin, true)
+  })
+
+  it('⛔ agente adminOnly: o membro que não administra o projeto de destino é recusado, com o motivo', async () => {
+    const { service, created } = build({ agents: { maya: { projectId: 'logiccus', adminOnly: true } } })
+    const result = await ask(service)
+    assert.ok(!result.ok)
+    assert.strictEqual(result.error, 'Maya é só de administradores do projeto logiccus; a pessoa desta conversa não administra esse projeto.')
+    assert.strictEqual(created.length, 0)
+  })
+
+  it('agente comum: o admin do destino abre sem mudar nada além da marca', async () => {
+    const { service, created } = build({ admins: ['ana'] })
+    assert.ok((await ask(service)).ok)
+    assert.strictEqual(created.length, 1)
   })
 
   it('⛔ sem a saída (o agent:<projeto>/<agente> do chamador): recusa dizendo o que falta', async () => {

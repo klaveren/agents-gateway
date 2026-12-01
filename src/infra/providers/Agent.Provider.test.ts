@@ -541,6 +541,27 @@ describe('AgentProvider', () => {
     assert.strictEqual(provider.describe(same.id).agentId, 'alfa-fechado')
   })
 
+  it('🌉 bridgeAdmin abre o agente adminOnly só nessa criação, sem marcar a sessão como admin', async () => {
+    const store = new SessionStore()
+    const lane = spyAdapter(store, EProvider.CLAUDE, EMode.AGENT, [])
+    const closed = {
+      id: 'fechado',
+      name: 'F',
+      providers: [{ provider: 'claude', models: ['claude-sonnet-5'] }],
+      systemPrompt: 'p',
+      modes: [EMode.AGENT],
+      allowedTools: [],
+      adminOnly: true,
+    }
+    const provider = new AgentProvider(new Map([[adapterKey(EProvider.CLAUDE, EMode.AGENT), lane.adapter]]), store, undefined, { list: () => [closed], get: () => closed })
+
+    const opened = await provider.createSession({ agentId: 'fechado', delegated: true, parentSessionId: 'x', bridgeAdmin: true })
+    assert.strictEqual(provider.describe(opened.id).agentId, 'fechado')
+    // A marca não é herdada: uma filha dessa sessão continua recusada.
+    await assert.rejects(provider.createSession({ agentId: 'fechado', delegated: true, parentSessionId: opened.id }), AgentAdminOnlyError)
+    await assert.rejects(provider.createSession({ agentId: 'fechado', bridgeAdmin: false }), AgentAdminOnlyError)
+  })
+
   it('lets the caller override the configured agent', async () => {
     // Quem chama a API direto para comparar dois providers continua mandando no que quer.
     const { provider } = setupWithSettings(new NullSettingsRepository({ audience: 'all', agentId: 'pesquisa-teste' }))

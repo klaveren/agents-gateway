@@ -211,6 +211,11 @@ export class ProjectsService {
     return this.projects.update(id, { inboundTalk: list, updatedAt: this.now(), updatedBy: by })!
   }
 
+  /** A pessoa é ADMINISTRADORA do projeto? */
+  isAdmin(projectId: string, userId: string): boolean {
+    return this.projects.members(projectId).some((member) => member.userId === userId && member.role === 'admin')
+  }
+
   /** A pessoa é membro do projeto (qualquer papel)? A ponte só abre conversa para quem já é do projeto de destino. */
   isMember(projectId: string, userId: string): boolean {
     return this.projects.members(projectId).some((member) => member.userId === userId)

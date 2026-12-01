@@ -63,8 +63,9 @@ describe('AgentController: o admin do projeto, só o projeto dele', () => {
   after(() => useProjectAccess(undefined))
 
   const conversations = new SqliteConversationRepository(':memory:')
+  const opened: Array<Record<string, unknown>> = []
   const provider = {
-    createSession: async () => ({ id: 'novo', provider: EProvider.GOOGLE, mode: EMode.CHAT, createdAt: new Date() }),
+    createSession: async (input: Record<string, unknown>) => (opened.push(input), { id: 'novo', provider: EProvider.GOOGLE, mode: EMode.CHAT, createdAt: new Date() }),
     describe: () => {
       throw new Error('Session not found')
     },
@@ -197,6 +198,17 @@ describe('AgentController: o admin do projeto, só o projeto dele', () => {
     const body = { agentId: 'agente-alfa', systemPrompt: 'outro prompt', projectId: 'alfa' }
     assert.strictEqual((await call(CAIO, 'createSession', { body })).status, 422)
     assert.strictEqual((await call(ANA, 'createSession', { body })).status, 201)
+  })
+
+  it('⛔ `bridgeAdmin` (e outros internos) no corpo nunca chegam ao provider', async () => {
+    opened.length = 0
+    const body = { agentId: 'agente-alfa', projectId: 'alfa', bridgeAdmin: true, delegated: true, parentSessionId: 'x' }
+    await call(CAIO, 'createSession', { body })
+    for (const input of opened) {
+      assert.strictEqual(input.bridgeAdmin, undefined)
+      assert.strictEqual(input.delegated, undefined)
+      assert.strictEqual(input.parentSessionId, undefined)
+    }
   })
 
   it('conversa de projeto: o admin do projeto abre; a Bia e o root (admins de outro escopo) recebem 404; a sem projeto é do root', async () => {
