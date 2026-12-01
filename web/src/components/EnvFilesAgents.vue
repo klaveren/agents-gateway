@@ -93,12 +93,13 @@
     </ul>
     <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>
     <div class="flex justify-end">
-      <button type="button" class="btn btn-sm btn-primary" :disabled="!dirty || busy" data-test="env-files-save" @click="save">{{ busy ? 'Salvando…' : 'Salvar' }}</button>
+      <button type="button" class="btn btn-primary btn-sm" :disabled="!dirty || busy" data-test="env-files-save" @click="save">{{ busy ? 'Salvando…' : 'Salvar' }}</button>
     </div>
     <ConfirmDialog
       :open="confirming"
       :title="`Deixar ${added.map(nameOf).join(', ')} ler os .env?`"
       message="Os comandos desses agentes, neste projeto, passam a ler os arquivos .env (só leitura) e os valores ficam mascarados na conversa. Um agente determinado ainda consegue contornar a máscara: use em projeto de desenvolvimento, com credenciais de desenvolvimento."
+      tone="neutral"
       action="Deixar ler"
       :busy="busy"
       @confirm="persist"

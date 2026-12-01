@@ -38,8 +38,8 @@ async function set(read: boolean): Promise<void> {
       <span class="rounded-full px-2 py-0.5 text-xs" :class="open ? 'bg-amber-500/20 text-amber-200' : 'bg-zinc-800 text-zinc-300'" data-test="env-files-state">
         {{ open ? 'Este agente lê' : 'Fechados' }}
       </span>
-      <button v-if="open" type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="env-files-close" @click="set(false)">Fechar de novo</button>
-      <button v-else type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="env-files-open" @click="confirming = true">
+      <button v-if="open" type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="env-files-close" @click="set(false)">Fechar de novo</button>
+      <button v-else type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="env-files-open" @click="confirming = true">
         Deixar este agente ler
       </button>
     </div>
@@ -52,6 +52,7 @@ async function set(read: boolean): Promise<void> {
       :open="confirming"
       title="Deixar este agente ler os .env?"
       message="Os comandos deste agente, neste projeto, passam a ler os arquivos .env (só leitura) e os valores ficam mascarados na conversa. Um agente determinado ainda consegue contornar a máscara: use em projeto de desenvolvimento, com credenciais de desenvolvimento."
+      tone="neutral"
       action="Deixar ler"
       :busy="busy"
       @confirm="set(true)"

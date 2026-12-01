@@ -53,7 +53,7 @@
     <div class="box">
       <span v-for="tag in tags" :key="tag" class="chip on tag-chip">
         {{ tag }}
-        <button type="button" class="grid place-items-center text-emerald-200/70 hover:text-rose-300" :aria-label="`Tirar a tag ${tag}`" @click="remove(tag)"><Icon name="x" class="h-3 w-3" /></button>
+        <button type="button" class="grid place-items-center text-emerald-200/70 hover:text-rose-300" :aria-label="`Remover a tag ${tag}`" @click="remove(tag)"><Icon name="x" class="h-3 w-3" /></button>
       </span>
       <input
         v-model="draft"

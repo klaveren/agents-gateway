@@ -313,7 +313,7 @@
             <span class="text-zinc-400">Aviso neste aparelho ligado</span>
             <button type="button" class="ml-auto text-zinc-500 hover:text-zinc-300" :disabled="pushBusy" @click="togglePush(false)">Desligar</button>
           </template>
-          <button v-else-if="push === 'off'" type="button" class="btn btn-sm btn-ghost -ml-2" :disabled="pushBusy" data-test="push-enable" @click="togglePush(true)">
+          <button v-else-if="push === 'off'" type="button" class="btn btn-ghost btn-sm -ml-2" :disabled="pushBusy" data-test="push-enable" @click="togglePush(true)">
             <Icon name="bell" class="h-4 w-4" />
             Receber aviso neste aparelho
           </button>
@@ -403,7 +403,7 @@
     </template>
 
     <template #actions>
-      <button v-if="id" type="button" class="btn btn-sm btn-ghost" :title="messages.archived ? 'Voltar à caixa' : 'Arquivar'" data-test="message-archive-mobile" @click="archive">
+      <button v-if="id" type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? 'Desarquivar' : 'Arquivar'" data-test="message-archive-mobile" @click="archive">
         <Icon name="archive" class="h-4 w-4" />
       </button>
     </template>
@@ -419,7 +419,7 @@
           <span v-if="current?.pending" class="shrink-0 rounded-full bg-amber-500/20 px-2 text-xs font-semibold text-amber-300" data-test="thread-pending-count">
             {{ current.pending }} {{ current.pending === 1 ? 'pendente' : 'pendentes' }}
           </span>
-          <button type="button" class="btn btn-sm btn-ghost" :title="messages.archived ? 'Voltar à caixa' : 'Arquivar'" @click="archive">
+          <button type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? 'Desarquivar' : 'Arquivar'" @click="archive">
             <Icon name="archive" class="h-4 w-4" />
           </button>
         </header>
@@ -454,7 +454,7 @@
                 <button
                   v-if="context.length >= contextLimit && (context[0]?.index ?? 0) > 0"
                   type="button"
-                  class="btn btn-sm btn-ghost mb-2"
+                  class="btn btn-ghost btn-sm mb-2"
                   data-test="message-more"
                   @click="more"
                 >
@@ -470,7 +470,7 @@
                   />
                 </div>
               </template>
-              <p v-else class="text-xs text-zinc-500">Carregando o contexto…</p>
+              <p v-else class="text-xs text-zinc-500">Carregando…</p>
             </section>
 
             <!-- O fio: o que o agente escreveu e o que foi respondido. -->
@@ -560,8 +560,8 @@
                   <button
                     type="button"
                     class="text-zinc-400 hover:text-zinc-100"
-                    title="Tirar da tela"
-                    aria-label="Tirar a mensagem não enviada"
+                    title="Remover da tela"
+                    aria-label="Remover a mensagem não enviada"
                     @click="messages.dismissOutgoing(item.id)"
                   >
                     ×
@@ -608,7 +608,7 @@
           <div v-if="replyFiles.length" class="mx-auto mb-2 flex max-w-3xl flex-wrap gap-1.5" data-test="message-reply-files">
             <span v-for="(file, index) in replyFiles" :key="index" class="flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs">
               {{ file.name }}
-              <button type="button" class="text-zinc-400 hover:text-white" :aria-label="`Tirar ${file.name}`" @click="replyFiles.splice(index, 1)">
+              <button type="button" class="text-zinc-400 hover:text-white" :aria-label="`Remover ${file.name}`" @click="replyFiles.splice(index, 1)">
                 <Icon name="x" class="h-3.5 w-3.5" />
               </button>
             </span>

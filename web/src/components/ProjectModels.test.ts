@@ -139,7 +139,7 @@ describe('ProjectModels', () => {
     pick.value = 'claude/haiku'
     pick.dispatchEvent(new Event('change'))
     await nextTick()
-    ;[...group.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Acrescentar')!.click()
+    ;[...group.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Adicionar')!.click()
     await nextTick()
     const def = section.querySelector<HTMLSelectElement>('[data-test="project-default-group"]')!
     def.value = 'barato'
@@ -185,8 +185,8 @@ describe('ProjectModels', () => {
     ])
     expect(section.querySelector('[data-test="project-default-model"] option')?.textContent?.trim()).toBe('O do gateway (claude/haiku)')
 
-    // "Criar grupo" põe o grupo pedido no rascunho, e ele sai do alerta.
-    ;[...alert.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Criar grupo')!.click()
+    // "Adicionar grupo" põe o grupo pedido no rascunho, e ele sai do alerta.
+    ;[...alert.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Adicionar grupo')!.click()
     await nextTick()
     expect(section.querySelector('[data-test="project-groups-missing"]')).toBeNull()
     const model = section.querySelector<HTMLSelectElement>('[data-test="project-default-model"]')!
@@ -226,7 +226,7 @@ describe('ProjectModels', () => {
     expect(roles.textContent).toContain('alfa--openai/gpt-x')
     // Só os tipos que o projeto ainda não tem.
     expect([...host.querySelectorAll('[data-test="project-provider-add"] option')].map((option) => option.textContent?.trim())).toEqual([
-      'Acrescentar provider…',
+      'Adicionar provedor…',
       'Anthropic',
       'Google',
       'OpenRouter',

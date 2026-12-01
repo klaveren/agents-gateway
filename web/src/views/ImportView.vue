@@ -764,7 +764,7 @@ watch(() => projects.current, reset)
             <section class="flex flex-wrap items-end gap-2" data-test="filters">
               <label class="field min-w-48 flex-[2]">
                 Buscar
-                <input v-model="filters.query" class="input" type="search" placeholder="id ou caminho" data-test="query" />
+                <input v-model="filters.query" class="input" type="search" placeholder="ID ou caminho" data-test="query" />
               </label>
               <label class="field min-w-36 flex-1">
                 Tipo
@@ -817,7 +817,7 @@ watch(() => projects.current, reset)
                   <h2 v-if="group.kind" class="sticky top-0 z-10 bg-zinc-950/95 py-1 text-xs font-semibold text-zinc-400">{{ KIND_LABEL[group.kind] }} · {{ group.items.length }}</h2>
                   <ul class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
                     <li v-for="item in group.items" :key="item.key" class="flex items-stretch" :class="picked.has(item.key) ? 'bg-sky-500/5' : ''">
-                      <label class="flex shrink-0 cursor-pointer items-start pt-2.5 pl-3" :title="picked.has(item.key) ? 'Tirar da seleção' : 'Pôr na seleção'">
+                      <label class="flex shrink-0 cursor-pointer items-start pt-2.5 pl-3" :title="picked.has(item.key) ? 'Remover da seleção' : 'Pôr na seleção'">
                         <input type="checkbox" class="accent-sky-500" :checked="picked.has(item.key)" :disabled="isGone(item.key)" :aria-label="`Selecionar ${item.key}`" data-test="pick" @change="togglePick(item.key)" />
                       </label>
                       <button
@@ -904,7 +904,7 @@ watch(() => projects.current, reset)
               </button>
               <button v-if="picked.size" type="button" class="btn btn-ghost btn-sm" data-test="pick-clear" @click="clearPicked">Limpar</button>
               <span class="flex-1" />
-              <label class="flex items-center gap-1.5 text-zinc-200" title="Traz o que os selecionados citam (e, no agente, os triggers), em ordem">
+              <label class="flex items-center gap-1.5 text-zinc-200" title="Traz o que os selecionados citam (e, no agente, os gatilhos), em ordem">
                 <input v-model="withDependencies" type="checkbox" class="accent-emerald-500" data-test="with-dependencies" />
                 com dependências
               </label>
@@ -931,7 +931,7 @@ watch(() => projects.current, reset)
 
           <section v-else class="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]" data-test="batches-area">
             <aside class="flex flex-col gap-2">
-              <button type="button" class="btn btn-secondary btn-sm" data-test="new-batch" @click="area = 'inventory'">+ Nova migração (selecione no inventário)</button>
+              <button type="button" class="btn btn-secondary btn-sm" data-test="new-batch" @click="area = 'inventory'">Nova migração (selecione no inventário)</button>
               <button
                 v-if="selectionPlan && !openedBatch"
                 type="button"

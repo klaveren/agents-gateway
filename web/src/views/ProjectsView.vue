@@ -146,7 +146,7 @@ async function connectProject() {
           </p>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="field">Endereço da origem<input v-model="link.url" required class="input" placeholder="https://gateway.empresa.com" /></label>
-            <label class="field">Id do projeto na origem<input v-model="link.projectId" required pattern="[a-z0-9][a-z0-9-]{1,31}" class="input font-mono" placeholder="logiccus" /></label>
+            <label class="field">ID do projeto na origem<input v-model="link.projectId" required pattern="[a-z0-9][a-z0-9-]{1,31}" class="input font-mono" placeholder="logiccus" /></label>
           </div>
           <label class="field">
             Token de conexão

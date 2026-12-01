@@ -62,6 +62,7 @@
   import ResourceFiles from './ResourceFiles.vue'
   import HistoryPanel from './HistoryPanel.vue'
   import ConfirmDialog from './ConfirmDialog.vue'
+  import { useConfirm } from '@/composables/useConfirm'
 
   const props = defineProps<{ agent?: IAgentDetail; creating: boolean; sharedFrom?: string }>()
   /** Os construtores do core como alvos de delegação (fora da lista de agentes). */
@@ -317,7 +318,7 @@
 
   /** O nome que a pessoa vê de cada campo, para o resumo do erro perto do Salvar. */
   const FIELD_LABEL: Record<string, string> = {
-    triggers: 'Triggers',
+    triggers: 'Gatilhos',
     id: 'Identificador',
     name: 'Nome',
     providers: 'Provedores',
@@ -374,12 +375,13 @@
   const envRepeated = computed(() => envDuplicates(envList.value))
 
   /** 🌐 Limpar as sessões guardadas do navegador: as do projeto aberto (ou das conversas sem projeto) ou as de todos. */
+  const { dialog: askDialog, ask, answer: askAnswer } = useConfirm()
   const browserClearing = ref(false)
   const browserNote = ref<string>()
   async function clearBrowserSessions(all: boolean) {
     if (!props.agent || browserClearing.value) return
     const where = all ? 'de todos os projetos' : projects.current ? `do projeto ${currentProjectName.value}` : 'das conversas sem projeto'
-    if (!window.confirm(`Apagar as sessões do navegador ${where}? O agente perde os logins guardados.`)) return
+    if (!(await ask({ title: `Apagar as sessões do navegador ${where}?`, message: 'O agente perde os logins guardados.', action: 'Apagar' }))) return
     browserClearing.value = true
     browserNote.value = undefined
     try {
@@ -755,7 +757,7 @@
       { id: 'agente', label: 'Agente', alert: alert('agente') },
       { id: 'personalidade', label: 'Personalidade', alert: alert('personalidade') },
       { id: 'instrucoes', label: 'Protocolo', alert: alert('instrucoes') },
-      { id: 'triggers', label: 'Triggers', count: form.value.triggers?.length ?? 0, alert: alert('triggers') },
+      { id: 'triggers', label: 'Gatilhos', count: form.value.triggers?.length ?? 0, alert: alert('triggers') },
       { id: 'modelos', label: 'Modelos', count: form.value.providers.reduce((total, target) => total + target.models.length, 0), alert: alert('modelos') },
       {
         id: 'ferramentas',
@@ -1355,9 +1357,9 @@
       <fieldset v-show="tab === 'triggers'" class="flex flex-col gap-4">
         <TriggersEditor
           v-model="form.triggers!"
-          title="Triggers — ações ativadas sob demanda"
+          title="Gatilhos — ações ativadas sob demanda"
           intro='Procedimentos deste agente, e de mais ninguém. O prompt lista só o nome e o "quando usar" de cada um; o procedimento entra quando o pedido se encaixa (o agente o carrega com use_resource).'
-          empty='Nenhum trigger. Um trigger é um subcomando do agente: o "quando usar" vai no índice do prompt, e o procedimento só quando precisa.'
+          empty='Nenhum gatilho ainda. Um gatilho é um subcomando do agente: o "quando usar" vai no índice do prompt, e o procedimento só quando precisa.'
           :issues="issues.triggers"
         />
       </fieldset>
@@ -1394,8 +1396,8 @@
               <p class="hint min-w-0 flex-1">
                 {{ localModels ? W.modelsOn : W.modelsOff }}
               </p>
-              <button v-if="localModels" type="button" class="btn btn-sm btn-secondary" data-test="layer-models-origin" @click="useLocalModels(false)">{{ W.backModels }}</button>
-              <button v-else type="button" class="btn btn-sm btn-secondary" data-test="layer-models-local" @click="useLocalModels(true)">{{ W.pickModels }}</button>
+              <button v-if="localModels" type="button" class="btn btn-secondary btn-sm" data-test="layer-models-origin" @click="useLocalModels(false)">{{ W.backModels }}</button>
+              <button v-else type="button" class="btn btn-secondary btn-sm" data-test="layer-models-local" @click="useLocalModels(true)">{{ W.pickModels }}</button>
             </div>
           </section>
           <fieldset :disabled="layerMode && !localModels" class="contents">
@@ -1459,7 +1461,7 @@
                     <span v-if="index === 0" class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">provedor padrão</span>
                     <button v-else type="button" class="text-zinc-400 hover:text-zinc-100" @click="makeDefaultProvider(target.provider)">tornar padrão</button>
                   </div>
-                  <p v-if="catalogs[target.provider] === undefined" class="text-xs font-normal text-zinc-500">Carregando modelos…</p>
+                  <p v-if="catalogs[target.provider] === undefined" class="text-xs font-normal text-zinc-500">Carregando…</p>
                   <p v-else-if="!catalogs[target.provider]?.length" class="text-sm font-normal text-amber-300">
                     Nenhum modelo ativado neste provedor.
                     <RouterLink to="/models" class="underline">Ative em Modelos</RouterLink>
@@ -1656,7 +1658,7 @@
                 :key="entry"
                 type="button"
                 class="chip on danger font-mono text-xs disabled:cursor-not-allowed"
-                title="Clique para tirar do agente"
+                title="Clique para remover do agente"
                 @click="toggle(form.allowedTools, entry)"
               >
                 <span class="mr-1 rounded-full bg-amber-500/20 px-1.5 text-[10px] text-amber-200">indisponível</span>
@@ -1784,10 +1786,10 @@
                 Manter o login entre conversas
               </label>
               <div v-if="!creating && agent" class="flex flex-wrap items-center gap-2">
-                <button type="button" class="btn btn-sm btn-secondary" data-test="agent-browser-clear" :disabled="browserClearing" @click="clearBrowserSessions(false)">
+                <button type="button" class="btn btn-secondary btn-sm" data-test="agent-browser-clear" :disabled="browserClearing" @click="clearBrowserSessions(false)">
                   Limpar sessões do navegador
                 </button>
-                <button type="button" class="btn btn-sm btn-secondary" data-test="agent-browser-clear-all" :disabled="browserClearing" @click="clearBrowserSessions(true)">
+                <button type="button" class="btn btn-secondary btn-sm" data-test="agent-browser-clear-all" :disabled="browserClearing" @click="clearBrowserSessions(true)">
                   Limpar de todos os projetos
                 </button>
                 <span v-if="browserNote" class="text-xs text-zinc-400">{{ browserNote }}</span>
@@ -1866,7 +1868,7 @@
                   type="button"
                   class="chip on"
                   :data-cross="entry"
-                  title="Clique para tirar. Só abre conversa se o outro projeto também liberar a chamada."
+                  title="Clique para remover. Só abre conversa se o outro projeto também liberar a chamada."
                   @click="toggle(form.allowedTools, entry)"
                 >
                   {{ crossLabel(entry) }} ✕
@@ -1882,7 +1884,7 @@
                   <option value="">Agente…</option>
                   <option v-for="other in crossAgents" :key="other.id" :value="other.id">{{ other.name }}</option>
                 </select>
-                <button type="button" class="btn btn-sm btn-secondary" :disabled="!crossDraft.agent" data-test="cross-add" @click="addCross">Adicionar</button>
+                <button type="button" class="btn btn-secondary btn-sm" :disabled="!crossDraft.agent" data-test="cross-add" @click="addCross">Adicionar</button>
               </div>
               <small class="hint">O admin do outro projeto também precisa liberar este agente em Projeto → Configurações → Quem chama.</small>
             </div>
@@ -2165,7 +2167,7 @@
         Não foi possível carregar os provedores ({{ loadError }}), então não dá para salvar.
         <button type="button" class="underline hover:text-rose-200" @click="loadBase">Tentar de novo</button>
       </p>
-      <p v-else-if="!ready" class="text-xs text-zinc-500">Carregando provedores…</p>
+      <p v-else-if="!ready" class="text-xs text-zinc-500">Carregando…</p>
     </fieldset>
 
     <section v-if="tab === 'compartilhar' && canShare && agent" class="flex flex-col gap-3">
@@ -2196,9 +2198,9 @@
             <div v-for="(row, index) in envList" :key="index" class="flex flex-wrap items-center gap-2">
               <input v-model="row.name" class="input w-56 font-mono text-xs" placeholder="GIT_AUTHOR_NAME" :aria-label="`Nome da variável ${index + 1}`" />
               <input v-model="row.value" class="input min-w-0 flex-1 font-mono text-xs" placeholder="valor" :aria-label="`Valor da variável ${index + 1}`" />
-              <button type="button" class="btn btn-sm btn-danger" @click="envList.splice(index, 1)">Remover</button>
+              <button type="button" class="btn btn-ghost btn-sm" @click="envList.splice(index, 1)">Remover</button>
             </div>
-            <button type="button" class="btn btn-sm btn-ghost self-start" @click="envList.push({ name: '', value: '' })">+ Variável</button>
+            <button type="button" class="btn btn-ghost btn-sm self-start" @click="envList.push({ name: '', value: '' })">Adicionar variável</button>
             <small v-for="name in envRepeated" :key="`dup-${name}`" class="error">{{ name }} aparece mais de uma vez</small>
             <small v-for="message in issues.env" :key="message" class="error">{{ message }}</small>
           </div>
@@ -2239,6 +2241,7 @@
       <button v-if="!creating && agent && !connectedOrigin" type="button" class="btn btn-secondary" @click="emit('duplicate', agent)">Duplicar agente</button>
       <button v-if="!creating && agent && !locked" type="button" class="btn btn-danger ml-auto" @click="confirming = true">Apagar agente</button>
     </div>
+    <ConfirmDialog v-bind="askDialog" @confirm="askAnswer(true)" @cancel="askAnswer(false)" />
     <ConfirmDialog
       :open="confirmingSave"
       :title="`${creating ? 'Criar' : 'Salvar'} o agente ${form.name}?`"

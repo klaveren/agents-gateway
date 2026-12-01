@@ -45,7 +45,7 @@ function remove(index: number) {
         <span v-if="isStale(step)" class="text-xs text-amber-300" data-test="step-stale">desabilitado</span>
         <button type="button" class="btn btn-ghost btn-sm" :disabled="index === 0" title="Subir" @click="move(index, -1)">↑</button>
         <button type="button" class="btn btn-ghost btn-sm" :disabled="index === chain.length - 1" title="Descer" @click="move(index, 1)">↓</button>
-        <button type="button" class="btn btn-ghost btn-sm text-rose-300" title="Tirar" @click="remove(index)">×</button>
+        <button type="button" class="btn btn-ghost btn-sm" title="Remover" @click="remove(index)">×</button>
       </li>
     </ol>
     <p v-if="anyStale" class="text-xs text-amber-300" data-test="stale-warning">Há passo com modelo ou provedor desabilitado: ele sai da sequência ao salvar.</p>

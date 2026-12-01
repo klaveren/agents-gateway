@@ -148,7 +148,7 @@ describe('PermissionsView — o que se escolhe numa lista', () => {
     ] as const) {
       test(host, tab)!.click()
       await flush()
-      ;[...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === '+ Regra')!.click()
+      ;[...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Adicionar regra')!.click()
       await flush()
       expect(options(host.querySelector(`ul select[aria-label="${label}"]`)), tab).toEqual(expected)
       expect(options(test(host, 'tester-choice')), tab).toEqual(expected.filter((value) => value !== '*'))

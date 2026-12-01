@@ -196,17 +196,17 @@ describe('MessageThreadRow: clique e ação', () => {
     expect(offsetOf(slide)).toBe('translateX(0px)')
   })
 
-  it('a ação revelada e o menu de três pontos emitem archive; nas arquivadas o rótulo é Voltar à caixa', async () => {
+  it('a ação revelada e o menu de três pontos emitem archive; nas arquivadas o rótulo é Desarquivar', async () => {
     const host = await mount({ archived: true })
     sized(host)
-    expect(host.querySelector('[data-action=archive]')!.textContent).toContain('Voltar à caixa')
+    expect(host.querySelector('[data-action=archive]')!.textContent).toContain('Desarquivar')
 
     host.querySelector<HTMLElement>('[data-action=archive]')!.click()
     host.querySelector<HTMLElement>('[data-test=message-thread-menu]')!.click()
     await flush()
     // O menu sai da linha (vai para o body).
     const item = document.querySelector<HTMLElement>('[data-test=message-thread-archive]')!
-    expect(item.textContent).toContain('Voltar à caixa')
+    expect(item.textContent).toContain('Desarquivar')
     expect(document.querySelector('[data-test=message-thread-status]')).toBeNull()
     item.click()
     await flush()

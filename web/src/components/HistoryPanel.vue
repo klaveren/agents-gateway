@@ -170,7 +170,7 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
 <template>
   <section class="flex flex-col gap-4" data-test="history-panel">
     <p v-if="loadError" class="text-sm text-rose-300">{{ loadError }}</p>
-    <p v-else-if="loading && !history" class="text-sm text-zinc-500">Carregando o histórico…</p>
+    <p v-else-if="loading && !history" class="text-sm text-zinc-500">Carregando…</p>
     <p v-else-if="history && !revisions.length" class="text-sm text-zinc-500">Nenhuma revisão gravada ainda.</p>
 
     <template v-if="revisions.length">
@@ -202,7 +202,7 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
           </button>
         </li>
       </ul>
-      <button v-if="history && revisions.length < history.total" type="button" class="btn btn-sm btn-ghost self-start" @click="more">Mostrar mais antigas</button>
+      <button v-if="history && revisions.length < history.total" type="button" class="btn btn-ghost btn-sm self-start" @click="more">Mostrar mais antigas</button>
 
       <section v-if="chosen" class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center gap-2">
@@ -214,7 +214,7 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
           <button
             v-if="!readonly && !isCurrent"
             type="button"
-            class="btn btn-sm btn-primary ml-auto"
+            class="btn btn-primary btn-sm ml-auto"
             :disabled="busy"
             data-test="restore"
             @click="confirming = true"

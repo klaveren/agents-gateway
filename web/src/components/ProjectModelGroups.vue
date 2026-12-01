@@ -147,7 +147,7 @@
           <li v-for="item in missing" :key="item.id" class="flex flex-wrap items-center gap-2 text-sm">
             <code class="text-amber-100">{{ item.id }}</code>
             <span class="text-xs text-zinc-400">{{ item.agents.join(', ') }}</span>
-            <button type="button" class="btn btn-sm btn-secondary ml-auto" @click="addGroup(item.id)">Criar grupo</button>
+            <button type="button" class="btn btn-secondary btn-sm ml-auto" @click="addGroup(item.id)">Adicionar grupo</button>
           </li>
         </ul>
       </div>
@@ -184,10 +184,10 @@
           <input
             v-model="group.id"
             class="h-9 w-40 rounded-lg bg-zinc-950 px-3 font-mono text-sm text-zinc-100 ring-1 ring-zinc-800"
-            placeholder="id (ex.: barato)"
-            aria-label="Id do grupo"
+            placeholder="ID (ex.: barato)"
+            aria-label="ID do grupo"
           />
-          <button type="button" class="btn btn-sm btn-ghost text-rose-300" @click="removeGroup(index)">Tirar</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="removeGroup(index)">Remover</button>
         </div>
         <ol class="flex flex-col gap-1">
           <li v-for="(step, position) in group.steps" :key="stepKey(step)" class="flex items-center gap-2 text-sm">
@@ -198,22 +198,22 @@
             <span v-if="unavailableOf(group, step)" class="shrink-0 text-xs text-amber-300" data-test="step-unavailable">
               indisponível nesta máquina: {{ unavailableOf(group, step) }}
             </span>
-            <button type="button" class="btn btn-sm btn-ghost" title="Subir" :disabled="position === 0" @click="move(index, position, -1)">↑</button>
-            <button type="button" class="btn btn-sm btn-ghost" title="Descer" :disabled="position === group.steps.length - 1" @click="move(index, position, 1)">↓</button>
-            <button type="button" class="btn btn-sm btn-ghost text-rose-300" title="Tirar o passo" @click="group.steps.splice(position, 1)">×</button>
+            <button type="button" class="btn btn-ghost btn-sm" title="Subir" :disabled="position === 0" @click="move(index, position, -1)">↑</button>
+            <button type="button" class="btn btn-ghost btn-sm" title="Descer" :disabled="position === group.steps.length - 1" @click="move(index, position, 1)">↓</button>
+            <button type="button" class="btn btn-ghost btn-sm" title="Remover o passo" @click="group.steps.splice(position, 1)">×</button>
           </li>
         </ol>
         <div class="flex flex-wrap items-center gap-2">
           <select v-model="adding[index]" class="h-9 min-w-0 flex-1 rounded-lg bg-zinc-800 px-2 text-sm text-zinc-100" aria-label="Modelo a acrescentar">
-            <option value="">Acrescentar modelo…</option>
+            <option value="">Adicionar modelo…</option>
             <option v-for="item in models.filter((model) => !group.steps.some((step) => stepKey(step) === model))" :key="item" :value="item">{{ item }}</option>
           </select>
-          <button type="button" class="btn btn-sm btn-secondary" :disabled="!adding[index]" @click="addStep(index)">Acrescentar</button>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="!adding[index]" @click="addStep(index)">Adicionar</button>
         </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-ghost" data-test="project-group-add" @click="addGroup()">+ Grupo</button>
+        <button type="button" class="btn btn-ghost" data-test="project-group-add" @click="addGroup()">Adicionar grupo</button>
         <button type="button" class="btn btn-primary ml-auto" :disabled="busy" data-test="project-groups-save" @click="save">
           {{ busy ? 'Salvando…' : 'Salvar fallback' }}
         </button>

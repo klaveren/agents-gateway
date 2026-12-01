@@ -45,7 +45,7 @@ const allowed = computed(() => (props.project === null ? auth.isAdmin : projects
 /** O projeto em que se constrói: o fixo, ou o atual. `undefined` = global. */
 const scopeProject = computed(() => (props.project === undefined ? (projects.current ?? undefined) : (props.project ?? undefined)))
 const base = computed(() => info.value.base)
-const title = computed(() => (props.kind === 'rule' && props.project === null ? 'Rules globais' : info.value.title))
+const title = computed(() => (props.kind === 'rule' && props.project === null ? 'Regras globais' : info.value.title))
 const isDoc = computed(() => props.kind === 'spec' || props.kind === 'adr' || props.kind === 'knowledge')
 const isResource = computed(() => props.kind === 'skill' || props.kind === 'command')
 const isAgent = computed(() => props.kind === 'agent')
@@ -439,7 +439,7 @@ function describe(failure: unknown): string {
                 :disabled="!auth.isAdmin"
                 rows="6"
                 class="input font-mono text-[13px]"
-                placeholder="Ex.: a descrição é sempre em português; o id começa pelo tema (infra-, api-…)."
+                placeholder="Ex.: a descrição é sempre em português; o ID começa pelo tema (infra-, api-…)."
               />
               <small v-if="addenda.global" class="hint">{{ sizeHint(addenda.global, 'em cada conversa do construtor') }}</small>
               <div class="flex items-center gap-3">

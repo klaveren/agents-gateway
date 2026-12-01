@@ -313,13 +313,13 @@
             <form v-if="changesFor === plan.id" class="flex flex-col gap-2" @submit.prevent="askChanges(plan)">
               <textarea v-model="changesText" rows="3" class="input" placeholder="O que mudar no plano…" aria-label="Ajustes no plano" data-test="plan-changes-input" />
               <div class="flex gap-2">
-                <button class="btn btn-sm btn-primary" type="submit" :disabled="busy || !changesText.trim()" data-test="plan-changes-send">Enviar ajustes</button>
-                <button class="btn btn-sm btn-ghost" type="button" @click="changesFor = undefined">Cancelar</button>
+                <button class="btn btn-primary btn-sm" type="submit" :disabled="busy || !changesText.trim()" data-test="plan-changes-send">Enviar ajustes</button>
+                <button class="btn btn-ghost btn-sm" type="button" @click="changesFor = undefined">Cancelar</button>
               </div>
             </form>
             <div v-else class="flex flex-wrap items-center gap-2">
-              <button class="btn btn-sm btn-primary" :disabled="busy || !plan.steps.length" data-test="plan-approve" @click="approve(plan)">Aprovar</button>
-              <button class="btn btn-sm btn-secondary" :disabled="busy" data-test="plan-changes" @click="changesFor = plan.id">Pedir ajustes</button>
+              <button class="btn btn-primary btn-sm" :disabled="busy || !plan.steps.length" data-test="plan-approve" @click="approve(plan)">Aprovar</button>
+              <button class="btn btn-secondary btn-sm" :disabled="busy" data-test="plan-changes" @click="changesFor = plan.id">Pedir ajustes</button>
               <span v-if="plan.status === 'draft'" class="text-xs text-zinc-500">O agente ainda não pediu a aprovação.</span>
             </div>
           </div>
@@ -333,13 +333,13 @@
         <form v-if="editingGoal" class="flex flex-col gap-2" @submit.prevent="saveGoal">
           <textarea v-model="goalDraft" rows="2" class="input" data-test="goal-input" aria-label="Objetivo" />
           <div class="flex gap-2">
-            <button class="btn btn-sm btn-primary" type="submit" :disabled="busy" data-test="goal-save">Salvar</button>
-            <button class="btn btn-sm btn-ghost" type="button" @click="editingGoal = false">Cancelar</button>
+            <button class="btn btn-primary btn-sm" type="submit" :disabled="busy" data-test="goal-save">Salvar</button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="editingGoal = false">Cancelar</button>
           </div>
         </form>
         <p v-else class="group flex items-start gap-2 text-sm text-zinc-200">
           <span :class="{ 'text-zinc-500': !panel.goal }">{{ panel.goal || 'Sem objetivo definido.' }}</span>
-          <button class="btn btn-sm btn-ghost shrink-0" data-test="goal-edit" @click="editGoal">{{ panel.goal ? 'Editar' : 'Definir' }}</button>
+          <button class="btn btn-ghost btn-sm shrink-0" data-test="goal-edit" @click="editGoal">{{ panel.goal ? 'Editar' : 'Definir' }}</button>
         </p>
       </section>
 
@@ -422,7 +422,7 @@
               <p v-if="item.note" class="mt-1 text-xs text-zinc-400">{{ item.note }}</p>
               <p v-if="turns(item)" class="mt-1 text-[11px] text-zinc-500">{{ turns(item) }}</p>
             </div>
-            <button class="btn btn-sm btn-ghost" :disabled="busy" data-test="status-queued" @click="setStatus(item, 'queued')">Reabrir</button>
+            <button class="btn btn-ghost btn-sm" :disabled="busy" data-test="status-queued" @click="setStatus(item, 'queued')">Reabrir</button>
           </li>
         </ul>
       </section>
@@ -447,7 +447,7 @@
             <p class="text-zinc-100">{{ question.text }}</p>
             <form class="mt-2 flex gap-2" @submit.prevent="answer(question.id)">
               <input v-model="answers[question.id]" class="input min-w-0 flex-1" placeholder="Sua resposta…" :aria-label="`Responder ${question.id}`" data-test="answer-input" />
-              <button class="btn btn-sm btn-secondary self-center" type="submit" :disabled="busy || !(answers[question.id] ?? '').trim()" data-test="answer-send">Responder</button>
+              <button class="btn btn-secondary btn-sm self-center" type="submit" :disabled="busy || !(answers[question.id] ?? '').trim()" data-test="answer-send">Responder</button>
             </form>
           </li>
         </ul>
@@ -474,7 +474,7 @@
                 :aria-label="`Responder ${question.id}`"
                 data-test="answer-input"
               />
-              <button class="btn btn-sm btn-secondary self-center" type="submit" :disabled="busy || !(answers[question.id] ?? '').trim()" data-test="answer-send">Responder</button>
+              <button class="btn btn-secondary btn-sm self-center" type="submit" :disabled="busy || !(answers[question.id] ?? '').trim()" data-test="answer-send">Responder</button>
             </form>
           </li>
         </ul>

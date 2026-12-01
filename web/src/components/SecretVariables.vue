@@ -149,14 +149,14 @@
             Novo valor
             <input v-model="newValue" type="password" autocomplete="new-password" class="input font-mono" data-test="secret-new-value" @keydown.enter.prevent />
           </label>
-          <button type="button" class="btn btn-primary" :disabled="!newValue || busy" data-test="secret-save-value" @click="saveValue(secret.name)">Gravar valor</button>
+          <button type="button" class="btn btn-primary" :disabled="!newValue || busy" data-test="secret-save-value" @click="saveValue(secret.name)">Salvar valor</button>
         </div>
         <div v-if="editing === secret.name" class="flex flex-wrap items-end gap-2">
           <label class="field min-w-0 flex-1">
             Descrição
             <input v-model="newDescription" class="input" maxlength="300" data-test="secret-new-description" @keydown.enter.prevent />
           </label>
-          <button type="button" class="btn btn-primary" :disabled="busy" data-test="secret-save-description" @click="saveDescription(secret.name)">Gravar descrição</button>
+          <button type="button" class="btn btn-primary" :disabled="busy" data-test="secret-save-description" @click="saveDescription(secret.name)">Salvar descrição</button>
         </div>
       </li>
     </ul>
@@ -192,7 +192,7 @@
 
     <ConfirmDialog
       :open="!!removing"
-      :title="`Apagar ${removing}?`"
+      :title="`Apagar a variável ${removing}?`"
       message="O valor é descartado e não dá para recuperá-lo. Quem usa esta variável deixa de enxergá-la."
       :busy="busy"
       @confirm="confirmedRemove"

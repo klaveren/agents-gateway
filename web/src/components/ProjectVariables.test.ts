@@ -94,7 +94,7 @@ describe('ProjectVariables — projeto conectado', () => {
     input.value = 'http://localhost:5678'
     input.dispatchEvent(new Event('input'))
     await flush()
-    const gravar = [...input.parentElement!.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Gravar')!
+    const gravar = [...input.parentElement!.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Salvar')!
     gravar.click()
     await flush()
     expect(api).toHaveBeenCalledWith('/projects/logiccus/mcp-variables/n8n/N8N_API_URL', { method: 'PUT', body: { value: 'http://localhost:5678' } })

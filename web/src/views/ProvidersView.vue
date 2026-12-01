@@ -181,7 +181,7 @@
   <div v-if="!auth.isAdmin" class="grid h-full place-items-center p-6 text-center text-zinc-400">
     <div>
       <p class="font-medium text-zinc-200">Só quem administra configura os modelos.</p>
-      <RouterLink v-if="!auth.signedIn && auth.localAccounts" :to="{ path: '/login', query: { next: '/models' } }" class="mt-3 btn btn-primary">Entrar</RouterLink>
+      <RouterLink v-if="!auth.signedIn && auth.localAccounts" :to="{ path: '/login', query: { next: '/models' } }" class="btn btn-primary mt-3">Entrar</RouterLink>
     </div>
   </div>
 
@@ -353,8 +353,8 @@
           >
             Testar
           </button>
-          <button type="submit" :disabled="busy[selected.id] || !drafts[selected.id]?.trim()" class="btn btn-primary">Gravar chave</button>
-          <button v-if="selected.credential.source === 'stored'" type="button" class="btn btn-danger" @click="removingKey = selected">Remover chave</button>
+          <button type="submit" :disabled="busy[selected.id] || !drafts[selected.id]?.trim()" class="btn btn-primary">Salvar chave</button>
+          <button v-if="selected.credential.source === 'stored'" type="button" class="btn btn-danger" @click="removingKey = selected">Apagar chave</button>
         </form>
 
         <p v-if="results[selected.id]" class="text-sm" :class="results[selected.id].ok ? 'text-success-300' : 'text-rose-300'">
@@ -386,23 +386,23 @@
           >
             Gerar chave ↗
           </a>
-          <button v-if="!selected.official" type="button" class="ml-auto text-rose-300 hover:underline" @click="removingProvider = selected">Remover provedor</button>
+          <button v-if="!selected.official" type="button" class="btn btn-danger btn-sm ml-auto" @click="removingProvider = selected">Apagar provedor</button>
         </div>
       </section>
       <div v-else class="grid h-full place-items-center text-zinc-500">Escolha um provedor ou adicione um novo.</div>
       <ConfirmDialog
         :open="!!removingKey"
-        :title="`Remover a chave salva de ${removingKey?.name ?? ''}?`"
+        :title="`Apagar a chave salva de ${removingKey?.name ?? ''}?`"
         message="Sem a chave, as conversas com este provedor falham até você salvar outra."
-        action="Remover"
+        action="Apagar"
         @confirm="confirmRemoveKey"
         @cancel="removingKey = undefined"
       />
       <ConfirmDialog
         :open="!!removingProvider"
-        :title="`Remover o provedor ${removingProvider?.name ?? ''}?`"
+        :title="`Apagar o provedor ${removingProvider?.name ?? ''}?`"
         message="O provedor e a chave serão apagados. Não dá se algum agente ainda o usa."
-        action="Remover"
+        action="Apagar"
         @confirm="confirmRemoveProvider"
         @cancel="removingProvider = undefined"
       />

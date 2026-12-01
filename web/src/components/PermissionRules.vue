@@ -40,7 +40,7 @@
       <header class="flex items-baseline gap-2 border-b border-zinc-800 px-3 py-2">
         <h3 class="text-sm font-medium text-zinc-200">{{ section.label }}</h3>
         <span class="text-xs text-zinc-500">{{ section.rules.length || 'nenhuma regra' }}</span>
-        <button v-if="!readonly" type="button" class="btn btn-sm btn-ghost ml-auto" @click="add(section.category)">+ Regra</button>
+        <button v-if="!readonly" type="button" class="btn btn-ghost btn-sm ml-auto" @click="add(section.category)">Adicionar regra</button>
       </header>
       <p class="px-3 pt-2 text-xs text-zinc-500">{{ section.hint }}</p>
       <ul class="flex flex-col gap-1.5 p-3">
@@ -80,14 +80,14 @@
             @input="update(index, { note: ($event.target as HTMLInputElement).value || undefined })"
             @keydown.enter.prevent
           />
-          <button v-if="!readonly" type="button" class="btn btn-sm btn-danger" title="Remover a regra" @click="remove(index)">Remover</button>
+          <button v-if="!readonly" type="button" class="btn btn-ghost btn-sm" title="Remover a regra" @click="remove(index)">Remover</button>
           <p v-if="noEffect(rule)" class="flex w-full flex-wrap items-center gap-2 text-xs text-amber-300" data-test="rule-no-effect">
             <span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-amber-200">sem efeito</span>
             {{ noEffect(rule) }}
           </p>
           <p v-if="patternWarning(rule)" class="flex w-full flex-wrap items-center gap-2 text-xs text-amber-300">
             ⚠ {{ patternWarning(rule) }}
-            <button v-if="!readonly" type="button" class="btn btn-sm btn-ghost" @click="update(index, { pattern: fixPattern(rule.pattern) })">
+            <button v-if="!readonly" type="button" class="btn btn-ghost btn-sm" @click="update(index, { pattern: fixPattern(rule.pattern) })">
               Trocar por {{ fixPattern(rule.pattern) }}
             </button>
           </p>

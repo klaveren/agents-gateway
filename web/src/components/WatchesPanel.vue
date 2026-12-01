@@ -81,6 +81,7 @@
       :title="asking?.kind === 'timer' ? 'Desligar o despertador?' : 'Parar de vigiar?'"
       :message="`“${asking?.label ?? ''}”: o gateway para de esperar, e o agente não é avisado.`"
       :action="asking?.kind === 'timer' ? 'Desligar' : 'Parar de vigiar'"
+      tone="neutral"
       :busy="busy"
       busy-label="Parando…"
       @confirm="confirm"

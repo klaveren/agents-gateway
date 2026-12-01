@@ -84,7 +84,7 @@ const kinds = computed(() => {
     <p v-if="error" class="text-xs text-rose-300" data-test="batch-error">{{ error }}</p>
 
     <section v-if="plan.blocked.length" class="rounded-xl border border-rose-500/50 bg-rose-500/10 px-3 py-2" data-test="selection-blocked">
-      <h3 class="text-xs font-semibold tracking-wide text-rose-200 uppercase">Bloqueado: id em conflito</h3>
+      <h3 class="text-xs font-semibold tracking-wide text-rose-200 uppercase">Bloqueado: ID em conflito</h3>
       <ul class="mt-1 flex flex-col gap-0.5 text-xs text-rose-50">
         <li v-for="line in plan.blocked" :key="line">{{ line }}</li>
       </ul>
@@ -136,7 +136,7 @@ const kinds = computed(() => {
     </section>
 
     <section v-if="changedIds.length" class="flex flex-col gap-1" data-test="selection-id-map">
-      <h3 class="text-xs font-medium text-zinc-500">Mapa de ids ({{ plan.idMap.length }}{{ plan.prefix ? `, prefixo ${plan.prefix}` : ', sem prefixo' }})</h3>
+      <h3 class="text-xs font-medium text-zinc-500">Mapa de IDs ({{ plan.idMap.length }}{{ plan.prefix ? `, prefixo ${plan.prefix}` : ', sem prefixo' }})</h3>
       <table class="w-full text-left text-xs">
         <tbody class="divide-y divide-zinc-800">
           <tr v-for="entry in changedIds" :key="entry.key" :class="entry.state === 'conflict' || entry.state === 'duplicate' ? 'text-rose-200' : 'text-zinc-300'">

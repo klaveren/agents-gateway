@@ -334,16 +334,16 @@ describe('NotificationsView', () => {
     expect(dialog()?.textContent).toContain('Ligar só nesta máquina: agent:zeus')
   })
 
-  it('vencidos: "Descartar todos" lista e descarta cada um', async () => {
+  it('vencidos: "Recusar todos" lista e recusa cada um', async () => {
     all = [request('e1', { status: 'expired' }), request('e2', { status: 'expired', createdAt: '2026-11-01T12:00:00Z' }), request('a1')]
     const host = await mount(NotificationsView)
     await click(host.querySelector('[data-test="tab-expired"]'))
     await click(host.querySelector('[data-test="discard-all"]'))
-    expect(dialog()?.textContent).toContain('Descartar 2 pedidos?')
+    expect(dialog()?.textContent).toContain('Recusar 2 pedidos?')
     expect(listed()).toEqual(['e1', 'e2'])
     await confirmDialog()
     expect(order).toEqual(['reject:e1', 'reject:e2'])
-    expect(host.querySelector('[data-test="bulk-outcome"]')?.textContent?.trim()).toBe('2 descartados.')
+    expect(host.querySelector('[data-test="bulk-outcome"]')?.textContent?.trim()).toBe('2 recusados.')
     expect(item(host, 'a1')).toBeTruthy()
   })
 

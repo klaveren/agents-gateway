@@ -93,7 +93,7 @@ describe('PermissionRequests (Pedidos pendentes)', () => {
     expect(host.querySelector('[data-test="request-reason"]')?.textContent).toBe('rodar os testes')
     expect(host.querySelector('[data-test="request-conversation"]')?.getAttribute('href')).toBe('/c/c-42')
     expect(host.textContent).toContain('Acrescentar: permitir terminal "npm test"')
-    expect(host.textContent).toContain('Tirar: negar terminal "git push *"')
+    expect(host.textContent).toContain('Remover: negar terminal "git push *"')
     const submit = host.querySelector<HTMLButtonElement>('[data-test="widening-submit"]')!
     expect(submit.disabled).toBe(true)
     const [first] = host.querySelectorAll<HTMLInputElement>('[data-test="widening-confirm"] input[type="checkbox"]')
@@ -129,7 +129,7 @@ describe('PermissionRequests (Pedidos pendentes)', () => {
     expect(host.textContent).toContain('mudaram desde o pedido')
   })
 
-  it('recusar não pede caixa marcada; o vencido só se descarta', async () => {
+  it('recusar não pede caixa marcada; o vencido também se recusa', async () => {
     const host = await mount({ agentId: 'theo' })
     await click(host.querySelector('[data-test="widening-cancel"]'))
     expect(vi.mocked(api)).toHaveBeenCalledWith('/permission-requests/pr-1/reject', { method: 'POST', body: {} })

@@ -99,7 +99,7 @@ watch(
   <div v-else class="h-full overflow-y-auto px-4 py-5">
     <section class="mx-auto flex max-w-3xl flex-col gap-4">
       <header class="flex flex-wrap items-center gap-3">
-        <h1 class="text-xl font-semibold">Rules</h1>
+        <h1 class="text-xl font-semibold">Regras</h1>
         <BuildTabs kind="rule" active="list" />
         <div class="ml-auto flex gap-1.5" role="group" aria-label="Escopo">
           <button v-if="projects.current" type="button" class="chip" :class="{ on: scope === projects.current }" @click="scope = projects.current!">
@@ -116,11 +116,11 @@ watch(
       <HistoryTabs v-model="tab" edit-label="Regras" />
       <RulesEditor v-if="tab === 'edit'" :key="scope" :scope="scope" :show-globals="scope !== GLOBAL_SCOPE" :readonly="readonly" />
       <template v-else>
-        <p v-if="!ruleOptions.length" class="text-sm text-zinc-500">Nenhuma rule em {{ label }} ainda.</p>
+        <p v-if="!ruleOptions.length" class="text-sm text-zinc-500">Nenhuma regra em {{ label }} ainda.</p>
         <template v-else>
           <label class="flex items-center gap-2 text-sm text-zinc-300">
             Rule
-            <select v-model="historyRule" class="input w-auto py-1.5 text-sm" aria-label="Rule">
+            <select v-model="historyRule" class="input w-auto py-1.5 text-sm" aria-label="Regra">
               <option v-for="option in ruleOptions" :key="option.id" :value="option.id">{{ option.label }}</option>
             </select>
           </label>

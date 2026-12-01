@@ -100,7 +100,7 @@ function describe(failure: unknown): string {
 
     <p v-if="error" class="text-sm text-rose-300">{{ error }}</p>
     <p v-if="!loading && !available.length" class="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-sm text-zinc-500">
-      Nenhuma Spec ainda. <RouterLink to="/specs/new" class="text-emerald-400 underline underline-offset-2">Criar Spec</RouterLink>.
+      Nenhuma Spec ainda. <RouterLink to="/specs/new" class="text-emerald-400 underline underline-offset-2">Nova Spec</RouterLink>.
     </p>
 
     <ul v-if="available.length" class="flex flex-col divide-y divide-zinc-800 rounded-xl border border-zinc-800">

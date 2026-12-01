@@ -73,12 +73,12 @@ describe('ServersView — os servidores do app do Mac', () => {
     expect(test('servers-form')).toBeNull()
   })
 
-  it('lista Este Mac (fixo, sem Remover) e os cadastrados com o endereço; o que está na janela não tem Abrir', async () => {
+  it('lista Este Mac (fixo, sem Apagar) e os cadastrados com o endereço; o que está na janela não tem Abrir', async () => {
     const post = install()
     await mount()
     expect(rows().map(read)).toEqual([
       ['Este Mac', 'aberto', 'O gateway que o app sobe neste Mac.'],
-      ['Servidor 4', 'https://quatro.exemplo.com', 'Abrir', 'Remover'],
+      ['Servidor 4', 'https://quatro.exemplo.com', 'Abrir', 'Apagar'],
     ])
 
     button(rows()[1], 'Abrir')!.click()
@@ -111,16 +111,16 @@ describe('ServersView — os servidores do app do Mac', () => {
     expect(rows()).toHaveLength(2)
   })
 
-  it('Remover pede confirmação na tela e só então tira da lista', async () => {
+  it('Apagar pede confirmação na tela e só então tira da lista', async () => {
     const post = install()
     await mount()
-    button(rows()[1], 'Remover')!.click()
+    button(rows()[1], 'Apagar')!.click()
     await flush()
     const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]')!
-    expect(dialog.textContent).toContain('Remover “Servidor 4”?')
+    expect(dialog.textContent).toContain('Apagar o servidor "Servidor 4"?')
     expect(post).toHaveBeenCalledTimes(1)
 
-    button(dialog, 'Remover')!.click()
+    button(dialog, 'Apagar')!.click()
     await flush()
     expect(post).toHaveBeenLastCalledWith({ op: 'remove', id: 's4' })
     expect(rows()).toHaveLength(1)

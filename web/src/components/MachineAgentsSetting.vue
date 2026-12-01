@@ -47,8 +47,8 @@
         {{ locked ? 'Travado pelo deploy' : on ? 'Permitidos' : 'Desligados' }}
       </span>
       <template v-if="!locked">
-        <button v-if="on" type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="machine-agents-off" @click="set(false)">Desligar</button>
-        <button v-else type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="machine-agents-on" @click="confirming = true">Permitir</button>
+        <button v-if="on" type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="machine-agents-off" @click="set(false)">Desligar</button>
+        <button v-else type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="machine-agents-on" @click="confirming = true">Permitir</button>
       </template>
     </div>
     <p class="text-xs text-zinc-400">
@@ -67,6 +67,7 @@
       :open="confirming"
       title="Permitir agentes de máquina?"
       message="Quem administra um projeto passa a poder marcar agentes que rodam fora do cerco do projeto, com tudo o que o usuário do gateway lê e grava nesta máquina. Os dados do gateway e os segredos seguem fechados."
+      tone="neutral"
       action="Permitir"
       :busy="busy"
       @confirm="set(true)"

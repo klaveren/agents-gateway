@@ -170,7 +170,7 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
       <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-500">Nenhum agendamento ainda.</li>
     </ul>
     <ListPager v-model="schedulePage.page.value" :pages="schedulePage.pages.value" :total="schedulePage.total.value" :size="schedulePage.size" />
-    <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openSchedule('')">+ Novo agendamento</button>
+    <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openSchedule('')">Novo agendamento</button>
 
     <div v-if="editing" class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3">
       <h3 class="text-sm font-medium text-zinc-200">{{ selected ? `Agendamento ${selected.name}` : 'Novo agendamento' }}</h3>

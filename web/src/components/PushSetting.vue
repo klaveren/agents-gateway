@@ -106,21 +106,21 @@
         />
         <small class="text-xs text-zinc-500">Um e-mail (ou endereço https) que a Apple e o Google usam se precisarem falar com quem manda os avisos.</small>
       </label>
-      <button type="submit" class="btn btn-sm btn-secondary" :disabled="busy" data-test="push-contact-save">Salvar contato</button>
+      <button type="submit" class="btn btn-secondary btn-sm" :disabled="busy" data-test="push-contact-save">Salvar contato</button>
     </form>
 
     <div v-if="config" class="flex flex-col gap-1 text-sm text-zinc-300">
       Chave pública
       <div class="flex items-center gap-2">
         <code class="min-w-0 flex-1 truncate rounded-lg bg-zinc-950 px-3 py-2 text-xs text-zinc-400" data-test="push-public-key">{{ config.publicKey }}</code>
-        <button type="button" class="btn btn-sm btn-ghost" @click="copy">{{ copied ? 'Copiada' : 'Copiar' }}</button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="copy">{{ copied ? 'Copiada' : 'Copiar' }}</button>
       </div>
       <small class="text-xs text-zinc-500">A chave privada fica cifrada no servidor e não aparece aqui.</small>
     </div>
 
     <div class="flex flex-wrap gap-2">
-      <button type="button" class="btn btn-sm btn-ghost" :disabled="busy" data-test="push-import" @click="importing = !importing">Usar minhas chaves</button>
-      <button type="button" class="btn btn-sm btn-ghost" :disabled="busy" data-test="push-rotate" @click="confirmRotate = true">Gerar chaves novas</button>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" data-test="push-import" @click="importing = !importing">Usar minhas chaves</button>
+      <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" data-test="push-rotate" @click="confirmRotate = true">Gerar chaves novas</button>
     </div>
 
     <form v-if="importing" class="flex flex-col gap-2 rounded-xl border border-zinc-800 p-3" data-test="push-import-form" @submit.prevent="saveKeys">
@@ -134,8 +134,8 @@
       </label>
       <small class="text-xs text-amber-300">Trocar as chaves desliga o aviso em todos os aparelhos: cada pessoa liga de novo em Mensagens.</small>
       <div class="flex gap-2">
-        <button type="submit" class="btn btn-sm btn-secondary" :disabled="busy || !publicKey.trim() || !privateKey.trim()" data-test="push-import-save">Trocar as chaves</button>
-        <button type="button" class="btn btn-sm btn-ghost" @click="importing = false">Cancelar</button>
+        <button type="submit" class="btn btn-secondary btn-sm" :disabled="busy || !publicKey.trim() || !privateKey.trim()" data-test="push-import-save">Trocar as chaves</button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="importing = false">Cancelar</button>
       </div>
     </form>
 
@@ -145,6 +145,7 @@
       :open="confirmRotate"
       title="Gerar chaves novas?"
       message="O aviso no celular para em todos os aparelhos até cada pessoa ligar de novo em Mensagens. Use se a chave privada vazou."
+      tone="neutral"
       action="Gerar"
       :busy="busy"
       @confirm="rotate"

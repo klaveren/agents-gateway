@@ -110,7 +110,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <strong class="text-emerald-200">Atualizado: v{{ connection.lastUpdate.from }} → v{{ connection.lastUpdate.to }}</strong>
         <span class="text-xs text-zinc-400">{{ fullTime(connection.lastUpdate.at) }}</span>
-        <button type="button" class="btn btn-sm btn-ghost ml-auto" @click="seen">Ok</button>
+        <button type="button" class="btn btn-ghost btn-sm ml-auto" @click="seen">Ok</button>
       </div>
       <ul class="flex flex-col gap-0.5 text-xs text-zinc-300">
         <li v-for="change in connection.lastUpdate.changes" :key="`${change.kind}/${change.id}`">{{ changeLabel(change) }}</li>
@@ -122,7 +122,7 @@
     <div v-if="connection.updateAvailable" class="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3" data-test="connection-update">
       <div class="flex flex-wrap items-center gap-2">
         <strong class="text-amber-200">Atualização disponível: v{{ connection.syncedVersion }} → v{{ connection.latestVersion }}</strong>
-        <button type="button" class="btn btn-sm btn-primary ml-auto" :disabled="!!busy" @click="update">{{ busy === 'sync' ? 'Atualizando…' : 'Atualizar' }}</button>
+        <button type="button" class="btn btn-primary btn-sm ml-auto" :disabled="!!busy" @click="update">{{ busy === 'sync' ? 'Atualizando…' : 'Atualizar' }}</button>
       </div>
       <ul class="flex flex-col gap-0.5 text-xs text-zinc-300">
         <li v-for="change in connection.changes" :key="`${change.kind}/${change.id}`">{{ changeLabel(change) }}</li>
@@ -136,7 +136,7 @@
     <details v-if="connection.skipped.length" class="text-xs">
       <summary class="cursor-pointer text-amber-300">{{ connection.skipped.length }} item(ns) da origem não entraram aqui</summary>
       <!-- Sem versão nova, a mesma versão de novo: o que mudou foi aqui (um modelo ligado, uma variável preenchida). -->
-      <button v-if="!connection.updateAvailable" type="button" class="btn btn-sm btn-secondary mt-1" :disabled="!!busy" @click="update">
+      <button v-if="!connection.updateAvailable" type="button" class="btn btn-secondary btn-sm mt-1" :disabled="!!busy" @click="update">
         {{ busy === 'sync' ? 'Tentando…' : 'Tentar de novo' }}
       </button>
       <ul class="mt-1 flex flex-col gap-0.5 text-zinc-400">
@@ -153,14 +153,14 @@
         Novo token de conexão
         <input v-model="token" required type="password" autocomplete="off" class="h-9 rounded-lg border border-zinc-800 bg-zinc-950 px-3 font-mono text-sm" placeholder="agc_…" />
       </label>
-      <button type="submit" class="btn btn-sm btn-primary" :disabled="!!busy">Trocar</button>
-      <button type="button" class="btn btn-sm btn-ghost" @click="askingToken = false">Cancelar</button>
+      <button type="submit" class="btn btn-primary btn-sm" :disabled="!!busy">Trocar</button>
+      <button type="button" class="btn btn-ghost btn-sm" @click="askingToken = false">Cancelar</button>
     </form>
 
     <div class="flex flex-wrap gap-2">
-      <button type="button" class="btn btn-sm btn-secondary" :disabled="!!busy" @click="check">{{ busy === 'check' ? 'Conferindo…' : 'Conferir agora' }}</button>
-      <button v-if="!askingToken" type="button" class="btn btn-sm btn-secondary" @click="askingToken = true">Trocar token</button>
-      <button type="button" class="btn btn-sm btn-danger ml-auto" @click="disconnecting = true">Desconectar</button>
+      <button type="button" class="btn btn-secondary btn-sm" :disabled="!!busy" @click="check">{{ busy === 'check' ? 'Conferindo…' : 'Conferir agora' }}</button>
+      <button v-if="!askingToken" type="button" class="btn btn-secondary btn-sm" @click="askingToken = true">Trocar token</button>
+      <button type="button" class="btn btn-danger btn-sm ml-auto" @click="disconnecting = true">Desconectar</button>
     </div>
     <p v-if="note" class="text-xs text-success-300">{{ note }}</p>
     <p v-if="error" class="text-xs text-rose-300">{{ error }}</p>

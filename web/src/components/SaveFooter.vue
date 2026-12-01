@@ -2,7 +2,7 @@
   /**
    * O RODAPÉ DE SALVAR de uma tela: um botão só, que diz o que grava ("Salvar projeto"), preso embaixo e à vista por mais
    * longa que seja a tela. ⚖️ O padrão do app: um salvar por tela, sempre aqui; o que grava na hora usa verbo próprio
-   * ("Adicionar", "Gravar valor"), nunca "Salvar". O slot põe ações ao lado (Cancelar, Duplicar); `#end`, à direita (Apagar).
+   * ("Adicionar", "Salvar valor") — o "Salvar" sozinho é só o do rodapé. O slot põe ações ao lado (Cancelar, Duplicar); `#end`, à direita (Apagar).
    * `pending`: há mudança não salva (o aviso aparece ao lado do botão).
    */
   withDefaults(defineProps<{ label: string; busy?: boolean; disabled?: boolean; pending?: boolean; submit?: boolean }>(), { busy: false, disabled: false, pending: false, submit: false })

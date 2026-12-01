@@ -50,7 +50,7 @@
       await providers.createForProject(props.projectId, { kind: kind.value, ...(key.value.trim() ? { key: key.value.trim() } : {}) })
       kind.value = ''
       key.value = ''
-      return 'Provider do projeto criado. Atualize a lista de modelos e ligue os que o projeto vai usar.'
+      return 'Provedor do projeto criado. Atualize a lista de modelos e ligue os que o projeto vai usar.'
     })
 
   const saveKey = (id: string) =>
@@ -65,14 +65,14 @@
   async function remove() {
     const id = removing.value
     removing.value = undefined
-    if (id) await run(async () => (await providers.remove(id), 'Provider do projeto apagado.'))
+    if (id) await run(async () => (await providers.remove(id), 'Provedor do projeto apagado.'))
   }
 </script>
 
 <template>
   <section class="flex flex-col gap-3" data-test="project-providers">
     <h3 class="text-sm font-medium text-zinc-200">
-      Providers do projeto
+      Provedores do projeto
       <span class="text-xs font-normal text-zinc-500">(chave do projeto)</span>
     </h3>
     <p class="text-xs text-zinc-500">A chave é do projeto e paga as conversas dele. Só roda neste projeto; os modelos dele valem para os papéis conforme a lista de cada um.</p>
@@ -92,17 +92,17 @@
           autocomplete="off"
           class="h-9 min-w-0 flex-1 rounded-lg bg-zinc-950 px-3 font-mono text-sm text-zinc-100 ring-1 ring-zinc-800"
           :placeholder="provider.credential.configured ? 'Trocar a chave' : 'Colar a chave'"
-          aria-label="Chave do provider"
+          aria-label="Chave do provedor"
         />
-        <button type="submit" class="btn btn-sm btn-secondary" :disabled="busy || !keys[provider.id]?.trim()">Salvar chave</button>
-        <button type="button" class="btn btn-sm btn-danger" :disabled="busy" @click="removing = provider.id">Apagar</button>
+        <button type="submit" class="btn btn-secondary btn-sm" :disabled="busy || !keys[provider.id]?.trim()">Salvar chave</button>
+        <button type="button" class="btn btn-danger btn-sm" :disabled="busy" @click="removing = provider.id">Apagar</button>
       </form>
       <ProviderModels :provider="provider" />
     </div>
 
     <form v-if="free.length" class="flex flex-wrap items-center gap-2" data-test="project-provider-add" @submit.prevent="add">
       <select v-model="kind" class="h-9 rounded-lg bg-zinc-800 px-2 text-sm text-zinc-100" aria-label="Provedor">
-        <option value="">Acrescentar provider…</option>
+        <option value="">Adicionar provedor…</option>
         <option v-for="item in free" :key="item.id" :value="item.id">{{ item.label }}</option>
       </select>
       <input
@@ -111,17 +111,17 @@
         autocomplete="off"
         class="h-9 min-w-0 flex-1 rounded-lg bg-zinc-950 px-3 font-mono text-sm text-zinc-100 ring-1 ring-zinc-800"
         placeholder="Chave (opcional agora)"
-        aria-label="Chave do novo provider"
+        aria-label="Chave do novo provedor"
       />
-      <button type="submit" class="btn btn-sm btn-primary" :disabled="busy || !kind">Acrescentar</button>
+      <button type="submit" class="btn btn-primary btn-sm" :disabled="busy || !kind">Adicionar</button>
     </form>
 
     <p v-if="note" class="text-sm text-success-300">{{ note }}</p>
     <p v-if="error" class="text-sm text-rose-300">{{ error }}</p>
     <ConfirmDialog
       :open="!!removing"
-      title="Apagar o provider do projeto?"
-      message="A chave sai junto. Agente que usa este provider precisa trocar antes (o servidor recusa e diz quais)."
+      title="Apagar o provedor do projeto?"
+      message="A chave sai junto. Agente que usa este provedor precisa trocar antes (o servidor recusa e diz quais)."
       action="Apagar"
       @confirm="remove"
       @cancel="removing = undefined"

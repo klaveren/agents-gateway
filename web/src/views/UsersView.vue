@@ -99,11 +99,11 @@ function askRole(user: IUser) {
   pending.value = {
     user,
     change: { role: toAdmin ? 'admin' : 'member' },
-    title: toAdmin ? `Tornar ${user.name} administrador?` : `Tirar o administrador de ${user.name}?`,
+    title: toAdmin ? `Tornar ${user.name} administrador?` : `Remover o administrador de ${user.name}?`,
     message: toAdmin
       ? 'Administrador cria agentes, vê todas as conversas e muda a configuração.'
       : 'Ele sai agora e volta como membro.',
-    action: toAdmin ? 'Tornar administrador' : 'Tirar administrador',
+    action: toAdmin ? 'Tornar administrador' : 'Remover administrador',
   }
 }
 
@@ -176,7 +176,7 @@ async function doReset() {
   <div v-if="!auth.isAdmin" class="grid h-full place-items-center p-6 text-center text-zinc-400">
     <div>
       <p class="font-medium text-zinc-200">Só quem administra gerencia usuários.</p>
-      <RouterLink v-if="!auth.signedIn" :to="{ path: '/login', query: { next: '/users' } }" class="mt-3 btn btn-primary">Entrar</RouterLink>
+      <RouterLink v-if="!auth.signedIn" :to="{ path: '/login', query: { next: '/users' } }" class="btn btn-primary mt-3">Entrar</RouterLink>
     </div>
   </div>
 
@@ -279,12 +279,13 @@ async function doReset() {
         :open="!!ending"
         :title="`Encerrar as sessões de ${ending?.name ?? ''}?`"
         :message="ending?.id === auth.user?.id ? 'Inclui a sua sessão neste navegador: você vai precisar entrar de novo.' : 'A pessoa sai de todos os aparelhos. A senha não muda.'"
+        tone="neutral"
         action="Encerrar"
         :busy="endingBusy"
         @confirm="endSessions"
         @cancel="ending = undefined"
       />
-      <ConfirmDialog :open="!!pending" :title="pending?.title ?? ''" :message="pending?.message" :action="pending?.action" :busy="applying" @confirm="apply" @cancel="pending = undefined" />
+      <ConfirmDialog :open="!!pending" tone="neutral" :title="pending?.title ?? ''" :message="pending?.message" :action="pending?.action" :busy="applying" @confirm="apply" @cancel="pending = undefined" />
 
       <Teleport to="body">
         <div v-if="resetting" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" @click.self="resetting = undefined">

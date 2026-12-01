@@ -80,8 +80,8 @@
         />
       </label>
       <div class="flex gap-2">
-        <button type="submit" class="btn btn-sm btn-primary" :disabled="busy === item.id" data-test="host-approval-approve">Aprovar e rodar</button>
-        <button type="button" class="btn btn-sm btn-secondary" :disabled="busy === item.id" data-test="host-approval-reject" @click="answer(item, false)">Recusar</button>
+        <button type="submit" class="btn btn-primary btn-sm" :disabled="busy === item.id" data-test="host-approval-approve">Aprovar e rodar</button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy === item.id" data-test="host-approval-reject" @click="answer(item, false)">Recusar</button>
       </div>
     </form>
     <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>

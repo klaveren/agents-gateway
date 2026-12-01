@@ -39,8 +39,8 @@
       <span class="rounded-full px-2 py-0.5 text-xs" :class="on ? 'bg-amber-500/20 text-amber-200' : 'bg-zinc-800 text-zinc-300'" data-test="gateway-reach-state">
         {{ on ? 'Permitido' : 'Desligado' }}
       </span>
-      <button v-if="on" type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="gateway-reach-off" @click="set(false)">Desligar</button>
-      <button v-else type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="gateway-reach-on" @click="confirming = true">Permitir</button>
+      <button v-if="on" type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="gateway-reach-off" @click="set(false)">Desligar</button>
+      <button v-else type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="gateway-reach-on" @click="confirming = true">Permitir</button>
     </div>
     <p class="text-xs text-zinc-400">
       Desligado (o padrão), os comandos dos agentes, e os processos que eles sobem, não alcançam a porta HTTP deste gateway, nem com regra de rede. Ligado, ela passa a valer como
@@ -54,6 +54,7 @@
       :open="confirming"
       title="Permitir que agentes alcancem a API deste gateway?"
       message="Com uma regra de rede exata para a porta deste gateway, o agente e os processos que ele sobe passam a chamar a API daqui com o token que tiverem. A porta do portão de rede segue fechada."
+      tone="neutral"
       action="Permitir"
       :busy="busy"
       @confirm="set(true)"

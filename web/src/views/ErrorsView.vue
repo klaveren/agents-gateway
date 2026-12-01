@@ -209,7 +209,7 @@
               >
                 {{ item.message }}
               </button>
-              <button class="btn btn-secondary shrink-0 !px-2 !py-0.5 text-xs" aria-label="Copiar a mensagem" @click="copy(key, item.message)">
+              <button class="btn btn-secondary btn-sm shrink-0" aria-label="Copiar a mensagem" @click="copy(key, item.message)">
                 {{ copied === key ? 'Copiado' : 'Copiar' }}
               </button>
             </div>

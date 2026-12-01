@@ -171,13 +171,13 @@ const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024)
       <button type="button" class="btn btn-secondary btn-sm mb-0.5" :disabled="busy" data-test="files-new" @click="create">Novo arquivo</button>
     </div>
 
-    <p v-if="!draft.length" class="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-sm text-zinc-500">Nenhum arquivo.</p>
+    <p v-if="!draft.length" class="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-sm text-zinc-500">Nenhum arquivo ainda.</p>
     <ul v-else class="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-sm" data-test="files-list">
       <li v-for="(file, index) in draft" :key="index" class="flex flex-wrap items-center gap-2 px-3 py-2" data-test="file-row">
         <input v-model="file.path" class="input min-w-0 flex-1 font-mono text-xs" :aria-label="`Caminho de ${file.path}`" data-test="file-path" />
         <span class="text-xs text-zinc-500 tabular-nums">{{ size(file.bytes) }}</span>
         <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" data-test="file-edit" @click="edit(index)">Editar</button>
-        <button type="button" class="btn btn-ghost btn-sm text-rose-300" :disabled="busy" data-test="file-remove" @click="remove(index)">Remover</button>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" data-test="file-remove" @click="remove(index)">Remover</button>
         <small v-if="issues[index]" class="basis-full text-xs text-rose-300" data-test="file-issue">{{ issues[index] }}</small>
       </li>
     </ul>
