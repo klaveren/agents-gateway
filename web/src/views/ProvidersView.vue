@@ -7,7 +7,8 @@
   import ProviderModels from '@/components/ProviderModels.vue'
   import SubscriptionLogin from '@/components/SubscriptionLogin.vue'
   import Icon from '@/components/Icon.vue'
-  import ListFilter from '@/components/ListFilter.vue'
+  import ListPane from '@/components/list/ListPane.vue'
+  import ListRow from '@/components/list/ListRow.vue'
   import { countLabel, filterList, sortByName } from '@/lib/listFilter'
   import { ApiError } from '@/lib/api'
   import { fullTime } from '@/lib/format'
@@ -187,31 +188,30 @@
 
   <MasterDetail v-else :open="!!id || adding" back-to="/models" back-label="Provedores" :title="adding ? 'Novo provedor' : selected?.name">
     <template #list>
-      <header class="flex items-center gap-2 px-4 pt-4 pb-1">
-        <h1 class="text-xl font-semibold">Provedores</h1>
-        <span class="text-sm text-zinc-500" data-test="list-count">{{ countLabel(shownProviders.length, providers.list.length) }}</span>
-        <RouterLink
-          to="/models/new"
-          class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
-          title="Adicionar provedor"
-        >
-          <Icon name="plus" class="h-5 w-5" />
-        </RouterLink>
-      </header>
-      <p class="px-4 pb-3 text-xs text-zinc-500">Provedores oficiais e APIs compatíveis com OpenAI ou Anthropic.</p>
-      <ListFilter v-model:query="query" placeholder="Buscar provedor…" />
-      <p v-if="loadError" class="px-4 text-sm text-rose-300">{{ loadError }}</p>
-      <RouterLink
-        v-for="provider in shownProviders"
-        :key="provider.id"
-        :to="`/models/${provider.id}`"
-        class="mx-2 flex items-center gap-3 rounded-xl px-3 py-2"
-        :class="[provider.id === id ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60', { 'opacity-60': !provider.enabled }]"
+      <ListPane
+        v-model="query"
+        title="Provedores"
+        :count="countLabel(shownProviders.length, providers.list.length)"
+        create-to="/models/new"
+        create-title="Adicionar provedor"
+        description="Provedores oficiais e APIs compatíveis com OpenAI ou Anthropic."
+        search-placeholder="Buscar provedor…"
       >
-        <AgentAvatar :name="provider.name" :provider="provider.id" size="sm" />
-        <span class="min-w-0 flex-1">
-          <span class="flex min-w-0 items-center gap-1.5">
-            <span class="truncate text-sm font-medium">{{ provider.name }}</span>
+        <template #notices>
+          <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
+        </template>
+        <ListRow
+          v-for="provider in shownProviders"
+          :key="provider.id"
+          :row-id="provider.id"
+          :to="`/models/${provider.id}`"
+          :title="provider.name"
+          :active="provider.id === id"
+          :avatar-name="provider.name"
+          :avatar-provider="provider.id"
+          :class="{ 'opacity-60': !provider.enabled }"
+        >
+          <template #title-extra>
             <span
               class="max-w-[50%] shrink-0 truncate rounded-full px-1.5 text-[10px]"
               :class="scopeOf(provider).project ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'"
@@ -220,17 +220,19 @@
             >
               {{ scopeOf(provider).label }}
             </span>
-          </span>
-          <span class="block truncate text-xs" :class="provider.enabled && !provider.credential.configured && !provider.subscription ? 'text-amber-300' : 'text-zinc-500'">
-            {{ rowStatus(provider) }}
-          </span>
-        </span>
-        <span
-          class="h-2 w-2 shrink-0 rounded-full"
-          :class="provider.enabled && (provider.credential.configured || provider.subscription) ? 'bg-success-400' : 'bg-zinc-600'"
-          :title="provider.enabled ? 'Ligado' : 'Desligado'"
-        />
-      </RouterLink>
+          </template>
+          <template #preview>
+            <span :class="provider.enabled && !provider.credential.configured && !provider.subscription ? 'text-amber-300' : ''">{{ rowStatus(provider) }}</span>
+          </template>
+          <template #trailing>
+            <span
+              class="h-2 w-2 shrink-0 rounded-full"
+              :class="provider.enabled && (provider.credential.configured || provider.subscription) ? 'bg-success-400' : 'bg-zinc-600'"
+              :title="provider.enabled ? 'Ligado' : 'Desligado'"
+            />
+          </template>
+        </ListRow>
+      </ListPane>
     </template>
 
     <template #detail>

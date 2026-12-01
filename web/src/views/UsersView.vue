@@ -3,7 +3,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Icon from '@/components/Icon.vue'
-import ListFilter from '@/components/ListFilter.vue'
+import ListPane from '@/components/list/ListPane.vue'
+import ListRow from '@/components/list/ListRow.vue'
 import { countLabel, filterList, sortByName } from '@/lib/listFilter'
 import MasterDetail from '@/components/MasterDetail.vue'
 import { ApiError } from '@/lib/api'
@@ -182,29 +183,38 @@ async function doReset() {
 
   <MasterDetail v-else :open="!!id || creating" back-to="/users" back-label="Usuários" :title="creating ? 'Novo usuário' : selected?.name">
     <template #list>
-      <header class="flex items-center gap-2 px-4 pt-4 pb-3">
-        <h1 class="text-xl font-semibold">Usuários</h1>
-        <span class="text-sm text-zinc-500" data-test="list-count">{{ countLabel(shownUsers.length, users.list.length) }}</span>
-        <RouterLink to="/users/new" class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400" title="Novo usuário"><Icon name="plus" class="h-5 w-5" /></RouterLink>
-      </header>
-      <ListFilter v-model:query="query" placeholder="Buscar por nome ou e-mail…" />
-      <p v-if="loadError" class="px-4 text-sm text-rose-300">{{ loadError }}</p>
-      <RouterLink
-        v-for="user in shownUsers"
-        :key="user.id"
-        :to="`/users/${user.id}`"
-        class="mx-2 flex items-center gap-3 rounded-xl px-3 py-2"
-        :class="[user.id === id ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60', { 'opacity-60': user.disabled }]"
+      <ListPane
+        v-model="query"
+        title="Usuários"
+        :count="countLabel(shownUsers.length, users.list.length)"
+        create-to="/users/new"
+        create-title="Novo usuário"
+        search-placeholder="Buscar por nome ou e-mail…"
       >
-        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-semibold" :class="user.role === 'admin' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-300'">{{ initials(user.name) }}</span>
-        <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-1.5">
-            <span class="truncate text-sm font-medium">{{ user.name }}</span>
-            <span v-if="user.id === auth.user?.id" class="shrink-0 rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400">você</span>
-          </span>
-          <span class="block truncate text-xs text-zinc-500">{{ user.role === 'admin' ? 'administrador' : 'membro' }}{{ user.disabled ? ' · desativada' : '' }} · {{ user.email }}</span>
-        </span>
-      </RouterLink>
+        <template #notices>
+          <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
+        </template>
+        <ListRow
+          v-for="user in shownUsers"
+          :key="user.id"
+          :row-id="user.id"
+          :to="`/users/${user.id}`"
+          :title="user.name"
+          :active="user.id === id"
+          :class="{ 'opacity-60': user.disabled }"
+        >
+          <template #avatar>
+            <span
+              class="grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-semibold"
+              :class="user.role === 'admin' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-300'"
+            >
+              {{ initials(user.name) }}
+            </span>
+          </template>
+          <template #title-extra><span v-if="user.id === auth.user?.id" class="shrink-0 rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400">você</span></template>
+          <template #preview>{{ user.role === 'admin' ? 'administrador' : 'membro' }}{{ user.disabled ? ' · desativada' : '' }} · {{ user.email }}</template>
+        </ListRow>
+      </ListPane>
     </template>
 
     <template #detail>

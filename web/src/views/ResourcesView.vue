@@ -6,7 +6,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Icon from '@/components/Icon.vue'
-import ListFilter from '@/components/ListFilter.vue'
+import ListEmpty from '@/components/list/ListEmpty.vue'
+import ListPane from '@/components/list/ListPane.vue'
+import ListRow from '@/components/list/ListRow.vue'
 import TagChips from '@/components/TagChips.vue'
 import TagsInput from '@/components/TagsInput.vue'
 import { countLabel, filterList, sameTags, sortByName, tagNames } from '@/lib/listFilter'
@@ -390,30 +392,52 @@ function onInvalid(event: Event) {
 
   <MasterDetail v-else :open="!!id || adding" :back-to="info.base" :back-label="info.title" :title="adding ? `${g.nova} ${info.one}` : loaded?.id">
     <template #list>
-      <header class="flex items-center gap-2 px-4 pt-4 pb-3">
-        <h1 class="text-xl font-semibold">{{ info.title }}</h1>
-        <span class="text-sm text-zinc-500" data-test="list-count">{{ countLabel(list.length, all.length) }}</span>
-        <RouterLink v-if="!connections.originOf(projects.current)" :to="`${info.base}/new`" class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400" :title="`${g.nova} ${info.one}`"><Icon name="plus" class="h-5 w-5" /></RouterLink>
-      </header>
-      <BuildTabs :kind="kind" active="list" class="px-3 pb-2" />
-      <!-- ⚖️ Sem seletor de projeto aqui: a lista segue o projeto escolhido no topo (e traz os globais junto). -->
-      <p class="px-4 pb-2 text-xs text-zinc-500" data-test="scope-caption">
-        {{ scope === GLOBAL_SCOPE ? 'Mostrando os globais (nenhum projeto escolhido no topo).' : `Mostrando ${scopeLabel(scope, projects.list)} e os globais.` }}
-      </p>
-      <p v-if="loadError" class="px-4 text-sm text-rose-300">{{ loadError }}</p>
-      <ListFilter v-if="all.length" v-model:query="query" v-model:tag="tag" :placeholder="`Buscar ${info.one}…`" :items="all" />
-      <p v-if="!loadError && all.length && !list.length" class="px-4 py-2 text-sm text-zinc-500">{{ g.nenhuma }} {{ info.one }} com essa busca.</p>
-      <p v-else-if="!loadError && !all.length" class="px-4 py-2 text-sm text-zinc-500">{{ g.nenhuma }} {{ info.one }} em {{ scopeLabel(scope, projects.list) }}.</p>
-      <RouterLink v-for="resource in list" :key="resource.id" :to="`${info.base}/${resource.id}`" class="mx-2 block rounded-xl px-3 py-2" :class="resource.id === id ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60'">
-        <span class="flex items-center gap-2">
-          <span class="truncate font-mono text-sm">{{ kind === 'command' ? '/' : '' }}{{ resource.id }}</span>
-          <span v-if="scope !== GLOBAL_SCOPE && !resource.projectId" class="shrink-0 rounded-full bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">global</span>
-          <SharedBadge :from="resource.sharedFrom" />
-        </span>
-        <span class="block truncate text-xs text-zinc-500">{{ resource.description }}<template v-if="resource.docIds.length"> · {{ resource.docIds.length }} doc(s)</template></span>
-        <TagChips :tags="resource.tags" />
-        <ImportIssuesBadge :count="resource.importIssues?.length" class="mt-1" />
-      </RouterLink>
+      <ListPane
+        v-model="query"
+        v-model:tag="tag"
+        :title="info.title"
+        :count="countLabel(list.length, all.length)"
+        :create-to="connections.originOf(projects.current) ? undefined : `${info.base}/new`"
+        :create-title="`${g.nova} ${info.one}`"
+        :search-placeholder="`Buscar ${info.one}…`"
+        :searchable="!!all.length"
+        :tag-items="all"
+      >
+        <template #notices>
+          <BuildTabs :kind="kind" active="list" class="px-3 pb-2" />
+          <!-- ⚖️ Sem seletor de projeto aqui: a lista segue o projeto escolhido no topo (e traz os globais junto). -->
+          <p class="px-4 pb-2 text-xs text-zinc-500" data-test="scope-caption">
+            {{ scope === GLOBAL_SCOPE ? 'Mostrando os globais (nenhum projeto escolhido no topo).' : `Mostrando ${scopeLabel(scope, projects.list)} e os globais.` }}
+          </p>
+          <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
+        </template>
+        <ListEmpty v-if="!loadError && all.length && !list.length" :text="`${g.nenhuma} ${info.one} com essa busca.`" />
+        <ListEmpty v-else-if="!loadError && !all.length" :text="`${g.nenhuma} ${info.one} em ${scopeLabel(scope, projects.list)}.`" />
+        <ListRow
+          v-for="resource in list"
+          :key="resource.id"
+          :row-id="resource.id"
+          :to="`${info.base}/${resource.id}`"
+          :title="`${kind === 'command' ? '/' : ''}${resource.id}`"
+          :active="resource.id === id"
+        >
+          <template #title>
+            <span class="truncate font-mono text-sm font-medium text-zinc-100" data-testid="list-row-title">{{ kind === 'command' ? '/' : '' }}{{ resource.id }}</span>
+          </template>
+          <template #title-extra>
+            <span v-if="scope !== GLOBAL_SCOPE && !resource.projectId" class="shrink-0 rounded-full bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">global</span>
+            <SharedBadge :from="resource.sharedFrom" />
+          </template>
+          <template #preview>
+            {{ resource.description }}
+            <template v-if="resource.docIds.length">· {{ resource.docIds.length }} doc(s)</template>
+          </template>
+          <template v-if="resource.tags?.length || resource.importIssues?.length" #badges>
+            <TagChips :tags="resource.tags" />
+            <ImportIssuesBadge :count="resource.importIssues?.length" />
+          </template>
+        </ListRow>
+      </ListPane>
     </template>
 
     <template #detail>

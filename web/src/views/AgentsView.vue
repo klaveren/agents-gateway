@@ -12,7 +12,9 @@ import { usePermissionRequestsStore } from '@/stores/permissionRequests'
 import BuildTabs from '@/components/BuildTabs.vue'
 import Icon from '@/components/Icon.vue'
 import SharedBadge from '@/components/SharedBadge.vue'
-import ListFilter from '@/components/ListFilter.vue'
+import ListEmpty from '@/components/list/ListEmpty.vue'
+import ListPane from '@/components/list/ListPane.vue'
+import ListRow from '@/components/list/ListRow.vue'
 import TagChips from '@/components/TagChips.vue'
 import { filterList, sortByName } from '@/lib/listFilter'
 import MasterDetail from '@/components/MasterDetail.vue'
@@ -182,43 +184,62 @@ watch(creating, (value) => {
 
   <MasterDetail v-else :open="!!id || creating" back-to="/agents" back-label="Agentes" :title="creating ? (template ? 'Duplicar agente' : 'Novo agente') : detail?.name">
     <template #list>
-      <header class="flex items-center gap-2 px-4 pt-4 pb-3">
-        <h1 class="text-xl font-semibold">Agentes</h1>
-        <RouterLink v-if="!connections.originOf(projects.current)" to="/agents/new" class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400" title="Novo agente" @click="template = undefined"><Icon name="plus" class="h-5 w-5" /></RouterLink>
-      </header>
-      <BuildTabs kind="agent" active="list" class="px-3 pb-2" />
-      <ListFilter v-model:query="query" v-model:tag="tag" placeholder="Buscar agente…" :items="agents.list" />
-      <p v-if="agents.list.length && !visible.length" class="px-4 py-2 text-sm text-zinc-500">Nenhum agente com essa busca.</p>
-      <template v-for="group in [{ label: 'Agentes', items: created }, { label: 'Subagentes', items: subagents }]" :key="group.label">
-        <h2 v-if="group.items.length" class="px-4 pt-3 pb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">{{ group.label }} <span class="font-normal text-zinc-600" data-test="list-count">{{ group.items.length }}</span></h2>
-        <RouterLink
-          v-for="agent in group.items"
-          :key="agent.id"
-          :to="`/agents/${agent.id}`"
-          class="mx-2 flex items-center gap-3 rounded-xl px-3 py-2"
-          :class="agent.id === id ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60'"
+      <ListPane
+        v-model="query"
+        v-model:tag="tag"
+        title="Agentes"
+        :create-to="connections.originOf(projects.current) ? undefined : '/agents/new'"
+        create-title="Novo agente"
+        search-placeholder="Buscar agente…"
+        :tag-items="agents.list"
+      >
+        <template #notices><BuildTabs kind="agent" active="list" class="px-3 pb-2" /></template>
+        <ListEmpty v-if="agents.list.length && !visible.length" text="Nenhum agente com essa busca." />
+        <template
+          v-for="group in [
+            { label: 'Agentes', items: created },
+            { label: 'Subagentes', items: subagents },
+          ]"
+          :key="group.label"
         >
-          <AgentAvatar :name="agent.name" :provider="agent.providers[0]?.id ?? ''" size="sm" />
-          <span class="min-w-0 flex-1">
-            <!-- ⚖️ Ao lado do nome, ícones pequenos de quem vê (global, administradores), com o texto no tooltip; os avisos quebram linha embaixo. -->
-            <span class="flex min-w-0 items-center gap-1">
-              <span class="truncate text-sm font-medium">{{ agent.name }}</span>
-              <span v-if="!agent.projectId" class="shrink-0 text-sky-300" title="Global: aparece em todos os projetos" aria-label="Global"><Icon name="globe" class="h-3.5 w-3.5" /></span>
+          <h2 v-if="group.items.length" class="px-2 pt-3 pb-1 text-xs font-semibold tracking-wide text-zinc-500 uppercase">
+            {{ group.label }}
+            <span class="font-normal text-zinc-600" data-test="list-count">{{ group.items.length }}</span>
+          </h2>
+          <ListRow
+            v-for="agent in group.items"
+            :key="agent.id"
+            :row-id="agent.id"
+            :to="`/agents/${agent.id}`"
+            :title="agent.name"
+            :active="agent.id === id"
+            :avatar-name="agent.name"
+            :avatar-provider="agent.providers[0]?.id ?? ''"
+          >
+            <!-- ⚖️ Ao lado do nome, ícones pequenos de quem vê (global, administradores), com o texto no tooltip. -->
+            <template #title-extra>
+              <span v-if="!agent.projectId" class="shrink-0 text-sky-300" title="Global: aparece em todos os projetos" aria-label="Global">
+                <Icon name="globe" class="h-3.5 w-3.5" />
+              </span>
               <SharedBadge :from="agent.sharedFrom" />
-              <span v-if="agent.adminOnly" class="shrink-0 text-zinc-400" title="Administradores: só eles conversam com este agente" aria-label="Administradores"><Icon name="shield" class="h-3.5 w-3.5" /></span>
+              <span v-if="agent.adminOnly" class="shrink-0 text-zinc-400" title="Administradores: só eles conversam com este agente" aria-label="Administradores">
+                <Icon name="shield" class="h-3.5 w-3.5" />
+              </span>
               <MachineBadge :project-id="projects.current" :agent-id="agent.id" />
-            </span>
-            <span class="block truncate text-xs text-zinc-500">{{ providersLine(agent) }}</span>
-            <span v-if="agent.unavailable || pendingCount(openRequests, { agentId: agent.id }) || agent.importIssueCount" class="mt-1 flex flex-wrap gap-1">
-              <span v-if="agent.unavailable" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300" :title="`Indisponível agora: ${agent.unavailable.label}`">{{ agent.unavailable.label }}</span>
+            </template>
+            <template #preview>{{ providersLine(agent) }}</template>
+            <template v-if="agent.unavailable || pendingCount(openRequests, { agentId: agent.id }) || agent.importIssueCount || agent.tags?.length" #badges>
+              <span v-if="agent.unavailable" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300" :title="`Indisponível agora: ${agent.unavailable.label}`">
+                {{ agent.unavailable.label }}
+              </span>
               <PermissionRequestsBadge :count="pendingCount(openRequests, { agentId: agent.id })" />
               <ImportIssuesBadge :count="agent.importIssueCount" />
-            </span>
-            <TagChips :tags="agent.tags" />
-          </span>
-        </RouterLink>
-      </template>
-      <p v-if="!created.length && !subagents.length" class="px-4 py-2 text-sm text-zinc-500">Nenhum agente criado ainda.</p>
+              <TagChips :tags="agent.tags" />
+            </template>
+          </ListRow>
+        </template>
+        <ListEmpty v-if="!created.length && !subagents.length" text="Nenhum agente criado ainda." />
+      </ListPane>
     </template>
 
     <template #detail>

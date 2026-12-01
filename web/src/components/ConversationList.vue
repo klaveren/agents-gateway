@@ -90,16 +90,16 @@
 </script>
 
 <template>
-  <ListPane v-model="search" :title="inArchived ? 'Arquivadas' : 'Conversas'" :search-placeholder="searchPlaceholder" search-testid="conversation-search" @enter="openById">
-    <template #title-extra>
-      <span class="text-sm text-zinc-500">{{ inArchived ? archivedTop.length : conversations.total }}</span>
-    </template>
-    <template #create>
-      <RouterLink to="/new" class="grid h-9 w-9 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400" title="Nova conversa">
-        <Icon name="plus" class="h-5 w-5" />
-      </RouterLink>
-    </template>
-
+  <ListPane
+    v-model="search"
+    :title="inArchived ? 'Arquivadas' : 'Conversas'"
+    :count="inArchived ? archivedTop.length : conversations.total"
+    create-to="/new"
+    create-title="Nova conversa"
+    :search-placeholder="searchPlaceholder"
+    search-testid="conversation-search"
+    @enter="openById"
+  >
     <!-- O menu de três pontos: as arquivadas (na mesma tela) e, para quem administra, as de todos. -->
     <template v-if="showArchived || showEveryone" #actions>
       <ListMenu heading="Conversas" :active="inArchived || conversations.everyone" testid="list-menu">
