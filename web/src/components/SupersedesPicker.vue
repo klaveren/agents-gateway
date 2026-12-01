@@ -31,12 +31,12 @@ const rest = computed(() => {
     <p v-if="!chosen.length" class="text-xs text-zinc-500">Nenhuma. Escolha abaixo.</p>
     <div v-for="doc in chosen" :key="doc.id" class="flex items-center gap-2 text-sm" data-test="supersedes-chosen">
       <span class="min-w-0 flex-1 truncate">{{ doc.title }} <span class="font-mono text-xs text-zinc-500">{{ doc.id }}</span></span>
-      <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Tirar ${doc.title}`" @click="emit('toggle', doc.id)">Tirar</button>
+      <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Remover ${doc.title}`" @click="emit('toggle', doc.id)">Remover</button>
     </div>
     <details v-if="options.length" class="rounded-lg border border-zinc-800 p-2">
       <summary class="cursor-pointer text-xs text-zinc-400">Escolher ({{ rest.length }})</summary>
       <div class="mt-2 flex flex-col gap-1.5">
-        <input v-model="query" type="search" class="input py-1 text-sm" placeholder="Buscar por título ou id" aria-label="Buscar documento a substituir" />
+        <input v-model="query" type="search" class="input py-1 text-sm" placeholder="Buscar por título ou ID" aria-label="Buscar documento a substituir" />
         <p v-if="!rest.length" class="text-xs text-zinc-500">Nada {{ query ? 'com essa busca' : 'mais a escolher' }}.</p>
         <label v-for="doc in rest" :key="doc.id" class="flex min-w-0 items-center gap-2 text-sm" data-test="supersedes-option">
           <input type="checkbox" class="accent-emerald-500" :checked="false" @change="emit('toggle', doc.id)" />

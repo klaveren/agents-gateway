@@ -177,7 +177,7 @@
       <div class="mx-auto flex max-w-3xl flex-col gap-5">
         <template v-if="!thread.turns.length && !thread.pending">
           <p v-if="!usable.length" class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-center text-sm text-zinc-400">
-            {{ agents.loaded ? 'Nenhum agente disponível.' : 'Carregando agentes…' }}
+            {{ agents.loaded ? 'Nenhum agente disponível.' : 'Carregando…' }}
           </p>
           <AgentSelect v-if="listed.length" :options="listed" :value="draft?.agentId" @pick="pick" />
 

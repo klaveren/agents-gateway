@@ -60,14 +60,14 @@ const tokens = (value?: number) => `≈ ${(value ?? 0).toLocaleString('pt-BR')} 
           <option value="inline">inteiro</option>
           <option value="reference">por referência</option>
         </select>
-        <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Tirar ${doc.title}`" data-test="attached-remove" @click="emit('toggle', doc.id)">Tirar</button>
+        <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Remover ${doc.title}`" data-test="attached-remove" @click="emit('toggle', doc.id)">Remover</button>
       </div>
     </section>
 
     <section class="flex flex-col gap-1.5 rounded-xl border border-zinc-800 p-3">
       <div class="flex flex-wrap items-center gap-2">
         <p class="text-sm font-medium text-zinc-200">Todos ({{ attachable.length - chosen.length }})</p>
-        <input v-model="query" type="search" class="input ml-auto w-full max-w-64 py-1 text-sm" placeholder="Buscar por título ou id" aria-label="Buscar documento" data-test="attached-search" />
+        <input v-model="query" type="search" class="input ml-auto w-full max-w-64 py-1 text-sm" placeholder="Buscar por título ou ID" aria-label="Buscar documento" data-test="attached-search" />
       </div>
       <p v-if="!attachable.length" class="text-xs text-zinc-500">{{ emptyText }}</p>
       <p v-else-if="!rest.length" class="text-xs text-zinc-500">Nada {{ query ? 'com essa busca' : 'mais a anexar' }}.</p>

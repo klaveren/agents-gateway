@@ -129,7 +129,7 @@
       <template v-if="request.status === 'expired'">
         <p class="text-xs text-amber-300" data-test="request-expired">Vencido em {{ when(request.expiresAt) }}: não pode mais ser aprovado. O agente precisa pedir de novo.</p>
         <div>
-          <button type="button" class="btn btn-ghost" :disabled="busy === request.id" data-test="request-discard" @click="reject(request)">Descartar</button>
+          <button type="button" class="btn btn-ghost" :disabled="busy === request.id" data-test="request-discard" @click="reject(request)">Recusar</button>
         </div>
       </template>
       <section v-else-if="request.kind === 'secret'" class="flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3" data-test="secret-confirm">
@@ -167,7 +167,7 @@
             data-test="secret-approve"
             @click="approve(request, request.widenings.map((item) => item.key))"
           >
-            {{ busy === request.id ? 'Gravando…' : 'Aprovar' }}
+            {{ busy === request.id ? 'Aprovando…' : 'Aprovar' }}
           </button>
           <button type="button" class="btn btn-ghost" :disabled="busy === request.id" data-test="secret-reject" @click="reject(request)">Recusar</button>
         </div>

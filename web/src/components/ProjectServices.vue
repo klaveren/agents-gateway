@@ -79,7 +79,7 @@
                   <button
                     type="button"
                     class="grid h-9 w-9 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-rose-300"
-                    title="Tirar o serviço"
+                    title="Remover o serviço"
                     @click="remove(index)"
                   >
                     <Icon name="trash" class="h-4 w-4" />
@@ -96,7 +96,7 @@
         </table>
       </div>
       <div v-if="!readOnly" class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-ghost" data-test="service-add" @click="add">+ Serviço</button>
+        <button type="button" class="btn btn-ghost" data-test="service-add" @click="add">Adicionar serviço</button>
         <button type="button" class="btn btn-primary ml-auto" data-test="service-save" :disabled="!dirty || issues.some(Boolean) || busy" @click="save">
           {{ busy ? 'Salvando…' : 'Salvar serviços' }}
         </button>

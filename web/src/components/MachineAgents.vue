@@ -72,12 +72,13 @@
     </ul>
     <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>
     <div class="flex justify-end">
-      <button type="button" class="btn btn-sm btn-primary" :disabled="!dirty || busy" data-test="machine-agents-save" @click="save">{{ busy ? 'Salvando…' : 'Salvar' }}</button>
+      <button type="button" class="btn btn-primary btn-sm" :disabled="!dirty || busy" data-test="machine-agents-save" @click="save">{{ busy ? 'Salvando…' : 'Salvar' }}</button>
     </div>
     <ConfirmDialog
       :open="confirming"
       :title="`Tornar ${added.map(nameOf).join(', ')} de máquina?`"
       message="Os comandos desses agentes, neste projeto, passam a rodar fora do cerco do projeto: tudo o que o usuário do gateway lê e grava nesta máquina, e a rede sem regra. Os dados do gateway e os segredos seguem fechados."
+      tone="neutral"
       action="Tornar de máquina"
       :busy="busy"
       @confirm="persist"

@@ -156,12 +156,12 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
       </div>
       <div class="flex items-center gap-2">
         <code class="min-w-0 flex-1 truncate rounded bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100">{{ revealed.secret }}</code>
-        <button type="button" class="btn btn-sm btn-secondary" @click="copy('secret', revealed.secret)">{{ copied === 'secret' ? 'copiado' : 'copiar' }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" @click="copy('secret', revealed.secret)">{{ copied === 'secret' ? 'Copiado' : 'Copiar' }}</button>
       </div>
       <template v-for="hook in list.filter((entry) => entry.name === revealed?.name)" :key="hook.name">
         <div class="flex items-center gap-2">
           <code class="min-w-0 flex-1 truncate rounded bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-300">{{ urlOf(hook) }}</code>
-          <button type="button" class="btn btn-sm btn-secondary" @click="copy('url', urlOf(hook))">{{ copied === 'url' ? 'copiado' : 'copiar URL' }}</button>
+          <button type="button" class="btn btn-secondary btn-sm" @click="copy('url', urlOf(hook))">{{ copied === 'url' ? 'Copiado' : 'Copiar URL' }}</button>
         </div>
         <p class="text-xs text-zinc-400">Exemplo de chamada</p>
         <pre class="overflow-x-auto rounded bg-zinc-950 p-2 text-[11px] text-zinc-400">{{ curlOf(hook, revealed.secret) }}</pre>
@@ -186,13 +186,13 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
       <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-500">Nenhum hook ainda.</li>
     </ul>
     <ListPager v-model="hookPage.page.value" :pages="hookPage.pages.value" :total="hookPage.total.value" :size="hookPage.size" />
-    <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openHook('')">+ Novo hook</button>
+    <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openHook('')">Novo hook</button>
 
     <div v-if="editing" class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3">
       <h3 class="text-sm font-medium text-zinc-200">{{ selected ? `Hook ${selected.name}` : 'Novo hook' }}</h3>
       <div v-if="selected" class="flex items-center gap-2">
         <code class="min-w-0 flex-1 truncate rounded bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-300">POST {{ urlOf(selected) }}</code>
-        <button type="button" class="btn btn-sm btn-secondary" @click="copy('url', urlOf(selected))">{{ copied === 'url' ? 'copiado' : 'copiar' }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" @click="copy('url', urlOf(selected))">{{ copied === 'url' ? 'Copiado' : 'Copiar' }}</button>
       </div>
       <label v-if="!selected" class="field">
         Nome

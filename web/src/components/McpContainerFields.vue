@@ -33,7 +33,7 @@ function playwright() {
   <div class="flex flex-col gap-3">
     <div class="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-200">
       <span class="min-w-0 flex-1">Cada conversa roda isolada do servidor e só acessa os domínios listados.</span>
-      <button type="button" class="btn btn-sm btn-secondary" @click="playwright">Preencher com Playwright</button>
+      <button type="button" class="btn btn-secondary btn-sm" @click="playwright">Preencher com Playwright</button>
     </div>
     <label class="field">
       Imagem do contêiner

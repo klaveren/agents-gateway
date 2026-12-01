@@ -284,7 +284,7 @@
       <li v-else-if="index && !shown.length" class="px-3 py-3 text-xs text-zinc-500">Nenhum contexto com "{{ filter }}".</li>
     </ul>
     <ListPager v-model="contextPage.page.value" :pages="contextPage.pages.value" :total="contextPage.total.value" :size="contextPage.size" />
-    <button v-if="!creating" type="button" class="btn btn-secondary self-start" @click="openContext('')">+ Novo contexto</button>
+    <button v-if="!creating" type="button" class="btn btn-secondary self-start" @click="openContext('')">Novo contexto</button>
 
     <div v-if="editing" class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3" data-test="ledger-context">
       <h3 class="text-sm font-medium text-zinc-200">{{ creating ? 'Novo contexto' : `Contexto ${open}` }}</h3>
@@ -314,7 +314,7 @@
       <div class="flex gap-2">
         <button v-if="creating" type="button" class="btn btn-primary" :disabled="busy" data-test="ledger-create" @click="create">Criar contexto</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !contextChanged" data-test="ledger-save" @click="saveContext">Salvar gatilho e playbook</button>
-        <button type="button" class="btn btn-secondary" @click="open = undefined">Fechar</button>
+        <button type="button" class="btn btn-ghost" @click="open = undefined">Fechar</button>
         <button v-if="!creating && context" type="button" class="btn btn-danger ml-auto" :disabled="busy" @click="confirm = { kind: 'context' }">Apagar contexto</button>
       </div>
 
@@ -346,7 +346,7 @@
               <input v-model="editDraft.ref" class="input text-sm" placeholder="ação/ref (opcional)" @keydown.enter.prevent />
               <span class="flex gap-2 sm:col-span-2">
                 <button type="button" class="btn btn-primary" :disabled="busy" data-test="ledger-line-save" @click="saveLine">Salvar linha</button>
-                <button type="button" class="btn btn-secondary" @click="editingLine = undefined">Cancelar</button>
+                <button type="button" class="btn btn-ghost" @click="editingLine = undefined">Cancelar</button>
               </span>
             </div>
           </li>
@@ -371,7 +371,7 @@
             {{ m }}
           </small>
           <button type="button" class="btn btn-secondary self-start sm:col-span-2 sm:justify-self-start" :disabled="busy" data-test="ledger-line-add" @click="addLine">
-            + Acrescentar linha
+            Adicionar linha
           </button>
         </div>
 

@@ -280,7 +280,7 @@
               aria-label="Teto em tokens"
             />
           </label>
-          <button type="submit" class="btn btn-sm btn-primary ml-auto" :disabled="busy" data-test="project-caps-save">Salvar teto</button>
+          <button type="submit" class="btn btn-primary btn-sm ml-auto" :disabled="busy" data-test="project-caps-save">Salvar teto</button>
         </form>
       </section>
 

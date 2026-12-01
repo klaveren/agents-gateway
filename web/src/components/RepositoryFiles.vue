@@ -2,6 +2,8 @@
   import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
   import type { editor as MonacoEditor } from 'monaco-editor'
   import Icon from './Icon.vue'
+  import ConfirmDialog from './ConfirmDialog.vue'
+  import { useConfirm } from '@/composables/useConfirm'
   import { api, ApiError } from '@/lib/api'
   import '@/styles/monokai.css'
 
@@ -179,11 +181,13 @@
       searchTimer = setTimeout(() => void runSearch(), 350)
     },
   )
+  const { dialog, ask, answer } = useConfirm()
+
   async function replaceAll() {
     const found = results.value
     if (!found?.total || props.running) return
     const count = `${found.total} ocorrência${found.total === 1 ? '' : 's'} em ${found.files.length} arquivo${found.files.length === 1 ? '' : 's'}`
-    if (!window.confirm(`Substituir ${count} por "${search.value.replace}"?\n\nOs arquivos são gravados na hora (o git mostra o que mudou).`)) return
+    if (!(await ask({ title: `Substituir ${count} por "${search.value.replace}"?`, message: 'Os arquivos são gravados na hora (o git mostra o que mudou).', action: 'Substituir', tone: 'neutral' }))) return
     try {
       const done = await api<{ files: number; replacements: number }>(`/sessions/${encodeURIComponent(props.sessionId)}/search/replace`, {
         method: 'POST',
@@ -429,7 +433,7 @@
     const index = tabs.value.findIndex((one) => one.key === key)
     const tab = tabs.value[index]
     if (!tab) return
-    if (tab.dirty && !window.confirm(`Descartar as alterações não salvas de ${nameOf(tab.path)}?`)) return
+    if (tab.dirty && !(await ask({ title: `Descartar as alterações não salvas de ${nameOf(tab.path)}?`, action: 'Descartar' }))) return
     if (activeKey.value === key) {
       if (tab.kind === 'file') editor?.setModel(null)
       else diffEditor?.setModel(null)
@@ -704,7 +708,7 @@
     if (busy()) return
     const inside = folder ? files.value.filter((file) => under(file, path)).length : 0
     const what = folder ? `a pasta ${path} (${inside} arquivo${inside === 1 ? '' : 's'})` : path
-    if (!window.confirm(`Apagar ${what}?\n\nSai do disco. O que estava commitado o git ainda tem.`)) return
+    if (!(await ask({ title: `Apagar ${what}?`, message: 'Sai do disco. O que estava commitado o git ainda tem.', action: 'Apagar' }))) return
     try {
       await api(base(), { method: 'DELETE', query: { path } })
       await closeTabsUnder(path)
@@ -1653,5 +1657,6 @@
         <Icon name="refresh" class="h-3.5 w-3.5" />
       </button>
     </footer>
+    <ConfirmDialog v-bind="dialog" @confirm="answer(true)" @cancel="answer(false)" />
   </div>
 </template>

@@ -57,6 +57,6 @@
       Passa do limite do Linux para um argumento de linha de comando (128 KiB): a conversa no {{ providers.join(' e ') }} vai ser recusada (os outros provedores
       seguem). O que mais pesa: {{ heavy }}.
     </small>
-    <small v-if="!estimate.withEnvironment" class="text-xs text-zinc-500">Só o soul e a instrução: rules, índices e contexto inicial entram depois de salvar.</small>
+    <small v-if="!estimate.withEnvironment" class="text-xs text-zinc-500">Só o soul e a instrução: regras, índices e contexto inicial entram depois de salvar.</small>
   </div>
 </template>

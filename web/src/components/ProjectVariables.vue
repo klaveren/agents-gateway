@@ -169,9 +169,9 @@
         <div v-for="(row, index) in fixed" :key="index" class="flex flex-wrap items-center gap-2" data-test="project-fixed-row">
           <input v-model="row.name" class="input w-56 font-mono text-xs" placeholder="API_BASE_URL" :aria-label="`Nome da variável ${index + 1}`" @keydown.enter.prevent />
           <input v-model="row.value" class="input min-w-0 flex-1 font-mono text-xs" placeholder="valor" :aria-label="`Valor da variável ${index + 1}`" @keydown.enter.prevent />
-          <button v-if="!connectedOrigin" type="button" class="btn btn-sm btn-danger" @click="fixed.splice(index, 1)">Remover</button>
+          <button v-if="!connectedOrigin" type="button" class="btn btn-ghost btn-sm" @click="fixed.splice(index, 1)">Remover</button>
         </div>
-        <button v-if="!connectedOrigin" type="button" class="btn btn-sm btn-ghost self-start" data-test="project-fixed-add" @click="fixed.push({ name: '', value: '' })">+ Variável</button>
+        <button v-if="!connectedOrigin" type="button" class="btn btn-ghost btn-sm self-start" data-test="project-fixed-add" @click="fixed.push({ name: '', value: '' })">Adicionar variável</button>
         <small v-for="name in repeated" :key="`dup-${name}`" class="error">{{ name }} aparece mais de uma vez</small>
         <small v-for="message in connectedOrigin ? [] : fixedIssues" :key="message" class="error" data-test="project-fixed-error">{{ message }}</small>
       </fieldset>
@@ -190,9 +190,9 @@
         <div v-for="(row, index) in local" :key="index" class="flex flex-wrap items-center gap-2" data-test="project-local-row">
           <input v-model="row.name" class="input w-56 font-mono text-xs" placeholder="API_BASE_URL" :aria-label="`Nome da variável desta máquina ${index + 1}`" @keydown.enter.prevent />
           <input v-model="row.value" class="input min-w-0 flex-1 font-mono text-xs" placeholder="valor" :aria-label="`Valor da variável desta máquina ${index + 1}`" @keydown.enter.prevent />
-          <button type="button" class="btn btn-sm btn-danger" @click="local.splice(index, 1)">Remover</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="local.splice(index, 1)">Remover</button>
         </div>
-        <button type="button" class="btn btn-sm btn-ghost self-start" data-test="project-local-add" @click="local.push({ name: '', value: '' })">+ Variável</button>
+        <button type="button" class="btn btn-ghost btn-sm self-start" data-test="project-local-add" @click="local.push({ name: '', value: '' })">Adicionar variável</button>
         <small v-for="name in localRepeated" :key="`dup-${name}`" class="error">{{ name }} aparece mais de uma vez</small>
         <small v-for="message in fixedIssues" :key="message" class="error" data-test="project-local-error">{{ message }}</small>
       </div>
@@ -239,8 +239,8 @@
                 data-test="project-mcp-secret"
                 @keydown.enter.prevent
               />
-              <button type="button" class="btn btn-sm btn-primary" :disabled="mcpBusy || !drafts[keyOf(server.id, variable.name)]" @click="saveMcp(server.id, variable.name, true)">
-                Gravar valor
+              <button type="button" class="btn btn-primary btn-sm" :disabled="mcpBusy || !drafts[keyOf(server.id, variable.name)]" @click="saveMcp(server.id, variable.name, true)">
+                Salvar valor
               </button>
             </template>
             <template v-else>
@@ -258,17 +258,17 @@
               />
               <button
                 type="button"
-                class="btn btn-sm btn-primary"
+                class="btn btn-primary btn-sm"
                 :disabled="mcpBusy || !drafts[keyOf(server.id, variable.name)] || drafts[keyOf(server.id, variable.name)] === variable.value"
                 @click="saveMcp(server.id, variable.name, false)"
               >
-                Gravar
+                Salvar
               </button>
             </template>
             <button
               v-if="variable.configured && (variable.secret || !connectedOrigin || variable.local)"
               type="button"
-              class="btn btn-sm btn-danger"
+              class="btn btn-danger btn-sm"
               :disabled="mcpBusy"
               @click="removing = { server: server.id, name: variable.name }"
             >

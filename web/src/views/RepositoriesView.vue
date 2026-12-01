@@ -93,7 +93,7 @@ async function add() {
   }
 }
 
-/** O repositório que espera a confirmação de remover (na tela: o `confirm()` nativo não abre em navegador embutido). */
+/** O repositório que espera a confirmação de apagar (na tela: o `confirm()` nativo não abre em navegador embutido). */
 /**
  * 📖 A LEITURA PARA OS AGENTES: a chave de cada repositório é a regra do projeto `read allow repositories/<nome>/**`. Com
  * ela, o agente de uma conversa aberta em OUTRO repositório do projeto lê este (só lê: escrever num repositório irmão
@@ -332,8 +332,8 @@ watch(
                     />
                     Leitura para os agentes
                   </label>
-                  <button type="button" class="btn btn-ghost btn-sm text-rose-300" :class="canGrant ? '' : 'ml-auto'" :data-test="`remove-${item.name}`" @click="removing = item">
-                    Remover
+                  <button type="button" class="btn btn-danger btn-sm" :class="canGrant ? '' : 'ml-auto'" :data-test="`remove-${item.name}`" @click="removing = item">
+                    Apagar
                   </button>
                 </template>
               </div>
@@ -380,9 +380,9 @@ watch(
 
     <ConfirmDialog
       :open="!!removing"
-      :title="`Remover o repositório ${removing?.name}?`"
+      :title="`Apagar o repositório ${removing?.name}?`"
       :message="`A pasta e as worktrees dele saem do disco desta máquina${removing?.origin ? '; o remoto não muda' : ' — é um git local: o que não foi copiado para outro lugar se perde'}. Commit e mudança que não foram enviados se perdem.`"
-      action="Remover"
+      action="Apagar"
       :busy="removeBusy"
       @confirm="remove"
       @cancel="removing = undefined"

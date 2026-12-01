@@ -145,7 +145,7 @@
       <button
         type="button"
         :disabled="syncing || (!provider.credential.configured && !provider.subscription)"
-        class="ml-auto btn btn-sm btn-secondary"
+        class="btn btn-secondary btn-sm ml-auto"
         :title="provider.credential.configured || provider.subscription ? '' : 'Salve uma chave antes'"
         @click="sync"
       >
@@ -255,17 +255,17 @@
           >
             {{ SOURCE[model.priceSource] }}
           </span>
-          <button type="button" class="btn btn-sm btn-ghost" @click="edit(model)">Editar</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="edit(model)">Editar</button>
         </div>
         <form v-else class="flex items-center gap-1.5 text-xs" @submit.prevent="savePrice(model)">
           <input v-model="draft.input" inputmode="decimal" placeholder="entrada" class="w-20 rounded border border-zinc-700 bg-zinc-900 px-2 py-1" />
           <input v-model="draft.output" inputmode="decimal" placeholder="saída" class="w-20 rounded border border-zinc-700 bg-zinc-900 px-2 py-1" />
           <span class="text-zinc-500">US$/1M</span>
-          <button type="submit" class="btn btn-sm btn-primary">Gravar preço</button>
-          <button v-if="model.priceSource === 'manual'" type="button" class="btn btn-sm btn-ghost" title="Remove o preço manual" @click="savePrice(model, true)">
+          <button type="submit" class="btn btn-primary btn-sm">Salvar preço</button>
+          <button v-if="model.priceSource === 'manual'" type="button" class="btn btn-ghost btn-sm" title="Remove o preço manual" @click="savePrice(model, true)">
             Restaurar preço
           </button>
-          <button type="button" class="btn btn-sm btn-ghost" @click="editing = undefined">Cancelar</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="editing = undefined">Cancelar</button>
         </form>
         <p v-if="rowError[model.modelId]" class="w-full text-xs text-rose-300">{{ rowError[model.modelId] }}</p>
       </li>

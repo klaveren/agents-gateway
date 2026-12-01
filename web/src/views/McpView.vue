@@ -428,7 +428,12 @@ import { computed, onMounted, ref, watch } from 'vue'
       await mcp.saveSecret(selected.value!.key, secret.value)
       secret.value = ''
     })
-  const clearSecret = () => run(async () => mcp.clearSecret(selected.value!.key))
+  /** O segredo que espera a confirmação de apagar. */
+  const clearingSecret = ref(false)
+  const clearSecret = () => {
+    clearingSecret.value = false
+    return run(async () => mcp.clearSecret(selected.value!.key))
+  }
   const test = () =>
     run(async () => {
       testResult.value = await mcp.test(selected.value!.key, projects.current)
@@ -454,7 +459,7 @@ import { computed, onMounted, ref, watch } from 'vue'
   <div v-else-if="!canManage" class="grid h-full place-items-center p-6 text-center text-zinc-400">
     <div>
       <p class="font-medium text-zinc-200">Só quem administra este projeto cadastra os MCPs.</p>
-      <RouterLink v-if="!auth.signedIn && auth.localAccounts" :to="{ path: '/login', query: { next: '/mcp' } }" class="mt-3 btn btn-primary">Entrar</RouterLink>
+      <RouterLink v-if="!auth.signedIn && auth.localAccounts" :to="{ path: '/login', query: { next: '/mcp' } }" class="btn btn-primary mt-3">Entrar</RouterLink>
     </div>
   </div>
 
@@ -473,7 +478,7 @@ import { computed, onMounted, ref, watch } from 'vue'
       </p>
       <p v-if="loadError" class="px-4 text-sm text-rose-300">{{ loadError }}</p>
       <ListFilter v-if="mcp.list.length" v-model:query="query" v-model:tag="tag" placeholder="Buscar MCP…" :items="inScope" />
-      <p v-if="!mcp.list.length && !loadError" class="px-4 py-2 text-sm text-zinc-500">Nenhum MCP cadastrado ainda.</p>
+      <p v-if="!mcp.list.length && !loadError" class="px-4 py-2 text-sm text-zinc-500">Nenhum MCP ainda.</p>
       <p v-else-if="inScope.length && !listed.length" class="px-4 py-2 text-sm text-zinc-500">Nenhum MCP com essa busca.</p>
       <RouterLink
         v-for="server in listed"
@@ -680,7 +685,7 @@ import { computed, onMounted, ref, watch } from 'vue'
             <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
               <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-300">contêiner isolado</span>
               <span>{{ selected.status.instances ?? 0 }} em execução — uma por conversa</span>
-              <button v-if="selected.status.instances" type="button" class="ml-auto btn btn-sm btn-danger" :disabled="busy" @click="stopAll">Encerrar todas</button>
+              <button v-if="selected.status.instances" type="button" class="btn btn-danger btn-sm ml-auto" :disabled="busy" @click="stopAll">Encerrar todas</button>
             </div>
             <label class="field">
               Nome
@@ -698,7 +703,7 @@ import { computed, onMounted, ref, watch } from 'vue'
             <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
               <span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-amber-300">local (npm)</span>
               <span>{{ selected.status.instances ?? 0 }} em execução — {{ selected.process?.scope === 'shared' ? 'compartilhada' : 'uma por conversa' }}</span>
-              <button v-if="selected.status.instances" type="button" class="ml-auto btn btn-sm btn-danger" :disabled="busy" @click="stopAll">Encerrar todas</button>
+              <button v-if="selected.status.instances" type="button" class="btn btn-danger btn-sm ml-auto" :disabled="busy" @click="stopAll">Encerrar todas</button>
             </div>
             <label class="field">
               Nome
@@ -717,7 +722,7 @@ import { computed, onMounted, ref, watch } from 'vue'
                     <template v-if="selected.install.installedAt">· {{ fullTime(selected.install.installedAt) }}</template>
                   </template>
                 </span>
-                <button type="button" :disabled="busy || processDirty" class="ml-auto btn btn-sm btn-primary" @click="install">
+                <button type="button" :disabled="busy || processDirty" class="btn btn-primary btn-sm ml-auto" @click="install">
                   {{ installing ? 'Instalando…' : selected.install?.installed ? 'Reinstalar' : 'Instalar' }}
                 </button>
               </div>
@@ -833,8 +838,8 @@ import { computed, onMounted, ref, watch } from 'vue'
                 :placeholder="selected.auth === 'oauth' ? 'Colar o client secret' : selected.secret.configured ? 'Colar nova chave para trocar' : 'Colar a chave'"
                 class="input min-w-0 flex-1 font-mono text-sm"
               />
-              <button type="submit" :disabled="busy || !secret.trim()" class="btn btn-secondary">Gravar segredo</button>
-              <button v-if="selected.secret.configured" type="button" class="btn btn-danger" @click="clearSecret">Remover</button>
+              <button type="submit" :disabled="busy || !secret.trim()" class="btn btn-secondary">Salvar segredo</button>
+              <button v-if="selected.secret.configured" type="button" class="btn btn-danger" @click="clearingSecret = true">Apagar</button>
             </form>
           </div>
 
@@ -892,9 +897,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 
           <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
             <span>Agentes:</span>
-            <RouterLink v-for="agent in selected.agents" :key="agent.id" :to="`/agents/${agent.id}`" class="btn btn-sm btn-secondary">{{ agent.name }}</RouterLink>
+            <RouterLink v-for="agent in selected.agents" :key="agent.id" :to="`/agents/${agent.id}`" class="btn btn-secondary btn-sm">{{ agent.name }}</RouterLink>
             <span v-if="!selected.agents.length">nenhum ainda — escolha as ferramentas no formulário do agente</span>
-            <button type="button" class="ml-auto text-rose-300 hover:underline" @click="((removing = selected), (removeError = undefined))">Remover MCP</button>
+            <button type="button" class="btn btn-danger btn-sm ml-auto" @click="((removing = selected), (removeError = undefined))">Apagar MCP</button>
           </div>
           <!-- Um salvar só por tela: a configuração do MCP (o tipo dele decide o que grava). Os segredos gravam na hora, acima. -->
           </fieldset>
@@ -906,10 +911,19 @@ import { computed, onMounted, ref, watch } from 'vue'
       <div v-else class="grid h-full place-items-center text-zinc-500">Escolha um MCP ou adicione um novo.</div>
 
       <ConfirmDialog
+        :open="clearingSecret"
+        :title="`Apagar o segredo de ${selected?.name ?? ''}?`"
+        message="O MCP perde a chave guardada e deixa de se autenticar."
+        action="Apagar"
+        @confirm="clearSecret"
+        @cancel="clearingSecret = false"
+      />
+
+      <ConfirmDialog
         :open="!!removing"
-        :title="`Remover o MCP ${removing?.name ?? ''}?`"
+        :title="`Apagar o MCP ${removing?.name ?? ''}?`"
         :message="removeError ?? 'O servidor e a chave dele serão apagados. Não dá se algum agente ainda o usa.'"
-        action="Remover"
+        action="Apagar"
         @confirm="confirmRemove"
         @cancel="removing = undefined"
       />

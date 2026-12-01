@@ -231,7 +231,7 @@ describe('AgentLedger (guia Memória)', () => {
 
   it('criar um contexto e excluir outro', async () => {
     const host = await mount()
-    await click(button(host, '+ Novo contexto'))
+    await click(button(host, 'Novo contexto'))
     await type(host.querySelector('[data-test="ledger-topic"]'), 'WireGuard')
     await type(host.querySelector('[data-test="ledger-trigger"]'), 'quando a VPN entre nós cair')
     await click(host.querySelector('[data-test="ledger-create"]'))

@@ -184,10 +184,10 @@ async function confirmRemove() {
               <div class="text-xs text-zinc-500">{{ hit.version }}<template v-if="hit.license"> · {{ hit.license }}</template></div>
             </div>
             <span v-if="versionOf(hit.name)" class="text-xs text-success-300">instalado {{ versionOf(hit.name) }}</span>
-            <button v-else-if="source === 'npm'" type="button" :disabled="!!working" class="btn btn-sm btn-primary" @click="openInstall(hit)">
+            <button v-else-if="source === 'npm'" type="button" :disabled="!!working" class="btn btn-primary btn-sm" @click="openInstall(hit)">
               {{ working === hit.name ? 'Instalando…' : 'Instalar' }}
             </button>
-            <button v-else type="button" :disabled="!!working" class="btn btn-sm btn-primary" @click="act(hit.name, 'install')">
+            <button v-else type="button" :disabled="!!working" class="btn btn-primary btn-sm" @click="act(hit.name, 'install')">
               {{ working === hit.name ? 'Instalando…' : 'Instalar' }}
             </button>
             <form v-if="source === 'npm' && installing === hit.name" data-test="npm-install" class="flex basis-full flex-col gap-1" @submit.prevent="confirmInstall(hit.name)">
@@ -202,8 +202,8 @@ async function confirmRemove() {
                   autocomplete="off"
                   spellcheck="false"
                 />
-                <button type="submit" data-test="npm-confirm" :disabled="!versionValid || !!working" class="btn btn-sm btn-primary">Confirmar</button>
-                <button type="button" class="btn btn-sm" @click="installing = undefined">Cancelar</button>
+                <button type="submit" data-test="npm-confirm" :disabled="!versionValid || !!working" class="btn btn-primary btn-sm">Confirmar</button>
+                <button type="button" class="btn btn-ghost btn-sm" @click="installing = undefined">Cancelar</button>
               </div>
               <p class="text-xs" :class="versionValid ? 'text-zinc-500' : 'text-rose-300'">Versão exata, como 2.14.1 (ou 2.14.1-beta.1). Sem ^, ~ nem “latest”.</p>
             </form>
@@ -227,7 +227,7 @@ async function confirmRemove() {
                 <div class="truncate font-mono text-[13px] text-zinc-200">{{ entry.name }}</div>
                 <div class="text-xs text-zinc-500">{{ entry.version }}</div>
               </div>
-              <button type="button" :disabled="!!working" class="btn btn-sm btn-danger" @click="removing = entry.name">
+              <button type="button" :disabled="!!working" class="btn btn-danger btn-sm" @click="removing = entry.name">
                 {{ working === entry.name ? 'Removendo…' : 'Desinstalar' }}
               </button>
             </li>
@@ -244,7 +244,7 @@ async function confirmRemove() {
                 <div class="truncate font-mono text-[13px] text-zinc-200">{{ entry.name }}</div>
                 <div class="text-xs text-zinc-500">{{ entry.version }}</div>
               </div>
-              <button type="button" :disabled="!!working" class="btn btn-sm btn-danger" @click="removing = entry.name">
+              <button type="button" :disabled="!!working" class="btn btn-danger btn-sm" @click="removing = entry.name">
                 {{ working === entry.name ? 'Removendo…' : 'Desinstalar' }}
               </button>
             </li>

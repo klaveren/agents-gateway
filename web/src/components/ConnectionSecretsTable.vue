@@ -102,7 +102,7 @@ async function save(): Promise<void> {
       </p>
       <div class="flex flex-wrap items-center gap-3">
         <label class="flex items-center gap-1.5 text-zinc-300"><input v-model="onlyPending" type="checkbox" data-test="secrets-only-pending" /> Só as pendentes</label>
-        <button type="button" class="btn btn-sm btn-ghost ml-auto" data-test="secrets-paste-toggle" @click="pasting = !pasting">Colar um .env</button>
+        <button type="button" class="btn btn-ghost btn-sm ml-auto" data-test="secrets-paste-toggle" @click="pasting = !pasting">Colar um .env</button>
       </div>
       <div v-if="pasting" class="flex flex-col gap-2">
         <textarea
@@ -116,8 +116,8 @@ async function save(): Promise<void> {
           data-test="secrets-paste"
         />
         <div class="flex gap-2">
-          <button type="button" class="btn btn-sm btn-secondary" :disabled="!pasted.trim()" data-test="secrets-paste-apply" @click="applyPaste">Distribuir pelos nomes</button>
-          <button type="button" class="btn btn-sm btn-ghost" @click="((pasting = false), (pasted = ''))">Cancelar</button>
+          <button type="button" class="btn btn-secondary btn-sm" :disabled="!pasted.trim()" data-test="secrets-paste-apply" @click="applyPaste">Distribuir pelos nomes</button>
+          <button type="button" class="btn btn-ghost btn-sm" @click="((pasting = false), (pasted = ''))">Cancelar</button>
         </div>
       </div>
       <p v-if="pasteNote" class="text-sky-200" data-test="secrets-paste-note">{{ pasteNote }}</p>
@@ -158,7 +158,7 @@ async function save(): Promise<void> {
       <p v-if="error" class="text-rose-300" role="alert">{{ error }}</p>
       <p v-if="note" class="text-success-300" data-test="secrets-note">{{ note }}</p>
       <div class="flex justify-end">
-        <button type="button" class="btn btn-sm btn-primary" :disabled="!count || saving" data-test="secrets-save" @click="save">
+        <button type="button" class="btn btn-primary btn-sm" :disabled="!count || saving" data-test="secrets-save" @click="save">
           {{ saving ? 'Salvando…' : count ? `Salvar ${count} variável(is)` : 'Salvar' }}
         </button>
       </div>

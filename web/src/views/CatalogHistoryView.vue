@@ -182,7 +182,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
           <option v-if="auth.isAdmin" value="global">Global</option>
         </select>
       </header>
-      <p class="text-xs text-zinc-500">Toda mudança em agentes, recursos, rules, docs, complementos, MCPs e permissões, da mais nova para a mais velha. Abra o item para ver o diff e restaurar.</p>
+      <p class="text-xs text-zinc-500">Toda mudança em agentes, recursos, regras, docs, complementos, MCPs e permissões, da mais nova para a mais velha. Abra o item para ver o diff e restaurar.</p>
 
       <p v-if="error" class="text-sm text-rose-300">{{ error }}</p>
       <p v-else-if="loading && !data" class="text-sm text-zinc-500">Carregando…</p>
@@ -242,7 +242,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
                 Parou em <code>{{ failedOf(batch)!.ref }}</code>: {{ failedOf(batch)!.message }}<template v-if="pendingOf(batch).length"> · {{ pendingOf(batch).length }} pendente(s)</template>
               </span>
             </span>
-            <button type="button" class="btn btn-sm btn-secondary" :disabled="busy || batch.status === 'reverted'" data-test="revert-batch" @click="startRevert(batch)">Reverter lote</button>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="busy || batch.status === 'reverted'" data-test="revert-batch" @click="startRevert(batch)">Reverter lote</button>
           </li>
         </ul>
         <ListPager v-if="batchPage" v-model="batchPager" :pages="batchPages" :total="batchPage.total" :size="batchPage.pageSize" />
@@ -275,7 +275,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
                 <span class="text-xs text-zinc-500">hoje na rev {{ item.currentRevision }}, volta à rev {{ item.toRevision }}</span>
               </label>
               <div>
-                <button type="button" class="btn btn-sm btn-secondary" :disabled="busy || !overwrite.size" @click="revert()">Reverter os marcados</button>
+                <button type="button" class="btn btn-secondary btn-sm" :disabled="busy || !overwrite.size" @click="revert()">Reverter os marcados</button>
               </div>
             </div>
           </div>

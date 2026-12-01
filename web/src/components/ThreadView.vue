@@ -881,7 +881,7 @@
                 <button
                   role="menuitem"
                   class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  title="Copiar o id da conversa"
+                  title="Copiar o ID da conversa"
                   data-test="thread-menu-copy-id"
                   @click="copySessionId"
                 >
@@ -946,7 +946,7 @@
       <div v-if="shareUrl" class="flex items-center gap-2 border-b border-emerald-500/20 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-200">
         Qualquer pessoa com o link pode ler esta conversa.
         <code class="truncate text-emerald-300">{{ shareUrl }}</code>
-        <button class="btn btn-sm btn-ghost ml-auto" @click="copyShare">
+        <button class="btn btn-secondary btn-sm ml-auto" @click="copyShare">
           <Icon :name="copied ? 'check' : 'copy'" class="h-4 w-4" />
           {{ copied ? 'Copiado' : 'Copiar' }}
         </button>
@@ -959,11 +959,11 @@
         class="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_1px_1px,rgb(39_39_42/0.6)_1px,transparent_0)] [background-size:22px_22px] px-4 py-5"
       >
         <div ref="content" class="mx-auto flex max-w-3xl flex-col gap-5">
-          <p v-if="thread.loading" class="text-center text-sm text-zinc-500">Carregando conversa…</p>
+          <p v-if="thread.loading" class="text-center text-sm text-zinc-500">Carregando…</p>
           <!-- Os turnos anteriores vêm ao rolar até aqui; o botão é o caminho para quem não rola (teclado, leitor de tela). -->
           <p v-if="thread.hasOlder" class="text-center text-xs text-zinc-500" data-test="thread-older">
-            <span v-if="thread.loadingOlder">Carregando mensagens anteriores…</span>
-            <button v-else type="button" class="btn btn-sm btn-ghost" @click="loadOlder">Ver mensagens anteriores</button>
+            <span v-if="thread.loadingOlder">Carregando…</span>
+            <button v-else type="button" class="btn btn-ghost btn-sm" @click="loadOlder">Ver mensagens anteriores</button>
           </p>
           <p v-else-if="header" class="mx-auto rounded-full bg-zinc-900/80 px-3 py-1 text-xs text-zinc-400">Começou em {{ fullTime(header.createdAt) }}</p>
           <template v-for="(turn, index) in thread.turns" :key="`${turn.sessionId}-${turn.index}`">
@@ -977,7 +977,7 @@
         </div>
         <!-- A pessoa subiu para ler e chegou coisa nova embaixo: o atalho de volta ao fim (e a rolagem volta a seguir). -->
         <div v-if="!pinned" class="pointer-events-none sticky bottom-2 flex justify-center">
-          <button type="button" class="btn btn-sm btn-secondary pointer-events-auto shadow-lg shadow-black/40" data-test="thread-to-bottom" @click="toBottom">
+          <button type="button" class="btn btn-secondary btn-sm pointer-events-auto shadow-lg shadow-black/40" data-test="thread-to-bottom" @click="toBottom">
             ↓ {{ unseen ? 'Novas mensagens' : 'Ir para o fim' }}
           </button>
         </div>
@@ -997,7 +997,7 @@
       <!-- ⚖️ Sessão encerrada (expirou, ou o gateway reiniciou) não tranca a conversa: ao enviar, o gateway a retoma com o histórico. -->
       <div v-if="resumable" class="flex items-center gap-3 border-t border-zinc-800/80 bg-zinc-900/60 px-4 py-2 text-xs text-zinc-400">
         <span class="min-w-0 truncate">A conversa foi encerrada. Ao enviar, ela continua de onde parou.</span>
-        <button v-if="!embedded" class="btn btn-sm btn-ghost ml-auto" @click="continueFresh">
+        <button v-if="!embedded" class="btn btn-ghost btn-sm ml-auto" @click="continueFresh">
           <Icon name="refresh" class="h-3.5 w-3.5" />
           Começar uma nova
         </button>

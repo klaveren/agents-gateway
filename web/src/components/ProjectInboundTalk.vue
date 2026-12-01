@@ -101,7 +101,7 @@
         <code class="text-xs text-zinc-500">{{ projectName(entry.fromProject) }}</code>
         <span class="text-zinc-500">→ chama</span>
         <span class="text-zinc-200">{{ nameIn(projectId, entry.toAgent) ?? entry.toAgent }}</span>
-        <button type="button" class="btn btn-sm btn-secondary ml-auto" :data-remove="index" @click="remove(index)">Remover</button>
+        <button type="button" class="btn btn-ghost btn-sm ml-auto" :data-remove="index" @click="remove(index)">Remover</button>
       </li>
       <li v-if="!entries.length" class="text-xs text-zinc-500">Ninguém de outro projeto chama os agentes deste.</li>
     </ul>
@@ -109,14 +109,14 @@
     <form class="flex flex-wrap items-end gap-2" data-test="inbound-talk-form" @submit.prevent="add">
       <label class="flex flex-col gap-1 text-xs text-zinc-400">
         Projeto de origem
-        <input v-model="draft.fromProject" list="inbound-projects" class="input" placeholder="id do projeto" data-test="inbound-from-project" />
+        <input v-model="draft.fromProject" list="inbound-projects" class="input" placeholder="ID do projeto" data-test="inbound-from-project" />
         <datalist id="inbound-projects">
           <option v-for="project in otherProjects" :key="project.id" :value="project.id">{{ project.name }}</option>
         </datalist>
       </label>
       <label class="flex flex-col gap-1 text-xs text-zinc-400">
         Agente de origem
-        <input v-model="draft.fromAgent" list="inbound-from-agents" class="input" placeholder="id do agente" data-test="inbound-from-agent" />
+        <input v-model="draft.fromAgent" list="inbound-from-agents" class="input" placeholder="ID do agente" data-test="inbound-from-agent" />
         <datalist id="inbound-from-agents">
           <option v-for="agent in sourceAgents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
         </datalist>
@@ -128,14 +128,14 @@
           <option v-for="agent in ownAgents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
         </select>
       </label>
-      <button type="submit" class="btn btn-sm btn-secondary" :disabled="!complete || duplicate" data-test="inbound-add">Adicionar</button>
+      <button type="submit" class="btn btn-secondary btn-sm" :disabled="!complete || duplicate" data-test="inbound-add">Adicionar</button>
     </form>
     <p v-if="wildcard" class="text-xs text-amber-200">Um agente exato de um projeto exato: sem curinga, vírgula nem espaço.</p>
 
     <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>
     <p v-if="note" class="text-xs text-success-300">{{ note }}</p>
     <div class="flex justify-end">
-      <button type="button" class="btn btn-sm btn-primary" :disabled="!dirty || busy" data-test="inbound-save" @click="save">{{ busy ? 'Salvando…' : 'Salvar' }}</button>
+      <button type="button" class="btn btn-primary btn-sm" :disabled="!dirty || busy" data-test="inbound-save" @click="save">{{ busy ? 'Salvando…' : 'Salvar' }}</button>
     </div>
   </div>
 </template>

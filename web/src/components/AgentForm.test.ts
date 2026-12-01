@@ -273,7 +273,6 @@ describe('AgentForm — navegador (manter o login)', () => {
   })
 
   it('limpar pede confirmação e chama a rota; com o navegador aberto, diz em português', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { ApiError } = await import('@/lib/api')
     let inUse = false
     const { host, calls } = await mount(AGENT, (path) => {
@@ -282,12 +281,13 @@ describe('AgentForm — navegador (manter o login)', () => {
       return { cleared: true }
     })
     await click(host.querySelector('[data-test="agent-browser-clear"]'))
+    await click(document.querySelector('[role=alertdialog] button.btn:last-child'))
     expect(calls.find((call) => call.path === '/agents/a1/browser/clear')?.init).toEqual({ method: 'POST', body: { projectId: null } })
     expect(host.textContent).toContain('Sessões apagadas.')
     inUse = true
     await click(host.querySelector('[data-test="agent-browser-clear-all"]'))
+    await click(document.querySelector('[role=alertdialog] button.btn:last-child'))
     expect(calls.filter((call) => call.path === '/agents/a1/browser/clear').at(-1)?.init).toEqual({ method: 'POST', body: { all: true } })
     expect(host.textContent).toContain('O navegador está aberto numa conversa')
-    confirm.mockRestore()
   })
 })

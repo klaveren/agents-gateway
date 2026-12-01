@@ -81,8 +81,8 @@ async function remove() {
                 </div>
                 <div v-if="server.local || server.url" class="truncate text-xs text-zinc-500">{{ server.local ? 'O gateway que o app sobe neste Mac.' : server.url }}</div>
               </div>
-              <button v-if="server.id !== serverList.current" type="button" class="btn btn-sm btn-secondary" @click="open(server.id)">Abrir</button>
-              <button v-if="serverList.manage && !server.local" type="button" class="btn btn-sm btn-danger" @click="removing = server">Remover</button>
+              <button v-if="server.id !== serverList.current" type="button" class="btn btn-secondary btn-sm" @click="open(server.id)">Abrir</button>
+              <button v-if="serverList.manage && !server.local" type="button" class="btn btn-danger btn-sm" @click="removing = server">Apagar</button>
             </li>
           </ul>
           <p v-if="listError" class="text-sm text-rose-300" data-test="servers-list-error">{{ listError }}</p>
@@ -119,9 +119,9 @@ async function remove() {
 
     <ConfirmDialog
       :open="!!removing"
-      :title="`Remover “${removing?.name ?? ''}”?`"
+      :title="`Apagar o servidor &quot;${removing?.name ?? ''}&quot;?`"
       message="O app esquece o nome e o endereço. Nada muda no servidor."
-      action="Remover"
+      action="Apagar"
       :busy="removeBusy"
       @confirm="remove"
       @cancel="removing = undefined"

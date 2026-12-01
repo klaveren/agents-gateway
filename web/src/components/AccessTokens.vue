@@ -98,7 +98,7 @@ async function revoke() {
       <p class="text-success-200">Token <strong>{{ revealed.name }}</strong> criado. Copie agora: ele não aparece de novo.</p>
       <div class="flex min-w-0 items-center gap-2">
         <code class="min-w-0 flex-1 truncate rounded-lg bg-zinc-950 px-2 py-1.5 font-mono text-xs text-zinc-100">{{ revealed.token }}</code>
-        <button class="btn btn-sm btn-secondary" @click="copy('token', revealed.token)"><Icon :name="copied === 'token' ? 'check' : 'copy'" class="h-3.5 w-3.5" /> Copiar</button>
+        <button class="btn btn-secondary btn-sm" @click="copy('token', revealed.token)"><Icon :name="copied === 'token' ? 'check' : 'copy'" class="h-3.5 w-3.5" /> Copiar</button>
       </div>
       <template v-if="revealed.projectId">
         <p class="text-xs text-zinc-300">
@@ -110,7 +110,7 @@ async function revoke() {
         <p class="text-xs text-zinc-400">Para ligar no Claude Code:</p>
         <div class="flex min-w-0 items-start gap-2">
           <code class="min-w-0 flex-1 rounded-lg bg-zinc-950 px-2 py-1.5 font-mono text-[11px] break-all text-zinc-300">{{ mcpCommand }}</code>
-          <button class="btn btn-sm btn-secondary" @click="copy('cmd', mcpCommand)"><Icon :name="copied === 'cmd' ? 'check' : 'copy'" class="h-3.5 w-3.5" /> Copiar</button>
+          <button class="btn btn-secondary btn-sm" @click="copy('cmd', mcpCommand)"><Icon :name="copied === 'cmd' ? 'check' : 'copy'" class="h-3.5 w-3.5" /> Copiar</button>
         </div>
       </template>
       <button class="self-start text-xs text-zinc-400 hover:text-zinc-100" @click="revealed = undefined">Já copiei — fechar</button>
@@ -155,7 +155,7 @@ async function revoke() {
             <template v-else>{{ token.expiresAt ? `vale até ${fullTime(token.expiresAt)}` : 'sem validade' }}</template>
           </div>
         </div>
-        <button v-if="!token.revokedAt" class="btn btn-sm btn-danger" @click="revoking = token">Revogar</button>
+        <button v-if="!token.revokedAt" class="btn btn-danger btn-sm" @click="revoking = token">Revogar</button>
       </li>
     </ul>
     <p v-else class="text-xs text-zinc-500">Nenhum token ainda.</p>

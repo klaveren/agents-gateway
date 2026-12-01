@@ -171,8 +171,8 @@
    * - `reject` / `discard`: recusar o lote (ou tudo), descartar os vencidos.
    */
   type TBulkMode = 'restorations' | 'new' | 'reject' | 'discard'
-  type TBulkVerb = 'Aprovar' | 'Recusar' | 'Descartar'
-  const VERB: Record<TBulkMode, TBulkVerb> = { restorations: 'Aprovar', new: 'Aprovar', reject: 'Recusar', discard: 'Descartar' }
+  type TBulkVerb = 'Aprovar' | 'Recusar'
+  const VERB: Record<TBulkMode, TBulkVerb> = { restorations: 'Aprovar', new: 'Aprovar', reject: 'Recusar', discard: 'Recusar' }
   interface IBulk {
     mode: TBulkMode
     verb: TBulkVerb
@@ -187,7 +187,7 @@
   const approvable = (items: readonly IPermissionRequest[]) => items.filter((request) => request.kind !== 'secret')
   const restorations = (items: readonly IPermissionRequest[]) => approvable(items).filter(isRestoration)
   const fresh = (items: readonly IPermissionRequest[]) => approvable(items).filter((request) => !isRestoration(request))
-  const DONE: Record<TBulkVerb, [string, string]> = { Aprovar: ['aprovado', 'aprovados'], Recusar: ['recusado', 'recusados'], Descartar: ['descartado', 'descartados'] }
+  const DONE: Record<TBulkVerb, [string, string]> = { Aprovar: ['aprovado', 'aprovados'], Recusar: ['recusado', 'recusados'] }
 
   function openBulk(mode: TBulkMode, items: readonly IPermissionRequest[]) {
     const list = mode === 'restorations' ? restorations(items) : mode === 'new' ? fresh(items) : [...items]
@@ -324,7 +324,7 @@
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="button"
-                  class="btn btn-sm btn-primary"
+                  class="btn btn-primary btn-sm"
                   :disabled="!restorations(batch.items).length || bulkBusy"
                   data-test="batch-approve"
                   @click="openBulk('restorations', batch.items)"
@@ -334,14 +334,14 @@
                 <button
                   v-if="fresh(batch.items).length"
                   type="button"
-                  class="btn btn-sm btn-secondary"
+                  class="btn btn-secondary btn-sm"
                   :disabled="bulkBusy"
                   data-test="batch-approve-new"
                   @click="openBulk('new', batch.items)"
                 >
                   {{ fresh(batch.items).length === 1 ? 'Aprovar a ampliação nova deste lote' : `Aprovar as ${fresh(batch.items).length} ampliações novas deste lote` }}
                 </button>
-                <button type="button" class="btn btn-sm btn-ghost" :disabled="bulkBusy" data-test="batch-reject" @click="openBulk('reject', batch.items)">Recusar o lote</button>
+                <button type="button" class="btn btn-ghost btn-sm" :disabled="bulkBusy" data-test="batch-reject" @click="openBulk('reject', batch.items)">Recusar o lote</button>
               </div>
             </header>
 
@@ -433,10 +433,10 @@
                 </div>
                 <p v-else class="text-xs text-zinc-400">Com as regras de agora, isto não amplia mais nada.</p>
                 <div class="flex gap-2">
-                  <button type="button" class="btn btn-sm btn-primary" :disabled="!ready(request) || busy.includes(request.id)" data-test="item-approve" @click="approve(request)">
-                    {{ busy.includes(request.id) ? 'Gravando…' : 'Aprovar' }}
+                  <button type="button" class="btn btn-primary btn-sm" :disabled="!ready(request) || busy.includes(request.id)" data-test="item-approve" @click="approve(request)">
+                    {{ busy.includes(request.id) ? 'Aprovando…' : 'Aprovar' }}
                   </button>
-                  <button type="button" class="btn btn-sm btn-ghost" :disabled="busy.includes(request.id)" data-test="item-reject" @click="reject(request)">Recusar</button>
+                  <button type="button" class="btn btn-ghost btn-sm" :disabled="busy.includes(request.id)" data-test="item-reject" @click="reject(request)">Recusar</button>
                 </div>
                 <p v-if="failures[request.id]" class="text-sm text-rose-300" data-test="request-error">{{ failures[request.id] }}</p>
               </article>
@@ -458,8 +458,8 @@
         <div class="flex flex-wrap items-center gap-2">
           <p class="text-xs text-zinc-500">Passaram do prazo sem decisão: não podem mais ser aprovados. O agente precisa pedir de novo.</p>
           <span class="flex-1" />
-          <button v-if="expired.length > 1" type="button" class="btn btn-sm btn-ghost" :disabled="bulkBusy" data-test="discard-all" @click="openBulk('discard', expired)">
-            Descartar todos ({{ expired.length }})
+          <button v-if="expired.length > 1" type="button" class="btn btn-ghost btn-sm" :disabled="bulkBusy" data-test="discard-all" @click="openBulk('discard', expired)">
+            Recusar todos ({{ expired.length }})
           </button>
         </div>
         <article
@@ -487,7 +487,7 @@
           <p class="text-xs text-zinc-300" data-test="expired-summary">{{ itemSummary(request) }}</p>
           <p class="text-xs text-amber-300">Vencido em {{ when(request.expiresAt) }}.</p>
           <div>
-            <button type="button" class="btn btn-sm btn-ghost" :disabled="busy.includes(request.id)" data-test="request-discard" @click="reject(request)">Descartar</button>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="busy.includes(request.id)" data-test="request-discard" @click="reject(request)">Recusar</button>
           </div>
           <p v-if="failures[request.id]" class="text-sm text-rose-300" data-test="request-error">{{ failures[request.id] }}</p>
         </article>

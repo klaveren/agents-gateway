@@ -5,6 +5,8 @@
   import '@xterm/xterm/css/xterm.css'
   import '@/styles/monokai.css'
   import Icon from './Icon.vue'
+  import ConfirmDialog from './ConfirmDialog.vue'
+  import { useConfirm } from '@/composables/useConfirm'
   import { api } from '@/lib/api'
   import { watchLive } from '@/lib/liveChannel'
 
@@ -161,11 +163,13 @@
     }
   }
 
+  const { dialog, ask, answer } = useConfirm()
+
   async function closeTab(id: string) {
     const index = tabs.value.findIndex((one) => one.id === id)
     if (index < 0) return
     const tab = tabs.value[index]
-    if (tab.exited === undefined && !window.confirm('Encerrar este terminal?')) return
+    if (tab.exited === undefined && !(await ask({ title: 'Encerrar este terminal?', action: 'Encerrar' }))) return
     await api(`${base(id)}/close`, { method: 'POST', body: {} }).catch(() => undefined)
     const view = views.get(id)
     view?.abort.abort()
@@ -238,5 +242,6 @@
         O terminal é o do seu computador: só abre no app do Mac, com a tela no mesmo computador do gateway, e para o administrador.
       </p>
     </div>
+    <ConfirmDialog v-bind="dialog" @confirm="answer(true)" @cancel="answer(false)" />
   </div>
 </template>

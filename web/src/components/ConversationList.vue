@@ -106,7 +106,7 @@ function pick(action: () => void) {
           type="search"
           data-testid="conversation-search"
           @keydown.enter.prevent="openById"
-          :placeholder="projects.seesAll && conversations.everyone && !inArchived ? 'Buscar por título, e-mail, conta ou id…' : 'Buscar por título ou id…'"
+          :placeholder="projects.seesAll && conversations.everyone && !inArchived ? 'Buscar por título, e-mail, conta ou ID…' : 'Buscar por título ou ID…'"
           class="w-full bg-transparent outline-none placeholder:text-zinc-500"
         />
       </label>

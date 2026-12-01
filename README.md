@@ -881,6 +881,8 @@ stays temporary, as that folder is.
 
 ## Architecture
 
+UI wording and style rules (verbs, confirmations, buttons, spelling): [web/UI-GUIDE.md](web/UI-GUIDE.md).
+
 | Layer                | Responsibility                                                                                |
 | -------------------- | --------------------------------------------------------------------------------------------- |
 | **Domain**           | `Agent.Seed` (Atlas), `Agent.Policy`, `EMode`, and the `IAgentEvent` union every lane speaks. |

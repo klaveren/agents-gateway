@@ -213,7 +213,7 @@ watch([decisionAgent, section], () => {
                 <option value="">Todos os agentes</option>
                 <option v-for="agent in agents.list" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
               </select>
-              <button type="button" class="btn btn-sm btn-ghost" @click="loadDecisions">Atualizar</button>
+              <button type="button" class="btn btn-ghost btn-sm" @click="loadDecisions">Atualizar</button>
             </div>
             <ul v-if="decisions.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-xs">
               <li v-for="(entry, index) in decisionPage.items.value" :key="index" class="flex items-baseline gap-3 px-3 py-1.5" data-test="decision">

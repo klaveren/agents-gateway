@@ -31,7 +31,7 @@
           v-model="trigger.id"
           class="input font-mono text-[13px]"
           placeholder="morning-brief"
-          aria-label="Nome do trigger"
+          aria-label="Nome do gatilho"
           @keydown.enter.prevent
         />
         <input
@@ -42,7 +42,7 @@
           aria-label="Quando usar"
           @keydown.enter.prevent
         />
-        <button type="button" class="btn btn-sm btn-danger" @click="triggers.splice(index, 1)">Remover</button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="triggers.splice(index, 1)">Remover</button>
       </div>
       <textarea
         :id="`${idPrefix ?? 'trigger'}-body-${index}`"
@@ -55,7 +55,7 @@
       <small v-if="trigger.body" class="hint">{{ sizeHint(trigger.body, 'quando carregado') }}</small>
     </div>
     <p v-if="!triggers.length" class="text-sm text-zinc-500">{{ empty }}</p>
-    <button type="button" class="btn btn-sm btn-ghost self-start" @click="triggers = [...triggers, { id: '', when: '', body: '' }]">+ Trigger</button>
+    <button type="button" class="btn btn-ghost btn-sm self-start" @click="triggers = [...triggers, { id: '', when: '', body: '' }]">Adicionar gatilho</button>
     <small v-for="message in issues ?? []" :key="message" class="error">{{ message }}</small>
   </div>
 </template>

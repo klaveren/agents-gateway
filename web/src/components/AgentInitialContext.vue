@@ -22,7 +22,7 @@ const { data: project } = useResource(catalog.initialContexts, () => (props.proj
 <template>
   <InitialContextEditor ref="editor" owner="agents" :owner-id="agentId" :project-id="projectId" :base-tokens="project?.totalTokens" embedded>
     <p class="text-sm text-zinc-400">
-      As Specs marcadas são enviadas <strong class="text-zinc-200">inteiras</strong> a este agente, além das Rules
+      As Specs marcadas são enviadas <strong class="text-zinc-200">inteiras</strong> a este agente, além das Regras
       <template v-if="projectId">
         e das {{ project?.docs.length ?? 0 }} Spec(s) do contexto inicial do projeto
         <RouterLink :to="`/projects/${projectId}`" class="text-emerald-400 underline underline-offset-2">{{ projectName ?? projectId }}</RouterLink>.

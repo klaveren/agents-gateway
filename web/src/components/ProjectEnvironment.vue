@@ -86,7 +86,7 @@ const format = (value: number) => value.toLocaleString('pt-BR')
     <div v-show="tab === 'regras'" class="flex flex-col gap-2" role="tabpanel">
       <div class="flex items-baseline gap-2">
         <p class="text-xs text-zinc-500">Valem em toda conversa do projeto.</p>
-        <RouterLink to="/rules" class="ml-auto shrink-0 text-xs text-emerald-400 underline underline-offset-2">Editar em Rules</RouterLink>
+        <RouterLink to="/rules" class="ml-auto shrink-0 text-xs text-emerald-400 underline underline-offset-2">Editar em Regras</RouterLink>
       </div>
       <RulesEditor :scope="projectId" show-globals readonly @weight="(tokens) => (rulesWeight = tokens)" />
     </div>

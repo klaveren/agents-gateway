@@ -37,8 +37,8 @@
       <span class="rounded-full px-2 py-0.5 text-xs" :class="on ? 'bg-amber-500/20 text-amber-200' : 'bg-zinc-800 text-zinc-300'" data-test="machine-state">
         {{ on ? 'Fora do cerco do projeto' : 'No cerco do projeto' }}
       </span>
-      <button v-if="on" type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="machine-off" @click="set(false)">Voltar ao cerco</button>
-      <button v-else type="button" class="btn btn-sm btn-secondary ml-auto" :disabled="busy" data-test="machine-on" @click="confirming = true">Tornar de máquina</button>
+      <button v-if="on" type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="machine-off" @click="set(false)">Voltar ao cerco</button>
+      <button v-else type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="machine-on" @click="confirming = true">Tornar de máquina</button>
     </div>
     <p class="text-xs text-zinc-400">
       Faz o que você faria no terminal desta máquina, neste projeto: lê e grava tudo o que o usuário do gateway pode e usa a rede sem regra. Os dados do gateway e os segredos
@@ -49,6 +49,7 @@
       :open="confirming"
       title="Tornar este agente de máquina?"
       message="Os comandos deste agente, neste projeto, passam a rodar fora do cerco do projeto: tudo o que o usuário do gateway lê e grava nesta máquina, e a rede sem regra. Os dados do gateway e os segredos seguem fechados."
+      tone="neutral"
       action="Tornar de máquina"
       :busy="busy"
       @confirm="set(true)"

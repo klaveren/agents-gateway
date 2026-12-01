@@ -134,10 +134,10 @@ onBeforeUnmount(() => {
       <span class="text-sm font-medium">Conta</span>
       <span v-if="login.state === 'done'" class="text-sm text-success-300">✓ Conectado</span>
       <span v-else-if="login.state === 'failed' && !login.missing" class="text-sm text-rose-300">✕ {{ login.message }}</span>
-      <button v-if="login.state !== 'waiting'" type="button" :disabled="busy" class="ml-auto btn btn-primary" @click="start">
+      <button v-if="login.state !== 'waiting'" type="button" :disabled="busy" class="btn btn-primary ml-auto" @click="start">
         {{ busy ? 'Abrindo…' : 'Entrar' }}
       </button>
-      <button v-else type="button" class="ml-auto btn btn-ghost" @click="act(() => providers.login(provider.id, 'cancel'))">Cancelar</button>
+      <button v-else type="button" class="btn btn-ghost ml-auto" @click="act(() => providers.login(provider.id, 'cancel'))">Cancelar</button>
     </div>
 
     <template v-if="login.state === 'waiting'">
@@ -146,7 +146,7 @@ onBeforeUnmount(() => {
           Abra o link e entre na conta:
           <div v-if="login.url" class="mt-1 flex items-center gap-2">
             <a :href="login.url" target="_blank" rel="noopener noreferrer" class="min-w-0 flex-1 truncate font-mono text-xs text-emerald-400 hover:underline">{{ login.url }}</a>
-            <button type="button" class="btn btn-sm btn-secondary" @click="copy(login.url, 'url')">{{ copied === 'url' ? 'Copiado' : 'Copiar' }}</button>
+            <button type="button" class="btn btn-secondary btn-sm" @click="copy(login.url, 'url')">{{ copied === 'url' ? 'Copiado' : 'Copiar' }}</button>
           </div>
           <p v-else class="text-xs text-zinc-500">aguardando o link…</p>
         </li>
@@ -154,7 +154,7 @@ onBeforeUnmount(() => {
           Digite este código na página:
           <div class="mt-1 flex items-center gap-2">
             <code class="rounded-lg bg-zinc-950 px-3 py-1.5 font-mono text-base tracking-widest">{{ login.userCode }}</code>
-            <button type="button" class="btn btn-sm btn-secondary" @click="copy(login.userCode, 'code')">{{ copied === 'code' ? 'Copiado' : 'Copiar' }}</button>
+            <button type="button" class="btn btn-secondary btn-sm" @click="copy(login.userCode, 'code')">{{ copied === 'code' ? 'Copiado' : 'Copiar' }}</button>
           </div>
         </li>
         <li v-if="login.needsCode">
@@ -177,7 +177,7 @@ onBeforeUnmount(() => {
       <span>{{ help.note }}</span>
       <div v-if="help.command" class="flex items-center gap-2">
         <code class="rounded bg-zinc-950 px-2 py-1 font-mono text-zinc-300">{{ help.command }}</code>
-        <button type="button" class="btn btn-sm btn-secondary" @click="copy(help.command, 'command')">{{ copied === 'command' ? 'Copiado' : 'Copiar' }}</button>
+        <button type="button" class="btn btn-secondary btn-sm" @click="copy(help.command, 'command')">{{ copied === 'command' ? 'Copiado' : 'Copiar' }}</button>
       </div>
       <a v-if="help.link" :href="help.link.href" target="_blank" rel="noopener noreferrer" class="text-emerald-400 hover:underline">{{ help.link.label }}</a>
     </div>

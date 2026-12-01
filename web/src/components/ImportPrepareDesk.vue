@@ -107,7 +107,7 @@ const badges = computed(() => {
 })
 
 /** Os tipos da migração, com as contagens: filtram a fila. */
-const LABEL = (kind: TInventoryKind) => (kind === 'trigger' ? 'Triggers' : BUILD_KINDS[builderKindFor(kind)!].title)
+const LABEL = (kind: TInventoryKind) => (kind === 'trigger' ? 'Gatilhos' : BUILD_KINDS[builderKindFor(kind)!].title)
 const kinds = computed(() => {
   const groups = new Map<TInventoryKind, string[]>()
   for (const key of buildable.value) groups.set(kindOf(key)!, [...(groups.get(kindOf(key)!) ?? []), key])

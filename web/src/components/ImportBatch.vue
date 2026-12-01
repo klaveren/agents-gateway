@@ -55,8 +55,8 @@ const ruleText = (rule: { category: string; pattern: string; decision: string })
     <p v-if="issue" class="text-xs text-rose-300">Prefixo: {{ issue }}</p>
 
     <section v-if="plan.blocked.length" class="rounded-xl border border-rose-500/50 bg-rose-500/10 px-3 py-2" data-test="blocked">
-      <h3 class="text-xs font-semibold tracking-wide text-rose-200 uppercase">Bloqueado: id em conflito</h3>
-      <p class="text-xs text-rose-100/80">Mude o id (o prefixo, por exemplo) antes de transformar.</p>
+      <h3 class="text-xs font-semibold tracking-wide text-rose-200 uppercase">Bloqueado: ID em conflito</h3>
+      <p class="text-xs text-rose-100/80">Mude o ID (o prefixo, por exemplo) antes de transformar.</p>
       <ul class="mt-1 flex flex-col gap-0.5 text-xs text-rose-50">
         <li v-for="line in plan.blocked" :key="line">{{ line }}</li>
       </ul>
@@ -97,8 +97,8 @@ const ruleText = (rule: { category: string; pattern: string; decision: string })
     </section>
 
     <section class="flex flex-col gap-1" data-test="id-map">
-      <h3 class="text-xs font-medium text-zinc-500">Mapa de ids ({{ plan.idMap.length }}{{ plan.prefix ? `, prefixo ${plan.prefix}` : ', sem prefixo' }})</h3>
-      <p v-if="!changedIds.length" class="text-xs text-zinc-500">Todos os ids ficam como na origem, e são novos no catálogo.</p>
+      <h3 class="text-xs font-medium text-zinc-500">Mapa de IDs ({{ plan.idMap.length }}{{ plan.prefix ? `, prefixo ${plan.prefix}` : ', sem prefixo' }})</h3>
+      <p v-if="!changedIds.length" class="text-xs text-zinc-500">Todos os IDs ficam como na origem, e são novos no catálogo.</p>
       <table v-else class="w-full text-left text-xs">
         <thead class="text-zinc-500">
           <tr>

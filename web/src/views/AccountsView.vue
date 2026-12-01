@@ -350,7 +350,7 @@ watch(
           </label>
           <div v-if="form.kind === 'turn-callback'" class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
             <button type="button" class="btn btn-ghost btn-sm" @click="generateSecret">Gerar</button>
-            <button v-if="form.secret" type="button" class="btn btn-ghost btn-sm" @click="copySecret">{{ copied ? 'Copiado' : 'Copiar' }}</button>
+            <button v-if="form.secret" type="button" class="btn btn-secondary btn-sm" @click="copySecret">{{ copied ? 'Copiado' : 'Copiar' }}</button>
             <span>Copie antes de salvar: depois, só os 4 últimos caracteres aparecem.</span>
           </div>
           <SaveFooter submit :label="editing ? 'Salvar conta' : 'Criar conta'" :busy="busy" :disabled="!form.id.trim()">
@@ -369,7 +369,7 @@ watch(
                 <button v-if="account.kind === 'secret-env'" type="button" class="btn btn-ghost btn-sm" data-test="account-move" @click="moving = account">Mover para Variáveis</button>
                 <button type="button" class="btn btn-ghost btn-sm" @click="test(account)">Testar</button>
                 <button type="button" class="btn btn-ghost btn-sm" @click="startEdit(account)">Editar</button>
-                <button type="button" class="btn btn-ghost btn-sm text-rose-300" @click="removing = account">Apagar</button>
+                <button type="button" class="btn btn-danger btn-sm" @click="removing = account">Apagar</button>
               </span>
             </div>
             <p class="text-xs text-zinc-500">
@@ -399,7 +399,7 @@ watch(
             </p>
           </li>
         </ul>
-        <p v-else-if="editing === null" class="text-xs text-zinc-500">Nenhuma conta neste projeto.</p>
+        <p v-else-if="editing === null" class="text-xs text-zinc-500">Nenhuma conta ainda.</p>
         <ListPager v-model="accountPage.page.value" :pages="accountPage.pages.value" :total="accountPage.total.value" :size="accountPage.size" />
       </template>
     </section>
@@ -408,6 +408,7 @@ watch(
       :open="!!moving"
       :title="`Mover ${moving?.public.envName ?? moving?.id} para Variáveis?`"
       message="Vira variável secreta do projeto (Ambiente → Variáveis) e passa a valer para TODO agente do projeto, não só para quem tinha a permissão desta conta. A conta sai."
+      tone="neutral"
       action="Mover"
       :busy="busy"
       busy-label="Movendo…"

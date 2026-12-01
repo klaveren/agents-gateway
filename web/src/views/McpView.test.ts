@@ -120,7 +120,7 @@ describe('McpView', () => {
     // As guias (Detalhes, Histórico) só trocam o que se vê.
     expect(host.querySelectorAll('button:not([role="tab"]), input, select, textarea, form')).toHaveLength(0)
     expect(host.querySelector('a[href="/mcp/new"]')).toBeNull()
-    expect(host.textContent).not.toContain('Remover MCP')
+    expect(host.textContent).not.toContain('Apagar MCP')
     expect(host.textContent).not.toContain('Testar conexão')
   })
 
@@ -171,7 +171,7 @@ describe('McpView', () => {
     expect(api).not.toHaveBeenCalledWith('/mcp-servers', { query: { project: 'alfa' } })
     expect(host.querySelector('[data-test="mcp-readonly"]')).toBeNull()
     expect(host.querySelector('a[href="/mcp/new"]')).not.toBeNull()
-    expect(host.textContent).toContain('Remover MCP')
+    expect(host.textContent).toContain('Apagar MCP')
     expect(host.textContent).toContain('Testar conexão')
   })
 

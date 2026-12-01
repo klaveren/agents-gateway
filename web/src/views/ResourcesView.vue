@@ -361,7 +361,7 @@ const importIssues = computed(() => (adding.value ? [] : (loaded.value?.importIs
 const extraTabs = computed(() =>
   [
     { id: 'instructions' as const, label: 'Instruções' },
-    { id: 'triggers' as const, label: `Triggers${form.value.triggers.length ? ` (${form.value.triggers.length})` : ''}` },
+    { id: 'triggers' as const, label: `Gatilhos${form.value.triggers.length ? ` (${form.value.triggers.length})` : ''}` },
     { id: 'attachments' as const, label: `Anexos${form.value.docIds.length ? ` (${form.value.docIds.length})` : ''}` },
   { id: 'files' as const, label: `Arquivos${loaded.value?.files?.length ? ` (${loaded.value.files.length})` : ''}` },
     // As variáveis: as fixas (com o Salvar) e as secretas (só admin; o valor entra e nunca volta).
@@ -470,15 +470,15 @@ function onInvalid(event: Event) {
           <TriggersEditor
             v-model="form.triggers"
             id-prefix="resource-trigger"
-            :title="kind === 'skill' ? 'Triggers da skill' : 'Triggers do command'"
+            :title="kind === 'skill' ? 'Gatilhos da skill' : 'Gatilhos do command'"
             :intro="`O procedimento de uma situação dentro ${kind === 'skill' ? 'da skill' : 'do command'}. Carregado ${kind === 'skill' ? 'a skill' : 'o command'}, o agente vê só o nome e o &quot;quando&quot; de cada um, e carrega o procedimento (use_resource, id ${form.id || '<id>'}/<trigger>) quando a situação acontece.`"
-            :empty="`Nenhum trigger. O que vale sempre fica nas instruções; o que vale numa situação vira um trigger.`"
+            :empty="`Nenhum gatilho ainda. O que vale sempre fica nas instruções; o que vale numa situação vira um gatilho.`"
             :issues="issues.triggers"
           />
         </div>
         <div v-show="tab === 'attachments'" class="flex flex-col gap-2">
           <AttachedDocs :attachable="attachable" :selected="form.docIds" :mode-of="attachMode" :empty-text="form.global ? 'Nenhum documento global.' : 'Nenhum documento global ou deste projeto.'" @toggle="toggleDoc" @mode="setMode" />
-          <small class="hint">Inteiro: o texto vai junto toda vez. Por referência: vão só id, título e tamanho, e o agente lê com read_doc se precisar — para documento grande.</small>
+          <small class="hint">Inteiro: o texto vai junto toda vez. Por referência: vão só ID, título e tamanho, e o agente lê com read_doc se precisar — para documento grande.</small>
           <small v-for="m in issues.docIds" :key="m" class="error">{{ m }}</small>
           <small v-for="m in issues.docRefs" :key="m" class="error">{{ m }}</small>
         </div>
@@ -513,9 +513,9 @@ function onInvalid(event: Event) {
                 <div v-for="(row, index) in form.env" :key="index" class="flex flex-wrap items-center gap-2" data-test="resource-fixed-row">
                   <input v-model="row.name" class="input w-56 font-mono text-xs" placeholder="GRAFANA_URL" :aria-label="`Nome da variável ${index + 1}`" @keydown.enter.prevent />
                   <input v-model="row.value" class="input min-w-0 flex-1 font-mono text-xs" placeholder="valor" :aria-label="`Valor da variável ${index + 1}`" @keydown.enter.prevent />
-                  <button type="button" class="btn btn-sm btn-danger" @click="form.env.splice(index, 1)">Remover</button>
+                  <button type="button" class="btn btn-ghost btn-sm" @click="form.env.splice(index, 1)">Remover</button>
                 </div>
-                <button type="button" class="btn btn-sm btn-ghost self-start" data-test="resource-fixed-add" @click="form.env.push({ name: '', value: '' })">+ Variável</button>
+                <button type="button" class="btn btn-ghost btn-sm self-start" data-test="resource-fixed-add" @click="form.env.push({ name: '', value: '' })">Adicionar variável</button>
                 <small v-for="name in envRepeated" :key="`dup-${name}`" class="error">{{ name }} aparece mais de uma vez</small>
                 <small v-for="m in issues.env" :key="m" class="error" data-test="resource-fixed-error">{{ m }}</small>
               </div>

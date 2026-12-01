@@ -70,12 +70,12 @@ const CATEGORY: Record<IPermissionRule['category'], string> = {
 
 /** "Acrescentar: permitir terminal `npm test`" — a regra como a pessoa lê. */
 export function ruleLine(rule: IPermissionRule, op: 'add' | 'remove'): string {
-  return `${op === 'add' ? 'Acrescentar' : 'Tirar'}: ${rule.decision === 'allow' ? 'permitir' : 'negar'} ${CATEGORY[rule.category] ?? rule.category} "${rule.pattern}"`
+  return `${op === 'add' ? 'Acrescentar' : 'Remover'}: ${rule.decision === 'allow' ? 'permitir' : 'negar'} ${CATEGORY[rule.category] ?? rule.category} "${rule.pattern}"`
 }
 
 /** "allowedTools → ["read_doc","cap:terminal"]" — o campo do patch como a pessoa lê. */
 export function patchLine(field: string, value: unknown): string {
-  return value === null ? `${field}: tirar` : `${field} → ${JSON.stringify(value)}`
+  return value === null ? `${field}: remover` : `${field} → ${JSON.stringify(value)}`
 }
 
 /** "allowedTools + agent:ana" — a entrada de lista que o pedido acrescenta. */

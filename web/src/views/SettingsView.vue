@@ -348,7 +348,7 @@
               <div class="flex min-w-0 flex-col gap-2 sm:col-span-2" data-test="speech-model">
                 <span class="text-sm text-zinc-300">Voz (ler mensagens em voz alta)</span>
                 <div class="grid gap-2 sm:grid-cols-3">
-                  <select v-model="speechProvider" aria-label="Provider da voz" class="w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2 h-9 text-sm">
+                  <select v-model="speechProvider" aria-label="Provedor da voz" class="w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2 h-9 text-sm">
                     <option value="">Nenhum (sem voz)</option>
                     <option v-for="provider in speechProviders" :key="provider.id" :value="provider.id">{{ protocols.providerName(provider.id) }}</option>
                   </select>
@@ -369,8 +369,8 @@
                       v-if="typingModel"
                       v-model="speechModel"
                       type="text"
-                      aria-label="Id do modelo da voz"
-                      placeholder="id do modelo"
+                      aria-label="ID do modelo da voz"
+                      placeholder="ID do modelo"
                       class="w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2 h-9 font-mono text-sm"
                     />
                   </div>
@@ -391,8 +391,8 @@
                       v-if="typingVoice"
                       v-model="speechVoice"
                       type="text"
-                      aria-label="Id da voz"
-                      placeholder="id da voz"
+                      aria-label="ID da voz"
+                      placeholder="ID da voz"
                       class="w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2 h-9 font-mono text-sm"
                     />
                   </div>

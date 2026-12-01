@@ -39,7 +39,7 @@
       <span class="min-w-0 flex-1">
         Roda <strong>direto no servidor</strong>, sem isolamento: quem usa o agente tem o mesmo acesso que o servidor.
       </span>
-      <button type="button" class="btn btn-sm btn-secondary" @click="playwright">Preencher com Playwright</button>
+      <button type="button" class="btn btn-secondary btn-sm" @click="playwright">Preencher com Playwright</button>
     </div>
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="field">

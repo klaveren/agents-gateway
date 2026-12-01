@@ -74,11 +74,11 @@
           @change="commit"
         />
         <span v-else class="min-w-0 flex-1 text-xs font-normal text-zinc-500">{{ row.kind === 'secret' ? 'cada projeto dá o valor secreto' : 'cada projeto dá o valor' }}</span>
-        <button type="button" class="btn btn-sm btn-ghost" :aria-label="`Remover ${row.name || 'a variável'}`" data-test="mcp-var-remove" @click="remove(index)">Remover</button>
+        <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Remover ${row.name || 'a variável'}`" data-test="mcp-var-remove" @click="remove(index)">Remover</button>
       </li>
     </ul>
     <div>
-      <button type="button" class="btn btn-sm btn-secondary" data-test="mcp-var-add" @click="add">Adicionar variável</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-test="mcp-var-add" @click="add">Adicionar variável</button>
     </div>
     <small class="hint">
       Fixa: o valor fica aqui, igual para todos. Do projeto e Secreta do projeto: cada projeto preenche em

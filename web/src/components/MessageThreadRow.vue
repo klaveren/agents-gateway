@@ -45,7 +45,7 @@
     return project ? `${server.name} · ${project}` : server.name
   })
 
-  const archiveLabel = computed(() => (props.archived ? 'Voltar à caixa' : 'Arquivar'))
+  const archiveLabel = computed(() => (props.archived ? 'Desarquivar' : 'Arquivar'))
   const id = computed(() => props.thread.id)
   const snippet = (text: string) => text.replace(/\s+/g, ' ').slice(0, 140)
 

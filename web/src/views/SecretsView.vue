@@ -65,7 +65,7 @@ import { computed, ref, watch } from 'vue'
     }
   }
 
-  /** O valor que espera a confirmação de remover (na tela: o `confirm()` nativo não abre em navegador embutido). */
+  /** O valor que espera a confirmação de apagar (na tela: o `confirm()` nativo não abre em navegador embutido). */
   const removing = ref<ISecretValue>()
 
   async function removeValue() {
@@ -113,7 +113,7 @@ import { computed, ref, watch } from 'vue'
         <ol class="mt-1 list-decimal pl-5 text-zinc-400">
           <li>
             <strong class="text-zinc-300">Valor conhecido</strong>
-            — as contas que foram ao comando, as chaves dos providers e os cadastrados aqui; também em base64 e a senha de uma URI.
+            — as contas que foram ao comando, as chaves dos provedores e os cadastrados aqui; também em base64 e a senha de uma URI.
           </li>
           <li>
             <strong class="text-zinc-300">Forma</strong>
@@ -149,13 +149,13 @@ import { computed, ref, watch } from 'vue'
             <code class="text-xs text-zinc-500">{{ value.id }}</code>
             <span v-if="value.last4" class="text-xs text-zinc-500">…{{ value.last4 }}</span>
             <span class="ml-auto text-xs text-zinc-500">{{ value.updatedBy }} · {{ fullTime(value.updatedAt) }}</span>
-            <button class="btn btn-ghost btn-sm text-rose-300" @click="removing = value">Remover</button>
+            <button class="btn btn-danger btn-sm" @click="removing = value">Apagar</button>
           </li>
         </ul>
-        <p v-else class="text-xs text-zinc-500">Nenhum cadastrado. As contas dos projetos e as chaves dos providers já entram sozinhas.</p>
+        <p v-else class="text-xs text-zinc-500">Nenhum valor ainda. As contas dos projetos e as chaves dos provedores já entram sozinhas.</p>
         <ListPager v-model="valuePage.page.value" :pages="valuePage.pages.value" :total="valuePage.total.value" :size="valuePage.size" />
         <form class="grid gap-2 sm:grid-cols-[8rem_10rem_1fr_auto]" @submit.prevent="addValue">
-          <input v-model="draft.id" class="input font-mono" placeholder="id" required />
+          <input v-model="draft.id" class="input font-mono" placeholder="ID" required />
           <input v-model="draft.label" class="input" placeholder="Nome (aparece na máscara)" required />
           <input v-model="draft.value" class="input font-mono" type="password" placeholder="O valor" autocomplete="off" required />
           <button class="btn btn-primary btn-sm" :disabled="!draft.id || !draft.label || !draft.value">Adicionar</button>
@@ -207,7 +207,7 @@ import { computed, ref, watch } from 'vue'
       <SaveFooter label="Salvar nomes" :disabled="!namesDirty" :pending="namesDirty" @save="saveNames" />
     </section>
 
-    <ConfirmDialog :open="!!removing" :title="`Parar de mascarar &quot;${removing?.label}&quot;?`" action="Remover" @confirm="removeValue" @cancel="removing = undefined" />
+    <ConfirmDialog :open="!!removing" :title="`Apagar o valor &quot;${removing?.label}&quot;?`" message="Ele deixa de ser mascarado nas conversas." action="Apagar" @confirm="removeValue" @cancel="removing = undefined" />
   </div>
 </template>
 

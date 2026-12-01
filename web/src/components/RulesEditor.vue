@@ -166,8 +166,8 @@ const describeLoad = (failure: unknown) => (failure === undefined ? undefined : 
           <small v-if="edit.body" class="hint">{{ sizeHint(edit.body, 'a cada turno') }}</small>
           <TagsInput v-model="edit.tags" label="Tags" :suggestions="knownTags" :issues="editIssues.tags" />
           <div class="flex gap-2">
-            <button type="submit" :disabled="busy" class="btn btn-sm btn-primary">Salvar</button>
-            <button type="button" class="btn btn-sm btn-ghost" @click="editing = undefined">Cancelar</button>
+            <button type="submit" :disabled="busy" class="btn btn-primary btn-sm">Salvar</button>
+            <button type="button" class="btn btn-ghost btn-sm" @click="editing = undefined">Cancelar</button>
           </div>
         </form>
         <div v-else class="flex items-start gap-3">
@@ -180,8 +180,8 @@ const describeLoad = (failure: unknown) => (failure === undefined ? undefined : 
           <div v-if="!readonly" class="flex shrink-0 items-center gap-0.5 text-zinc-400">
             <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="busy || rules.indexOf(rule) === 0" title="Subir" @click="move(rule, 'up')">↑</button>
             <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="busy || rules.indexOf(rule) === rules.length - 1" title="Descer" @click="move(rule, 'down')">↓</button>
-            <button type="button" class="btn btn-sm btn-ghost" :disabled="busy" @click="toggle(rule)">{{ rule.enabled ? 'Desligar' : 'Ligar' }}</button>
-            <button type="button" class="btn btn-sm btn-ghost" @click="startEdit(rule)">Editar</button>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="toggle(rule)">{{ rule.enabled ? 'Desligar' : 'Ligar' }}</button>
+            <button type="button" class="btn btn-ghost btn-sm" @click="startEdit(rule)">Editar</button>
             <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 hover:text-rose-300" title="Apagar" @click="removing = rule"><Icon name="trash" class="h-4 w-4" /></button>
           </div>
         </div>

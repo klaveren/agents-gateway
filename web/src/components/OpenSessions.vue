@@ -58,7 +58,7 @@
   <section id="sessions" ref="root" class="flex scroll-mt-4 flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5" data-test="open-sessions">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="font-medium">Sessões abertas</h2>
-      <button v-if="others.length" class="btn btn-sm btn-danger" data-test="end-other-sessions" @click="endingOthers = true">Encerrar as outras</button>
+      <button v-if="others.length" class="btn btn-danger btn-sm" data-test="end-other-sessions" @click="endingOthers = true">Encerrar as outras</button>
     </div>
     <p class="text-xs text-zinc-400">Onde a sua conta está conectada. Encerre a de um aparelho que você não usa mais ou não reconhece.</p>
     <p v-if="loadError" class="text-sm text-rose-300">{{ loadError }}</p>
@@ -75,15 +75,16 @@
             {{ session.keepSignedIn ? 'mantida conectada' : `vale até ${fullTime(session.expiresAt)}` }}
           </div>
         </div>
-        <button v-if="!session.current" class="btn btn-sm btn-secondary" data-test="end-session" @click="ending = session">Encerrar</button>
+        <button v-if="!session.current" class="btn btn-secondary btn-sm" data-test="end-session" @click="ending = session">Encerrar</button>
       </li>
     </ul>
-    <p v-else-if="data" class="text-xs text-zinc-500">Nenhuma sessão listada.</p>
+    <p v-else-if="data" class="text-xs text-zinc-500">Nenhuma sessão ainda.</p>
 
     <ConfirmDialog
       :open="!!ending"
       :title="`Encerrar a sessão ${ending?.device ?? ''}?`"
       message="Aquele aparelho precisa entrar de novo. O que já está rodando lá termina o que estava fazendo."
+      tone="neutral"
       action="Encerrar"
       @confirm="end"
       @cancel="ending = undefined"
@@ -92,6 +93,7 @@
       :open="endingOthers"
       title="Encerrar as outras sessões?"
       message="Todos os outros aparelhos e navegadores precisam entrar de novo. Esta tela continua conectada."
+      tone="neutral"
       action="Encerrar as outras"
       @confirm="endOthers"
       @cancel="endingOthers = false"
