@@ -5,7 +5,15 @@ import { readSse } from '@/lib/sse'
 import type { IConversation, IConversationPage } from '@/lib/types'
 import { applyEvent, raise, useConversationsStore, type IConversationFilters } from './conversations'
 
-vi.mock('@/lib/api', () => ({ api: vi.fn(), openStream: vi.fn() }))
+// O store de projetos lê o papel da pessoa (`seesAll`, pelo de auth): o mock tem o que o auth usa ao nascer.
+vi.mock('@/lib/api', () => ({
+  api: vi.fn(),
+  openStream: vi.fn(),
+  ApiError: class extends Error {},
+  authHeaders: () => ({}),
+  setUnauthorizedHandler: vi.fn(),
+  CALLER_TOKEN_KEY: 'k',
+}))
 vi.mock('@/lib/sse', () => ({ readSse: vi.fn() }))
 
 const conversation = (id: string, updatedAt: string, over: Partial<IConversation> = {}): IConversation => ({

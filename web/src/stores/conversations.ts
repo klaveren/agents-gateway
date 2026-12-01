@@ -228,8 +228,11 @@ export const useConversationsStore = defineStore('conversations', () => {
   /** As arquivadas, de uma vez só: costumam ser poucas, e não têm filtro nem paginação. */
   async function loadArchived(): Promise<void> {
     archivedLoading.value = true
+    // ⚠️ A resposta é do projeto de QUANDO foi pedida: trocou no meio (`load` rodou), a lista velha não entra.
+    const current = generation
     try {
       const result = await api<IConversationPage>('/conversations', { query: { archived: 1, limit: 500, ...useProjectsStore().query } })
+      if (current !== generation) return
       archivedItems.value = result.sessions
       archivedCount.value = Math.max(archivedCount.value, result.sessions.length)
       actionError.value = undefined
@@ -489,6 +492,16 @@ export const useConversationsStore = defineStore('conversations', () => {
    * 🔄 O stream caiu (o celular dormiu, a rede trocou): reabre agora, sem esperar a próxima tentativa. Já ao vivo, ou sem
    * assinatura (logout), não faz nada. Ao reconectar, `subscribe` já relê a lista e o selo de Mensagens.
    */
+  /**
+   * 🗂️ O recorte mudou (outro projeto, ou o papel nele): a lista relê e o stream reabre com o recorte novo. Só se a caixa de
+   * entrada já começou (`load` rodou): antes disso, quem começar lê já com o recorte de agora.
+   */
+  function rescope(admin: boolean): Promise<void> | undefined {
+    if (!generation) return undefined
+    if (stream) subscribe(admin)
+    return load(admin)
+  }
+
   function reconnect(): boolean {
     if (!stream || live.value) return false
     subscribe(subscribedAdmin)
@@ -573,6 +586,7 @@ export const useConversationsStore = defineStore('conversations', () => {
   }
 
   return {
+    rescope,
     archivedCount,
     archivedItems,
     archivedLoading,

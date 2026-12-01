@@ -1,6 +1,8 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/lib/api'
+import { nextTick } from 'vue'
+import { useConversationsStore } from './conversations'
 import { useProjectsStore } from './projects'
 
 vi.mock('@/lib/api', () => ({
@@ -17,6 +19,27 @@ describe('useProjectsStore', () => {
     setActivePinia(createPinia())
     vi.mocked(api).mockReset()
     localStorage.clear()
+  })
+
+  it('🗂️ o projeto que muda por fora do seletor (o guardado que sumiu) relê a caixa de entrada já lida, com o projeto novo', async () => {
+    localStorage.setItem('gw.project', 'sumiu')
+    vi.mocked(api).mockResolvedValue({ sessions: [], archivedCount: 0 } as never)
+    const conversations = useConversationsStore()
+    const projects = useProjectsStore()
+    await conversations.load(false)
+    expect(vi.mocked(api).mock.calls.at(-1)?.[1]).toMatchObject({ query: { project: 'sumiu' } })
+
+    vi.mocked(api).mockResolvedValueOnce([{ id: 'alfa', name: 'Alfa' }] as never)
+    await projects.load()
+    await nextTick()
+    expect(vi.mocked(api).mock.calls.at(-1)).toEqual(['/conversations', { query: { limit: 500, project: 'alfa' } }])
+  })
+
+  it('a caixa de entrada que ainda não foi lida não é lida pela troca de projeto', async () => {
+    vi.mocked(api).mockResolvedValueOnce([{ id: 'alfa', name: 'Alfa' }] as never)
+    await useProjectsStore().load()
+    await nextTick()
+    expect(api).toHaveBeenCalledTimes(1)
   })
 
   it('quem pede enquanto a leitura não volta espera a mesma: uma chamada só', async () => {
