@@ -1,12 +1,12 @@
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, ref, watch } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
   import { openRowId } from '@/composables/useOpenRow'
   import { CLASSIFICATION_COLOR, CLASSIFICATION_LABEL, shortTime } from '@/lib/format'
   import { calledFromLabel, calledFromOf } from '@/lib/calledFrom'
   import { gatewayNotice } from '@/lib/notice'
-  import { api } from '@/lib/api'
+  import { CONVERSATION_ACTIONS as ACTIONS, cancelTimers as cancelConversationTimers } from '@/lib/conversationActions'
   import { usePopover } from '@/lib/popover'
-  import type { IConversation, IWatchItem } from '@/lib/types'
+  import type { IConversation } from '@/lib/types'
   import { useAgentsStore } from '@/stores/agents'
   import { useConversationsStore, type IConversationActivity } from '@/stores/conversations'
   import { useProjectsStore } from '@/stores/projects'
@@ -67,7 +67,7 @@
     return called ? calledFromLabel(called, agents.byId.get(called.agentId)?.name, projects.list.find((project) => project.id === called.projectId)?.name) : undefined
   })
   const owner = computed(() => props.conversation.metadata?.owner?.email ?? props.conversation.metadata?.owner?.id)
-  const archiveLabel = computed(() => (props.archived ? 'Desarquivar' : 'Arquivar'))
+  const archiveLabel = computed(() => (props.archived ? ACTIONS.archive.undo : ACTIONS.archive.label))
 
   /** A última fala: a do agente, se respondeu; senão, a pergunta que ficou sem resposta. */
   const preview = computed(() => {
@@ -253,6 +253,31 @@
     }
   }
 
+  /** ✏️ RENOMEAR na própria linha: o título vira campo; Enter ou sair grava, Esc desiste. */
+  const renaming = ref(false)
+  const renameDraft = ref('')
+  const renameError = ref<string>()
+  const renameInput = ref<HTMLInputElement>()
+  async function startRename(): Promise<void> {
+    menuOpen.value = false
+    renameDraft.value = props.conversation.title ?? ''
+    renameError.value = undefined
+    renaming.value = true
+    await nextTick()
+    renameInput.value?.select()
+  }
+  async function saveTitle(): Promise<void> {
+    if (!renaming.value) return
+    renaming.value = false
+    const title = renameDraft.value.trim()
+    if (!title || title === props.conversation.title) return
+    try {
+      await conversations.rename(props.conversation.id, title)
+    } catch (failure) {
+      renameError.value = failure instanceof Error ? failure.message : 'Não foi possível renomear.'
+    }
+  }
+
   /** Copiado: o rótulo confirma por um instante, e o menu fecha. */
   const copied = ref(false)
   async function copyId(): Promise<void> {
@@ -272,11 +297,8 @@
   const timerError = ref<string>()
   async function cancelTimers(): Promise<void> {
     timerError.value = undefined
-    const id = encodeURIComponent(props.conversation.id)
     try {
-      const { watches } = await api<{ watches: IWatchItem[] }>(`/sessions/${id}/watches`)
-      const timers = watches.filter((watch) => watch.kind === 'timer' && watch.status === 'active')
-      await Promise.all(timers.map((watch) => api(`/sessions/${id}/watches/${encodeURIComponent(watch.id)}`, { method: 'DELETE' })))
+      await cancelConversationTimers(props.conversation.id)
       menuOpen.value = false
       void conversations.refreshActivity()
     } catch (error) {
@@ -339,7 +361,7 @@
         @click="askDelete"
       >
         <Icon name="trash" class="h-5 w-5" />
-        Excluir
+        {{ ACTIONS.remove.label }}
       </button>
     </div>
 
@@ -365,11 +387,25 @@
         <AgentAvatar :name="agentName" :provider="conversation.provider" size="sm" />
         <div class="min-w-0 flex-1">
           <div class="flex items-baseline gap-2">
-            <span class="truncate text-sm font-medium" :class="unread ? 'text-white' : 'text-zinc-100'">{{ conversation.title || 'Conversa sem título' }}</span>
+            <input
+              v-if="renaming"
+              ref="renameInput"
+              v-model="renameDraft"
+              class="input h-6 min-w-0 flex-1 py-0 text-sm font-medium"
+              maxlength="120"
+              aria-label="Título da conversa"
+              data-test="row-title-input"
+              @click.prevent.stop
+              @keydown.enter.prevent="saveTitle"
+              @keydown.esc.prevent="renaming = false"
+              @blur="saveTitle"
+            />
+            <span v-else class="truncate text-sm font-medium" :class="unread ? 'text-white' : 'text-zinc-100'">{{ conversation.title || 'Conversa sem título' }}</span>
             <span class="ml-auto shrink-0 text-[11px]" :class="unread ? 'text-emerald-400' : 'text-zinc-500'">
               {{ shortTime(conversation.preview?.at ?? conversation.updatedAt) }}
             </span>
           </div>
+          <div v-if="renameError" class="truncate text-xs text-rose-300" data-test="row-title-error">{{ renameError }}</div>
           <span v-if="calledBy" class="mb-0.5 inline-block max-w-full truncate rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200" data-test="row-called-from">
             {{ calledBy }}
           </span>
@@ -430,9 +466,13 @@
               <Icon name="archive" class="h-4 w-4 text-emerald-400" />
               {{ archiveLabel }}
             </button>
+            <button type="button" role="menuitem" class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-zinc-800" data-action="menu-rename" @click="startRename">
+              <Icon :name="ACTIONS.rename.icon" class="h-4 w-4 text-zinc-400" />
+              {{ ACTIONS.rename.label }}
+            </button>
             <button type="button" role="menuitem" class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-zinc-800" data-action="menu-copy-id" @click="copyId">
               <Icon name="copy" class="h-4 w-4 text-zinc-400" />
-              {{ copied ? 'Id copiado' : 'Copiar id' }}
+              {{ copied ? ACTIONS.copyId.done : ACTIONS.copyId.label }}
             </button>
             <button
               v-if="activity?.watches"
@@ -443,7 +483,7 @@
               @click="cancelTimers"
             >
               <Icon name="clock" class="h-4 w-4 text-sky-300" />
-              Cancelar despertadores
+              {{ ACTIONS.cancelTimers.label }}
             </button>
             <p v-if="timerError" class="px-3 py-1 text-xs text-rose-300">{{ timerError }}</p>
             <button
@@ -454,7 +494,7 @@
               @click="askDelete"
             >
               <Icon name="trash" class="h-4 w-4" />
-              Excluir
+              {{ ACTIONS.remove.label }}
             </button>
           </div>
         </Teleport>
@@ -463,10 +503,10 @@
 
     <ConfirmDialog
       :open="confirming"
-      title="Excluir esta conversa?"
-      :message="deleteError ?? 'Some da lista para todo mundo e não dá para desfazer.'"
-      action="Excluir"
-      busy-label="Excluindo…"
+      :title="ACTIONS.remove.confirmTitle"
+      :message="deleteError ?? ACTIONS.remove.confirmMessage"
+      :action="ACTIONS.remove.label"
+      :busy-label="ACTIONS.remove.busy"
       :busy="deleting"
       @confirm="remove"
       @cancel="cancelDelete"

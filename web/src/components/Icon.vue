@@ -49,6 +49,7 @@
       | 'pick'
       | 'keyboard'
       | 'eye'
+      | 'pencil'
   }>()
 </script>
 
@@ -143,6 +144,10 @@
     <template v-else-if="name === 'copy'">
       <rect x="8" y="8" width="12" height="12" rx="2" />
       <path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3" />
+    </template>
+    <template v-else-if="name === 'pencil'">
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" />
+      <path d="m13.5 6.5 4 4" />
     </template>
     <template v-else-if="name === 'bolt'"><path d="M13 3 5 14h6l-1 7 8-11h-6z" /></template>
     <template v-else-if="name === 'check'"><path d="m5 12.5 4.5 4.5L19 7.5" /></template>

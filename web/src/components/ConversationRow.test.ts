@@ -252,17 +252,17 @@ describe('ConversationRow: ações', () => {
     expect(store.actionError).toContain('sem permissão')
   })
 
-  it('Excluir pergunta antes; só confirmar chama o DELETE', async () => {
+  it('Apagar pergunta antes; só confirmar chama o DELETE', async () => {
     const host = await mount(ConversationRow, rowProps())
     const store = useConversationsStore()
     store.items = [conversation('a')]
 
     host.querySelector<HTMLElement>('[data-action=delete]')!.click()
     await flush()
-    expect(document.body.textContent).toContain('Excluir esta conversa?')
+    expect(document.body.textContent).toContain('Apagar esta conversa?')
     expect(api).not.toHaveBeenCalled()
 
-    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')].find((button) => button.textContent?.trim() === 'Excluir')!
+    const confirm = [...document.body.querySelectorAll<HTMLButtonElement>('[role=alertdialog] button')].find((button) => button.textContent?.trim() === 'Apagar')!
     confirm.click()
     await flush()
 
@@ -310,7 +310,7 @@ describe('ConversationRow: ações', () => {
     document.body.querySelector<HTMLElement>('[data-action=menu-copy-id]')!.click()
     await flush()
     expect(writeText).toHaveBeenCalledWith('a')
-    expect(document.body.querySelector('[data-action=menu-copy-id]')?.textContent).toContain('Id copiado')
+    expect(document.body.querySelector('[data-action=menu-copy-id]')?.textContent).toContain('ID copiado')
   })
 
   it('⏰ Cancelar despertadores só aparece com vigia e apaga só os despertadores ativos', async () => {
@@ -341,6 +341,25 @@ describe('ConversationRow: ações', () => {
     expect(api).toHaveBeenCalledWith('/sessions/a/watches/w1', { method: 'DELETE' })
     expect(api).not.toHaveBeenCalledWith('/sessions/a/watches/w2', { method: 'DELETE' })
     expect(api).not.toHaveBeenCalledWith('/sessions/a/watches/w3', { method: 'DELETE' })
+  })
+
+  it('✏️ Renomear abre o campo na linha; Enter grava (PATCH) e a lista mostra o novo título; Esc desiste', async () => {
+    vi.mocked(api).mockResolvedValue(undefined as never)
+    const host = await mount(ConversationRow, rowProps())
+    useConversationsStore().items = [conversation('a')]
+    host.querySelector<HTMLElement>('[data-action=menu]')!.click()
+    await flush()
+    document.body.querySelector<HTMLElement>('[data-action=menu-rename]')!.click()
+    await flush()
+    const input = host.querySelector<HTMLInputElement>('[data-test=row-title-input]')!
+    expect(input.value).toBe('Conversa a')
+    input.value = 'Novo nome'
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flush()
+    expect(api).toHaveBeenCalledWith('/conversations/a', { method: 'PATCH', body: { title: 'Novo nome' } })
+    expect(useConversationsStore().items[0]!.title).toBe('Novo nome')
+    expect(host.querySelector('[data-test=row-title-input]')).toBeNull()
   })
 
   it('nas arquivadas, o botão é Desarquivar e volta para a caixa de entrada', async () => {

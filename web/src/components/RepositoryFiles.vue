@@ -704,7 +704,7 @@
     if (busy()) return
     const inside = folder ? files.value.filter((file) => under(file, path)).length : 0
     const what = folder ? `a pasta ${path} (${inside} arquivo${inside === 1 ? '' : 's'})` : path
-    if (!window.confirm(`Excluir ${what}?\n\nSai do disco. O que estava commitado o git ainda tem.`)) return
+    if (!window.confirm(`Apagar ${what}?\n\nSai do disco. O que estava commitado o git ainda tem.`)) return
     try {
       await api(base(), { method: 'DELETE', query: { path } })
       await closeTabsUnder(path)
@@ -1607,7 +1607,7 @@
           data-test="files-menu-delete"
           @click="removeFile(menu.path, menu.folder)"
         >
-          Excluir
+          Apagar
         </button>
       </div>
     </div>

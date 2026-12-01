@@ -555,6 +555,21 @@ export const useConversationsStore = defineStore('conversations', () => {
     return result
   }
 
+  /** ✏️ Troca o título: na lista na hora; se o servidor recusar, volta o de antes e o erro sobe. */
+  async function rename(id: string, title: string): Promise<void> {
+    const swap = (list: IConversation[], value: string | undefined) => list.map((item) => (item.id === id ? { ...item, title: value } : item))
+    const before = (items.value.find((item) => item.id === id) ?? all.find((item) => item.id === id))?.title
+    items.value = swap(items.value, title)
+    all = swap(all, title)
+    try {
+      await api(`/conversations/${encodeURIComponent(id)}`, { method: 'PATCH', body: { title } })
+    } catch (failure) {
+      items.value = swap(items.value, before)
+      all = swap(all, before)
+      throw failure
+    }
+  }
+
   async function remove(id: string): Promise<void> {
     await api(`/conversations/${encodeURIComponent(id)}`, { method: 'DELETE' })
     apply({ type: 'conversation.deleted', sessionId: id })
@@ -610,6 +625,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     running,
     activity,
     refreshActivity,
+    rename,
     follow,
     refollow,
     openChannel,
