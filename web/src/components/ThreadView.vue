@@ -654,7 +654,13 @@
         >
           <Icon name="panel" class="h-5 w-5 -scale-x-100" />
         </button>
-        <RouterLink v-if="!embedded" to="/" class="grid h-9 w-9 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800 lg:hidden" title="Voltar">
+        <RouterLink
+          v-if="!embedded"
+          to="/"
+          class="grid h-11 w-11 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800 lg:hidden"
+          title="Voltar"
+          aria-label="Voltar"
+        >
           <Icon name="back" class="h-5 w-5" />
         </RouterLink>
         <AgentAvatar :name="agentName ?? '?'" :provider="currentProvider || 'claude'" size="sm" />
@@ -675,7 +681,7 @@
             v-else-if="canRename"
             type="button"
             class="block max-w-full cursor-text truncate text-left font-medium hover:text-emerald-300"
-            title="Renomear"
+            :title="ACTIONS.rename.label"
             data-test="thread-title"
             @click="startRename"
           >
@@ -857,7 +863,7 @@
                   @click="fromMenu(compactNow)"
                 >
                   <Icon name="compress" class="h-4 w-4" />
-                  {{ thread.session?.compactNext ? 'Agendada' : 'Compactar' }}
+                  {{ thread.session?.compactNext ? ACTIONS.compact.scheduled : ACTIONS.compact.label }}
                 </button>
                 <button
                   v-if="!embedded"
@@ -866,7 +872,7 @@
                   @click="fromMenu(toggleShare)"
                 >
                   <Icon name="share" class="h-4 w-4" :class="header.shared ? 'text-emerald-400' : 'text-zinc-400'" />
-                  {{ header.shared ? 'Descompartilhar' : 'Compartilhar' }}
+                  {{ header.shared ? ACTIONS.share.undo : ACTIONS.share.label }}
                 </button>
                 <button
                   v-if="canRename"
@@ -936,11 +942,15 @@
 
       <div v-if="compactNotice && thread.session?.compactNext" class="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
         {{ compactNotice }}
-        <button class="ml-auto hover:text-white" title="Fechar" @click="compactNotice = undefined"><Icon name="x" class="h-4 w-4" /></button>
+        <button class="ml-auto grid h-8 w-8 place-items-center hover:text-white" title="Fechar" aria-label="Fechar" @click="compactNotice = undefined">
+          <Icon name="x" class="h-4 w-4" />
+        </button>
       </div>
       <div v-if="actionError" class="flex items-center gap-2 border-b border-rose-500/20 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
         {{ actionError }}
-        <button class="ml-auto hover:text-white" title="Fechar" @click="actionError = undefined"><Icon name="x" class="h-4 w-4" /></button>
+        <button class="ml-auto grid h-8 w-8 place-items-center hover:text-white" title="Fechar" aria-label="Fechar" @click="actionError = undefined">
+          <Icon name="x" class="h-4 w-4" />
+        </button>
       </div>
 
       <div v-if="shareUrl" class="flex items-center gap-2 border-b border-emerald-500/20 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-200">

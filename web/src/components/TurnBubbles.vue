@@ -157,7 +157,7 @@
       <button
         v-if="grouped"
         type="button"
-        class="flex w-fit items-center gap-2 text-sm text-zinc-400 hover:text-zinc-200"
+        class="flex min-h-8 w-fit items-center gap-2 text-sm text-zinc-400 hover:text-zinc-200"
         :aria-expanded="showAllTools"
         data-test="tools-toggle"
         @click="showAllTools = !showAllTools"

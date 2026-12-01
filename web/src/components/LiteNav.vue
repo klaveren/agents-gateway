@@ -8,6 +8,7 @@
   import AccountMenu from './AccountMenu.vue'
   import Icon from './Icon.vue'
   import ProjectSwitcher from './ProjectSwitcher.vue'
+  import MoreSheet, { type IMoreSection } from './MoreSheet.vue'
   import RailMenu, { type IRailMenuItem } from './RailMenu.vue'
 
   /** O menu da lite: independente do `NavRail` (nada de condição de edição lá). Mesmo visual: trilho no desktop, barra no celular. */
@@ -31,32 +32,42 @@
   })
 
   // Agentes e Modelos para o admin do gateway também: no gateway que acabou de nascer não há projeto (os agentes são globais).
-  const links = computed<Array<{ to: string; key: string; label: string; icon: 'inbox' | 'chart' | 'agents' | 'bell' | 'users' | 'key' | 'plug' | 'settings'; badge: number }>>(() => [
-    { to: '/', key: 'inbox', label: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
-    ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
-    ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
-    ...(projects.manages || auth.isAdmin ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0 }] : []),
-    ...(auth.isAdmin ? [{ to: '/users', key: 'users', label: 'Usuários', icon: 'users' as const, badge: 0 }] : []),
-    ...(auth.isAdmin ? [{ to: '/models', key: 'providers', label: 'Modelos', icon: 'key' as const, badge: 0 }] : []),
-    // MCPs só para quem administra: na lite, todo usuário é membro do Geral, e o membro não tem o que fazer ali.
-    ...(auth.isAdmin || projects.manages ? [{ to: '/mcp', key: 'mcp', label: 'MCPs', icon: 'plug' as const, badge: 0 }] : []),
-    ...(auth.isAdmin ? [{ to: '/settings', key: 'settings', label: 'Configuração', icon: 'settings' as const, badge: 0 }] : []),
-  ])
+  const links = computed<Array<{ to: string; key: string; label: string; icon: 'inbox' | 'chart' | 'agents' | 'bell' | 'users' | 'key' | 'plug' | 'settings'; badge: number }>>(
+    () => [
+      { to: '/', key: 'inbox', label: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
+      ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
+      ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
+      ...(projects.manages || auth.isAdmin ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0 }] : []),
+      ...(auth.isAdmin ? [{ to: '/users', key: 'users', label: 'Usuários', icon: 'users' as const, badge: 0 }] : []),
+      ...(auth.isAdmin ? [{ to: '/models', key: 'providers', label: 'Modelos', icon: 'key' as const, badge: 0 }] : []),
+      // MCPs só para quem administra: na lite, todo usuário é membro do Geral, e o membro não tem o que fazer ali.
+      ...(auth.isAdmin || projects.manages ? [{ to: '/mcp', key: 'mcp', label: 'MCPs', icon: 'plug' as const, badge: 0 }] : []),
+      ...(auth.isAdmin ? [{ to: '/settings', key: 'settings', label: 'Configuração', icon: 'settings' as const, badge: 0 }] : []),
+    ],
+  )
 
   /** Os logs num menu só (o que aconteceu, e o que falhou): só de quem administra. */
   const AUDIT_ITEMS: IRailMenuItem[] = [
     { to: '/audit', key: 'audit', label: 'Logs', hint: 'Quem fez o quê, quando e de onde', icon: 'shield' },
     { to: '/errors', key: 'errors', label: 'Erros', hint: 'Ferramentas e turnos que falharam, por período', icon: 'warn' },
   ]
+
+  /** 📱 Na barra do celular ficam os 4 destinos do dia a dia; o resto (e os Logs) mora na folha "Mais". */
+  const BAR_KEYS = ['inbox', 'messages', 'usage', 'agents']
+  const moreSections = computed<IMoreSection[]>(() => {
+    const rest: IRailMenuItem[] = links.value
+      .filter((link) => !BAR_KEYS.includes(link.key))
+      .map((link) => ({ to: link.to, key: link.key, label: link.label, hint: '', icon: link.icon as IRailMenuItem['icon'] }))
+    return [...(rest.length ? [{ title: 'Administração', items: rest }] : []), ...(auth.isAdmin ? [{ title: 'Logs', items: AUDIT_ITEMS }] : [])]
+  })
 </script>
 
 <template>
   <nav
     class="fixed inset-x-0 bottom-0 z-30 flex shrink-0 items-stretch border-t border-zinc-800/80 bg-zinc-900/95 pb-[max(var(--safe-bottom),0.5rem)] backdrop-blur md:static md:w-[52px] md:flex-col md:items-center md:gap-1 md:border-t-0 md:border-r md:bg-zinc-900/60 md:py-2.5 md:pb-2.5 md:backdrop-blur-none"
   >
-    <!-- 📱 No celular os itens não se espremem: cada um tem largura mínima e a barra rola de lado. No computador, `md:contents` some com esta camada. -->
-    <div class="flex min-w-0 flex-1 items-stretch overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:contents [&::-webkit-scrollbar]:hidden">
-      <div v-if="auth.user" class="flex min-w-[64px] flex-1 shrink-0 md:hidden"><ProjectSwitcher placement="up" /></div>
+    <!-- 📱 No celular são 4 destinos + "Mais": cabem na largura, sem rolagem de lado. No computador, `md:contents` some com esta camada. -->
+    <div class="flex min-w-0 flex-1 items-stretch md:contents">
       <div v-if="auth.user" class="mb-2 hidden md:block"><ProjectSwitcher placement="side" /></div>
       <div
         v-else
@@ -70,8 +81,11 @@
         :key="link.key"
         :to="link.to"
         :title="link.label"
-        class="relative flex min-w-[64px] flex-1 shrink-0 flex-col items-center md:min-w-0 gap-1 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
-        :class="section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'"
+        class="relative flex min-h-12 min-w-0 flex-1 flex-col items-center md:min-w-0 gap-1 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
+        :class="[
+          BAR_KEYS.includes(link.key) ? '' : 'max-md:hidden',
+          section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
+        ]"
       >
         <Icon :name="link.icon" class="h-[22px] w-[22px] md:h-[18px] md:w-[18px]" />
         <span class="md:hidden">{{ link.label }}</span>
@@ -82,15 +96,12 @@
           {{ link.badge > 99 ? '99+' : link.badge }}
         </span>
       </RouterLink>
-      <div v-if="auth.isAdmin" class="flex min-w-[64px] flex-1 shrink-0 md:hidden">
-        <RailMenu title="Logs" icon="shield" :items="AUDIT_ITEMS" placement="up" :active="section" />
-      </div>
+      <MoreSheet v-if="moreSections.length || auth.user" :sections="moreSections" :active="section" :signed-in="!!auth.user" />
       <div v-if="auth.isAdmin" class="hidden md:block"><RailMenu title="Logs" icon="shield" :items="AUDIT_ITEMS" placement="side" :active="section" /></div>
-      <AccountMenu v-if="auth.user" placement="up" class="md:hidden" />
       <RouterLink
-        v-else-if="auth.localAccounts"
+        v-if="!auth.user && auth.localAccounts"
         to="/login"
-        class="flex min-w-[64px] flex-1 shrink-0 flex-col items-center justify-center py-2.5 text-[11px] font-medium text-zinc-300 md:hidden"
+        class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center py-2.5 text-[11px] font-medium text-zinc-300 md:hidden"
       >
         Entrar
       </RouterLink>

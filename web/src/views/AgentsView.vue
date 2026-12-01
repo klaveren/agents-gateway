@@ -13,6 +13,7 @@ import BuildTabs from '@/components/BuildTabs.vue'
 import Icon from '@/components/Icon.vue'
 import SharedBadge from '@/components/SharedBadge.vue'
 import ListEmpty from '@/components/list/ListEmpty.vue'
+import ListLoading from '@/components/list/ListLoading.vue'
 import ListPane from '@/components/list/ListPane.vue'
 import ListRow from '@/components/list/ListRow.vue'
 import TagChips from '@/components/TagChips.vue'
@@ -238,7 +239,8 @@ watch(creating, (value) => {
             </template>
           </ListRow>
         </template>
-        <ListEmpty v-if="!created.length && !subagents.length" text="Nenhum agente criado ainda." />
+        <ListLoading v-if="!agents.loaded" />
+        <ListEmpty v-else-if="!created.length && !subagents.length" text="Nenhum agente criado ainda." />
       </ListPane>
     </template>
 

@@ -158,7 +158,12 @@ describe('SettingsView — voz', () => {
           model('qwen-tts-falso', { output: false, source: 'heuristic' }),
         ]
       if (path === '/providers/qwen/voices')
-        return { voices: [{ id: 'minha-voz', model: 'qwen-audio-3.0-tts-plus' }, { id: 'de-outro', model: 'cosyvoice-tts-v3' }] }
+        return {
+          voices: [
+            { id: 'minha-voz', model: 'qwen-audio-3.0-tts-plus' },
+            { id: 'de-outro', model: 'cosyvoice-tts-v3' },
+          ],
+        }
       return []
     })
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => h('div') } }] })
@@ -172,5 +177,25 @@ describe('SettingsView — voz', () => {
     expect(options('speech-model-select')).not.toContain('qwen-tts-falso')
     expect(options('speech-voice-select')).toContain('minha-voz · voz da conta')
     expect(options('speech-voice-select')).not.toContain('de-outro · voz da conta')
+  })
+})
+
+describe('SettingsView — padrão salvo que não existe mais', () => {
+  it('mostra "Não encontrado" em vez de deixar o seletor em branco', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().isAdmin = true
+    vi.mocked(api).mockImplementation(async (path: string) => (path === '/settings' ? { audience: 'all', agentId: 'sumiu', model: 'm-velho', provider: 'p' } : []))
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => h('div') } }] })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({ render: () => h(SettingsView) })
+    app.use(pinia).use(router).mount(host)
+    await flush()
+    const selects = [...host.querySelectorAll<HTMLSelectElement>('select')]
+    const agentSelect = selects.find((item) => item.textContent?.includes('Não encontrado (sumiu)'))
+    expect(agentSelect).toBeTruthy()
+    expect(agentSelect!.selectedIndex).toBeGreaterThanOrEqual(0)
+    expect(selects.some((item) => item.textContent?.includes('Não encontrado (m-velho)'))).toBe(true)
   })
 })

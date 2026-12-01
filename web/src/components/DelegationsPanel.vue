@@ -44,7 +44,7 @@
 
 <template>
   <div class="border-b border-zinc-800/80 bg-zinc-900/40 px-4 py-2 text-sm" data-test="delegations">
-    <button type="button" class="flex w-full items-center gap-2 text-left" :aria-expanded="open" data-test="delegations-toggle" @click="open = !open">
+    <button type="button" class="flex min-h-8 w-full items-center gap-2 text-left" :aria-expanded="open" data-test="delegations-toggle" @click="open = !open">
       <Icon name="agents" class="h-4 w-4 shrink-0 text-zinc-400" title="Delegações" aria-label="Delegações" />
       <span class="shrink-0 text-xs text-zinc-500">
         {{ done }} de {{ items.length }}{{ working.length ? '' : ' · concluídas' }} · {{ tokens(total) }} tokens

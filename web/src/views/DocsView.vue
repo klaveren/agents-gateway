@@ -7,6 +7,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Icon from '@/components/Icon.vue'
 import ListEmpty from '@/components/list/ListEmpty.vue'
+import ListLoading from '@/components/list/ListLoading.vue'
 import ListPane from '@/components/list/ListPane.vue'
 import ListRow from '@/components/list/ListRow.vue'
 import TagChips from '@/components/TagChips.vue'
@@ -431,7 +432,8 @@ function onInvalid(event: Event) {
             </button>
           </span>
         </template>
-        <ListEmpty v-if="!loadError && ofKind.length && !shown.length" :text="`${g.nenhuma} ${info.one} com essa busca.`" />
+        <ListLoading v-if="listed.loading.value && !ofKind.length" />
+        <ListEmpty v-else-if="!loadError && ofKind.length && !shown.length" :text="`${g.nenhuma} ${info.one} com essa busca.`" />
         <ListEmpty v-else-if="!loadError && !ofKind.length" :text="`${g.nenhuma} ${info.one} em ${scopeLabel(scope, projects.list)}.`" />
         <ListRow
           v-for="doc in shown"

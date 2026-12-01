@@ -113,7 +113,7 @@
       Chave pública
       <div class="flex items-center gap-2">
         <code class="min-w-0 flex-1 truncate rounded-lg bg-zinc-950 px-3 py-2 text-xs text-zinc-400" data-test="push-public-key">{{ config.publicKey }}</code>
-        <button type="button" class="btn btn-ghost btn-sm" @click="copy">{{ copied ? 'Copiada' : 'Copiar' }}</button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="copy">{{ copied ? 'Copiado' : 'Copiar' }}</button>
       </div>
       <small class="text-xs text-zinc-500">A chave privada fica cifrada no servidor e não aparece aqui.</small>
     </div>

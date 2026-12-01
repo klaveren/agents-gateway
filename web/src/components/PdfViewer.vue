@@ -79,13 +79,29 @@
 <template>
   <div class="flex h-full min-h-0 flex-col" data-test="pdf-viewer">
     <div class="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-3 py-1.5 text-xs text-zinc-300">
-      <button type="button" class="rounded px-1.5 py-0.5 hover:bg-zinc-800 disabled:opacity-40" :disabled="page <= 1" title="Página anterior" @click="go(page - 1)">‹</button>
+      <button
+        type="button"
+        class="grid h-8 min-w-8 place-items-center rounded px-1.5 hover:bg-zinc-800 disabled:opacity-40"
+        :disabled="page <= 1"
+        title="Página anterior"
+        @click="go(page - 1)"
+      >
+        ‹
+      </button>
       <span data-test="pdf-page">{{ page }} / {{ pages || '…' }}</span>
-      <button type="button" class="rounded px-1.5 py-0.5 hover:bg-zinc-800 disabled:opacity-40" :disabled="page >= pages" title="Próxima página" @click="go(page + 1)">›</button>
+      <button
+        type="button"
+        class="grid h-8 min-w-8 place-items-center rounded px-1.5 hover:bg-zinc-800 disabled:opacity-40"
+        :disabled="page >= pages"
+        title="Próxima página"
+        @click="go(page + 1)"
+      >
+        ›
+      </button>
       <span class="ml-auto" />
-      <button type="button" class="rounded px-1.5 py-0.5 hover:bg-zinc-800" title="Diminuir" @click="scale(-0.25)">−</button>
+      <button type="button" class="grid h-8 min-w-8 place-items-center rounded px-1.5 hover:bg-zinc-800" title="Diminuir" @click="scale(-0.25)">−</button>
       <span class="w-10 text-center">{{ Math.round(zoom * 100) }}%</span>
-      <button type="button" class="rounded px-1.5 py-0.5 hover:bg-zinc-800" title="Aumentar" @click="scale(0.25)">+</button>
+      <button type="button" class="grid h-8 min-w-8 place-items-center rounded px-1.5 hover:bg-zinc-800" title="Aumentar" @click="scale(0.25)">+</button>
     </div>
     <p v-if="failure" class="p-4 text-sm text-rose-300">Não deu para abrir o PDF: {{ failure }}</p>
     <div v-else class="min-h-0 flex-1 overflow-auto bg-zinc-950 p-3">

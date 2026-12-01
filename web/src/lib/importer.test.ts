@@ -253,8 +253,8 @@ describe('importer — o lote por seleção', () => {
 
   it('o nome sugerido: o tipo quando é um só (com a reclassificação), e quantos', () => {
     const one = (key: string, kind: IInventoryItem['kind']): IInventoryItem => ({ key, kind, candidateId: key, detectors: [], sources: [], refs: [], unresolved: [], notes: [] })
-    expect(batchName([one('knowledge:a', 'knowledge'), one('knowledge:b', 'knowledge')])).toBe('Knowledge (2)')
+    expect(batchName([one('knowledge:a', 'knowledge'), one('knowledge:b', 'knowledge')])).toBe('Conhecimento (2)')
     expect(batchName([one('knowledge:a', 'knowledge'), one('unknown:b', 'unknown')])).toBe('Seleção (2)')
-    expect(batchName([one('knowledge:a', 'knowledge'), one('unknown:b', 'unknown')], { 'unknown:b': 'knowledge' })).toBe('Knowledge (2)')
+    expect(batchName([one('knowledge:a', 'knowledge'), one('unknown:b', 'unknown')], { 'unknown:b': 'knowledge' })).toBe('Conhecimento (2)')
   })
 })

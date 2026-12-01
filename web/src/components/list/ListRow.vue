@@ -312,11 +312,11 @@
         </div>
       </component>
 
-      <!-- Teclado e mouse: o mesmo que o gesto, num menu que aparece com o foco ou o passar do mouse (no toque, é o gesto). -->
+      <!-- Teclado e mouse: o mesmo que o gesto, num menu que aparece com o foco ou o passar do mouse (no toque ele fica sempre à vista, discreto, ao lado do gesto de deslizar). -->
       <div v-if="visible.length" ref="menuRoot" class="absolute top-1.5 right-1.5">
         <button
           type="button"
-          class="grid h-7 w-7 place-items-center rounded-full bg-zinc-900/90 text-zinc-300 opacity-0 group-hover:opacity-100 hover:bg-zinc-800 focus:opacity-100 [@media(hover:none)]:hidden"
+          class="grid h-8 w-8 place-items-center rounded-full bg-zinc-900/90 text-zinc-300 opacity-0 group-hover:opacity-100 hover:bg-zinc-800 focus:opacity-100 max-lg:opacity-70 [@media(hover:none)]:opacity-70"
           :class="{ '!opacity-100': menuOpen }"
           title="Mais ações"
           aria-label="Mais ações"

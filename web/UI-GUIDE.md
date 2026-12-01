@@ -90,3 +90,13 @@ Peças que se repetiam copiadas em cada tela. **Nada de cópia à mão**: se o d
 - Guia nova = item novo no `items` do `TabBar`; `testPrefix` define o `data-test` (`<prefixo><id>`).
 - Selo novo = `class="badge badge-<tom>"`. Nunca `text-[10px]` nem `rounded-full px-1.5` à mão.
 - Busca nova = `<SearchField v-model="…" placeholder="Buscar X…" />`.
+
+## Celular
+
+Abaixo de `md` (768 px) a tela é de dedo. Regras:
+
+- **Barra inferior**: no máximo 4 destinos fixos (Conversas, Mensagens, Uso, Agentes) + **Mais**. Nada de rolagem de lado. O resto (Projeto, Recursos, Docs, Sistema, o seletor de projeto e a conta) mora na folha "Mais" (`MoreSheet`), que lê as mesmas listas do trilho (`components/navItems.ts`). Se a tela aberta mora lá dentro, o item **Mais** fica aceso: sempre há um destino aceso.
+- **Alvos de toque**: todo ícone ou controle clicável tem ao menos 28 px de área (32 de preferência: `h-8 w-8`). O "Voltar" da conversa tem 44×44. Botões de texto de barra (status da conversa, "Executou N ferramentas") têm `min-h-8`. Paginação e botão de remover: 32 px.
+- **Ícone sozinho leva `aria-label`** igual ao `title`.
+- **Campos**: `input`, `textarea` e `select` têm 16 px abaixo de 768 px (regra global em `style.css`); fonte menor faz o iOS dar zoom ao focar. Não use `text-xs`/`text-sm` esperando que valha no celular.
+- **Ação escondida no hover não existe no toque**: o menu ⋯ da linha fica sempre à vista (discreto) em tela estreita ou sem hover; o gesto de deslizar é um atalho, nunca o único caminho.

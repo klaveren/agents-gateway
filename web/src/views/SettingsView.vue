@@ -103,8 +103,13 @@
 
   const agent = computed(() => agents.byId.get(agentId.value || settings.current?.defaults?.agentId || ''))
 
+  /** ⚠️ Valor salvo que não casa com nenhuma opção (agente apagado ou subagente, modelo que o agente não oferece): a opção explícita evita o campo em branco. */
+  const agentMissing = computed(() => !!agentId.value && !agents.conversable.some((option) => option.id === agentId.value))
+  const modelMissing = computed(() => !!model.value && !(agent.value?.providers ?? []).some((provider) => provider.models.some((option) => `${provider.id}|${option}` === model.value)))
+
   onMounted(async () => {
     if (!auth.isAdmin) return
+    void agents.ensure().catch(() => undefined)
     void providers.ensure().catch(() => undefined)
     await settings.ensure().catch((error) => (failure.value = String(error)))
   })
@@ -277,6 +282,7 @@
               Agente padrão
               <select v-model="agentId" class="w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2 h-9" @change="onAgentChange">
                 <option value="">Padrão ({{ settings.current.defaults?.agentId ?? 'nenhum agente ativo' }})</option>
+                <option v-if="agentMissing" :value="agentId" disabled>Não encontrado ({{ agentId }})</option>
                 <!-- Inativo aparece, mas não se escolhe: o servidor recusaria, e o motivo diz o que resolver. -->
                 <option v-for="option in agents.conversable" :key="option.id" :value="option.id" :disabled="!!option.unavailable">
                   {{ option.name }}{{ option.unavailable ? ` (${option.unavailable.label})` : '' }}
@@ -287,6 +293,7 @@
               Modelo padrão
               <select v-model="model" class="w-full min-w-0 rounded-lg border border-zinc-800 bg-zinc-900 px-2 h-9">
                 <option value="">Padrão do agente</option>
+                <option v-if="modelMissing" :value="model" disabled>Não encontrado ({{ model.slice(model.indexOf('|') + 1) }})</option>
                 <optgroup v-for="provider in agent?.providers ?? []" :key="provider.id" :label="provider.name">
                   <option v-for="option in provider.models" :key="option" :value="`${provider.id}|${option}`" :disabled="!!provider.unavailable">
                     {{ option }}{{ provider.unavailable ? ` (${provider.unavailable.label})` : '' }}

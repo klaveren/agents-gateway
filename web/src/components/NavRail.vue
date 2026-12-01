@@ -11,6 +11,8 @@
   import DocsMenu from './DocsMenu.vue'
   import ProjectMenu from './ProjectMenu.vue'
   import ResourcesMenu from './ResourcesMenu.vue'
+  import MoreSheet, { type IMoreSection } from './MoreSheet.vue'
+  import { DOC_ITEMS, PROJECT_ITEMS, PROJECT_MEMBER_ITEMS, RESOURCE_ITEMS, SYSTEM_ITEMS } from './navItems'
   import SystemMenu from './SystemMenu.vue'
 
   const route = useRoute()
@@ -58,16 +60,27 @@
     ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
     ...(projects.manages ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0 }] : []),
   ])
+
+  /** 📱 O que a folha "Mais" da barra do celular lista: os mesmos itens dos menus do trilho, com a mesma regra de quem vê o quê. */
+  const moreSections = computed<IMoreSection[]>(() => [
+    ...(projectMenu.value ? [{ title: 'Projeto', items: (projects.manages ? PROJECT_ITEMS : PROJECT_MEMBER_ITEMS).filter((item) => item.key !== 'mcp' || !auth.isAdmin) }] : []),
+    ...(projects.manages
+      ? [
+          { title: 'Recursos', items: RESOURCE_ITEMS },
+          { title: 'Docs', items: DOC_ITEMS },
+        ]
+      : []),
+    ...(auth.isAdmin ? [{ title: 'Sistema', items: SYSTEM_ITEMS }] : []),
+  ])
 </script>
 
 <template>
   <nav
     class="fixed inset-x-0 bottom-0 z-30 flex shrink-0 items-stretch border-t border-zinc-800/80 bg-zinc-900/95 pb-[max(var(--safe-bottom),0.5rem)] backdrop-blur md:static md:w-[52px] md:flex-col md:items-center md:gap-1 md:border-t-0 md:border-r md:bg-zinc-900/60 md:py-2.5 md:pb-2.5 md:backdrop-blur-none"
   >
-    <!-- 📱 No celular os itens não se espremem: cada um tem largura mínima e a barra rola de lado. No computador, `md:contents` some com esta camada. -->
-    <div class="flex min-w-0 flex-1 items-stretch overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:contents [&::-webkit-scrollbar]:hidden">
+    <!-- 📱 No celular são 4 destinos + "Mais": cabem na largura, sem rolagem de lado. No computador, `md:contents` some com esta camada. -->
+    <div class="flex min-w-0 flex-1 items-stretch md:contents">
       <!-- O seletor de projeto no lugar do logo: o projeto atual recorta o resto da tela. -->
-      <div v-if="auth.user" class="flex min-w-[64px] flex-1 shrink-0 md:hidden"><ProjectSwitcher placement="up" /></div>
       <div v-if="auth.user" class="mb-2 hidden md:block"><ProjectSwitcher placement="side" /></div>
       <div
         v-else
@@ -81,7 +94,7 @@
         :key="link.key"
         :to="link.to"
         :title="link.label"
-        class="relative flex min-w-[64px] flex-1 shrink-0 flex-col items-center md:min-w-0 gap-1 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
+        class="relative flex min-h-12 min-w-0 flex-1 flex-col items-center md:min-w-0 gap-1 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
         :class="section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'"
       >
         <Icon :name="link.icon" class="h-[22px] w-[22px] md:h-[18px] md:w-[18px]" />
@@ -93,20 +106,16 @@
           {{ link.badge > 99 ? '99+' : link.badge }}
         </span>
       </RouterLink>
-      <!-- Duas instâncias (barra do celular abre para cima; trilho, para o lado), cada uma só no seu tamanho. -->
-      <div v-if="projectMenu" class="flex min-w-[64px] flex-1 shrink-0 md:hidden"><ProjectMenu placement="up" :active="section" /></div>
+      <MoreSheet v-if="moreSections.length || auth.user" :sections="moreSections" :active="section" :signed-in="!!auth.user" />
+      <!-- No computador, os menus abrem para o lado do trilho. -->
       <div v-if="projectMenu" class="hidden md:block"><ProjectMenu placement="side" :active="section" /></div>
-      <div v-if="projects.manages" class="flex min-w-[64px] flex-1 shrink-0 md:hidden"><ResourcesMenu placement="up" :active="section" /></div>
       <div v-if="projects.manages" class="hidden md:block"><ResourcesMenu placement="side" :active="section" /></div>
-      <div v-if="projects.manages" class="flex min-w-[64px] flex-1 shrink-0 md:hidden"><DocsMenu placement="up" :active="section" /></div>
       <div v-if="projects.manages" class="hidden md:block"><DocsMenu placement="side" :active="section" /></div>
-      <div v-if="auth.isAdmin" class="flex min-w-[64px] flex-1 shrink-0 md:hidden"><SystemMenu placement="up" :active="section" /></div>
       <div v-if="auth.isAdmin" class="hidden md:block"><SystemMenu placement="side" :active="section" /></div>
-      <AccountMenu v-if="auth.user" placement="up" class="md:hidden" />
       <RouterLink
-        v-else-if="auth.localAccounts"
+        v-if="!auth.user && auth.localAccounts"
         to="/login"
-        class="flex min-w-[64px] flex-1 shrink-0 flex-col items-center justify-center py-2.5 text-[11px] font-medium text-zinc-300 md:hidden"
+        class="flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center py-2.5 text-[11px] font-medium text-zinc-300 md:hidden"
       >
         Entrar
       </RouterLink>

@@ -2,9 +2,9 @@
 
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --color-claude: #d97757;
-  --color-openai: #10a37f;
-  --color-google: #4285f4;
+  --color-claude: #b4532f;
+  --color-openai: #0b7a5e;
+  --color-google: #2f6fe0;
   /*
    * ✅ O VERDE DE SUCESSO (salvo, conectado, entregue, preenchida): fixo, os valores do esmeralda do Tailwind. ⚖️ O
    * `emerald-*` é o DESTAQUE do tema e segue a cor do projeto (ver `projectColors.ts`); o sucesso não muda com ela.
@@ -267,4 +267,16 @@ select.input {
   height: 2.25rem;
   padding-top: 0;
   padding-bottom: 0;
+}
+
+/*
+ * 📱 Abaixo de 768px, campo de texto com menos de 16px faz o iOS dar zoom ao focar (e não volta sozinho). Regra global:
+ * vale para `input`, `textarea` e `select` de qualquer tela, no tamanho que a classe pedir. Os tipos sem texto ficam fora.
+ */
+@media (max-width: 767.98px) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
 }

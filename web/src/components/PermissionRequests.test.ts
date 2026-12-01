@@ -92,7 +92,7 @@ describe('PermissionRequests (Pedidos pendentes)', () => {
     expect(host.textContent).toContain('Pedidos pendentes (1)')
     expect(host.querySelector('[data-test="request-reason"]')?.textContent).toBe('rodar os testes')
     expect(host.querySelector('[data-test="request-conversation"]')?.getAttribute('href')).toBe('/c/c-42')
-    expect(host.textContent).toContain('Acrescentar: permitir terminal "npm test"')
+    expect(host.textContent).toContain('Adicionar: permitir terminal "npm test"')
     expect(host.textContent).toContain('Remover: negar terminal "git push *"')
     const submit = host.querySelector<HTMLButtonElement>('[data-test="widening-submit"]')!
     expect(submit.disabled).toBe(true)

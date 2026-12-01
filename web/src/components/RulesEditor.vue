@@ -182,7 +182,7 @@ const describeLoad = (failure: unknown) => (failure === undefined ? undefined : 
             <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="busy || rules.indexOf(rule) === rules.length - 1" title="Descer" @click="move(rule, 'down')">↓</button>
             <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="toggle(rule)">{{ rule.enabled ? 'Desligar' : 'Ligar' }}</button>
             <button type="button" class="btn btn-ghost btn-sm" @click="startEdit(rule)">Editar</button>
-            <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 hover:text-rose-300" title="Apagar" @click="removing = rule"><Icon name="trash" class="h-4 w-4" /></button>
+            <button type="button" class="grid h-8 w-8 place-items-center rounded-full hover:bg-zinc-800 hover:text-rose-300" title="Apagar" aria-label="Apagar" @click="removing = rule"><Icon name="trash" class="h-4 w-4" /></button>
           </div>
         </div>
       </li>
