@@ -11,8 +11,6 @@ import { realAgentFolder } from '@infra/workspace/Resource.Files'
 import { McpOAuth } from '@infra/mcp/Mcp.OAuth'
 import { agentFolderAccess } from '@domain/Capability.Catalog'
 import { makeResourceSecrets } from './ResourceSecrets.Factory'
-import { ImportJobService } from '@application/ImportJob.Service'
-import { importJobRepository } from './ImportJobs.Factory'
 import type { IPermissionChecker } from '@application/Permissions.Service'
 import { makePermissions } from './Permissions.Factory'
 import { makeProjectAccounts } from './ProjectAccounts.Factory'
@@ -106,22 +104,6 @@ export function makeTools(): ITools {
             gitGuard: gitGuardOptions,
             docs: makeGuidance(),
             resources: makeGuidance(),
-            triggers: {
-              // Só agente gravado: o de fábrica (Atlas, construtores) não se edita e responde como inexistente.
-              triggersOf: (agentId) => {
-                const entry = makeAgents()
-                  .rawEntries()
-                  .find((item) => item.agent.id === agentId)
-                return entry ? (entry.agent.triggers ?? []) : undefined
-              },
-              saveTriggers: (agentId, triggers, by) => makeAgents().saveTriggers(agentId, triggers, by),
-              projectOf: (agentId) => makeAgents().get(agentId)?.projectId ?? null,
-              markImported: (agentId, triggerId, source, who) => {
-                const projectId = makeAgents().get(agentId)?.projectId
-                if (!projectId) throw new Error(`${agentId} is a global agent: its triggers have no import queue`)
-                triggerImports().markImported(projectId, source, { kind: 'trigger', id: `${agentId}/${triggerId}`, ...who }, `agent:${who.agentId ?? '?'}`)
-              },
-            },
             drafts: makeGuidance(),
             imports: {
               listText: (conversationId) => makeImportBuild().listText(conversationId),
@@ -353,18 +335,6 @@ function seedFromEnv(env: NodeJS.ProcessEnv = process.env): IMcpServerConfig[] {
   if (!url) return []
   const now = new Date()
   return [{ id: DEFAULT_MCP_SERVER, name: 'MCP do .env', url, transport: 'auto', auth: 'caller', enabled: true, createdAt: now, updatedAt: now, updatedBy: 'MCP_SERVER_URL' }]
-}
-
-let imports: ImportJobService | undefined
-/** A marca do trigger no Importador: só o `markImported` (a varredura não roda por aqui). */
-function triggerImports(): ImportJobService {
-  imports ??= new ImportJobService({
-    repository: importJobRepository(),
-    scan: () => {
-      throw new Error('scan is not available here')
-    },
-  })
-  return imports
 }
 
 /** ⛔ A pasta privada do agente (criada se faltar: o cerco não abre o que não existe) e o que ele faz nela. */

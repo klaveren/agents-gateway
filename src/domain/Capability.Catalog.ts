@@ -4,7 +4,6 @@ import { NOTIFY_TOOL } from './models/PersonMessage.Model'
 import { EMode } from './enums/EMode.Enum'
 import { EProvider } from './enums/EProvider.Enum'
 import { UPDATE_TODOS_TOOL } from './models/ConversationTodo.Model'
-import { AGENT_TRIGGER_TOOL } from './models/Resource.Model'
 import { WATCH_START_TOOL, WATCH_TOOLS } from './models/Watch.Model'
 import { TNativeToolRisk } from './Native.Tools'
 
@@ -18,7 +17,7 @@ import { TNativeToolRisk } from './Native.Tools'
  */
 export const CAPABILITY_PREFIX = 'cap:'
 
-export type TCapabilityId = 'terminal' | 'files.read' | 'files.write' | 'web.search' | 'web.fetch' | 'todos' | 'triggers' | 'watch' | 'documents' | 'images' | 'notify'
+export type TCapabilityId = 'terminal' | 'files.read' | 'files.write' | 'web.search' | 'web.fetch' | 'todos' | 'watch' | 'documents' | 'images' | 'notify'
 
 /** O que roda num provedor: ferramentas concretas (locais ou `sdk:`), o que o CLI já faz sozinho, ou nada. */
 type TRun = { tools: readonly string[]; note: string } | { builtIn: string } | { unavailable: true }
@@ -103,14 +102,6 @@ export const CAPABILITIES: readonly ICapability[] = [
     runs: {},
   },
   {
-    id: 'triggers',
-    label: 'Editar triggers',
-    description: 'Cria, edita e apaga triggers de agentes — só dos que as regras "trigger" liberam (sem regra, de nenhum, nem o próprio).',
-    risk: 'server-exec',
-    local: [AGENT_TRIGGER_TOOL],
-    runs: {},
-  },
-  {
     id: 'documents',
     label: 'Gerar documentos',
     description:
@@ -146,6 +137,9 @@ export const CAPABILITIES: readonly ICapability[] = [
     runs: {},
   },
 ]
+
+/** Ids que saíram do catálogo e ainda podem estar gravados em `allowedTools`: ignorados ao ler e ao salvar (a migração os tira). */
+export const RETIRED_ALLOWED_TOOLS: readonly string[] = ['cap:triggers', 'agent_trigger']
 
 export function isCapability(id: string): boolean {
   return id.startsWith(CAPABILITY_PREFIX)

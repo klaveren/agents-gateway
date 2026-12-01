@@ -18,11 +18,11 @@ import { basename } from 'node:path'
  * ⛔ Regra vale onde a ferramenta EXECUTA (o terminal, as ferramentas de arquivo, o hook do Claude, o catálogo de
  * MCP), nunca no prompt.
  */
-export type TPermissionCategory = 'terminal' | 'read' | 'write' | 'network' | 'mcp' | 'skill' | 'delegate' | 'account' | 'repository' | 'trigger'
+export type TPermissionCategory = 'terminal' | 'read' | 'write' | 'network' | 'mcp' | 'skill' | 'delegate' | 'account' | 'repository'
 export type TPermissionDecision = 'allow' | 'deny'
 export type TPermissionLayer = 'system' | 'agent' | 'project' | 'default'
 
-export const PERMISSION_CATEGORIES: readonly TPermissionCategory[] = ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository', 'trigger']
+export const PERMISSION_CATEGORIES: readonly TPermissionCategory[] = ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository']
 
 export interface IPermissionRule {
   category: TPermissionCategory
@@ -212,7 +212,6 @@ export const CATEGORY_LABEL: Readonly<Record<TPermissionCategory, string>> = {
   delegate: 'delegação',
   account: 'conta',
   repository: 'repositório',
-  trigger: 'trigger',
 }
 
 export function matches(rule: ISystemRule, subject: IPermissionSubject): boolean {
@@ -551,12 +550,17 @@ const escape = (text: string) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
 const LONE_STARS = /(^|\s)\*{2,}(\s|$)/
 
 /** O que está errado numa lista de regras (o salvamento recusa com isto). */
+/** A categoria que saiu (o `agent_trigger` deixou de existir): a regra guardada é ignorada ao validar e descartada ao salvar. */
+const RETIRED_CATEGORIES: readonly string[] = ['trigger']
+const isRetiredRule = (rule: unknown): boolean => RETIRED_CATEGORIES.includes((rule as { category?: string } | null)?.category as string)
+
 export function permissionIssues(rules: unknown): Array<{ field: string; message: string }> {
   if (rules === undefined) return []
   if (!Array.isArray(rules)) return [{ field: 'permissions', message: 'a list of { category, pattern, decision }' }]
   if (rules.length > PERMISSION_LIMITS.rules) return [{ field: 'permissions', message: `at most ${PERMISSION_LIMITS.rules} rules` }]
   const issues: Array<{ field: string; message: string }> = []
   rules.forEach((rule, index) => {
+    if (isRetiredRule(rule)) return
     const entry = rule as Partial<IPermissionRule> | null
     const at = `permissions[${index}]`
     if (!PERMISSION_CATEGORIES.includes(entry?.category as TPermissionCategory)) issues.push({ field: at, message: `category: one of ${PERMISSION_CATEGORIES.join(', ')}` })
@@ -574,5 +578,7 @@ export function permissionIssues(rules: unknown): Array<{ field: string; message
 
 /** As regras limpas para gravar (espaços aparados, sem nota vazia). */
 export function cleanRules(rules: readonly IPermissionRule[]): IPermissionRule[] {
-  return rules.map((rule) => ({ category: rule.category, pattern: rule.pattern.trim(), decision: rule.decision, ...(rule.note?.trim() ? { note: rule.note.trim() } : {}) }))
+  return rules
+    .filter((rule) => !isRetiredRule(rule))
+    .map((rule) => ({ category: rule.category, pattern: rule.pattern.trim(), decision: rule.decision, ...(rule.note?.trim() ? { note: rule.note.trim() } : {}) }))
 }

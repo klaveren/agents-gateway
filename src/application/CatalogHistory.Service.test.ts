@@ -118,7 +118,7 @@ describe('CatalogHistoryService — a gravação nos serviços', () => {
     )
   })
 
-  it('agente: os vínculos (recursos e contexto) entram no documento dele; o trigger vem da ferramenta e a mudança de projeto da migração', () => {
+  it('agente: os vínculos (recursos e contexto) entram no documento dele; o trigger vem da tela e a mudança de projeto da migração', () => {
     const { agents, guidance, projects, revisions, ops } = build()
     projects.create({ id: 'alfa', name: 'Alfa' }, 'ana')
     agents.save(agent('pesquisa'), saving('ana', true))
@@ -126,7 +126,7 @@ describe('CatalogHistoryService — a gravação nos serviços', () => {
     guidance.setAgentResources('pesquisa', { skills: ['tabela'], commands: [] }, 'bia')
     guidance.createDoc({ id: 'guia', kind: 'spec', title: 'Guia', summary: 'S', body: 'B' }, 'ana')
     guidance.setAgentContext('pesquisa', ['guia'], 'caio')
-    agents.saveTriggers('pesquisa', [{ id: 'ao-abrir', when: 'ao abrir', body: 'olá' }], 'agent:atlas')
+    agents.save({ ...agent('pesquisa'), triggers: [{ id: 'ao-abrir', when: 'ao abrir', body: 'olá' }] }, saving('agent:atlas', false))
     agents.moveToProject('pesquisa', 'alfa', 'migração')
 
     assert.deepStrictEqual(ops('agent', 'pesquisa'), ['create:ana', 'update:bia', 'update:caio', 'update:agent:atlas', 'update:migração'])
@@ -135,7 +135,7 @@ describe('CatalogHistoryService — a gravação nos serviços', () => {
     assert.match(list[2].document!, /"initialContext": \[\n\s+"guia"/)
     assert.deepStrictEqual(
       list.map((revision) => revision.source),
-      ['api', 'api', 'api', 'agent', 'migration'],
+      ['api', 'api', 'api', 'api', 'migration'],
     )
     assert.strictEqual(list[4].projectId, 'alfa')
   })

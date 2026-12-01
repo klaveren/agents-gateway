@@ -1,10 +1,10 @@
 import { fileIssues, IResourceFile, sortFiles } from '@domain/models/ResourceFile.Model'
 import { IResourceFilesPort } from '@domain/ports/ResourceFiles.Port'
 import { toCapabilities } from '@domain/Capability.Catalog'
-import { agentIssues, IAgentRules, triggerIssues } from '@domain/Agent.Policy'
+import { agentIssues, IAgentRules } from '@domain/Agent.Policy'
 import { AgentInUseError, AgentNotFoundError, GuidanceNotFoundError, InvalidAgentError } from '@domain/errors/Domain.Error'
 import { describeMatch, IImportProblemMatch, withoutProblem } from '@domain/models/ImportProblem.Model'
-import { diagnosticsOn, IAgent, keepsBrowserLogin, IAgentTarget, IAgentTrigger } from '@domain/models/Agent.Model'
+import { diagnosticsOn, IAgent, keepsBrowserLogin, IAgentTarget } from '@domain/models/Agent.Model'
 import { mergeLocalLayer, TAgentLocalLayerInput } from '@domain/models/AgentLocalLayer.Model'
 import { IAgentDirectory, IAgentRepository, IStoredAgent } from '@domain/ports/AgentRepository.Port'
 import { cleanRules, IPermissionRule, permissionIssues } from '@domain/Permission.Policy'
@@ -277,22 +277,6 @@ export class AgentCatalog implements IAgentDirectory {
       this.repository.save(rest.length ? { ...agent, sharedWith: rest } : agent, by)
       this.history.record([{ kind: 'agent', id: stored.id }], { by, source: 'migration' })
     }
-  }
-
-  /**
-   * Só os triggers de um agente gravado (a ferramenta `agent_trigger`): o resto do agente fica como está, e só os
-   * triggers passam pela regra. ⛔ Agente de fábrica (o Atlas, os construtores) não é gravado aqui: responde como inexistente.
-   */
-  saveTriggers(id: string, triggers: IAgentTrigger[], by: string): void {
-    const stored = this.repository.list().find((agent) => agent.id === id)
-    if (!stored) throw new AgentNotFoundError(id)
-    const issues = triggerIssues(triggers)
-    if (issues.length) throw new InvalidAgentError(issues)
-    const agent: IAgent = { ...toAgent(stored) }
-    delete agent.triggers
-    this.repository.save(triggers.length ? { ...agent, triggers } : agent, by)
-    // Quem grava aqui é a ferramenta `agent_trigger`, nunca a tela.
-    this.history.record([{ kind: 'agent', id }], { by, source: 'agent' })
   }
 
   /**

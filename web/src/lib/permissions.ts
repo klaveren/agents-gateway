@@ -22,12 +22,6 @@ export const PERMISSION_SECTIONS: ReadonlyArray<{ category: TPermissionCategory;
     hint: 'Liberar o repositório dá ao agente leitura e escrita da pasta dele, menos segredos, .git/config e hooks (para hooks, libere a regra exata). Os repositórios do projeto já vêm liberados: use Negar para remover o agente de um deles, pelo nome.',
     example: 'logiccus',
   },
-  {
-    category: 'trigger',
-    label: 'Triggers',
-    hint: 'De quais agentes este pode criar, editar e apagar triggers (a capacidade "Editar triggers"), pelo id. O próprio também precisa de regra.',
-    example: 'agent-*',
-  },
 ]
 
 /**

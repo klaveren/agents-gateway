@@ -435,7 +435,7 @@ function splitHost(value: string): [string, string | undefined] {
   return at > 0 && /^\d+$/.test(value.slice(at + 1)) ? [value.slice(0, at), value.slice(at + 1)] : [value, undefined]
 }
 
-/** MCP, skill, delegação, conta, repositório, trigger: o texto inteiro, com `*` = qualquer coisa. */
+/** MCP, skill, delegação, conta, repositório: o texto inteiro, com `*` = qualquer coisa. */
 function textCovers(wide: string, narrow: string): boolean {
   if (!narrow.includes('*')) return new RegExp(`^${wide.split('*').map(escapeRegex).join('.*')}$`).test(narrow)
   return wide.endsWith('*') && !wide.slice(0, -1).includes('*') && narrow.startsWith(wide.slice(0, -1))

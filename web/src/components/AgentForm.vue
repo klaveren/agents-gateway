@@ -620,7 +620,6 @@
     search_docs: 'Buscar documentos',
     use_resource: 'Usar recurso (skill, command, trigger)',
     search_resources: 'Buscar recursos',
-    agent_trigger: 'Editar triggers',
     ssh_sign: 'Assinar SSH',
     board: 'Board da conversa',
     plan: 'Planos da conversa',
@@ -642,10 +641,10 @@
     return [...listed, ...LEDGER_TOOLS.filter((ledger) => !listed.some((tool) => tool.name === ledger.name)).map((tool) => ({ ...tool, dangerous: false }))]
   })
   /** As capacidades que só o gateway executa (nenhum provedor tem a sua): vão no grupo "Do gateway". */
-  const GATEWAY_CAPABILITIES: readonly string[] = ['cap:todos', 'cap:watch', 'cap:triggers']
+  const GATEWAY_CAPABILITIES: readonly string[] = ['cap:todos', 'cap:watch']
   const serverCapabilities = computed(() => agents.capabilities.filter((item) => !GATEWAY_CAPABILITIES.includes(item.id)))
   // Editar triggers fica de fora da lite, que não tem triggers.
-  const gatewayCapabilities = computed(() => agents.capabilities.filter((item) => GATEWAY_CAPABILITIES.includes(item.id) && !(lite.value && item.id === 'cap:triggers')))
+  const gatewayCapabilities = computed(() => agents.capabilities.filter((item) => GATEWAY_CAPABILITIES.includes(item.id)))
   const toolOn = (name: string) => (AUTO_TOOLS.includes(name) ? !form.value.allowedTools.includes(`${AUTO_TOOL_OFF}${name}`) : form.value.allowedTools.includes(name))
   function toggleTool(name: string) {
     if (!AUTO_TOOLS.includes(name)) return toggle(form.value.allowedTools, name)

@@ -137,13 +137,12 @@ describe('PermissionsView — o que se escolhe numa lista', () => {
           ? [{ id: 'argos', name: 'Argos', providers: [], modes: [], allowedTools: [] }]
           : undefined
 
-  it('Repositórios, Triggers e Contas: a regra escolhe na lista; o teste escolhe só valores de verdade (sem curinga nem o aviso)', async () => {
+  it('Repositórios e Contas: a regra escolhe na lista; o teste escolhe só valores de verdade (sem curinga nem o aviso)', async () => {
     const { host } = await mount(reply)
     const options = (select: Element | null) => [...(select as HTMLSelectElement).options].map((option) => option.value)
 
     for (const [tab, label, expected] of [
       ['tab-repository', 'Repositório', ['', '*', 'logiccus']],
-      ['tab-trigger', 'Agente', ['', '*', 'argos']],
       ['tab-account', 'Conta', ['', '*', 'isrv-ssh']],
     ] as const) {
       test(host, tab)!.click()

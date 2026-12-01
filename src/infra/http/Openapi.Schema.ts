@@ -1285,7 +1285,7 @@ const projectAccountSchema = {
 const permissionRuleSchema = {
   type: 'object',
   properties: {
-    category: { type: 'string', enum: ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository', 'trigger'] },
+    category: { type: 'string', enum: ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository'] },
     pattern: {
       type: 'string',
       description:
@@ -5082,7 +5082,7 @@ export const OPENAPI_DOCUMENT = {
                 type: 'object',
                 properties: {
                   agentId: { type: 'string' },
-                  category: { type: 'string', enum: ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository', 'trigger'] },
+                  category: { type: 'string', enum: ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository'] },
                   value: { type: 'string' },
                 },
                 required: ['category', 'value'],
@@ -5131,7 +5131,7 @@ export const OPENAPI_DOCUMENT = {
             name: 'category',
             in: 'query',
             required: false,
-            schema: { type: 'string', enum: ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository', 'trigger'] },
+            schema: { type: 'string', enum: ['terminal', 'read', 'write', 'network', 'mcp', 'skill', 'delegate', 'account', 'repository'] },
           },
         ],
         responses: {
