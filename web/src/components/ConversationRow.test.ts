@@ -60,7 +60,7 @@ async function mount(component: object, props: Record<string, unknown> = {}) {
 function sized(host: HTMLElement) {
   const row = host.querySelector<HTMLElement>('[data-testid=conversation-row]')!
   Object.defineProperty(row, 'offsetWidth', { value: 400 })
-  return host.querySelector<HTMLElement>('[data-testid=conversation-slide]')!
+  return host.querySelector<HTMLElement>('[data-testid=list-row-slide]')!
 }
 
 function fire(el: Element, type: string, init: MouseEventInit & { deltaX?: number; deltaY?: number } = {}) {
@@ -99,7 +99,7 @@ describe('ConversationRow: deslizar', () => {
     const slide = sized(host)
 
     // No lugar, as ações ficam invisíveis: cobertas, vazavam um fio de cor na borda arredondada da linha.
-    const actions = host.querySelector('[data-testid="conversation-actions"]')!
+    const actions = host.querySelector('[data-testid="list-row-actions"]')!
     expect(actions.classList.contains('invisible')).toBe(true)
 
     await drag(slide, 300, 200)
@@ -117,7 +117,7 @@ describe('ConversationRow: deslizar', () => {
 
     expect(offsetOf(slide)).toBe('translateX(0px)')
     expect(openRowId.value).toBeUndefined()
-    expect(host.querySelector('[data-testid="conversation-actions"]')!.classList.contains('invisible')).toBe(true)
+    expect(host.querySelector('[data-testid="list-row-actions"]')!.classList.contains('invisible')).toBe(true)
   })
 
   it('deslizar até o fim arquiva na hora', async () => {
@@ -134,7 +134,7 @@ describe('ConversationRow: deslizar', () => {
 
   it('abrir outra linha fecha a que estava aberta', async () => {
     const host = await mount({ render: () => h('div', [h(ConversationRow, rowProps()), h(ConversationRow, rowProps({ conversation: conversation('b') }))]) })
-    const [one, two] = [...host.querySelectorAll<HTMLElement>('[data-testid=conversation-slide]')]
+    const [one, two] = [...host.querySelectorAll<HTMLElement>('[data-testid=list-row-slide]')]
 
     await drag(one!, 300, 200)
     expect(openRowId.value).toBe('a')

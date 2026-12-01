@@ -39,7 +39,9 @@ async function mount(props: Record<string, unknown> = {}, ids = ['a']) {
     render: () =>
       h(
         'div',
-        ids.map((id) => h(MessageThreadRow, { thread: thread(id), active: false, name: 'Agente A', provider: 'google', onArchive: (value: string) => archived.push(value), ...props })),
+        ids.map((id) =>
+          h(MessageThreadRow, { thread: thread(id), active: false, name: 'Agente A', provider: 'google', onArchive: (value: string) => archived.push(value), ...props }),
+        ),
       ),
   })
   app.use(pinia).use(router).mount(host)
@@ -50,7 +52,7 @@ async function mount(props: Record<string, unknown> = {}, ids = ['a']) {
 /** jsdom não mede layout: a linha tem 400px de largura (a ação, 72px; metade = 36px; 70% = 280px). */
 function sized(host: HTMLElement) {
   for (const row of host.querySelectorAll<HTMLElement>('[data-testid=thread-row]')) Object.defineProperty(row, 'offsetWidth', { value: 400 })
-  return host.querySelector<HTMLElement>('[data-testid=thread-slide]')!
+  return host.querySelector<HTMLElement>('[data-testid=list-row-slide]')!
 }
 
 function fire(el: Element, type: string, init: MouseEventInit & { deltaX?: number; deltaY?: number } = {}) {
@@ -84,7 +86,7 @@ describe('MessageThreadRow: deslizar', () => {
   it('um arrasto curto abre e revela a ação', async () => {
     const host = await mount()
     const slide = sized(host)
-    const actions = host.querySelector('[data-testid=thread-actions]')!
+    const actions = host.querySelector('[data-testid=list-row-actions]')!
     expect(actions.classList.contains('invisible')).toBe(true)
 
     await drag(slide, 300, 240)
@@ -128,7 +130,7 @@ describe('MessageThreadRow: deslizar', () => {
   it('abrir outra linha fecha a que estava aberta', async () => {
     const host = await mount({}, ['a', 'b'])
     sized(host)
-    const [one, two] = [...host.querySelectorAll<HTMLElement>('[data-testid=thread-slide]')]
+    const [one, two] = [...host.querySelectorAll<HTMLElement>('[data-testid=list-row-slide]')]
 
     await drag(one!, 300, 200)
     await drag(two!, 300, 200)
@@ -164,7 +166,7 @@ describe('MessageThreadRow: clique e ação', () => {
     const host = await mount()
     sized(host)
 
-    host.querySelector<HTMLElement>('[data-test=message-thread]')!.click()
+    host.querySelector<HTMLElement>('[data-testid=list-row-link]')!.click()
     await flush()
 
     expect(router.currentRoute.value.fullPath).toBe('/messages/a')
@@ -177,7 +179,7 @@ describe('MessageThreadRow: clique e ação', () => {
     fire(slide, 'pointermove', { clientX: 280, clientY: 10 })
     fire(slide, 'pointerup', { clientX: 280, clientY: 10 })
 
-    host.querySelector<HTMLElement>('[data-test=message-thread]')!.click()
+    host.querySelector<HTMLElement>('[data-testid=list-row-link]')!.click()
     await flush()
 
     expect(router.currentRoute.value.fullPath).toBe('/')
@@ -189,7 +191,7 @@ describe('MessageThreadRow: clique e ação', () => {
     await drag(slide, 300, 200)
     await new Promise((resolve) => setTimeout(resolve, 5))
 
-    host.querySelector<HTMLElement>('[data-test=message-thread]')!.click()
+    host.querySelector<HTMLElement>('[data-testid=list-row-link]')!.click()
     await flush()
 
     expect(router.currentRoute.value.fullPath).toBe('/')
@@ -202,37 +204,49 @@ describe('MessageThreadRow: clique e ação', () => {
     expect(host.querySelector('[data-action=archive]')!.textContent).toContain('Desarquivar')
 
     host.querySelector<HTMLElement>('[data-action=archive]')!.click()
-    host.querySelector<HTMLElement>('[data-test=message-thread-menu]')!.click()
+    host.querySelector<HTMLElement>('[data-action=menu]')!.click()
     await flush()
     // O menu sai da linha (vai para o body).
-    const item = document.querySelector<HTMLElement>('[data-test=message-thread-archive]')!
+    const item = document.querySelector<HTMLElement>('[data-action=menu-archive]')!
     expect(item.textContent).toContain('Desarquivar')
-    expect(document.querySelector('[data-test=message-thread-status]')).toBeNull()
+    expect(document.querySelector('[data-action=menu-status]')).toBeNull()
     item.click()
     await flush()
 
     expect(archived).toEqual(['a', 'a'])
-    expect(document.querySelector('[data-test=message-thread-archive]')).toBeNull()
+    expect(document.querySelector('[data-action=menu-archive]')).toBeNull()
   })
 
   it('no pedido, o menu marca como resolvido (o respondido também) e reabre o resolvido', async () => {
     const statuses: string[] = []
     const onStatus = (_key: string, status: string) => statuses.push(status)
     const host = await mount({ thread: thread('p', { requestId: 'p', pending: 0, open: 1 }), onStatus })
-    host.querySelector<HTMLElement>('[data-test=message-thread-menu]')!.click()
+    host.querySelector<HTMLElement>('[data-action=menu]')!.click()
     await flush()
-    const item = document.querySelector<HTMLElement>('[data-test=message-thread-status]')!
+    const item = document.querySelector<HTMLElement>('[data-action=menu-status]')!
     expect(item.textContent).toContain('Marcar como resolvido')
     item.click()
     app?.unmount()
     document.body.innerHTML = ''
 
     const resolved = await mount({ thread: thread('p', { requestId: 'p', pending: 0, open: 0 }), onStatus })
-    resolved.querySelector<HTMLElement>('[data-test=message-thread-menu]')!.click()
+    resolved.querySelector<HTMLElement>('[data-action=menu]')!.click()
     await flush()
-    expect(document.querySelector('[data-test=message-thread-status]')!.textContent).toContain('Reabrir')
-    document.querySelector<HTMLElement>('[data-test=message-thread-status]')!.click()
+    expect(document.querySelector('[data-action=menu-status]')!.textContent).toContain('Reabrir')
+    document.querySelector<HTMLElement>('[data-action=menu-status]')!.click()
     expect(statuses).toEqual(['resolved', 'pending'])
+  })
+})
+
+describe('MessageThreadRow: ações', () => {
+  it('só oferece o que o servidor suporta: arquivar (no gesto e no menu) e o pedido; nunca apagar', async () => {
+    const host = await mount({ thread: thread('p', { requestId: 'p', pending: 0, open: 1 }) })
+    expect(host.querySelector('[data-action=archive]')).not.toBeNull()
+    expect(host.querySelector('[data-action=delete]')).toBeNull()
+    host.querySelector<HTMLElement>('[data-action=menu]')!.click()
+    await flush()
+    expect(document.querySelector('[data-action=menu-delete]')).toBeNull()
+    expect(document.querySelector('[data-action=menu-archive]')).not.toBeNull()
   })
 })
 

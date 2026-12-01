@@ -65,7 +65,7 @@ afterEach(() => {
 describe('Mensagens', () => {
   it('lista os fios com o assunto, o trecho e as não lidas', async () => {
     const { host } = await mount()
-    const item = host.querySelector('[data-test="message-thread"]')
+    const item = host.querySelector('[data-testid=list-row-link]')
     expect(item?.textContent).toContain('Preciso do acesso')
     expect(item?.textContent).toContain('Libera o **banco**?')
     expect(item?.getAttribute('href')).toBe('/messages/s1')
@@ -200,7 +200,19 @@ describe('Mensagens', () => {
     })
 
     it('a bolha da pessoa mostra os anexos gravados', async () => {
-      const fio = [agentMessage, { id: 'p1', conversationId: 's1', agentId: 'zeus', from: 'person', body: '', files: [{ name: 'log.txt', mimeType: 'text/plain', size: 3 }], level: 'info', createdAt: '2026-11-19T11:00:00Z' }]
+      const fio = [
+        agentMessage,
+        {
+          id: 'p1',
+          conversationId: 's1',
+          agentId: 'zeus',
+          from: 'person',
+          body: '',
+          files: [{ name: 'log.txt', mimeType: 'text/plain', size: 3 }],
+          level: 'info',
+          createdAt: '2026-11-19T11:00:00Z',
+        },
+      ]
       const { host } = await mount('s1', [thread], fio)
       expect(host.querySelector('[data-test="message-person-files"]')?.textContent).toContain('log.txt')
     })
@@ -224,12 +236,12 @@ describe('Mensagens', () => {
 
   it('🗂️ arquiva direto da lista, sem abrir o fio', async () => {
     const { host, calls } = await mount()
-    host.querySelector<HTMLButtonElement>('[data-test="message-thread-menu"]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-action=menu]')!.click()
     await flush()
-    document.querySelector<HTMLButtonElement>('[data-test="message-thread-archive"]')!.click()
+    document.querySelector<HTMLButtonElement>('[data-action=menu-archive]')!.click()
     await flush()
     expect(calls.find((call) => call.path === '/messages/s1/archive')?.init).toMatchObject({ method: 'PUT', body: { archived: true } })
-    expect(host.querySelectorAll('[data-test="message-thread"]')).toHaveLength(0)
+    expect(host.querySelectorAll('[data-testid=list-row-link]')).toHaveLength(0)
   })
 
   it('"Arquivar resolvidas" (no menu ao lado da busca) leva o pedido resolvido e o aviso lido; pendente, respondido e não lido ficam', async () => {
@@ -244,7 +256,7 @@ describe('Mensagens', () => {
     ]
     const { host, calls } = await mount(undefined, threads)
     expect(host.querySelector('[data-test="archive-resolved"]')).toBeNull()
-    host.querySelector<HTMLButtonElement>('[data-test="messages-menu"]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-testid="messages-menu"]')!.click()
     await flush()
     expect(host.querySelector('[data-test="resolved-count"]')?.textContent).toBe('2')
     host.querySelector<HTMLButtonElement>('[data-test="archive-resolved"]')!.click()
@@ -254,14 +266,14 @@ describe('Mensagens', () => {
 
   it('o menu ao lado da busca leva às arquivadas e volta; sem resolvidas, não oferece arquivar', async () => {
     const { host, calls } = await mount()
-    host.querySelector<HTMLButtonElement>('[data-test="messages-menu"]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-testid="messages-menu"]')!.click()
     await flush()
     expect(host.querySelector('[data-test="archive-resolved"]')).toBeNull()
     host.querySelector<HTMLButtonElement>('[data-test="archived-toggle"]')!.click()
     await flush()
     expect(calls.some((call) => call.path === '/messages' && (call.init?.query as Record<string, unknown> | undefined)?.archived === 1)).toBe(true)
     expect(host.querySelector('h1')?.textContent).toBe('Arquivadas')
-    host.querySelector<HTMLButtonElement>('[data-test="messages-menu"]')!.click()
+    host.querySelector<HTMLButtonElement>('[data-testid="messages-menu"]')!.click()
     await flush()
     expect(host.querySelector('[data-test="archived-toggle"]')?.textContent).toContain('Voltar à caixa de entrada')
   })
@@ -291,7 +303,7 @@ describe('Mensagens', () => {
       expect(host.querySelectorAll('[data-test="message-person"]')).toHaveLength(1)
       expect(host.querySelector('[data-test="message-status-pending"]')?.textContent).toContain('Pendente')
       expect(host.querySelector('[data-test="thread-pending"]')?.textContent).toContain('1 pendente')
-      expect(host.querySelector('[data-test="message-thread"]')?.getAttribute('href')).toBe('/messages/m1')
+      expect(host.querySelector('[data-testid=list-row-link]')?.getAttribute('href')).toBe('/messages/m1')
       expect(calls.some((call) => call.path === '/conversations/s1/turns')).toBe(true)
       expect(host.querySelector('[data-test="message-open-turn"]')?.getAttribute('href')).toBe('/c/s1?turn=4')
     })
