@@ -3,6 +3,7 @@ import { useMessagesStore } from './messages'
 import { useSpeechStore } from './speech'
 import { computed, ref, watch } from 'vue'
 import { api, openStream } from '@/lib/api'
+import { calledFromOf } from '@/lib/calledFrom'
 import { readSse } from '@/lib/sse'
 import type { IAgentEvent, IConversation, IConversationPage } from '@/lib/types'
 import { useProjectsStore } from './projects'
@@ -48,7 +49,8 @@ const RECONNECT_MS = 3_000
 /** A conversa casa com o filtro aberto? Decide se um evento ao vivo entra na lista. */
 export function matchesFilters(conversation: IConversation, filters: IConversationFilters): boolean {
   // ⚖️ A caixa de entrada é o que se vê: a delegada aparece dentro da conversa que a originou, não na lista nem na conta.
-  if (conversation.metadata?.delegatedBy) return false
+  // 🌉 A chamada vinda de outro projeto abre conversa deste: aparece na lista (com a etiqueta), como as da pessoa.
+  if (conversation.metadata?.delegatedBy && !calledFromOf(conversation.metadata)) return false
   if (filters.agentId && conversation.agentId !== filters.agentId) return false
   if (filters.classification && conversation.classification !== filters.classification) return false
 

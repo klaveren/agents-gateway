@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { IAgenticScope, normalizeScope } from '@domain/Import.Scope'
+import type { IInboundTalk } from '@domain/models/Delegation.Model'
 import { IProject, IProjectDocumentTemplate, IProjectMcpVar, IProjectMember, IProjectModels, PROJECT_COLORS, TProjectColor, TProjectRole } from '@domain/models/Project.Model'
 import { IProjectRepository } from '@domain/ports/ProjectRepository.Port'
 
@@ -51,6 +52,8 @@ const ADDED_COLUMNS: ReadonlyArray<{ column: string; definition: string }> = [
   { column: 'env_file_agents', definition: 'TEXT' },
   // JSON `[agentId]` (os agentes de máquina, ver `IProject.machineAgents`); NULL = nenhum.
   { column: 'machine_agents', definition: 'TEXT' },
+  // JSON `[{ fromProject, fromAgent, toAgent }]` (quem chama agentes do projeto, ver `IProject.inboundTalk`); NULL = ninguém.
+  { column: 'inbound_talk', definition: 'TEXT' },
   // JSON `IProjectModels` (os modelos liberados ao projeto e aos papéis/pessoas); NULL = tudo do gateway.
   { column: 'models', definition: 'TEXT' },
   // JSON `IProjectDocumentTemplate` (o modelo dos documentos gerados); NULL = o padrão.
@@ -104,6 +107,7 @@ export class SqliteProjectRepository implements IProjectRepository {
         | 'color'
         | 'envFileAgents'
         | 'machineAgents'
+        | 'inboundTalk'
         | 'models'
         | 'documentTemplate'
         | 'updatedAt'
@@ -126,6 +130,7 @@ export class SqliteProjectRepository implements IProjectRepository {
       this.db.prepare('UPDATE projects SET env_file_agents = ? WHERE id = ?').run(patch.envFileAgents?.length ? JSON.stringify(patch.envFileAgents) : null, id)
     if ('machineAgents' in patch)
       this.db.prepare('UPDATE projects SET machine_agents = ? WHERE id = ?').run(patch.machineAgents?.length ? JSON.stringify(patch.machineAgents) : null, id)
+    if ('inboundTalk' in patch) this.db.prepare('UPDATE projects SET inbound_talk = ? WHERE id = ?').run(patch.inboundTalk?.length ? JSON.stringify(patch.inboundTalk) : null, id)
     if ('documentTemplate' in patch) {
       const template = patch.documentTemplate && Object.values(patch.documentTemplate).some(Boolean) ? JSON.stringify(patch.documentTemplate) : null
       this.db.prepare('UPDATE projects SET document_template = ? WHERE id = ?').run(template, id)
@@ -185,12 +190,29 @@ function toProject(row: TRow): IProject {
     ...(mcpEnvOf(row.mcp_env).length ? { mcpEnv: mcpEnvOf(row.mcp_env) } : {}),
     ...(envFileAgentsOf(row.env_file_agents).length ? { envFileAgents: envFileAgentsOf(row.env_file_agents) } : {}),
     ...(envFileAgentsOf(row.machine_agents).length ? { machineAgents: envFileAgentsOf(row.machine_agents) } : {}),
+    ...(inboundTalkOf(row.inbound_talk).length ? { inboundTalk: inboundTalkOf(row.inbound_talk) } : {}),
     ...(modelsOf(row.models) ? { models: modelsOf(row.models) } : {}),
     ...(templateOf(row.document_template) ? { documentTemplate: templateOf(row.document_template) } : {}),
     ...(typeof row.color === 'string' && (PROJECT_COLORS as readonly string[]).includes(row.color) ? { color: row.color as TProjectColor } : {}),
     createdAt: new Date(String(row.created_at)),
     updatedAt: new Date(String(row.updated_at)),
     ...(typeof row.updated_by === 'string' ? { updatedBy: row.updated_by } : {}),
+  }
+}
+
+function inboundTalkOf(value: unknown): IInboundTalk[] {
+  if (typeof value !== 'string' || !value) return []
+  try {
+    const parsed = JSON.parse(value) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed.flatMap((item): IInboundTalk[] => {
+      const entry = item as Partial<IInboundTalk> | null
+      return typeof entry?.fromProject === 'string' && typeof entry.fromAgent === 'string' && typeof entry.toAgent === 'string'
+        ? [{ fromProject: entry.fromProject, fromAgent: entry.fromAgent, toAgent: entry.toAgent }]
+        : []
+    })
+  } catch {
+    return []
   }
 }
 

@@ -825,9 +825,18 @@ export interface IProject {
   envFileAgents?: string[]
   /** 🖥️ Os agentes de máquina do projeto; só vem quando o sistema os permite (desligado, ninguém é). */
   machineAgents?: string[]
+  /** 🌉 Só admin: quem pode chamar agentes deste projeto a partir de outro (um agente de origem, um de destino, por entrada). */
+  inboundTalk?: IInboundTalk[]
   createdAt: string
   updatedAt: string
   updatedBy?: string
+}
+
+/** 🌉 Uma liberação de entrada: o agente `fromAgent` do projeto `fromProject` pode chamar o agente `toAgent` deste projeto. */
+export interface IInboundTalk {
+  fromProject: string
+  fromAgent: string
+  toAgent: string
 }
 
 /** Um valor visível que o projeto dá a uma variável de um MCP (`server` = o id do MCP). */

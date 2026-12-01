@@ -255,7 +255,8 @@ export function referencesOf(document: ICatalogDocument): IDocumentRef[] {
       for (const tool of strings(body.allowedTools)) {
         if (tool.startsWith(AGENT_TOOL_PREFIX)) {
           const target = tool.slice(AGENT_TOOL_PREFIX.length)
-          if (target) add({ field: 'allowedTools', target: 'agent', id: target })
+          // 🌉 `agent:<projeto>/<agente>` é de OUTRO projeto: não vem no pacote, e é conferida ao salvar.
+          if (target && !target.includes('/')) add({ field: 'allowedTools', target: 'agent', id: target })
         } else if (isMcpToolRef(tool)) {
           const ref = parseMcpToolRef(tool)
           if (ref) add({ field: 'allowedTools', target: 'mcp', id: ref.server, ...(document.projectId ? { projectId: document.projectId } : {}) })

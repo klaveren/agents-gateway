@@ -297,6 +297,15 @@ describe('Projetos (integração)', () => {
     )
   })
 
+  it('🌉 quem pode chamar os agentes do projeto: membro comum 404; curinga 422; vazio grava e não aparece', async () => {
+    assert.strictEqual((await call(ANA, 'PUT', '/projects/alfa/inbound-talk', { entries: [] })).status, 404)
+    const wild = await call(ADMIN, 'PUT', '/projects/alfa/inbound-talk', { entries: [{ fromProject: 'beta', fromAgent: '*', toAgent: 'zeus' }] })
+    assert.strictEqual(wild.status, 422)
+    const empty = await call(ADMIN, 'PUT', '/projects/alfa/inbound-talk', { entries: [] })
+    assert.strictEqual(empty.status, 200)
+    assert.deepStrictEqual((empty.body.result as { inboundTalk?: unknown }).inboundTalk, [])
+  })
+
   it('🔐 os modelos do projeto: ⛔ liberar só na tela (token é 403, membro 404); cada um lê o que pode usar', async () => {
     const refused = await call(ADMIN, 'PUT', '/projects/alfa/models', { allowed: ['claude/opus'] })
     assert.strictEqual(refused.status, 403)

@@ -43,6 +43,10 @@ const updateSchema = z.object({
     .optional(),
 })
 const colorSchema = z.object({ color: z.enum(PROJECT_COLORS).nullable() })
+/** 🌉 As entradas da ponte (a lista inteira): ids exatos, o serviço confere se existem. */
+const inboundTalkSchema = z.object({
+  entries: z.array(z.object({ fromProject: z.string().min(1).max(64), fromAgent: z.string().min(1).max(64), toAgent: z.string().min(1).max(64) }).strict()).max(200),
+})
 const envFilesSchema = z.object({ agents: z.array(z.string().min(1).max(200)).max(500) })
 /** 🔐 Os modelos que o gateway libera ao projeto (`provider/modelo`); `null` = tudo. */
 const allowedModelsSchema = z.object({ allowed: z.array(z.string().min(3).max(300)).max(2000).nullable() })
@@ -103,6 +107,7 @@ export class ProjectsController {
       'setEnvFiles',
       'envWarnings',
       'setMachineAgents',
+      'setInboundTalk',
       'models',
       'setAllowedModels',
       'setMemberModels',
@@ -280,6 +285,19 @@ export class ProjectsController {
   }
 
   /**
+   * `PUT /projects/:id/inbound-talk { entries: [{ fromProject, fromAgent, toAgent }] }` — 🌉 a lista INTEIRA de quem pode chamar
+   * agentes deste projeto (ver `IProject.inboundTalk`); vazia = ninguém. Um agente exato de um projeto exato por entrada: curinga
+   * e lista são recusados (422). Só o admin do projeto (ou do gateway), por tela ou token; a rota é auditada. Desta máquina.
+   */
+  async setInboundTalk(req: Request, res: Response): Promise<void> {
+    await this.respond(res, async () => {
+      const id = req.params.id as string
+      const by = await requireProjectAdmin(this.deps.proof, id, 'setProjectInboundTalk')
+      return this.toDto(this.deps.projects.setInboundTalk(id, parseBody(inboundTalkSchema, req.body).entries, by), 'admin')
+    })
+  }
+
+  /**
    * `GET /projects/:id/models` — 🔐 os modelos do projeto (ver `ModelAccess.Policy`). Quem administra (o projeto ou o
    * gateway) lê as listas inteiras; todo membro lê o que ELE pode usar (`effective`; `null` = tudo o que o gateway liga).
    */
@@ -397,6 +415,8 @@ export class ProjectsController {
       ...(project.color ? { color: project.color } : {}),
       ...(admin && project.envFileAgents?.length ? { envFileAgents: project.envFileAgents } : {}),
       ...(admin ? { documentTemplate: project.documentTemplate ?? {} } : {}),
+      // 🌉 Quem pode chamar os agentes do projeto: configuração de quem administra.
+      ...(admin ? { inboundTalk: project.inboundTalk ?? [] } : {}),
       // 🖥️ Todos veem quem é de máquina (o selo na conversa), e só quando o sistema permite: desligado, ninguém é.
       ...(project.machineAgents?.length && this.machineOn() ? { machineAgents: project.machineAgents } : {}),
       ...(admin ? { folder: this.deps.projects.folderOf(project.id), members: this.deps.projects.members(project.id).length } : {}),

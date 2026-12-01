@@ -1,4 +1,4 @@
-import { DELEGATED_BY, DELEGATED_FROM, DELEGATION_CHAIN, DELEGATION_DEPTH } from './models/Delegation.Model'
+import { CALLED_FROM, DELEGATED_BY, DELEGATED_FROM, DELEGATION_CHAIN, DELEGATION_DEPTH } from './models/Delegation.Model'
 
 /**
  * As chaves da `metadata` que SÓ O SERVIDOR escreve: dono e delegação. Vindas do corpo, saem — com elas o
@@ -19,6 +19,7 @@ export const RESERVED_METADATA_KEYS: readonly string[] = [
   DELEGATED_FROM,
   DELEGATION_DEPTH,
   DELEGATION_CHAIN,
+  CALLED_FROM,
   PROJECT_METADATA_KEY,
   REPOSITORY_METADATA_KEY,
   WORKTREE_METADATA_KEY,

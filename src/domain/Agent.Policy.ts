@@ -13,7 +13,7 @@ import { tagIssues } from './Tag.Policy'
 import { isNativeTool, nativeTool } from './Native.Tools'
 import { REASONING_LEVELS } from './Reasoning.Levels'
 import { isMcpToolRef, parseMcpToolRef } from './models/McpServer.Model'
-import { AGENT_TOOL_PREFIX, isAgentToolRef } from './models/Delegation.Model'
+import { AGENT_TOOL_PREFIX, isAgentToolRef, isCrossTarget, parseCrossTarget } from './models/Delegation.Model'
 
 /** Minúsculas, dígitos e hífen; começa por letra ou dígito. Vira parte de URL e de nome no ADK. */
 export const AGENT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{1,47}$/
@@ -82,6 +82,11 @@ export interface IAgentRules {
   mcpServerExists?(serverId: string, projectId: string | undefined): boolean
   /** O agente existe? (`agent:<id>`, a quem este pode delegar). Ausente = nenhuma delegação vale. */
   agentExists?(agentId: string): boolean
+  /**
+   * 🌉 O alvo `agent:<projeto>/<agente>` serve? Devolve o problema (o projeto ou o agente não existe, o agente não vale naquele
+   * projeto), ou nada. Ausente = nenhuma ponte vale.
+   */
+  crossTargetIssue?(projectId: string, agentId: string): string | undefined
   /** Problema do prompt para aquele provider (ex.: chaves que o ADK lê como variável). */
   promptIssue?(agent: IAgent): string | undefined
 }
@@ -187,7 +192,16 @@ export function agentIssues(agent: IAgent, rules: IAgentRules): IAgentIssue[] {
     if (isAgentToolRef(tool)) {
       const target = tool.slice(AGENT_TOOL_PREFIX.length)
       if (!target) issue('allowedTools', `invalid delegation (use agent:<id>): ${tool}`)
-      else if (target === agent.id) issue('allowedTools', 'an agent cannot delegate to itself')
+      else if (isCrossTarget(target)) {
+        // 🌉 A ponte: UM agente exato de OUTRO projeto (`agent:<projeto>/<agente>`), nunca curinga nem lista.
+        const cross = parseCrossTarget(target)
+        if (!cross) issue('allowedTools', `invalid cross-project delegation (use agent:<projectId>/<agentId>, exact ids, no wildcard): ${tool}`)
+        else if (cross.projectId === agent.projectId) issue('allowedTools', `${cross.projectId} is the project of this agent: use agent:${cross.agentId}`)
+        else {
+          const problem = rules.crossTargetIssue ? rules.crossTargetIssue(cross.projectId, cross.agentId) : 'cross-project delegation is not available here'
+          if (problem) issue('allowedTools', problem)
+        }
+      } else if (target === agent.id) issue('allowedTools', 'an agent cannot delegate to itself')
       else if (!rules.agentExists?.(target)) issue('allowedTools', `unknown agent to delegate to: ${target}`)
       continue
     }

@@ -32,7 +32,7 @@
   import { useSettingsStore } from '@/stores/settings'
   import { useAuthStore } from '@/stores/auth'
   import { useProtocolsStore } from '@/stores/protocols'
-  import type { IAgentDetail, IAgentInput, ICatalogModel, IMcpServer, INativeTool, IPermissionRule, TMode, TPermissionCategory, TSandboxLevel } from '@/lib/types'
+  import type { IAgent, IAgentDetail, IAgentInput, ICatalogModel, IMcpServer, INativeTool, IPermissionRule, TMode, TPermissionCategory, TSandboxLevel } from '@/lib/types'
   import { AUTO_TOOL_OFF, AUTO_TOOLS, disabledTools, layerTools, originHasTool, shownTools, type IAgentLocalLayerView } from '@/lib/localLayer'
   import { useAgentsStore } from '@/stores/agents'
   import { useMcpStore } from '@/stores/mcp'
@@ -1032,6 +1032,36 @@
     }
   }
 
+  // ── 🌉 Agentes de OUTRO projeto (`agent:<projeto>/<agente>`): a saída; a entrada o admin do outro projeto libera lá ──────────────
+  const crossTools = computed(() => form.value.allowedTools.filter((entry) => entry.startsWith('agent:') && entry.includes('/')))
+  /** O projeto onde este agente roda (o do agente, ou o da camada/conversa atual): o que não é "outro". */
+  const ownProjectId = computed(() => props.agent?.projectId ?? (projectLayer.value ? projects.current : (form.value.projectId ?? projects.current)) ?? undefined)
+  const otherProjects = computed(() => projects.list.filter((project) => project.id !== ownProjectId.value))
+  const crossDraft = ref({ project: '', agent: '' })
+  const crossAgents = ref<IAgent[]>([])
+  watch(
+    () => crossDraft.value.project,
+    async (project) => {
+      crossDraft.value.agent = ''
+      crossAgents.value = []
+      if (!project) return
+      const found = await api<IAgent[]>('/agents', { query: { project } }).catch(() => [])
+      // Só os agentes que são DO projeto escolhido (os globais já se chamam pelo id simples).
+      if (crossDraft.value.project === project) crossAgents.value = Array.isArray(found) ? found.filter((other) => other.projectId === project) : []
+    },
+  )
+  function addCross(): void {
+    const { project, agent } = crossDraft.value
+    if (!project || !agent) return
+    const entry = `agent:${project}/${agent}`
+    if (!form.value.allowedTools.includes(entry)) form.value.allowedTools.push(entry)
+    crossDraft.value = { project, agent: '' }
+  }
+  const crossLabel = (entry: string): string => {
+    const [project, agent] = entry.slice('agent:'.length).split('/')
+    return `${agent} · ${projects.list.find((item) => item.id === project)?.name ?? project}`
+  }
+
   function toggle<T>(values: T[], value: T) {
     const at = values.indexOf(value)
     if (at === -1) values.push(value)
@@ -1825,6 +1855,36 @@
                   </span>
                 </button>
               </div>
+            </div>
+            <!-- 🌉 De outro projeto: UM agente exato por entrada. Só abre conversa se o admin do outro projeto também liberar (Projeto → Configurações → Quem chama). -->
+            <div class="flex flex-col gap-1.5" data-test="cross-agents">
+              <span class="text-xs text-zinc-500">De outro projeto</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="entry in crossTools"
+                  :key="entry"
+                  type="button"
+                  class="chip on"
+                  :data-cross="entry"
+                  title="Clique para tirar. Só abre conversa se o outro projeto também liberar a chamada."
+                  @click="toggle(form.allowedTools, entry)"
+                >
+                  {{ crossLabel(entry) }} ✕
+                </button>
+                <span v-if="!crossTools.length" class="text-xs text-zinc-500">Nenhum.</span>
+              </div>
+              <div v-if="otherProjects.length" class="flex flex-wrap items-center gap-2">
+                <select v-model="crossDraft.project" class="input" data-test="cross-project">
+                  <option value="">Projeto…</option>
+                  <option v-for="project in otherProjects" :key="project.id" :value="project.id">{{ project.name }}</option>
+                </select>
+                <select v-model="crossDraft.agent" class="input" :disabled="!crossDraft.project" data-test="cross-agent">
+                  <option value="">Agente…</option>
+                  <option v-for="other in crossAgents" :key="other.id" :value="other.id">{{ other.name }}</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-secondary" :disabled="!crossDraft.agent" data-test="cross-add" @click="addCross">Adicionar</button>
+              </div>
+              <small class="hint">O admin do outro projeto também precisa liberar este agente em Projeto → Configurações → Quem chama.</small>
             </div>
             <small v-if="form.allowedTools.some((entry) => entry.startsWith('agent:')) && !form.modes.includes('agent')" class="hint">
               A delegação só funciona no modo Agente.

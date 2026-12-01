@@ -112,7 +112,7 @@ function ruleTarget(rule: IPermissionRule): { code: 'delegate-missing' | 'mcp-mi
 function toolTarget(tool: string): { code: 'delegate-missing' | 'mcp-missing'; id: string } | undefined {
   if (tool.startsWith(AGENT_TOOL_PREFIX)) {
     const id = tool.slice(AGENT_TOOL_PREFIX.length)
-    return id && !id.includes('*') ? { code: 'delegate-missing', id } : undefined
+    return id && !id.includes('*') && !id.includes('/') ? { code: 'delegate-missing', id } : undefined
   }
   const ref = parseMcpToolRef(tool)
   return ref && !ref.server.includes('*') ? { code: 'mcp-missing', id: ref.server } : undefined

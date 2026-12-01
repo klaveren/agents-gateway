@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { conversationIdOf } from '@/lib/listFilter'
+import { calledFromOf } from '@/lib/calledFrom'
 import { CLASSIFICATION_COLOR, CLASSIFICATION_LABEL } from '@/lib/format'
 import { usePopover } from '@/lib/popover'
 import { useAgentsStore } from '@/stores/agents'
@@ -71,7 +72,7 @@ onBeforeUnmount(() => {
 })
 
 /** As conversas delegadas por outro agente (filhas) aparecem dentro da conversa que as originou, não na lista. */
-const topLevel = computed(() => conversations.items.filter((conversation) => !conversation.metadata?.delegatedBy))
+const topLevel = computed(() => conversations.items.filter((conversation) => !conversation.metadata?.delegatedBy || !!calledFromOf(conversation.metadata)))
 /** As arquivadas, com a mesma busca da caixa de entrada (feita aqui: a lista delas vem inteira). */
 const archivedTop = computed(() => conversations.archivedItems.filter((conversation) => matchesFilters(conversation, { q: conversations.filters.q, agentId: '', classification: '' })))
 const inArchived = computed(() => conversations.view === 'archived')
