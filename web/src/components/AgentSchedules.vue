@@ -10,6 +10,7 @@ import { useSchedulesStore } from '@/stores/schedules'
 import ConfirmDialog from './ConfirmDialog.vue'
 import ListPager from './ListPager.vue'
 import { usePaged } from '@/composables/usePaged'
+import InlineRows from '@/components/ui/InlineRows.vue'
 
 /**
  * A guia Agendamentos de um agente: em cada horário do cron o agente recebe o texto (um `/command`, uma skill ou um
@@ -151,8 +152,8 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
     </p>
     <p v-if="loadError" class="text-sm text-rose-300">{{ loadError }}</p>
 
-    <ul class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
-      <li v-for="schedule in schedulePage.items.value" :key="schedule.name">
+    <InlineRows>
+      <li v-for="schedule in schedulePage.items.value" :key="schedule.name" class="p-0!">
         <button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-zinc-800/40" @click="openSchedule(schedule.name)">
           <span class="h-2 w-2 shrink-0 rounded-full" :class="schedule.enabled ? 'bg-success-400' : schedule.pausedReason ? 'bg-rose-400' : 'bg-zinc-600'" />
           <span class="min-w-0 flex-1">
@@ -168,7 +169,7 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
         </button>
       </li>
       <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-500">Nenhum agendamento ainda.</li>
-    </ul>
+    </InlineRows>
     <ListPager v-model="schedulePage.page.value" :pages="schedulePage.pages.value" :total="schedulePage.total.value" :size="schedulePage.size" />
     <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openSchedule('')">Novo agendamento</button>
 

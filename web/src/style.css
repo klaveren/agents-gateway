@@ -206,7 +206,7 @@ select:not([multiple]) {
 /*
  * OS SELOS: `.badge` + um tom (neutral, ok, warn, danger, info) — o estado ou a etiqueta de um item; nunca 10px (mínimo 11).
  * `.badge-count` é o número ao lado de um rótulo (guia, menu).
- * Os TÍTULOS: `.section-title` (o bloco de uma tela) com `.section-sub` (a linha de explicação); `.card-title` dentro de `.card`.
+ * Os TÍTULOS: `.page-title` (o assunto aberto: detalhe ou "Novo X"); `.section-title` (o bloco de uma tela) com `.section-sub` (a linha de explicação); `.card-title` dentro de `.card`.
  */
 @layer components {
   .badge {
@@ -229,6 +229,9 @@ select:not([multiple]) {
   }
   .badge-count {
     @apply inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-zinc-800 px-1.5 text-[11px] leading-4 font-normal text-zinc-400 tabular-nums;
+  }
+  .page-title {
+    @apply text-lg font-semibold text-zinc-100;
   }
   .section-title {
     @apply text-sm font-medium text-zinc-200;

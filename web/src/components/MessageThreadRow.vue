@@ -68,15 +68,11 @@
     data-testid="thread-row"
   >
     <template #title-extra>
-      <span v-if="speaking" class="shrink-0 rounded bg-emerald-500/15 px-1.5 text-[10px] font-medium text-emerald-300" title="Lendo em voz alta agora" data-test="thread-speaking">
-        🔊 lendo
-      </span>
-      <span v-if="thread.origin" class="shrink-0 rounded bg-sky-500/15 px-1.5 text-[10px] font-medium text-sky-300" :title="thread.origin.url" data-test="thread-origin">
-        {{ thread.origin.projectId }} · servidor
-      </span>
+      <span v-if="speaking" class="badge badge-ok" title="Lendo em voz alta agora" data-test="thread-speaking">🔊 lendo</span>
+      <span v-if="thread.origin" class="badge badge-info" :title="thread.origin.url" data-test="thread-origin">{{ thread.origin.projectId }} · servidor</span>
     </template>
     <template #meta>
-      <span v-if="serverTag" class="block truncate text-[10px] text-indigo-300" data-test="thread-server">{{ serverTag }}</span>
+      <span v-if="serverTag" class="block truncate text-[11px] text-indigo-300" data-test="thread-server">{{ serverTag }}</span>
     </template>
     <template #preview>
       <template v-if="thread.last.from === 'person'">Você:</template>

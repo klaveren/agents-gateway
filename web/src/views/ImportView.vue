@@ -55,6 +55,7 @@ import { BUILDABLE_STATES, buildLink, builderKindFor, draftingWithoutConversatio
 import { batchKey, type IImportJobView, jobKey, useImportsStore } from '@/stores/imports'
 import { useProjectsStore } from '@/stores/projects'
 import { useRepositoriesStore } from '@/stores/repositories'
+import SearchField from '@/components/ui/SearchField.vue'
 
 /**
  * O IMPORTADOR do projeto em uso (só admin): os TRABALHOS DE IMPORTAÇÃO do projeto (cada análise de um repositório,
@@ -764,10 +765,7 @@ watch(() => projects.current, reset)
             </section>
 
             <section class="flex flex-wrap items-end gap-2" data-test="filters">
-              <label class="field min-w-48 flex-[2]">
-                Buscar
-                <input v-model="filters.query" class="input" type="search" placeholder="ID ou caminho" data-test="query" />
-              </label>
+              <SearchField v-model="filters.query" class="min-w-48 flex-[2]" placeholder="ID ou caminho" label="Buscar" data-test="query" />
               <label class="field min-w-36 flex-1">
                 Tipo
                 <select v-model="filters.kind" class="input" data-test="kind">

@@ -9,5 +9,5 @@ const status = computed(() => docStatusOf({ status: props.status }))
 </script>
 
 <template>
-  <span v-if="DOC_STATUS_BADGE[status]" class="inline-block shrink-0 rounded-full px-1.5 py-0.5 text-[10px]" :class="DOC_STATUS_BADGE[status]" data-test="doc-status">{{ DOC_STATUS_LABEL[status] }}</span>
+  <span v-if="DOC_STATUS_BADGE[status]" class="badge" :class="DOC_STATUS_BADGE[status]" data-test="doc-status">{{ DOC_STATUS_LABEL[status] }}</span>
 </template>

@@ -5,6 +5,7 @@
   import { readDraft, writeDraft } from '@/lib/draftStorage'
   import { useAttachments } from '@/composables/useAttachments'
   import Icon from './Icon.vue'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * `sending`: um turno roda — a mensagem vai para a FILA dele (entra no mesmo turno). `queued`: as que esperam.
@@ -324,15 +325,15 @@
       </p>
     </div>
     <div class="flex items-end gap-2">
-      <button
-        type="button"
-        class="grid h-10 w-10 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-40"
+      <IconButton
+        size="lg"
+        class="rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200 disabled:opacity-40"
         :disabled="disabled"
-        title="Anexar"
+        label="Anexar"
         @click="picker?.click()"
       >
         <Icon name="clip" class="h-5 w-5" />
-      </button>
+      </IconButton>
       <input ref="picker" type="file" multiple class="hidden" @change="attach" />
       <textarea
         ref="area"
@@ -345,24 +346,19 @@
         @keydown="onKey"
         @paste="onPaste"
       />
-      <button
-        v-if="sending"
-        type="button"
-        class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-rose-500 text-white hover:bg-rose-400"
-        title="Parar"
-        @click="emit('stop')"
-      >
+      <IconButton size="lg" v-if="sending" class="rounded-full bg-rose-500 text-white hover:bg-rose-400" label="Parar" @click="emit('stop')">
         <Icon name="stop" class="h-5 w-5" />
-      </button>
-      <button
+      </IconButton>
+      <IconButton
+        size="lg"
         v-if="!sending || text.trim()"
         type="submit"
-        class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+        class="rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
         :disabled="disabled"
-        :title="sending ? 'Enviar para o turno em andamento' : 'Enviar'"
+        :label="sending ? 'Enviar para o turno em andamento' : 'Enviar'"
       >
         <Icon name="send" class="h-5 w-5" />
-      </button>
+      </IconButton>
     </div>
   </form>
 </template>

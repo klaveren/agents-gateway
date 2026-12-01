@@ -2,6 +2,7 @@
   import { computed, ref } from 'vue'
   import { useSettingsStore } from '@/stores/settings'
   import ConfirmDialog from './ConfirmDialog.vue'
+  import StateBadge from './ui/StateBadge.vue'
 
   /**
    * 🔌 "Agentes alcançam a API deste gateway" (só o admin do gateway): ligado, a porta HTTP do gateway deixa de ser negada
@@ -35,10 +36,10 @@
     data-test="gateway-reach-setting"
   >
     <div class="flex flex-wrap items-center gap-2">
-      <h2 class="font-medium">Agentes alcançam a API deste gateway</h2>
-      <span class="rounded-full px-2 py-0.5 text-xs" :class="on ? 'bg-amber-500/20 text-amber-200' : 'bg-zinc-800 text-zinc-300'" data-test="gateway-reach-state">
+      <h2 class="section-title">Agentes alcançam a API deste gateway</h2>
+      <StateBadge :on="on" data-test="gateway-reach-state">
         {{ on ? 'Permitido' : 'Desligado' }}
-      </span>
+      </StateBadge>
       <button v-if="on" type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="gateway-reach-off" @click="set(false)">Desligar</button>
       <button v-else type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="gateway-reach-on" @click="confirming = true">Permitir</button>
     </div>

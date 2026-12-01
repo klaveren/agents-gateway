@@ -6,6 +6,7 @@
   import { downloadUrl, fetchFileBlob, kindLabel, languageOf, TEXT_VIEW_MAX_BYTES, viewable, viewerOf, type IDeliveredFile } from '@/lib/fileViewer'
   import Icon from './Icon.vue'
   import { useRefreshHandler } from '@/lib/pullRefresh'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * 📎 Os ARQUIVOS DA CONVERSA: o que o agente entregou (`deliver_file` e afins), em lista, com o visualizador ao lado.
@@ -149,9 +150,9 @@
   <div class="flex h-full min-h-0 flex-col bg-zinc-950 text-zinc-200" data-test="conversation-files">
     <div class="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-3 py-2">
       <span class="text-xs text-zinc-400">{{ files.length === 1 ? '1 arquivo entregue' : `${files.length} arquivos entregues` }}</span>
-      <button type="button" class="ml-auto rounded p-1 text-zinc-400 hover:bg-zinc-800" title="Atualizar" data-test="conversation-files-refresh" @click="load">
+      <IconButton size="sm" class="ml-auto rounded text-zinc-400 hover:bg-zinc-800" label="Atualizar" data-test="conversation-files-refresh" @click="load">
         <Icon name="refresh" class="h-4 w-4" />
-      </button>
+      </IconButton>
     </div>
     <p v-if="failure" class="p-3 text-sm text-rose-300">{{ failure }}</p>
     <p v-else-if="!loading && !files.length" class="p-3 text-sm text-zinc-500">Nenhum arquivo entregue nesta conversa.</p>

@@ -89,10 +89,7 @@
       >
         <Icon :name="link.icon" class="h-[22px] w-[22px] md:h-[18px] md:w-[18px]" />
         <span class="md:hidden">{{ link.label }}</span>
-        <span
-          v-if="link.badge"
-          class="absolute top-0.5 right-[calc(50%-20px)] md:-top-1 md:-right-1.5 md:min-w-[16px] md:text-[9px] md:leading-4 min-w-[18px] rounded-full bg-emerald-500 px-1 text-center text-[10px] leading-[18px] font-semibold text-zinc-950"
-        >
+        <span v-if="link.badge" class="badge-count absolute top-0.5 right-[calc(50%-20px)] bg-emerald-500 font-semibold text-zinc-950 md:-top-1 md:-right-1.5">
           {{ link.badge > 99 ? '99+' : link.badge }}
         </span>
       </RouterLink>

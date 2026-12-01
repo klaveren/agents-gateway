@@ -45,7 +45,7 @@
             <dd class="font-mono text-zinc-100" data-test="about-build">{{ about.build }}</dd>
           </template>
         </dl>
-        <p v-else class="mt-1.5 text-sm text-zinc-500">Lendo…</p>
+        <p v-else class="mt-1.5 text-sm text-zinc-500">Carregando…</p>
         <div class="mt-5 flex justify-end">
           <button type="button" class="btn btn-ghost" autofocus @click="emit('close')">Fechar</button>
         </div>

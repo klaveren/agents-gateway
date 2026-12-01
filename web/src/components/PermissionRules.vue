@@ -82,7 +82,7 @@
           />
           <button v-if="!readonly" type="button" class="btn btn-ghost btn-sm" title="Remover a regra" @click="remove(index)">Remover</button>
           <p v-if="noEffect(rule)" class="flex w-full flex-wrap items-center gap-2 text-xs text-amber-300" data-test="rule-no-effect">
-            <span class="rounded-full bg-amber-500/20 px-2 py-0.5 text-amber-200">sem efeito</span>
+            <span class="badge badge-warn">sem efeito</span>
             {{ noEffect(rule) }}
           </p>
           <p v-if="patternWarning(rule)" class="flex w-full flex-wrap items-center gap-2 text-xs text-amber-300">

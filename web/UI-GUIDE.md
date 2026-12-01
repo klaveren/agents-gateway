@@ -53,11 +53,11 @@ Vale para o texto visível. Em código, `id`, `provider`, `rule` e `trigger` seg
 
 ## Vazio e carregando
 
-| Estado           | Texto                                              |
-| ---------------- | -------------------------------------------------- |
-| Lista vazia      | `Nenhum(a) X ainda.`                               |
-| Vazia por filtro | `Nenhum(a) X com essa busca.` / `… neste período.` |
-| Carregando       | `Carregando…`                                      |
+| Estado           | Texto                                                                                                    |
+| ---------------- | -------------------------------------------------------------------------------------------------------- |
+| Lista vazia      | `Nenhum(a) X ainda.`                                                                                     |
+| Vazia por filtro | `Nenhum(a) X com essa busca.` / `… neste período.`                                                       |
+| Carregando       | `Carregando…` (nunca "Lendo…", "Buscando…", "Aguarde…"; botão ocupado: o verbo no gerúndio, "Entrando…") |
 
 ## Listas
 
@@ -78,16 +78,20 @@ Toda lista lateral (conversas, mensagens, agentes, projetos…) usa os component
 
 Peças que se repetiam copiadas em cada tela. **Nada de cópia à mão**: se o desenho não serve, muda-se o componente (e todas as telas ganham).
 
-| Peça                                           | Use quando                                                                                                                                                                                                                                           |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `components/ui/TabBar.vue`                     | Toda barra de guias. `v-model` + `items` (`id`, `label`, `count?`, `alert?`, `unsaved?`). Faz `tablist`/`tab`/`aria-selected`, setas e Home/End, e no celular rola de lado com a borda esmaecida. `variant="segmented"` para trocar entre 2–3 opções |
-| `components/ui/SearchField.vue`                | Todo campo de busca ou filtro (a cápsula da `ListPane`). `label` vira o `aria-label`; `data-test` vai para o `<input>`. Exceção: o campo de dentro de um editor de código (`RepositoryFiles`) e o do menu `/` do `Composer` têm desenho próprio      |
-| `components/ui/InlineRows.vue`                 | A tabela embutida numa tela (linhas separadas, um respiro só). `empty="Nenhum(a) X ainda."` e `loading` trazem `ListEmpty`/`ListLoading`. Cada filha é um `<li>`                                                                                     |
-| `.badge` + `badge-neutral/ok/warn/danger/info` | O estado ou a etiqueta de um item (mínimo 11px). `.badge-count` é o número ao lado de um rótulo (guia, menu). Contador de não lidas fica sólido: `badge bg-emerald-500 text-zinc-950`                                                                |
-| `.section-title` / `.section-sub`              | O título de um bloco da tela (`<h2>`/`<h3>`) e a linha de explicação sob ele                                                                                                                                                                         |
-| `.card` / `.card-title`                        | A caixa de um assunto (`rounded-xl`, `p-4`, filhos em coluna com `gap-3`) e o título dela                                                                                                                                                            |
+| Peça                                           | Use quando                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/TabBar.vue`                     | Toda barra de guias. `v-model` + `items` (`id`, `label`, `count?`, `alert?`, `unsaved?`). Faz `tablist`/`tab`/`aria-selected`, setas e Home/End, e no celular rola de lado com a borda esmaecida. `variant="segmented"` para trocar entre 2–3 opções                                                     |
+| `components/ui/SearchField.vue`                | Todo campo de busca ou filtro (a cápsula da `ListPane`). `label` vira o `aria-label`; `data-test` vai para o `<input>`. Exceção: o campo de dentro de um editor de código (`RepositoryFiles`) e o do menu `/` do `Composer` têm desenho próprio                                                          |
+| `components/ui/InlineRows.vue`                 | A tabela embutida numa tela (linhas separadas, um respiro só). `empty="Nenhum(a) X ainda."` e `loading` trazem `ListEmpty`/`ListLoading`. Cada filha é um `<li>`                                                                                                                                         |
+| `components/ui/IconButton.vue`                 | Todo botão que só tem ícone (ou glifo ↑ ↓ × −). `label` é obrigatório e vira `aria-label` + `title`. `size`: `md` 32 px (padrão), `sm` 28 px (o mínimo), `lg` 40 px (compositor), `touch` 44 px. Cor e fundo vão em `class`; sem `rounded-*`, é redondo. Nada de `<button title="…">` com só um `<Icon>` |
+| `components/ui/StateBadge.vue`                 | O selo de uma opção que liga e desliga (Arquivos .env, Agente de máquina, alcance da API): `:on` âmbar, desligado cinza; o texto vai no slot                                                                                                                                                             |
+| `.badge` + `badge-neutral/ok/warn/danger/info` | O estado ou a etiqueta de um item (mínimo 11px). `.badge-count` é o número ao lado de um rótulo (guia, menu). Contador de não lidas (trilho, barra): `badge-count bg-emerald-500 text-zinc-950`, nunca 9–10 px                                                                                           |
+| `.page-title`                                  | O título do assunto aberto (detalhe, "Novo X"): `<h2 class="page-title">`. O título da página inteira é o `<h1>` da tela                                                                                                                                                                                 |
+| `.section-title` / `.section-sub`              | O título de um bloco da tela (`<h2>`/`<h3>`) e a linha de explicação sob ele                                                                                                                                                                                                                             |
+| `.card` / `.card-title`                        | A caixa de um assunto (`rounded-xl`, `p-4`, filhos em coluna com `gap-3`) e o título dela                                                                                                                                                                                                                |
 
-- Guia nova = item novo no `items` do `TabBar`; `testPrefix` define o `data-test` (`<prefixo><id>`).
+- Guia nova = item novo no `items` do `TabBar`; `testPrefix` define o `data-test` (`<prefixo><id>`). Guia que troca de rota (Construir/Protocolo, Segurança) = item com `to`: vira link (`<nav>`, `aria-current="page"`), no mesmo desenho.
+- **Exceção — abas de editor**: as abas de arquivo do `RepositoryFiles`, as do `LocalTerminal` e as do `LiveBrowser` (com o botão × de fechar dentro) e o menu `/` do `Composer` têm desenho próprio (tema do editor, `mk-tab`), porque são abas fechadas pela pessoa, não navegação da tela. Barra de guias fixa de tela é sempre `TabBar`.
 - Selo novo = `class="badge badge-<tom>"`. Nunca `text-[10px]` nem `rounded-full px-1.5` à mão.
 - Busca nova = `<SearchField v-model="…" placeholder="Buscar X…" />`.
 

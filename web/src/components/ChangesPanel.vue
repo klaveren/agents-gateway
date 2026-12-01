@@ -9,6 +9,7 @@
   import { useDrawerWidth } from '@/composables/useDrawerWidth'
   import Icon from './Icon.vue'
   import '@/styles/monokai.css'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * AS ALTERAÇÕES DA CONVERSA, como nas IDEs: os arquivos que o agente mudou (com o estado e as linhas), os commits e o
@@ -206,12 +207,12 @@
           <button v-for="item in SCOPES" :key="item.id" class="mk-editor-tab h-8 px-3" :class="{ 'mk-editor-tab-on': scope === item.id }" @click="pickScope(item.id)">
             {{ item.label }}
           </button>
-          <button class="mk-muted mk-hover grid h-8 w-8 place-items-center" title="Atualizar" :disabled="loading" @click="load">
+          <IconButton class="mk-muted mk-hover" label="Atualizar" :disabled="loading" @click="load">
             <Icon name="refresh" class="h-4 w-4" :class="{ 'animate-spin': loading }" />
-          </button>
-          <button v-if="!embedded" class="mk-muted mk-hover grid h-8 w-8 place-items-center" title="Fechar" @click="emit('close')">
+          </IconButton>
+          <IconButton v-if="!embedded" class="mk-muted mk-hover" label="Fechar" @click="emit('close')">
             <Icon name="x" class="h-4 w-4" />
-          </button>
+          </IconButton>
         </div>
       </header>
 

@@ -4,6 +4,7 @@
   import { isServiceRule, serviceIssue, serviceOf, withServices, type IProjectService } from '@/lib/projectServices'
   import { usePermissionsStore } from '@/stores/permissions'
   import Icon from './Icon.vue'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * 🔌 Os SERVIÇOS do ambiente do projeto (Redis, Kafka, Mongo…): cada linha é a regra de rede exata `host:porta` do
@@ -76,14 +77,9 @@
                 <td class="pr-2"><input v-model="row.host" class="input w-full font-mono" placeholder="10.10.0.3" aria-label="Host" /></td>
                 <td class="pr-2"><input v-model="row.port" class="input w-full font-mono" inputmode="numeric" placeholder="6379" aria-label="Porta" /></td>
                 <td>
-                  <button
-                    type="button"
-                    class="grid h-9 w-9 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-rose-300"
-                    title="Remover o serviço"
-                    @click="remove(index)"
-                  >
+                  <IconButton class="rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-rose-300" label="Remover o serviço" @click="remove(index)">
                     <Icon name="trash" class="h-4 w-4" />
-                  </button>
+                  </IconButton>
                 </td>
               </tr>
               <tr v-if="issues[index]">

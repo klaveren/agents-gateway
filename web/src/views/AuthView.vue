@@ -110,7 +110,7 @@ async function submit() {
 
       <p v-if="error" class="mb-3 text-sm text-rose-300">{{ error }}</p>
       <button type="submit" :disabled="busy" class="btn btn-primary w-full">
-        {{ busy ? 'Aguarde…' : isSetup ? 'Criar e entrar' : 'Entrar' }}
+        {{ busy ? (isSetup ? 'Criando…' : 'Entrando…') : isSetup ? 'Criar e entrar' : 'Entrar' }}
       </button>
       <RouterLink v-if="!isSetup" to="/" class="mt-3 block text-center text-xs text-zinc-500 hover:text-zinc-300">Continuar sem entrar</RouterLink>
     </form>

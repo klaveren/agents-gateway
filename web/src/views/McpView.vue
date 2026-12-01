@@ -530,7 +530,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 
     <template #detail>
       <template v-if="adding">
-        <h2 class="mx-auto mb-4 max-w-3xl text-lg font-semibold">Novo MCP</h2>
+        <h2 class="page-title mx-auto mb-4 max-w-3xl">Novo MCP</h2>
         <form class="mx-auto flex max-w-3xl flex-col gap-3" @submit.prevent="create">
           <div class="field">
             Tipo
@@ -668,7 +668,7 @@ import { computed, onMounted, ref, watch } from 'vue'
         <div class="flex items-center gap-3">
           <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-violet-500/20 text-base font-semibold text-violet-200">{{ initials(selected.name) }}</span>
           <div class="min-w-0">
-            <h2 class="truncate text-lg font-semibold">{{ selected.name }}</h2>
+            <h2 class="page-title truncate">{{ selected.name }}</h2>
             <p class="truncate font-mono text-xs text-zinc-500">mcp:{{ selected.id }}/… · {{ scopeLabel(selected.projectId) }}{{ selected.local ? ' · desta máquina' : cameFromOrigin ? ' · veio da origem' : '' }}</p>
           </div>
           <label class="ml-auto flex shrink-0 items-center gap-2 text-xs text-zinc-400">

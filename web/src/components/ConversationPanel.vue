@@ -19,6 +19,8 @@
   import { renderMarkdown } from '@/lib/markdown'
   import { useAgentsStore } from '@/stores/agents'
   import Icon from './Icon.vue'
+  import IconButton from './ui/IconButton.vue'
+  import TabBar, { type ITabItem } from './ui/TabBar.vue'
 
   /**
    * O BOARD DA CONVERSA: o documento vivo que o agente mantém (`board`), e os PLANOS dele (`plan`). A pessoa lê e corrige —
@@ -70,16 +72,20 @@
   const answeredQuestions = computed(() => (panel.value?.questions ?? []).filter((question) => question.answer))
   const isEmpty = computed(() => !!panel.value && !panel.value.goal && !items.value.length && !panel.value.decisions.length && !panel.value.questions.length)
   const plans = computed(() => panel.value?.plans ?? [])
+  const tabItems = computed<ITabItem<'board' | 'plans'>[]>(() => [
+    { id: 'board', label: 'Board' },
+    { id: 'plans', label: 'Planos', count: plans.value.length, alert: waiting.value ? `${waiting.value} plano(s) esperando a sua aprovação` : false },
+  ])
   const waiting = computed(() => plans.value.filter((plan) => plan.status === 'review').length)
   const statusOfPlan = (plan: IPlan) => planStatusOf(plan, items.value)
   const PLAN_TONE: Record<TPlanStatus, string> = {
-    draft: 'bg-zinc-700/40 text-zinc-300',
-    review: 'bg-amber-500/15 text-amber-200',
-    changes: 'bg-rose-500/15 text-rose-200',
-    approved: 'bg-sky-500/15 text-sky-200',
-    doing: 'bg-emerald-500/15 text-emerald-200',
-    done: 'bg-sky-500/10 text-sky-300',
-    dropped: 'bg-zinc-800 text-zinc-500',
+    draft: 'badge-neutral',
+    review: 'badge-warn',
+    changes: 'badge-danger',
+    approved: 'badge-info',
+    doing: 'badge-ok',
+    done: 'badge-info',
+    dropped: 'badge-neutral',
   }
   const stepItem = (id?: string) => items.value.find((item) => item.id === id)
   const ITEM_LABEL: Record<TPanelStatus, string> = { queued: 'na fila', doing: 'em andamento', blocked: 'bloqueado', done: 'entregue', dropped: 'descartado' }
@@ -209,7 +215,7 @@
 <template>
   <div class="flex min-h-0 min-w-0 flex-col gap-5 wrap-anywhere" data-test="conversation-panel">
     <header class="flex flex-wrap items-center gap-2">
-      <h2 class="font-medium">Board</h2>
+      <h2 class="section-title">Board</h2>
       <span v-if="panel?.updatedAt" class="text-xs text-zinc-500">atualizado {{ fullTime(panel.updatedAt) }}</span>
       <div class="ml-auto flex items-center gap-1">
         <button
@@ -231,41 +237,18 @@
         >
           <Icon name="external" class="h-4 w-4" />
         </RouterLink>
-        <button class="grid h-8 w-8 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800" title="Atualizar" :disabled="loading" @click="load">
+        <IconButton class="rounded-full text-zinc-400 hover:bg-zinc-800" label="Atualizar" :disabled="loading" @click="load">
           <Icon name="refresh" class="h-4 w-4" :class="{ 'animate-spin': loading }" />
-        </button>
-        <button v-if="closable" class="grid h-8 w-8 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800" title="Fechar" @click="emit('close')">
+        </IconButton>
+        <IconButton v-if="closable" class="rounded-full text-zinc-400 hover:bg-zinc-800" label="Fechar" @click="emit('close')">
           <Icon name="x" class="h-4 w-4" />
-        </button>
+        </IconButton>
       </div>
     </header>
 
     <p v-if="error" class="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-sm text-rose-200" data-test="panel-error">{{ error }}</p>
     <p v-if="!panel && loading" class="text-sm text-zinc-500">Carregando…</p>
-    <nav v-if="panel" class="flex gap-1 rounded-xl bg-zinc-900/60 p-1 text-sm" role="tablist">
-      <button
-        role="tab"
-        :aria-selected="tab === 'board'"
-        class="flex-1 rounded-lg px-3 py-1.5"
-        :class="tab === 'board' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'"
-        data-test="tab-board"
-        @click="tab = 'board'"
-      >
-        Board
-      </button>
-      <button
-        role="tab"
-        :aria-selected="tab === 'plans'"
-        class="flex-1 rounded-lg px-3 py-1.5"
-        :class="tab === 'plans' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'"
-        data-test="tab-plans"
-        @click="tab = 'plans'"
-      >
-        Planos
-        <span v-if="plans.length" class="text-zinc-500">· {{ plans.length }}</span>
-        <span v-if="waiting" class="badge badge-warn ml-1" data-test="plans-waiting">{{ waiting }}</span>
-      </button>
-    </nav>
+    <TabBar v-if="panel" v-model="tab" :items="tabItems" variant="segmented" class="self-stretch" aria-label="Board e planos" />
 
     <p v-if="isEmpty && tab === 'board'" class="py-6 text-center text-sm text-zinc-500" data-test="panel-empty">O agente ainda não registrou nada nesta conversa.</p>
 
@@ -280,7 +263,7 @@
             <span class="block text-sm font-medium text-zinc-100">{{ plan.title }}</span>
             <span class="text-[11px] text-zinc-500">{{ plan.id }} · versão {{ plan.version }} · {{ plan.steps.length }} passos</span>
           </span>
-          <span class="shrink-0 rounded-full px-2 py-0.5 text-xs" :class="PLAN_TONE[statusOfPlan(plan)]" data-test="plan-status">{{ PLAN_STATUS_LABEL[statusOfPlan(plan)] }}</span>
+          <span class="badge" :class="PLAN_TONE[statusOfPlan(plan)]" data-test="plan-status">{{ PLAN_STATUS_LABEL[statusOfPlan(plan)] }}</span>
         </button>
         <div v-if="openPlan === plan.id" class="flex flex-col gap-3 border-t border-zinc-800 p-3">
           <p v-if="plan.feedback" class="text-xs" :class="plan.feedback.kind === 'approved' ? 'text-success-300' : 'text-rose-200'">
@@ -298,12 +281,7 @@
                   <span class="text-zinc-200">{{ step.title }}</span>
                   <span v-if="step.detail" class="block text-xs text-zinc-400">{{ step.detail }}</span>
                 </span>
-                <button
-                  v-if="stepItem(step.item)"
-                  class="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300 hover:text-zinc-100"
-                  :title="`Item ${step.item} no board`"
-                  @click="tab = 'board'"
-                >
+                <button v-if="stepItem(step.item)" class="badge badge-neutral hover:text-zinc-100" :title="`Item ${step.item} no board`" @click="tab = 'board'">
                   {{ step.item }} · {{ ITEM_LABEL[stepItem(step.item)!.status] }}
                 </button>
               </li>
@@ -353,9 +331,7 @@
                 <p v-if="item.detail" class="mt-0.5 text-xs whitespace-pre-line text-zinc-400">{{ item.detail }}</p>
                 <p v-if="item.note" class="mt-1 text-xs whitespace-pre-line" :class="item.status === 'blocked' ? 'text-amber-300' : 'text-zinc-300'">{{ item.note }}</p>
                 <div v-if="item.links?.length || item.delegatedTo || item.plan" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  <button v-if="item.plan" class="rounded-full bg-sky-500/15 px-2 py-0.5 text-sky-200" data-test="item-plan" @click="showPlan(item.plan.id)">
-                    {{ item.plan.id }} · {{ item.plan.step }}
-                  </button>
+                  <button v-if="item.plan" class="badge badge-info" data-test="item-plan" @click="showPlan(item.plan.id)">{{ item.plan.id }} · {{ item.plan.step }}</button>
                   <template v-for="(link, index) in item.links ?? []" :key="index">
                     <a v-if="linkKind(link.href) === 'external'" :href="link.href" target="_blank" rel="noopener noreferrer" class="text-emerald-300 hover:underline">
                       {{ link.label }} ↗
@@ -369,7 +345,7 @@
                     :is="item.delegatedTo.sessionId ? 'RouterLink' : 'span'"
                     v-if="item.delegatedTo"
                     :to="item.delegatedTo.sessionId ? `/c/${item.delegatedTo.sessionId}` : undefined"
-                    class="rounded-full bg-violet-500/15 px-2 py-0.5 text-violet-200"
+                    class="badge badge-info"
                     data-test="delegated"
                   >
                     com {{ agentName(item.delegatedTo.agentId) }}
@@ -378,14 +354,15 @@
                 <p v-if="turns(item)" class="mt-1 text-[11px] text-zinc-500">{{ turns(item) }}</p>
               </div>
               <div class="relative shrink-0">
-                <button
-                  class="grid h-7 w-7 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800"
-                  title="Ações do item"
+                <IconButton
+                  size="sm"
+                  class="rounded-full text-zinc-400 hover:bg-zinc-800"
+                  label="Ações do item"
                   :data-test="`menu-${item.id}`"
                   @click="menuFor = menuFor === item.id ? undefined : item.id"
                 >
                   <Icon name="more" class="h-4 w-4" />
-                </button>
+                </IconButton>
                 <div v-if="menuFor === item.id" class="absolute right-0 z-10 mt-1 flex w-40 flex-col rounded-xl border border-zinc-700 bg-zinc-900 p-1 shadow-xl">
                   <button
                     v-for="action in actionsFor(item)"

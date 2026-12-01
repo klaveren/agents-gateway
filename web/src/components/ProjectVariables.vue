@@ -225,7 +225,7 @@
           </div>
           <div v-for="variable in server.variables" :key="variable.name" class="flex flex-wrap items-center gap-2" :data-variable="variable.name">
             <code class="w-44 shrink-0 font-mono text-xs text-zinc-200">{{ variable.name }}</code>
-            <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px]" :class="variable.secret ? 'bg-violet-500/15 text-violet-300' : 'bg-zinc-800 text-zinc-300'">
+            <span class="badge" :class="variable.secret ? 'badge-info' : 'badge-neutral'">
               {{ variable.secret ? 'secreta' : 'visível' }}
             </span>
             <template v-if="variable.secret">

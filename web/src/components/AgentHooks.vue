@@ -9,6 +9,7 @@ import ConfirmDialog from './ConfirmDialog.vue'
 import ListPager from './ListPager.vue'
 import { usePaged } from '@/composables/usePaged'
 import { copyText } from '@/lib/clipboard'
+import InlineRows from '@/components/ui/InlineRows.vue'
 
 /**
  * A guia Hooks de um agente: cada hook é `POST /v1/hook/<agente>/<hook>`, e o agente executa o prompt dele
@@ -169,8 +170,8 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
       </template>
     </div>
 
-    <ul class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
-      <li v-for="hook in hookPage.items.value" :key="hook.name">
+    <InlineRows>
+      <li v-for="hook in hookPage.items.value" :key="hook.name" class="p-0!">
         <button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-zinc-800/40" @click="openHook(hook.name)">
           <span class="h-2 w-2 shrink-0 rounded-full" :class="hook.enabled ? 'bg-success-400' : 'bg-zinc-600'" />
           <span class="min-w-0 flex-1">
@@ -184,7 +185,7 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
         </button>
       </li>
       <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-500">Nenhum hook ainda.</li>
-    </ul>
+    </InlineRows>
     <ListPager v-model="hookPage.page.value" :pages="hookPage.pages.value" :total="hookPage.total.value" :size="hookPage.size" />
     <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openHook('')">Novo hook</button>
 

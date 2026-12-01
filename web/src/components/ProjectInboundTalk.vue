@@ -84,7 +84,7 @@
 <template>
   <div class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3 text-sm" data-test="inbound-talk">
     <div class="flex flex-col gap-1">
-      <h3 class="font-medium">Quem pode chamar agentes deste projeto</h3>
+      <h3 class="section-title">Quem pode chamar agentes deste projeto</h3>
       <p class="text-xs text-zinc-400">
         Cada linha libera um agente de outro projeto a chamar um agente deste. A conversa abre aqui, com as regras, os arquivos e os segredos deste projeto; quem chamou só recebe o
         texto da resposta. Também precisa da saída no agente de origem (guia Delegação dele) e do dono da conversa como membro deste projeto.

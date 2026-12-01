@@ -6,6 +6,7 @@
   import { useConfirm } from '@/composables/useConfirm'
   import { api, ApiError } from '@/lib/api'
   import '@/styles/monokai.css'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * 📁 Os arquivos do repositório da conversa, no Monaco (o editor do VS Code). A árvore vem do `.gitignore` (sem segredo);
@@ -1135,7 +1136,7 @@
             @click="tab = 'scm'"
           >
             <Icon name="git" class="mx-auto h-4 w-4" />
-            <span v-if="scm && scm.staged.length + scm.changes.length" class="mk-count absolute top-0.5 right-1/2 translate-x-4 rounded-full px-1 text-[9px] leading-4">
+            <span v-if="scm && scm.staged.length + scm.changes.length" class="badge-count mk-count absolute top-0.5 right-1/2 translate-x-4">
               {{ scm.staged.length + scm.changes.length }}
             </span>
           </button>
@@ -1153,16 +1154,15 @@
         </div>
         <template v-if="tab === 'files'">
           <div class="flex items-center gap-1 p-2">
-            <button
+            <IconButton
               v-if="!readOnly && editable"
-              type="button"
-              class="mk-hover mk-muted grid h-8 w-8 shrink-0 place-items-center rounded-md"
-              :title="`Novo arquivo em ${selectedFolder || (active ? folderOf(active.path) : '') || 'raiz'}/`"
+              class="mk-hover mk-muted rounded-md"
+              :label="`Novo arquivo em ${selectedFolder || (active ? folderOf(active.path) : '') || 'raiz'}/`"
               data-test="files-new"
               @click="startCreate"
             >
               <Icon name="plus" class="h-4 w-4" />
-            </button>
+            </IconButton>
             <input v-model="filter" type="search" placeholder="Buscar arquivo" class="mk-input h-8 min-w-0 flex-1 rounded-md px-2 text-xs outline-none" data-test="files-filter" />
           </div>
           <div v-if="creating" class="flex items-center gap-1 px-2 pb-2 text-xs">
@@ -1284,15 +1284,15 @@
         <div v-else-if="tab === 'search'" class="flex min-h-0 flex-1 flex-col text-xs" data-test="files-search">
           <div class="flex flex-col gap-1.5 p-2">
             <div class="flex items-start gap-1">
-              <button
-                type="button"
-                class="mk-hover mk-muted mt-1 grid h-6 w-4 shrink-0 place-items-center rounded"
-                :title="search.showReplace ? 'Esconder substituir' : 'Substituir'"
+              <IconButton
+                size="sm"
+                class="mk-hover mk-muted mt-1 rounded"
+                :label="search.showReplace ? 'Esconder substituir' : 'Substituir'"
                 data-test="search-toggle-replace"
                 @click="search.showReplace = !search.showReplace"
               >
                 {{ search.showReplace ? '▾' : '▸' }}
-              </button>
+              </IconButton>
               <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                 <div class="mk-input flex items-center rounded-md pr-1">
                   <input
@@ -1364,7 +1364,7 @@
               />
             </template>
           </div>
-          <p v-if="searching" class="mk-dim px-3">Buscando…</p>
+          <p v-if="searching" class="mk-dim px-3">Carregando…</p>
           <p v-else-if="results" class="mk-dim px-3 pb-1">
             {{ results.total }} resultado{{ results.total === 1 ? '' : 's' }} em {{ results.files.length }} arquivo{{ results.files.length === 1 ? '' : 's' }}
             <template v-if="results.truncated">(cortado: refine a busca)</template>
@@ -1382,7 +1382,7 @@
                 <img v-if="iconSet" :src="iconSet.fileIcon(file.path)" alt="" class="h-4 w-4 shrink-0" />
                 <span class="mk-fg min-w-0 truncate">{{ nameOf(file.path) }}</span>
                 <span class="mk-dim min-w-0 flex-1 truncate text-[10px]">{{ folderOf(file.path) }}</span>
-                <span class="mk-count shrink-0 rounded-full px-1.5 text-[10px]">{{ file.matches.length }}</span>
+                <span class="badge-count mk-count">{{ file.matches.length }}</span>
               </button>
               <template v-if="!collapsedResults.has(file.path)">
                 <button
@@ -1468,11 +1468,11 @@
             >
               <div v-if="group.items.length" class="mk-dim flex items-center gap-1 px-2 pt-2 pb-1 text-[10px] font-semibold tracking-wide uppercase">
                 <span class="flex-1">{{ group.title }} ({{ group.items.length }})</span>
-                <button
+                <IconButton
+                  size="sm"
                   v-if="!readOnly"
-                  type="button"
-                  class="mk-hover rounded px-1.5 text-sm leading-5"
-                  :title="group.key === 'staged' ? 'Despreparar tudo' : 'Preparar tudo'"
+                  class="mk-hover rounded text-sm leading-5"
+                  :label="group.key === 'staged' ? 'Despreparar tudo' : 'Preparar tudo'"
                   :disabled="scmBusy || running"
                   @click="
                     scmRun(
@@ -1482,7 +1482,7 @@
                   "
                 >
                   {{ group.key === 'staged' ? '−' : '+' }}
-                </button>
+                </IconButton>
               </div>
               <div
                 v-for="item in group.items"
@@ -1496,17 +1496,17 @@
                 <img v-if="iconSet" :src="iconSet.fileIcon(item.path)" alt="" class="h-4 w-4 shrink-0" />
                 <span class="min-w-0 truncate" :class="STATUS_CLASS[item.status]">{{ nameOf(item.path) }}</span>
                 <span class="mk-dim min-w-0 flex-1 truncate text-[10px]">{{ folderOf(item.path) }}</span>
-                <button
+                <IconButton
+                  size="sm"
                   v-if="!readOnly"
-                  type="button"
-                  class="mk-hover hidden rounded px-1.5 text-sm leading-5 group-hover:block"
-                  :title="group.key === 'staged' ? 'Despreparar' : 'Preparar'"
+                  class="mk-hover rounded text-sm leading-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+                  :label="group.key === 'staged' ? 'Despreparar' : 'Preparar'"
                   :disabled="scmBusy || running"
                   data-test="scm-toggle"
                   @click.stop="scmRun(group.key === 'staged' ? 'unstage' : 'stage', [item.path])"
                 >
                   {{ group.key === 'staged' ? '−' : '+' }}
-                </button>
+                </IconButton>
                 <span class="w-4 shrink-0 text-center font-mono text-[10px]" :class="STATUS_CLASS[item.status]">{{ item.status }}</span>
               </div>
             </template>
@@ -1518,15 +1518,14 @@
         <button v-if="active" type="button" class="mk-muted m-2 self-start text-xs md:hidden" @click="activeKey = undefined">← Voltar</button>
         <!-- As abas: clique troca, × (ou o botão do meio) fecha; • = alteração não salva. -->
         <div class="mk-tabs flex h-8 shrink-0" data-test="files-tabbar">
-          <button
-            type="button"
-            class="mk-muted mk-hover grid h-8 w-8 shrink-0 place-items-center max-md:hidden"
-            :title="sideOpen ? 'Esconder a lateral' : 'Mostrar a lateral'"
+          <IconButton
+            class="mk-muted mk-hover max-md:hidden"
+            :label="sideOpen ? 'Esconder a lateral' : 'Mostrar a lateral'"
             data-test="files-toggle-side"
             @click="sideOpen = !sideOpen"
           >
             <Icon name="panel" class="h-4 w-4 -scale-x-100" />
-          </button>
+          </IconButton>
           <div class="flex min-w-0 flex-1 overflow-x-auto" role="tablist" data-test="files-tabs">
             <div
               v-for="item in tabs"
@@ -1543,16 +1542,10 @@
               <img v-if="iconSet" :src="iconSet.fileIcon(item.path)" alt="" class="h-3.5 w-3.5 shrink-0" />
               <span class="max-w-40 truncate" :class="{ italic: item.kind === 'diff' }">{{ nameOf(item.path) }}</span>
               <span v-if="item.kind === 'diff'" class="mk-dim text-[10px]">{{ item.commit ? item.commit.slice(0, 7) : item.staged ? 'prep.' : 'diff' }}</span>
-              <button
-                type="button"
-                class="mk-hover grid h-5 w-5 place-items-center rounded"
-                :title="item.dirty ? 'Não salvo — fechar' : 'Fechar'"
-                data-test="files-tab-close"
-                @click.stop="closeTab(item.key)"
-              >
+              <IconButton size="sm" class="mk-hover rounded" :label="item.dirty ? 'Não salvo — fechar' : 'Fechar'" data-test="files-tab-close" @click.stop="closeTab(item.key)">
                 <span v-if="item.dirty" class="mk-fg h-2 w-2 rounded-full bg-current group-hover:hidden" />
                 <Icon name="x" class="h-3 w-3" :class="{ 'hidden group-hover:block': item.dirty }" />
-              </button>
+              </IconButton>
             </div>
           </div>
         </div>
@@ -1653,9 +1646,9 @@
         <span class="shrink-0 max-md:hidden">{{ cursor.eol }}</span>
         <span class="shrink-0">{{ cursor.language }}</span>
       </template>
-      <button type="button" class="mk-hover shrink-0 rounded px-1" title="Atualizar" data-test="files-refresh" @click="loadTree()">
+      <IconButton size="sm" class="mk-hover rounded" label="Atualizar" data-test="files-refresh" @click="loadTree()">
         <Icon name="refresh" class="h-3.5 w-3.5" />
-      </button>
+      </IconButton>
     </footer>
     <ConfirmDialog v-bind="dialog" @confirm="answer(true)" @cancel="answer(false)" />
   </div>

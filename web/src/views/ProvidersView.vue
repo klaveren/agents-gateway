@@ -237,7 +237,7 @@
 
     <template #detail>
       <template v-if="adding">
-        <h2 class="mx-auto mb-4 max-w-3xl text-lg font-semibold">Novo provedor</h2>
+        <h2 class="page-title mx-auto mb-4 max-w-3xl">Novo provedor</h2>
         <form class="mx-auto flex max-w-3xl flex-col gap-3" @submit.prevent="create">
           <div class="flex flex-wrap gap-1.5">
             <span class="text-xs text-zinc-400">Qualquer API compatível com OpenAI ou Anthropic (agregador, servidor local, da empresa).</span>
@@ -292,7 +292,7 @@
         <div class="flex items-center gap-3">
           <AgentAvatar :name="selected.name" :provider="selected.id" size="lg" />
           <div class="min-w-0">
-            <h2 class="text-lg font-semibold">
+            <h2 class="page-title">
               {{ selected.name }}
               <span class="badge badge-neutral ml-1 font-normal">{{ billingOf(selected) }}</span>
             </h2>

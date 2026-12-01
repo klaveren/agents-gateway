@@ -21,6 +21,7 @@
   import ConfirmDialog from './ConfirmDialog.vue'
   import ListPager from './ListPager.vue'
   import { usePaged } from '@/composables/usePaged'
+  import InlineRows from '@/components/ui/InlineRows.vue'
 
   /**
    * A guia MEMÓRIA de um agente: o ledger dele — o que aprendeu de COMO AGIR, por tema (gatilho, linhas, playbook). O
@@ -251,8 +252,8 @@
       <ListPager v-model="foundPage.page.value" :pages="foundPage.pages.value" :total="foundPage.total.value" :size="foundPage.size" />
     </div>
 
-    <ul class="divide-y divide-zinc-800 rounded-xl border border-zinc-800" data-test="ledger-contexts">
-      <li v-for="item in contextPage.items.value" :key="item.topic">
+    <InlineRows data-test="ledger-contexts">
+      <li v-for="item in contextPage.items.value" :key="item.topic" class="p-0!">
         <button type="button" class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-zinc-800/40" @click="openContext(item.topic)">
           <span class="min-w-0 flex-1">
             <span class="block truncate font-mono text-[13px] text-zinc-200">
@@ -278,7 +279,7 @@
         .
       </li>
       <li v-else-if="index && !shown.length" class="px-3 py-3 text-xs text-zinc-500">Nenhum contexto com "{{ filter }}".</li>
-    </ul>
+    </InlineRows>
     <ListPager v-model="contextPage.page.value" :pages="contextPage.pages.value" :total="contextPage.total.value" :size="contextPage.size" />
     <button v-if="!creating" type="button" class="btn btn-secondary self-start" @click="openContext('')">Novo contexto</button>
 

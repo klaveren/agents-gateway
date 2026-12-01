@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { CONTEXT_WARN_TOKENS, contextWeight } from '@/lib/guidance'
-import type { IProjectDoc } from '@/lib/types'
-import { useScopedDocs } from '@/composables/useCatalogLists'
-import { useResource } from '@/composables/useResource'
-import { type TContextOwner, useAgentCatalogStore } from '@/stores/agentCatalog'
-import SharedBadge from './SharedBadge.vue'
+  import { computed, ref, watch } from 'vue'
+  import { CONTEXT_WARN_TOKENS, contextWeight } from '@/lib/guidance'
+  import type { IProjectDoc } from '@/lib/types'
+  import { useScopedDocs } from '@/composables/useCatalogLists'
+  import { useResource } from '@/composables/useResource'
+  import { type TContextOwner, useAgentCatalogStore } from '@/stores/agentCatalog'
+  import SharedBadge from './SharedBadge.vue'
+  import IconButton from './ui/IconButton.vue'
 
 /**
  * O editor de um CONTEXTO INICIAL — o do projeto ou o de um agente: as specs que vão INTEIRAS no prompt, na ordem
@@ -117,8 +118,18 @@ function describe(failure: unknown): string {
         </span>
         <span class="shrink-0 text-xs text-zinc-500 tabular-nums">≈ {{ (doc.tokens ?? 0).toLocaleString('pt-BR') }} tokens</span>
         <span v-if="selected.includes(doc.id)" class="flex shrink-0 text-zinc-400">
-          <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="selected.indexOf(doc.id) === 0" title="Subir" @click="move(doc.id, -1)">↑</button>
-          <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="selected.indexOf(doc.id) === selected.length - 1" title="Descer" @click="move(doc.id, 1)">↓</button>
+          <IconButton size="sm" class="rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="selected.indexOf(doc.id) === 0" label="Subir" @click="move(doc.id, -1)">
+            ↑
+          </IconButton>
+          <IconButton
+            size="sm"
+            class="rounded-full hover:bg-zinc-800 disabled:opacity-30"
+            :disabled="selected.indexOf(doc.id) === selected.length - 1"
+            label="Descer"
+            @click="move(doc.id, 1)"
+          >
+            ↓
+          </IconButton>
         </span>
       </li>
     </ul>

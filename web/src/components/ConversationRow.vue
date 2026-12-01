@@ -214,7 +214,7 @@
     </template>
     <template #meta>
       <div v-if="renameError" class="truncate text-xs text-rose-300" data-test="row-title-error">{{ renameError }}</div>
-      <span v-if="calledBy" class="mb-0.5 inline-block max-w-full truncate rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200" data-test="row-called-from">
+      <span v-if="calledBy" class="badge badge-info mb-0.5 max-w-full truncate" data-test="row-called-from">
         {{ calledBy }}
       </span>
     </template>

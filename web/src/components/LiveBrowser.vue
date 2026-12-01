@@ -5,6 +5,7 @@
   import { watchLive } from '@/lib/liveChannel'
   import { isControlKey, keyCodeOf } from '@/lib/keyCodes'
   import '@/styles/monokai.css'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * 👁️ O navegador da conversa, ao vivo: os quadros que o gateway tira da aba que o agente está usando (`/sessions/:id/browser`).
@@ -430,16 +431,9 @@
           </button>
         </div>
       </div>
-      <button
-        v-if="interactive"
-        type="button"
-        class="mk-muted mk-hover grid h-8 w-8 shrink-0 place-items-center"
-        title="Nova aba"
-        data-test="live-browser-tab-new"
-        @click="send({ type: 'tab-new' })"
-      >
+      <IconButton v-if="interactive" class="mk-muted mk-hover" label="Nova aba" data-test="live-browser-tab-new" @click="send({ type: 'tab-new' })">
         <Icon name="plus" class="h-4 w-4" />
-      </button>
+      </IconButton>
     </div>
     <div class="flex items-center gap-1 px-2 py-1.5" data-test="live-browser-bar">
       <span
@@ -448,15 +442,15 @@
         :title="live ? 'Ao vivo' : 'Navegador fechado'"
         data-test="live-browser-state"
       />
-      <button type="button" class="bar-btn" title="Voltar" :disabled="!interactive || !live" data-test="live-browser-back" @click="send({ type: 'back' })">
+      <IconButton class="bar-btn" label="Voltar" :disabled="!interactive || !live" data-test="live-browser-back" @click="send({ type: 'back' })">
         <Icon name="back" class="h-4 w-4" />
-      </button>
-      <button type="button" class="bar-btn" title="Avançar" :disabled="!interactive || !live" data-test="live-browser-forward" @click="send({ type: 'forward' })">
+      </IconButton>
+      <IconButton class="bar-btn" label="Avançar" :disabled="!interactive || !live" data-test="live-browser-forward" @click="send({ type: 'forward' })">
         <Icon name="forward" class="h-4 w-4" />
-      </button>
-      <button type="button" class="bar-btn" title="Recarregar" :disabled="!interactive || !live" data-test="live-browser-reload" @click="send({ type: 'reload' })">
+      </IconButton>
+      <IconButton class="bar-btn" label="Recarregar" :disabled="!interactive || !live" data-test="live-browser-reload" @click="send({ type: 'reload' })">
         <Icon name="refresh" class="h-4 w-4" />
-      </button>
+      </IconButton>
       <input
         v-model="address"
         type="text"
@@ -471,17 +465,16 @@
         @keydown.enter.prevent="go"
         @keydown.escape="($event.target as HTMLInputElement).blur()"
       />
-      <button
-        type="button"
+      <IconButton
         class="bar-btn"
         :class="{ 'bg-emerald-500/20 text-emerald-300': picking }"
-        title="Escolher um elemento da página para a conversa"
+        label="Escolher um elemento da página para a conversa"
         :disabled="!interactive || !live"
         data-test="live-browser-pick"
         @click="togglePick"
       >
         <Icon name="pick" class="h-4 w-4" />
-      </button>
+      </IconButton>
       <button
         v-if="touchOnly && interactive"
         type="button"

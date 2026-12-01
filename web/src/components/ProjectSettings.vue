@@ -171,7 +171,7 @@
         {{ initials(selected.name) }}
       </span>
       <div class="min-w-0">
-        <h2 class="truncate text-lg font-semibold">{{ selected.name }}</h2>
+        <h2 class="page-title truncate">{{ selected.name }}</h2>
         <p class="truncate font-mono text-xs text-zinc-500">{{ selected.id }}</p>
       </div>
       <button v-if="system && selected.id !== projects.current" type="button" class="btn btn-secondary ml-auto" @click="projects.select(selected.id)">Usar este projeto</button>

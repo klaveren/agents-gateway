@@ -4,6 +4,7 @@
   import { usePopover } from '@/lib/popover'
   import type { IUsage } from '@/lib/types'
   import Icon from './Icon.vue'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * O consumo da conversa no cabeçalho: um ícone que abre o detalhe, no estilo do menu da conta. O total soma a releitura
@@ -27,11 +28,10 @@
 
 <template>
   <div ref="root" class="relative">
-    <button
-      type="button"
-      class="grid h-9 w-9 place-items-center rounded-full hover:bg-zinc-800"
+    <IconButton
+      class="rounded-full hover:bg-zinc-800"
       :class="open ? 'text-emerald-400' : 'text-zinc-400'"
-      :title="title"
+      :label="title"
       :aria-expanded="open"
       aria-haspopup="menu"
       data-test="tokens-menu"
@@ -39,7 +39,7 @@
     >
       <!-- O gatilho: o ícone, ou o que o cabeçalho põe aqui (o medidor de contexto). -->
       <slot><Icon name="tokens" class="h-5 w-5" /></slot>
-    </button>
+    </IconButton>
     <div v-if="open" role="menu" class="absolute top-full right-0 z-50 mt-2 w-64 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40">
       <div class="border-b border-zinc-800 px-3 py-2.5">
         <div class="text-xs text-zinc-500">Consumo da conversa</div>

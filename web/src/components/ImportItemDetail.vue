@@ -77,11 +77,11 @@ function onReclassify(event: Event) {
     <header class="flex items-start gap-2">
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="rounded-full border border-zinc-700 px-2 text-[11px] text-zinc-300">{{ KIND_LABEL[kind] }}</span>
+          <span class="badge badge-neutral">{{ KIND_LABEL[kind] }}</span>
           <h2 class="min-w-0 font-mono text-base font-semibold break-all text-zinc-100">{{ item.candidateId }}</h2>
-          <span v-if="item.catalog" class="rounded-full border px-2 text-[11px]" :class="item.catalog === 'other-project' ? 'border-rose-500/50 text-rose-200' : 'border-zinc-700 text-zinc-400'" :title="CATALOG_HINT[item.catalog]">{{
-            CATALOG_LABEL[item.catalog]
-          }}</span>
+          <span v-if="item.catalog" class="badge" :class="item.catalog === 'other-project' ? 'badge-danger' : 'badge-neutral'" :title="CATALOG_HINT[item.catalog]">
+            {{ CATALOG_LABEL[item.catalog] }}
+          </span>
         </div>
         <p v-if="item.title" class="mt-1 text-zinc-300">{{ item.title }}</p>
         <p class="mt-1 text-xs break-all text-zinc-500">
@@ -100,7 +100,7 @@ function onReclassify(event: Event) {
     <section class="flex flex-col gap-1.5 rounded-xl border px-3 py-2" :class="state === 'stale' ? 'border-amber-500/40' : 'border-zinc-800'" data-test="item-state">
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-xs text-zinc-500">No trabalho:</span>
-        <span class="rounded-full px-2 text-[11px]" :class="state === 'stale' ? 'bg-amber-500/15 text-amber-200' : 'bg-zinc-800 text-zinc-200'" :title="STATE_HINT[state]">{{ STATE_LABEL[state] }}</span>
+        <span class="badge" :class="state === 'stale' ? 'badge-warn' : 'badge-neutral'" :title="STATE_HINT[state]">{{ STATE_LABEL[state] }}</span>
         <span v-if="status?.staleFrom" class="text-xs text-amber-100/80">era {{ STATE_LABEL[status.staleFrom] }}</span>
         <span v-if="status?.goneAt" class="badge badge-warn" :title="GONE_HINT" data-test="gone-badge">{{ GONE_LABEL }}</span>
         <span class="flex-1" />
@@ -152,9 +152,9 @@ function onReclassify(event: Event) {
         <li v-for="source in item.sources" :key="source.path" class="flex flex-col gap-0.5 px-3 py-2">
           <div class="flex flex-wrap items-center gap-2">
             <code class="min-w-0 text-xs break-all text-zinc-200">{{ source.path }}</code>
-            <span v-if="source.role" class="rounded-full border border-zinc-700 px-1.5 text-[10px] text-zinc-400">{{ source.role }}</span>
-            <span v-if="source.generated" class="rounded-full border border-sky-500/40 px-1.5 text-[10px] text-sky-200" title="O cabeçalho diz que o arquivo é gerado">gerado</span>
-            <span v-if="source.secret" class="rounded-full border border-rose-500/50 px-1.5 text-[10px] text-rose-200" title="Bateu na máscara de segredos: só a versão mascarada é lida">segredo</span>
+            <span v-if="source.role" class="badge badge-neutral">{{ source.role }}</span>
+            <span v-if="source.generated" class="badge badge-info" title="O cabeçalho diz que o arquivo é gerado">gerado</span>
+            <span v-if="source.secret" class="badge badge-danger" title="Bateu na máscara de segredos: só a versão mascarada é lida">segredo</span>
           </div>
           <p class="text-xs text-zinc-500">
             {{ bytesLabel(source.bytes) }} · ≈{{ tokens(source.tokens) }} tokens · <span :title="source.sha256">sha256 {{ source.sha256.slice(0, 12) }}</span>

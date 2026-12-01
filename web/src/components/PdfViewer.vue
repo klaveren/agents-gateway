@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
   import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * 📄 O PDF entregue, pelo pdf.js, desenhado em canvas: uma página por vez, com página e zoom.
@@ -79,15 +80,7 @@
 <template>
   <div class="flex h-full min-h-0 flex-col" data-test="pdf-viewer">
     <div class="flex shrink-0 items-center gap-2 border-b border-zinc-800 px-3 py-1.5 text-xs text-zinc-300">
-      <button
-        type="button"
-        class="grid h-8 min-w-8 place-items-center rounded px-1.5 hover:bg-zinc-800 disabled:opacity-40"
-        :disabled="page <= 1"
-        title="Página anterior"
-        @click="go(page - 1)"
-      >
-        ‹
-      </button>
+      <IconButton class="rounded hover:bg-zinc-800 disabled:opacity-40" :disabled="page <= 1" label="Página anterior" @click="go(page - 1)">‹</IconButton>
       <span data-test="pdf-page">{{ page }} / {{ pages || '…' }}</span>
       <button
         type="button"
@@ -99,9 +92,9 @@
         ›
       </button>
       <span class="ml-auto" />
-      <button type="button" class="grid h-8 min-w-8 place-items-center rounded px-1.5 hover:bg-zinc-800" title="Diminuir" @click="scale(-0.25)">−</button>
+      <IconButton class="rounded hover:bg-zinc-800" label="Diminuir" @click="scale(-0.25)">−</IconButton>
       <span class="w-10 text-center">{{ Math.round(zoom * 100) }}%</span>
-      <button type="button" class="grid h-8 min-w-8 place-items-center rounded px-1.5 hover:bg-zinc-800" title="Aumentar" @click="scale(0.25)">+</button>
+      <IconButton class="rounded hover:bg-zinc-800" label="Aumentar" @click="scale(0.25)">+</IconButton>
     </div>
     <p v-if="failure" class="p-4 text-sm text-rose-300">Não deu para abrir o PDF: {{ failure }}</p>
     <div v-else class="min-h-0 flex-1 overflow-auto bg-zinc-950 p-3">

@@ -32,6 +32,7 @@
   import TurnBubbles from './TurnBubbles.vue'
   import { copyText } from '@/lib/clipboard'
   import { CONVERSATION_ACTIONS as ACTIONS, cancelTimers as cancelConversationTimers } from '@/lib/conversationActions'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * `embedded`: dentro de outra tela (a guia Construir) — sem voltar, compartilhar nem "comece uma nova"; apagar avisa quem
@@ -97,6 +98,16 @@
    */
   type TSidePane = 'changes' | 'files' | 'deliveries' | 'board' | 'browser' | 'terminal'
   const sidePane = ref<TSidePane>()
+  /** Abaixo de `md` a lateral cobre a tela: é um diálogo (foco nela, Esc fecha). No computador é só um painel ao lado. */
+  const sideEl = ref<HTMLElement>()
+  const overlayQuery = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 767px)') : undefined
+  const overlay = ref(overlayQuery?.matches ?? false)
+  const onOverlayChange = (event: MediaQueryListEvent) => (overlay.value = event.matches)
+  overlayQuery?.addEventListener?.('change', onOverlayChange)
+  onBeforeUnmount(() => overlayQuery?.removeEventListener?.('change', onOverlayChange))
+  watch(sidePane, (pane) => {
+    if (pane && overlay.value) void nextTick(() => sideEl.value?.focus())
+  })
   const sideFlag = (pane: TSidePane) =>
     computed({
       get: () => sidePane.value === pane,
@@ -644,16 +655,15 @@
   <div class="flex h-full min-w-0">
     <section class="flex h-full min-w-0 flex-1 flex-col">
       <header class="flex items-center gap-3 border-b border-zinc-800/80 bg-zinc-900/40 px-4 py-2.5">
-        <button
+        <IconButton
           v-if="!embedded"
-          type="button"
-          class="hidden h-9 w-9 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800 lg:grid"
-          :title="listHidden ? 'Mostrar as conversas' : 'Esconder as conversas'"
+          class="rounded-full text-zinc-400 hover:bg-zinc-800 max-lg:hidden"
+          :label="listHidden ? 'Mostrar as conversas' : 'Esconder as conversas'"
           data-test="toggle-list"
           @click="toggleList"
         >
           <Icon name="panel" class="h-5 w-5 -scale-x-100" />
-        </button>
+        </IconButton>
         <RouterLink
           v-if="!embedded"
           to="/"
@@ -752,33 +762,31 @@
             <span class="col-start-1 row-start-1 text-[9px] tabular-nums" :class="context.warn ? 'text-amber-300' : 'text-zinc-400'">{{ context.short }}</span>
           </div>
           <template v-if="header">
-            <button
+            <IconButton
               v-if="browserSeen && thread.sessionId"
-              type="button"
-              class="relative grid h-9 w-9 place-items-center rounded-full hover:bg-zinc-800"
+              class="relative rounded-full hover:bg-zinc-800"
               :class="browserOpen ? 'text-emerald-300' : 'text-zinc-400'"
-              title="Navegador ao vivo"
+              label="Navegador ao vivo"
               data-test="browser-toggle"
               @click="browserOpen ? (browserOpen = false) : openBrowser()"
             >
               <Icon name="globe" class="h-5 w-5" />
               <span class="absolute top-1.5 right-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-            </button>
+            </IconButton>
             <div ref="menuRoot" class="relative">
-              <button
-                type="button"
-                class="relative grid h-9 w-9 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800"
-                title="Mais ações"
+              <IconButton
+                class="relative rounded-full text-zinc-400 hover:bg-zinc-800"
+                label="Mais ações"
                 aria-haspopup="menu"
                 :aria-expanded="menuOpen"
                 data-test="thread-menu"
                 @click="menuOpen = !menuOpen"
               >
                 <Icon name="more" class="h-5 w-5" />
-                <span v-if="panelCount" class="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-emerald-500/20 px-1 text-center text-[10px] leading-4 text-emerald-300">
+                <span v-if="panelCount" class="badge-count absolute -top-0.5 -right-0.5 bg-emerald-500/20 text-emerald-300">
                   {{ panelCount }}
                 </span>
-              </button>
+              </IconButton>
               <div
                 v-if="menuOpen"
                 role="menu"
@@ -1036,10 +1044,15 @@
     </section>
     <aside
       v-if="sidePane"
+      ref="sideEl"
       class="fixed inset-0 z-40 flex flex-col bg-zinc-950 pt-[env(safe-area-inset-top)] pb-[var(--safe-bottom)] md:relative md:pt-0 md:pb-0 md:inset-auto md:z-auto md:w-[var(--side-width)] md:max-w-[calc(100%-22rem)] md:shrink-0 md:border-l md:border-zinc-800"
       :style="{ '--side-width': `${browserDrawer.width.value}px` }"
+      :role="overlay ? 'dialog' : 'complementary'"
+      :aria-modal="overlay ? 'true' : undefined"
       :aria-label="sideLabel"
+      tabindex="-1"
       data-test="side-pane"
+      @keydown.esc="sidePane = undefined"
     >
       <div
         class="absolute top-0 left-0 z-10 hidden h-full w-1.5 cursor-col-resize hover:bg-emerald-500/30 md:block"
@@ -1050,13 +1063,12 @@
       <div class="side-bar flex h-9 shrink-0 items-center gap-1 pr-1 pl-3" data-test="side-bar">
         <span class="text-xs font-medium tracking-wide text-[#f8f8f2] uppercase">{{ sideLabel }}</span>
         <div class="ml-auto flex items-center">
-          <button
+          <IconButton
             v-for="item in sideItems"
             :key="item.id"
-            type="button"
-            class="side-icon relative grid h-8 w-8 place-items-center rounded-md"
+            class="side-icon relative rounded-md"
             :class="{ on: sidePane === item.id }"
-            :title="item.id === 'board' && plansWaiting ? `Board — ${plansWaiting} plano(s) esperando a sua aprovação` : item.keys ? `${item.label} (${item.keys})` : item.label"
+            :label="item.id === 'board' && plansWaiting ? `Board — ${plansWaiting} plano(s) esperando a sua aprovação` : item.keys ? `${item.label} (${item.keys})` : item.label"
             :data-test="`side-${item.id}`"
             @click="sidePane = sidePane === item.id ? undefined : item.id"
           >
@@ -1067,11 +1079,11 @@
               :title="`${plansWaiting} plano(s) esperando a sua aprovação`"
               data-test="side-board-waiting"
             />
-          </button>
+          </IconButton>
           <span class="mx-1 h-4 w-px bg-[#3b3a32]" />
-          <button type="button" class="side-icon grid h-8 w-8 place-items-center rounded-md" title="Fechar" data-test="side-close" @click="sidePane = undefined">
+          <IconButton class="side-icon rounded-md" label="Fechar" data-test="side-close" @click="sidePane = undefined">
             <Icon name="x" class="h-4 w-4" />
-          </button>
+          </IconButton>
         </div>
       </div>
       <div class="relative min-h-0 flex-1">

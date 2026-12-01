@@ -41,7 +41,7 @@ const emit = defineEmits<{ confirm: []; cancel: [] }>()
         <slot />
         <div class="mt-5 flex justify-end gap-2">
           <button type="button" class="btn btn-ghost" @click="emit('cancel')">Cancelar</button>
-          <button type="button" :disabled="busy" :class="tone === 'neutral' ? 'btn-primary' : 'bg-rose-500 text-white hover:bg-rose-400'" class="btn" autofocus @click="emit('confirm')">{{ label }}</button>
+          <button type="button" :disabled="busy" :class="tone === 'neutral' ? 'btn-primary' : 'btn-danger'" class="btn" autofocus @click="emit('confirm')">{{ label }}</button>
         </div>
       </div>
     </div>

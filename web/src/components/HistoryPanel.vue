@@ -23,6 +23,7 @@ import {
 } from '@/lib/catalogHistory'
 import { fullTime } from '@/lib/format'
 import { useProjectsStore } from '@/stores/projects'
+import InlineRows from '@/components/ui/InlineRows.vue'
 
 /**
  * A GUIA HISTÓRICO de um item do catálogo: as revisões (da mais nova para a mais velha), o diff de uma delas contra a
@@ -177,8 +178,8 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
       <p v-if="history && history.current.hash !== revisions[0]?.hash" class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200" data-test="drift">
         O item atual difere da última revisão: mudou por fora do histórico. Restaurar dá conflito até o servidor registrar essa mudança (ele grava ao reiniciar).
       </p>
-      <ul class="divide-y divide-zinc-800 rounded-xl border border-zinc-800" data-test="revisions">
-        <li v-for="revision in revisions" :key="revision.revision">
+      <InlineRows data-test="revisions">
+        <li v-for="revision in revisions" :key="revision.revision" class="p-0!">
           <button
             type="button"
             class="flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm"
@@ -201,7 +202,7 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
             <span class="text-xs text-zinc-400">{{ revision.by }} · {{ SOURCE_LABEL[revision.source] ?? revision.source }}<template v-if="revision.note"> · {{ revision.note }}</template></span>
           </button>
         </li>
-      </ul>
+      </InlineRows>
       <button v-if="history && revisions.length < history.total" type="button" class="btn btn-ghost btn-sm self-start" @click="more">Mostrar mais antigas</button>
 
       <section v-if="chosen" class="flex flex-col gap-3">

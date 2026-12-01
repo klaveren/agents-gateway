@@ -226,7 +226,7 @@ async function doReset() {
       <p v-if="resetDone" class="mx-auto mb-4 max-w-3xl rounded-xl border border-success-500/30 bg-success-500/10 p-3 text-sm text-success-200">{{ resetDone }}</p>
 
       <template v-if="creating">
-        <h2 class="mx-auto mb-4 max-w-3xl text-lg font-semibold">Novo usuário</h2>
+        <h2 class="page-title mx-auto mb-4 max-w-3xl">Novo usuário</h2>
         <form class="mx-auto grid max-w-3xl gap-3 sm:grid-cols-2" @submit.prevent="create">
           <label class="field">Nome<input v-model="form.name" required class="input" /><small v-for="m in formIssues.name" :key="m" class="error">{{ m }}</small></label>
           <label class="field">E-mail<input v-model="form.email" type="email" required class="input" /><small v-for="m in formIssues.email" :key="m" class="error">{{ m }}</small></label>
@@ -255,7 +255,7 @@ async function doReset() {
         <div class="flex items-center gap-3">
           <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full text-base font-semibold" :class="selected.role === 'admin' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-300'">{{ initials(selected.name) }}</span>
           <div class="min-w-0">
-            <h2 class="flex flex-wrap items-center gap-2 text-lg font-semibold">
+            <h2 class="page-title flex flex-wrap items-center gap-2">
               <span class="truncate">{{ selected.name }}</span>
               <span v-if="selected.id === auth.user?.id" class="badge badge-neutral font-normal">você</span>
               <span v-if="selected.disabled" class="badge badge-danger font-normal">desativada</span>

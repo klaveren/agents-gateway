@@ -47,7 +47,7 @@ const tokens = (value?: number) => `≈ ${(value ?? 0).toLocaleString('pt-BR')} 
       </p>
       <p v-if="!chosen.length" class="text-xs text-zinc-500">Nenhum. Escolha abaixo.</p>
       <div v-for="doc in chosen" :key="doc.id" class="flex flex-wrap items-center gap-2 text-sm" data-test="attached-doc">
-        <span class="rounded bg-zinc-800 px-1 text-[10px] text-zinc-400 uppercase">{{ doc.kind }}</span>
+        <span class="badge badge-neutral uppercase">{{ doc.kind }}</span>
         <span class="min-w-0 flex-1 truncate">{{ doc.title }}</span>
         <SharedBadge :from="doc.sharedFrom" />
         <span class="shrink-0 text-xs text-zinc-500 tabular-nums">{{ tokens(doc.tokens) }}</span>
@@ -74,7 +74,7 @@ const tokens = (value?: number) => `≈ ${(value ?? 0).toLocaleString('pt-BR')} 
       <p v-else-if="!rest.length" class="text-xs text-zinc-500">Nada {{ query ? 'com essa busca' : 'mais a anexar' }}.</p>
       <label v-for="doc in rest" :key="doc.id" class="flex min-w-0 items-center gap-2 text-sm" data-test="attachable-doc">
         <input type="checkbox" class="accent-emerald-500" :checked="false" @change="emit('toggle', doc.id)" />
-        <span class="rounded bg-zinc-800 px-1 text-[10px] text-zinc-400 uppercase">{{ doc.kind }}</span>
+        <span class="badge badge-neutral uppercase">{{ doc.kind }}</span>
         <span class="min-w-0 truncate">{{ doc.title }}</span>
         <SharedBadge :from="doc.sharedFrom" />
         <span class="ml-auto shrink-0 text-xs text-zinc-500 tabular-nums">{{ tokens(doc.tokens) }}</span>
