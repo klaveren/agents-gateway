@@ -313,7 +313,7 @@
             <span v-else-if="unread" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400" title="Nova atividade" data-testid="list-row-unread" />
           </div>
           <!-- Os selos (vigias, processos…): numa linha própria, para a prévia não ser cortada. -->
-          <div v-if="$slots.badges" class="mt-0.5 flex items-center gap-2.5"><slot name="badges" /></div>
+          <div v-if="$slots.badges" class="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1"><slot name="badges" /></div>
         </div>
       </component>
 
