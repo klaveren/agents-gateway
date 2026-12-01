@@ -51,6 +51,8 @@ export interface IPermissionRequest {
   decidedBy?: string
   decidedAt?: string
   decisionNote?: string
+  /** 🌐 No app do Mac: de que servidor o pedido veio (a etiqueta da linha). Ausente fora do app. */
+  server?: { id: string; name: string; current: boolean; projectName?: string }
 }
 
 const CATEGORY: Record<IPermissionRule['category'], string> = {
