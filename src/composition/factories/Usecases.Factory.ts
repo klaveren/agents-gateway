@@ -127,11 +127,13 @@ export function makeUsecases() {
         }
       },
       isMember: (projectId, userId) => makeProjects().isMember(projectId, userId),
+      isAdmin: (projectId, userId) => makeProjects().isAdmin(projectId, userId),
       agent: (agentId) => {
         const agent = makeAgents().get(agentId)
         return agent
           ? {
               name: agent.name,
+              ...(agent.adminOnly ? { adminOnly: true } : {}),
               ...(agent.projectId ? { projectId: agent.projectId } : {}),
               ...(agent.sharedWith ? { sharedWith: agent.sharedWith } : {}),
               modes: agent.modes,

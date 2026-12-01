@@ -89,4 +89,23 @@ describe('talk — a ferramenta do agente para falar com outro', () => {
     assert.deepStrictEqual(asked, [])
     assert.strictEqual((await makeTalkTool(['integra'], new DelegationSlot()).execute({}, context)).status, 'error')
   })
+
+  it('🌉 ponte (`projeto/agente`): sem a regra `delegate` passa; com negação explícita, barra; no mesmo projeto a regra continua exigida', async () => {
+    const { slot, asked } = fakeService()
+    const missing = { check: () => ({ allowed: false, layer: 'default', reason: 'nenhuma regra permite' }) } as never
+    const explicit = {
+      check: () => ({ allowed: false, layer: 'project', rule: { category: 'delegate', pattern: 'bh/integra', decision: 'deny' }, reason: 'negado pela regra' }),
+    } as never
+
+    const bridge = makeTalkTool(['bh/integra'], slot, missing)
+    assert.strictEqual((await bridge.execute({ to: 'bh/integra', message: 'oi' }, context)).status, 'success')
+    assert.strictEqual(asked.length, 1)
+
+    const denied = makeTalkTool(['bh/integra'], slot, explicit)
+    assert.deepStrictEqual(await denied.execute({ to: 'bh/integra', message: 'oi' }, context), { status: 'error', result: 'Not permitted: negado pela regra' })
+
+    const same = makeTalkTool(['integra'], slot, missing)
+    assert.deepStrictEqual(await same.execute({ to: 'integra', message: 'oi' }, context), { status: 'error', result: 'Not permitted: nenhuma regra permite' })
+    assert.strictEqual(asked.length, 1)
+  })
 })

@@ -34,6 +34,11 @@ export interface ICreateSessionInput {
    * ⛔ Internos: o schema HTTP não aceita estes campos, e nenhum controller os repassa.
    */
   delegated?: boolean
+  /**
+   * 🌉 A ponte entre projetos conferiu que o dono da conversa ADMINISTRA o projeto de destino: vale só para o `adminOnly` do
+   * agente de destino, nesta criação (não marca a sessão como admin). ⛔ Interno: quem preenche é a `DelegationService`.
+   */
+  bridgeAdmin?: boolean
   parentSessionId?: string
   /**
    * As rules e o índice de documentos da conversa (ver `GuidanceService.environmentFor`), que vão no system

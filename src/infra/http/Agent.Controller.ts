@@ -1471,7 +1471,14 @@ export class AgentController {
             ...(startCommit ? { [START_COMMIT_METADATA_KEY]: startCommit } : {}),
             ...(callbackUrl ? { [CALLBACK_METADATA_KEY]: callbackUrl } : {}),
           }
-          const created = await this.usecases.createSession.execute({ ...session, metadata: stamped, adminAccess })
+          // ⛔ `bridgeAdmin` (e os outros internos) nunca vêm do corpo: só a delegação os preenche.
+          const {
+            bridgeAdmin: _bridge,
+            delegated: _delegated,
+            parentSessionId: _parent,
+            ...fromBody
+          } = session as typeof session & { bridgeAdmin?: unknown; delegated?: unknown; parentSessionId?: unknown }
+          const created = await this.usecases.createSession.execute({ ...fromBody, metadata: stamped, adminAccess })
           if (title) this.usecases.sendMessage.chooseTitle(created.id, title)
           return created
         } finally {

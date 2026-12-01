@@ -65,6 +65,11 @@ export interface IPermissionVerdict {
   reason: string
 }
 
+/** O veredito é uma NEGAÇÃO escrita por alguém (regra de deny), e não só a falta de uma regra que permita? */
+export function deniedExplicitly(verdict: IPermissionVerdict): boolean {
+  return !verdict.allowed && verdict.rule?.decision === 'deny'
+}
+
 export interface IPermissionLayers {
   agent?: readonly IPermissionRule[]
   project?: readonly IPermissionRule[]

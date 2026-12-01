@@ -1,5 +1,6 @@
 import { DelegationService } from '@application/Delegation.Service'
-import { DELEGATE_TOOL_NAME } from '@domain/models/Delegation.Model'
+import { DELEGATE_TOOL_NAME, isCrossTarget } from '@domain/models/Delegation.Model'
+import { deniedExplicitly } from '@domain/Permission.Policy'
 import { ILocalTool } from './Tool.Types'
 import type { IPermissionChecker } from '@application/Permissions.Service'
 import { askerOf } from './Local.Tools'
@@ -71,8 +72,10 @@ export function makeTalkTool(allowed: readonly string[], slot: DelegationSlot, p
           result: conversation ? `conversation ${conversation} was deleted or does not exist` : 'say who to talk to (`to`), or the conversation to continue',
         }
       // ⛔ A regra de delegação do projeto e do agente (ver `Permission.Policy`), na hora de falar.
+      // 🌉 Para `<projeto>/<agente>` as liberações de saída e de entrada (conferidas no serviço) bastam: a regra `delegate` não é
+      // exigida, mas uma NEGAÇÃO explícita dela continua valendo.
       const verdict = permissions?.check(askerOf(context), { category: 'delegate', value: agentId }, { log: true })
-      if (verdict && !verdict.allowed) return { status: 'error', result: `Not permitted: ${verdict.reason}` }
+      if (verdict && !verdict.allowed && (!isCrossTarget(agentId) || deniedExplicitly(verdict))) return { status: 'error', result: `Not permitted: ${verdict.reason}` }
       const outcome = await service.delegate(
         { allowed, agentId, message, ...(conversation ? { sessionId: conversation } : {}), ...(args.wait === 0 || args.wait === '0' ? { wait: false } : {}) },
         context,
