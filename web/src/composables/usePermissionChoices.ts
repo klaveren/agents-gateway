@@ -44,10 +44,6 @@ export function usePermissionChoices() {
       options: (Object.keys(BUILD_KINDS) as TBuildKind[]).map((kind) => ({ value: builderAgentId(kind), label: `${BUILD_KINDS[kind].builder} (${builderAgentId(kind)})` })),
     },
   ])
-  const triggerGroups = computed<IChoiceGroup[]>(() => [
-    { label: 'Curingas', wildcard: true, options: [{ value: '*', label: 'Todos os agentes (*)' }] },
-    { label: 'Agentes', options: agentOptions.value },
-  ])
 
   // Skills: as globais e as do projeto em uso.
   const resources = useScopedResources(() => projects.current ?? null)
@@ -111,7 +107,6 @@ export function usePermissionChoices() {
 
   const groups: Partial<Record<TPermissionCategory, () => IChoiceGroup[]>> = {
     delegate: () => delegateGroups.value,
-    trigger: () => triggerGroups.value,
     skill: () => skillGroups.value,
     mcp: () => mcpGroups.value,
     account: () => accountGroups.value,
@@ -123,7 +118,6 @@ export function usePermissionChoices() {
   /** O rótulo do campo e o texto de "escolha". */
   const choiceLabel: Partial<Record<TPermissionCategory, [string, string]>> = {
     delegate: ['Agente', 'Escolha o agente…'],
-    trigger: ['Agente', 'Escolha o agente…'],
     skill: ['Skill', 'Escolha a skill…'],
     mcp: ['Ferramenta MCP', 'Escolha a ferramenta…'],
     account: ['Conta', 'Escolha a conta…'],

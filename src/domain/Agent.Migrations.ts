@@ -27,7 +27,7 @@ import {
 } from './Agent.Seed'
 import { IAgent } from './models/Agent.Model'
 import { UPDATE_TODOS_TOOL } from './models/ConversationTodo.Model'
-import { hasWatch, toCapabilities } from './Capability.Catalog'
+import { hasWatch, RETIRED_ALLOWED_TOOLS, toCapabilities } from './Capability.Catalog'
 import { EProvider } from './enums/EProvider.Enum'
 import { gatewayEdition, TEdition } from './Edition.Policy'
 import { IAgentRepository } from './ports/AgentRepository.Port'
@@ -228,5 +228,16 @@ export const AGENT_MIGRATIONS: readonly IAgentMigration[] = [
     agentIds: '*',
     once: 'gateway',
     change: (agent) => (agent.role === 'subagent' || hasWatch(agent.allowedTools) ? undefined : { ...agent, allowedTools: [...agent.allowedTools, 'cap:watch'] }),
+  },
+  {
+    // A ferramenta `agent_trigger` (e a capacidade "Editar triggers") saiu: os triggers se editam pela tela e pelo MCP do gateway.
+    key: 'retire-agent-trigger',
+    agentIds: '*',
+    change: (agent) => {
+      const allowedTools = agent.allowedTools.filter((tool) => !RETIRED_ALLOWED_TOOLS.includes(tool))
+      const permissions = agent.permissions?.filter((rule) => (rule.category as string) !== 'trigger')
+      const same = allowedTools.length === agent.allowedTools.length && permissions?.length === agent.permissions?.length
+      return same ? undefined : { ...agent, allowedTools, ...(permissions ? { permissions } : {}) }
+    },
   },
 ]

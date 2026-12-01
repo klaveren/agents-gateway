@@ -65,7 +65,6 @@ const CATEGORY: Record<IPermissionRule['category'], string> = {
   delegate: 'delegação',
   account: 'conta',
   repository: 'repositório',
-  trigger: 'trigger',
 }
 
 /** "Acrescentar: permitir terminal `npm test`" — a regra como a pessoa lê. */

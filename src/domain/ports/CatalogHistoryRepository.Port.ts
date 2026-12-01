@@ -13,7 +13,7 @@ import type { TCatalogKind } from '@domain/Catalog.Document'
 export type TRevisionOp = 'baseline' | 'create' | 'update' | 'delete' | 'restore' | 'import' | 'drift'
 
 /**
- * Por onde a escrita veio: a API (a tela e os tokens), uma ferramenta de agente (`agent_trigger`), a migração de dados,
+ * Por onde a escrita veio: a API (a tela e os tokens), uma ferramenta de agente, a migração de dados,
  * o boot (baseline e deriva), e o import e o rollback (PRs seguintes).
  */
 export type TRevisionSource = 'api' | 'agent' | 'migration' | 'boot' | 'import' | 'restore'

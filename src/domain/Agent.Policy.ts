@@ -3,7 +3,7 @@ import { AUTO_TOOL_OFF, isAutoToolOff, OFF_ABLE_TOOLS } from './Auto.Tools'
 import { fileIssues } from './models/ResourceFile.Model'
 import { permissionIssues } from './Permission.Policy'
 import { CLI_ARG_PROTOCOLS } from './CliArgument.Policy'
-import { capability, isCapability } from './Capability.Catalog'
+import { capability, isCapability, RETIRED_ALLOWED_TOOLS } from './Capability.Catalog'
 import { EMode } from './enums/EMode.Enum'
 import { SANDBOX_NETWORK, sandboxLevelsOf } from './Sandbox.Policy'
 import { isSubscription, lanesOf, nativeFamily } from './Subscription.Policy'
@@ -173,6 +173,8 @@ export function agentIssues(agent: IAgent, rules: IAgentRules): IAgentIssue[] {
     for (const mode of agent.modes) if (!protocols.some((protocol) => lanesOf(protocol).includes(mode))) issue('modes', `${protocols.join(', ')} runs only in the agent lane`)
 
   for (const tool of agent.allowedTools) {
+    // Saiu do catálogo (ver `RETIRED_ALLOWED_TOOLS`): ainda gravado, inofensivo — não recusa o agente.
+    if (RETIRED_ALLOWED_TOOLS.includes(tool)) continue
     // A marca de ferramenta automática desligada (`off:ledger_write`, ver `Auto.Tools`): só das automáticas.
     if (isAutoToolOff(tool)) {
       if (!OFF_ABLE_TOOLS.includes(tool.slice(AUTO_TOOL_OFF.length))) issue('allowedTools', `only automatic tools can be turned off: ${tool}`)

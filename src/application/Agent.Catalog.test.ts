@@ -57,18 +57,16 @@ describe('AgentCatalog', () => {
     assert.strictEqual(catalog.get('juridico')?.env, undefined)
   })
 
-  it('saveTriggers: só os triggers mudam, passando pela regra; o agente de fábrica não existe para isso', () => {
+  it('agente com `agent_trigger`, `cap:triggers` e regra `trigger` (removidos) ainda carrega e salva sem erro', () => {
     const catalog = build()
-    catalog.save(custom, options(true))
-    const brief = { id: 'morning-brief', when: 'a pessoa diz bom dia', body: 'Briefing.' }
-    catalog.saveTriggers('juridico', [brief], 'agent:maya')
-    assert.deepStrictEqual(catalog.get('juridico')?.triggers, [brief])
-    assert.strictEqual(catalog.entry('juridico')?.updatedBy, 'agent:maya')
-    assert.strictEqual(catalog.get('juridico')?.systemPrompt, 'pesquise')
-    assert.throws(() => catalog.saveTriggers('juridico', [brief, brief], 'x'), InvalidAgentError)
-    catalog.saveTriggers('juridico', [], 'agent:maya')
-    assert.strictEqual(catalog.get('juridico')?.triggers, undefined)
-    assert.throws(() => catalog.saveTriggers('nao-existe', [brief], 'x'), AgentNotFoundError)
+    const legacy: IAgent = {
+      ...custom,
+      allowedTools: ['search_web', 'agent_trigger', 'cap:triggers'],
+      permissions: [{ category: 'trigger' as never, pattern: '*', decision: 'allow' }],
+    }
+    assert.doesNotThrow(() => catalog.save(legacy, options(true)))
+    assert.doesNotThrow(() => catalog.save({ ...legacy, name: 'Jurídico 2' }, options(false)))
+    assert.strictEqual(catalog.get('juridico')?.name, 'Jurídico 2')
   })
 
   it('todo agente é editável e apagável, inclusive o primeiro', () => {
