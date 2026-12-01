@@ -4,7 +4,7 @@
 // servidor; abrir o app de novo só reabre a tela. Quem para, inicia e reinicia o servidor é o menu Servidor.
 // ⚖️ A mesma janela abre a tela de OUTROS gateways (menu Servidor): cada um com o próprio login, sem passar pelo daqui.
 //
-// Compilado pelo `build-app.sh`: swiftc -O -target arm64-apple-macos12.0 App.swift -o "Agents Gateway"
+// Compilado pelo `build-app.sh` (este arquivo como main.swift + BridgePolicy.swift): swiftc -O -target arm64-apple-macos12.0 main.swift BridgePolicy.swift -o "Agents Gateway"
 import Cocoa
 import WebKit
 import AVFoundation
@@ -339,9 +339,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
   /// A tela DESTE Mac (o gateway que o app sobe): só ela cadastra, remove e vê o endereço dos servidores.
   private func isHome(_ url: URL) -> Bool {
-    guard let home, isLocal(url), url.host != nil, server(of: url) == nil else { return false }
-    return Self.port(url) == Self.port(home)
+    guard let home, url.host != nil, server(of: url) == nil else { return false }
+    return BridgePolicy.origin(of: url) == BridgePolicy.origin(of: home)
   }
+
+  /// As origens exatas (esquema + host + porta) que o app trata como nossas: a deste Mac e as dos servidores salvos.
+  private var ownOrigins: Set<String> { BridgePolicy.ownOrigins(home: home, saved: servers.map(\.url)) }
 
   /// A rede local (IP privado, nome sem ponto, `.local`): é onde o app abre `http` (`NSAllowsLocalNetworking`, no `Info.plist`).
   /// ⛔ IP público não conta: o macOS deixaria (IP não passa pela trava de `http`), e o login iria em texto puro pela internet.
@@ -405,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     let parsed = Self.origin(of: address)
     guard let url = parsed.url else { return parsed.problem }
     guard server(of: url) == nil else { return "Esse endereço já está cadastrado." }
-    if let home, isLocal(url), Self.port(url) == Self.port(home) { return "Esse endereço é o deste Mac." }
+    if let home, BridgePolicy.origin(of: url) == BridgePolicy.origin(of: home) { return "Esse endereço é o deste Mac." }
     servers.append(Server(id: UUID().uuidString.lowercased(), name: name, url: url))
     storeServers()
     return nil
@@ -505,8 +508,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     let method = (body["method"] as? String ?? "").uppercased()
     let path = body["path"] as? String ?? ""
     let id = body["serverId"] as? String ?? ""
-    guard ["GET", "POST", "PUT", "DELETE"].contains(method), path.hasPrefix("/v1/"), !path.hasPrefix("//"), !path.contains(".."),
-          !path.contains("\\"), path.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7f }) else { return replyHandler(nil, "pedido inválido") }
+    // ⛔ Lista fechada de rotas e métodos (ver `BridgePolicy`): o que a agregação de Notificações, Mensagens e relatórios usa.
+    guard BridgePolicy.routeAllowed(method: method, path: path) else { return replyHandler(nil, "recusado: rota fora da lista da ponte") }
     guard let base = id == Self.localId ? (stopped ? nil : home) : servers.first(where: { $0.id == id })?.url else { return replyHandler(nil, "Servidor não encontrado.") }
     var root = base.absoluteString
     while root.hasSuffix("/") { root.removeLast() }
@@ -527,7 +530,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       for (name, value) in HTTPCookie.requestHeaderFields(with: mine) { request.setValue(value, forHTTPHeaderField: name) }
       request.setValue("web", forHTTPHeaderField: "X-Gateway-Client")
       request.setValue("application/json", forHTTPHeaderField: "Accept")
-      // ⛔ ESCRITA: o gateway só aceita mudança vinda do cookie com a prova de navegador (ver `Session.Cookie`): a origem é a
+      // ⛔ ESCRITA (só as rotas da lista passam até aqui): o gateway só aceita mudança vinda do cookie com a prova de navegador (ver `Session.Cookie`): a origem é a
       // do próprio servidor e o `X-CSRF` devolve o cookie de CSRF dele (o `gw_csrf_<porta>`, que só quem tem a sessão
       // tem). É o que a tela daquele servidor faria; o app só aceita este pedido de uma página de servidor da lista.
       if method != "GET" {
@@ -632,7 +635,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     let origin = message.frameInfo.securityOrigin
     let host = origin.host.contains(":") && !origin.host.hasPrefix("[") ? "[\(origin.host)]" : origin.host
     guard message.frameInfo.isMainFrame, !host.isEmpty,
-          let page = URL(string: "\(origin.protocol)://\(host)\(origin.port == 0 ? "" : ":\(origin.port)")"), isOurs(page) else { return replyHandler(nil, "recusado") }
+          let page = URL(string: "\(origin.protocol)://\(host)\(origin.port == 0 ? "" : ":\(origin.port)")"),
+          BridgePolicy.callerIsOurs(BridgePolicy.origin(of: page), own: ownOrigins) else { return replyHandler(nil, "recusado") }
     let manages = isHome(page)
     let body = message.body as? [String: Any] ?? [:]
     switch body["op"] as? String {
@@ -662,12 +666,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
   // MARK: navegação: os gateways (o daqui e os cadastrados) aqui; o resto no navegador
 
-  private func isLocal(_ url: URL?) -> Bool {
-    guard let host = url?.host else { return url?.scheme == "about" || url?.scheme == "blob" || url?.scheme == "data" }
-    return host == "localhost" || host == "127.0.0.1"
-  }
-
-  private func isOurs(_ url: URL?) -> Bool { isLocal(url) || server(of: url) != nil }
+  /// ⛔ Só a origem EXATA (esquema, host e porta) do servidor deste Mac ou de um salvo abre na janela: outra porta em
+  /// localhost/127.0.0.1 (um link de agente) vai ao navegador, sem o cookie de sessão nem a ponte.
+  private func isOurs(_ url: URL?) -> Bool { BridgePolicy.opensInside(url, own: ownOrigins) }
 
   /// ⛔ Para o navegador só vai endereço da web (e o `mailto:`). Sem isto, a página — a de outro servidor, ou o link que um
   /// agente escreveu — abriria um arquivo deste Mac (`file:`) ou o esquema de qualquer app, sem ninguém confirmar.
@@ -1167,8 +1168,12 @@ extension AppDelegate {
   /// 📡 Repassa o evento à tela: `window.__gatewayServerEvent?.({ serverId, serverName, type, data, current })`.
   /// `current` diz se é o servidor da janela (a tela já tem o fluxo próprio dele).
   fileprivate func forwardEvent(serverId: String, serverName: String, type: String, data: Any) {
-    guard web != nil, JSONSerialization.isValidJSONObject(["data": data]) else { return }
-    let payload: [String: Any] = ["serverId": serverId, "serverName": serverName, "type": type, "data": data, "current": serverId == current]
+    // ⛔ Só a tela deste Mac ou a do servidor salvo da janela recebe; e só o que a web usa (sem o conteúdo do evento).
+    guard let web, let pageUrl = web.url else { return }
+    let page = BridgePolicy.origin(of: pageUrl)
+    let shown = server(of: pageUrl) != nil ? page : nil
+    guard BridgePolicy.mayReceiveEvents(page: page, home: home.flatMap { BridgePolicy.origin(of: $0) }, current: shown) else { return }
+    let payload: [String: Any] = ["serverId": serverId, "serverName": serverName, "type": type, "current": serverId == current]
     guard let json = try? JSONSerialization.data(withJSONObject: payload), let text = String(data: json, encoding: .utf8) else { return }
     web.evaluateJavaScript("window.__gatewayServerEvent?.(\(text))", completionHandler: nil)
   }
