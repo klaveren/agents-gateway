@@ -297,13 +297,28 @@ describe('Projetos (integração)', () => {
     )
   })
 
-  it('🌉 quem pode chamar os agentes do projeto: membro comum 404; curinga 422; vazio grava e não aparece', async () => {
+  it('🌉 quem pode chamar os agentes do projeto: membro comum 404; ⛔ só na tela — com token é 403, mesmo curinga ou vazio', async () => {
     assert.strictEqual((await call(ANA, 'PUT', '/projects/alfa/inbound-talk', { entries: [] })).status, 404)
+    const refused = await call(ADMIN, 'PUT', '/projects/alfa/inbound-talk', { entries: [] })
+    assert.strictEqual(refused.status, 403)
+    assert.match(JSON.stringify(refused.body), /entrando pela tela/)
     const wild = await call(ADMIN, 'PUT', '/projects/alfa/inbound-talk', { entries: [{ fromProject: 'beta', fromAgent: '*', toAgent: 'zeus' }] })
-    assert.strictEqual(wild.status, 422)
-    const empty = await call(ADMIN, 'PUT', '/projects/alfa/inbound-talk', { entries: [] })
-    assert.strictEqual(empty.status, 200)
-    assert.deepStrictEqual((empty.body.result as { inboundTalk?: unknown }).inboundTalk, [])
+    assert.strictEqual(wild.status, 403)
+  })
+
+  it('⛔ PARIDADE: toda rota /projects/:id/* que muda capacidade (amplia acesso) exige a tela — token é 403', async () => {
+    // Ao criar rota nova que amplia acesso no projeto, entre nesta lista (e exija `viaSessionCookie && !viaAccessToken` no controller).
+    const SCREEN_ONLY: Array<{ path: string; body: unknown }> = [
+      { path: '/projects/alfa/env-files', body: { agents: ['zeus'] } },
+      { path: '/projects/alfa/machine-agents', body: { agents: ['zeus'] } },
+      { path: '/projects/alfa/inbound-talk', body: { entries: [] } },
+      { path: '/projects/alfa/models', body: { allowed: ['claude/opus'] } },
+      { path: '/projects/alfa/member-models', body: { byRole: { member: [] } } },
+    ]
+    for (const route of SCREEN_ONLY) {
+      const refused = await call(ADMIN, 'PUT', route.path, route.body)
+      assert.strictEqual(refused.status, 403, `${route.path} deveria exigir a tela`)
+    }
   })
 
   it('🔐 os modelos do projeto: ⛔ liberar só na tela (token é 403, membro 404); cada um lê o que pode usar', async () => {

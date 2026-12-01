@@ -12,6 +12,8 @@
     itemSummary,
     kindLabel,
     originLabel,
+    needsOwnScreen,
+    ownScreenLine,
     patchLine,
     requestEntriesLine,
     ruleLine,
@@ -185,7 +187,7 @@
   const bulkBusy = ref(false)
   const outcome = ref<{ verb: TBulkVerb; done: number; failed: number }>()
   /** ⛔ A variável secreta nunca vai em lote: só vale com o valor digitado no item. */
-  const approvable = (items: readonly IPermissionRequest[]) => items.filter((request) => request.kind !== 'secret')
+  const approvable = (items: readonly IPermissionRequest[]) => items.filter((request) => request.kind !== 'secret' && !needsOwnScreen(request))
   const restorations = (items: readonly IPermissionRequest[]) => approvable(items).filter(isRestoration)
   const fresh = (items: readonly IPermissionRequest[]) => approvable(items).filter((request) => !isRestoration(request))
   const DONE: Record<TBulkVerb, [string, string]> = { Aprovar: ['aprovado', 'aprovados'], Recusar: ['recusado', 'recusados'] }
@@ -392,7 +394,8 @@
                   sobre o que vale agora.
                 </p>
 
-                <div v-if="request.widenings.length" class="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5" data-test="widening-confirm">
+                <p v-if="needsOwnScreen(request)" class="text-xs text-amber-200" data-test="own-screen">{{ ownScreenLine(request) }}</p>
+                <div v-else-if="request.widenings.length" class="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5" data-test="widening-confirm">
                   <p class="text-xs text-amber-200/80">Esta troca amplia acesso. Confirme cada item: sem todos marcados, nada é gravado.</p>
                   <ul class="flex flex-col gap-1.5">
                     <li v-for="item in request.widenings" :key="item.key">
@@ -426,7 +429,7 @@
                 </div>
                 <p v-else class="text-xs text-zinc-400">Com as regras de agora, isto não amplia mais nada.</p>
                 <div class="flex gap-2">
-                  <button type="button" class="btn btn-primary btn-sm" :disabled="!ready(request) || busy.includes(request.id)" data-test="item-approve" @click="approve(request)">
+                  <button v-if="!needsOwnScreen(request)" type="button" class="btn btn-primary btn-sm" :disabled="!ready(request) || busy.includes(request.id)" data-test="item-approve" @click="approve(request)">
                     {{ busy.includes(request.id) ? 'Aprovando…' : 'Aprovar' }}
                   </button>
                   <button type="button" class="btn btn-ghost btn-sm" :disabled="busy.includes(request.id)" data-test="item-reject" @click="reject(request)">Recusar</button>

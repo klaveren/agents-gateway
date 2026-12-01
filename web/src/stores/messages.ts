@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api } from '@/lib/api'
+import { api, ApiError } from '@/lib/api'
 import {
   currentServer,
   debounced,
@@ -276,8 +276,10 @@ export const useMessagesStore = defineStore('messages', () => {
     const origin = splitRemoteKey(key)
     const body = { message, ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}) }
     try {
+      // ⛔ A ponte do app só leva `{message, replyTo?}`: anexo se manda na tela do servidor de origem.
+      if (origin.serverId && files.length) throw new ApiError(0, 'own_screen', 'Anexos só vão pela tela do servidor de origem: abra lá para responder.')
       result = origin.serverId
-        ? await remoteWrite<{ queued: boolean }>(origin.serverId, 'POST', `/messages/${encodeURIComponent(origin.id)}/reply`, body)
+        ? await remoteWrite<{ queued: boolean }>(origin.serverId, 'POST', `/messages/${encodeURIComponent(origin.id)}/reply`, { message, ...(replyTo ? { replyTo } : {}) })
         : await api<{ queued: boolean }>(`/messages/${encodeURIComponent(key)}/reply`, { method: 'POST', body })
     } catch (failure) {
       patchOutgoing(item.id, { state: 'failed', error: failure instanceof Error ? failure.message : String(failure) })

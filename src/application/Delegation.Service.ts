@@ -190,6 +190,9 @@ export class DelegationService {
     if (!target || !target.runnable) return `unknown agent, or not available now: ${ref}`
     if (!reaches(target, projectId)) return `${agentId} does not work in project ${projectId}`
     // ⛔ Agente só de administradores: a ponte o abre só se quem é dono da conversa administra o projeto de destino.
+    // E só o agente do PRÓPRIO projeto de destino: o `adminOnly` global (ou de outro projeto) nunca abre pela ponte.
+    if (target.adminOnly && target.projectId !== projectId)
+      return `${target.name ?? agentId} é só de administradores do gateway (não é um agente do projeto ${projectId}); a ponte não o abre.`
     if (target.adminOnly && !this.bridge.isAdmin(projectId, owner.id))
       return `${target.name ?? agentId} é só de administradores do projeto ${projectId}; a pessoa desta conversa não administra esse projeto.`
     return undefined
@@ -391,7 +394,7 @@ export class DelegationService {
           delegated: true,
           parentSessionId: parent.id,
           // 🌉 Calculado aqui, depois do `bridgeIssue`: o dono da conversa administra o projeto de destino (só vale para o `adminOnly`).
-          ...(cross && this.ownerAdministers(metadata, cross.projectId) ? { bridgeAdmin: true } : {}),
+          ...(cross && this.bridge?.agent(agentId)?.projectId === cross.projectId && this.ownerAdministers(metadata, cross.projectId) ? { bridgeAdmin: true } : {}),
           ...(mode === EMode.CHAT ? { tools: true } : {}),
           metadata: {
             ...(metadata.owner ? { owner: metadata.owner } : {}),

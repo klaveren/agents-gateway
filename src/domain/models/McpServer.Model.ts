@@ -148,6 +148,12 @@ export interface IMcpServerConfig {
   headerName?: string
   /** Envia a identidade de quem chama (agente, conversa, projeto) em cabeçalhos (ver `Agent.Identity`). Ausente = não. */
   identity?: boolean
+  /**
+   * ⛔ Deixa o gateway LER arquivos do projeto do agente e mandá-los a este servidor quando a ferramenta declara `_meta`
+   * `agents-gateway/local-files` (ver `LocalFile.Arguments`). É o admin quem marca: o MCP sozinho não escolhe o que sai da
+   * máquina. Ausente = não (a declaração é ignorada e o caminho segue como veio).
+   */
+  localFiles?: boolean
   /** Só em `auth: oauth`. */
   oauth?: IMcpOAuth
   /**

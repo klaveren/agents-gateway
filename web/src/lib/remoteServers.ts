@@ -34,7 +34,9 @@ const bridgeApi = () => servers as unknown as IBridgeApi
 export function remoteAvailable(): boolean {
   try {
     const api = bridgeApi()
-    return typeof api.serverRequest === 'function' && api.bridgeAvailable?.() === true
+    // ⛔ O app só deixa a tela DESTE MAC (`manage`) falar com os outros servidores: a de um servidor salvo não agrega nada.
+    const list = servers.serverList.value
+    return typeof api.serverRequest === 'function' && api.bridgeAvailable?.() === true && (list === undefined || list.manage === true)
   } catch {
     return false
   }

@@ -3,7 +3,7 @@ import { IMcpServerConfig } from '@domain/models/McpServer.Model'
 export type TMcpServerPatch = Partial<
   Pick<
     IMcpServerConfig,
-    'name' | 'tags' | 'url' | 'container' | 'process' | 'transport' | 'auth' | 'headerName' | 'identity' | 'oauth' | 'local' | 'enabled' | 'updatedAt' | 'updatedBy'
+    'name' | 'tags' | 'url' | 'container' | 'process' | 'transport' | 'auth' | 'headerName' | 'identity' | 'localFiles' | 'oauth' | 'local' | 'enabled' | 'updatedAt' | 'updatedBy'
   >
 >
 

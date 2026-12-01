@@ -313,6 +313,8 @@ export const MCP_SHAPE: TShape<IMcpServerConfig> = {
   auth: 'value',
   headerName: 'value',
   identity: 'value',
+  // ⛔ Amplia o que sai da máquina (arquivos do agente vão ao MCP): entra no documento, e quem importa/restaura confirma.
+  localFiles: 'value',
   // O client id e os escopos (o secret e o token de cada pessoa ficam no cofre).
   oauth: { object: { clientId: 'value', scopes: 'value', authorizationServer: 'value' } },
   enabled: 'value',

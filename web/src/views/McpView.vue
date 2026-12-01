@@ -115,6 +115,7 @@ import { computed, onMounted, ref, watch } from 'vue'
     auth: 'none',
     headerName: 'Authorization',
     identity: false,
+    localFiles: false,
     oauth: blankOAuth(),
     secret: '',
     tags: [],
@@ -146,6 +147,7 @@ import { computed, onMounted, ref, watch } from 'vue'
     auth: TMcpAuth
     headerName: string
     identity: boolean
+    localFiles: boolean
     oauth: { clientId: string; scopes: string; authorizationServer: string }
     tags: string[]
   }
@@ -197,6 +199,7 @@ import { computed, onMounted, ref, watch } from 'vue'
     auth: server.auth,
     headerName: server.headerName ?? 'Authorization',
     identity: server.identity === true,
+    localFiles: server.localFiles === true,
     oauth: { clientId: server.oauth?.clientId ?? '', scopes: server.oauth?.scopes ?? '', authorizationServer: server.oauth?.authorizationServer ?? '' },
     tags: [...(server.tags ?? [])],
   })
@@ -238,6 +241,7 @@ import { computed, onMounted, ref, watch } from 'vue'
       draft.transport !== server.transport ||
       draft.auth !== server.auth ||
       draft.identity !== (server.identity === true) ||
+      draft.localFiles !== (server.localFiles === true) ||
       tagsChanged.value ||
       (draft.auth === 'header' && draft.headerName !== (server.headerName ?? 'Authorization')) ||
       (draft.auth === 'oauth' && JSON.stringify(draft.oauth) !== JSON.stringify(editOf(server).oauth))
@@ -656,6 +660,16 @@ import { computed, onMounted, ref, watch } from 'vue'
               </small>
             </span>
           </label>
+<label class="flex items-start gap-2 text-sm">
+            <input id="mcp-new-local-files" v-model="form.localFiles" type="checkbox" class="mt-1 accent-emerald-500" />
+            <span>
+              Receber arquivos do projeto do agente
+              <small class="hint block">
+                O gateway lê o arquivo que o agente indicar (com as permissões de leitura dele) e envia os bytes a este MCP. Marque só em servidor de confiança: sem a marca, o MCP
+                não consegue pedir arquivo nenhum.
+              </small>
+            </span>
+          </label>
           <p v-if="formError" class="text-sm text-rose-300">{{ formError }}</p>
           <div class="flex gap-2">
             <button type="submit" class="btn btn-primary">Adicionar</button>
@@ -820,6 +834,16 @@ import { computed, onMounted, ref, watch } from 'vue'
               <span>
                 Enviar a identidade do agente
                 <small class="hint block">Cada chamada leva o agente, a conversa e o projeto nos cabeçalhos x-gateway-agent, x-gateway-conversation e x-gateway-project.</small>
+              </span>
+            </label>
+            <label class="flex items-start gap-2 text-sm">
+              <input id="mcp-edit-local-files" v-model="edit.localFiles" type="checkbox" class="mt-1 accent-emerald-500" />
+              <span>
+                Receber arquivos do projeto do agente
+                <small class="hint block">
+                  O gateway lê o arquivo que o agente indicar (com as permissões de leitura dele) e envia os bytes a este MCP. Marque só em servidor de confiança: sem a marca, o MCP
+                  não consegue pedir arquivo nenhum.
+                </small>
               </span>
             </label>
           </form>

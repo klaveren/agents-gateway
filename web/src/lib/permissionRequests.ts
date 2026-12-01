@@ -161,3 +161,12 @@ export const originLabel = (request: Pick<IPermissionRequest, 'origin'>): string
 
 /** O lote do pedido: a chamada que o gerou, ou `''` (o lote "sem origem", dos pedidos antigos). */
 export const batchKey = (request: Pick<IPermissionRequest, 'batchId'>): string => request.batchId ?? ''
+
+/**
+ * ⛔ Pedido de OUTRO servidor que pede confirmação de ampliação ou valor secreto: a ponte do app não leva `confirm` nem
+ * `value` (só `{note?}`), então a aprovação acontece na tela do servidor de origem. Pedido daqui (ou sem ampliação) aprova normal.
+ */
+export const needsOwnScreen = (request: IPermissionRequest): boolean =>
+  !!request.server && !request.server.current && (request.kind === 'secret' || request.widenings.length > 0)
+
+export const ownScreenLine = (request: IPermissionRequest): string => `Abra no servidor ${request.server?.name ?? 'de origem'} para aprovar.`

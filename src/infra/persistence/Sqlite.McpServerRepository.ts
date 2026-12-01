@@ -31,6 +31,8 @@ const ADDED_COLUMNS: Array<{ column: string; definition: string }> = [
   { column: 'container', definition: 'TEXT' },
   { column: 'process', definition: 'TEXT' },
   { column: 'identity', definition: 'INTEGER NOT NULL DEFAULT 0' },
+  // ⛔ O admin marcou: o gateway manda arquivos do agente a este MCP (ver `IMcpServerConfig.localFiles`).
+  { column: 'local_files', definition: 'INTEGER NOT NULL DEFAULT 0' },
   // Ausente (NULL) = global: o banco antigo continua todo global, sem migração.
   { column: 'project_id', definition: 'TEXT' },
   // As tags (ver `Tag.Policy`), em JSON.
@@ -51,6 +53,7 @@ const COLUMNS: Record<keyof TMcpServerPatch, string> = {
   auth: 'auth',
   headerName: 'header_name',
   identity: 'identity',
+  localFiles: 'local_files',
   oauth: 'oauth',
   local: 'local',
   enabled: 'enabled',
@@ -91,7 +94,7 @@ export class SqliteMcpServerRepository implements IMcpServerRepository {
   insert(server: IMcpServerConfig): void {
     this.db
       .prepare(
-        'INSERT INTO mcp_servers (id, project_id, name, tags, kind, container, process, url, transport, auth, header_name, identity, oauth, local, enabled, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO mcp_servers (id, project_id, name, tags, kind, container, process, url, transport, auth, header_name, identity, local_files, oauth, local, enabled, created_at, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         mcpServerKey(server),
@@ -106,6 +109,7 @@ export class SqliteMcpServerRepository implements IMcpServerRepository {
         server.auth,
         server.headerName ?? null,
         server.identity ? 1 : 0,
+        server.localFiles ? 1 : 0,
         server.oauth ? JSON.stringify(server.oauth) : null,
         server.local ? 1 : 0,
         server.enabled ? 1 : 0,
@@ -176,6 +180,7 @@ function toServer(row: TRow): IMcpServerConfig {
     auth: String(row.auth) as TMcpAuth,
     headerName: typeof row.header_name === 'string' ? row.header_name : undefined,
     ...(Number(row.identity) === 1 ? { identity: true } : {}),
+    ...(Number(row.local_files) === 1 ? { localFiles: true } : {}),
     ...(typeof row.oauth === 'string' && row.oauth ? { oauth: JSON.parse(row.oauth) as IMcpOAuth } : {}),
     ...(Number(row.local) === 1 ? { local: true } : {}),
     enabled: Number(row.enabled) === 1,

@@ -161,6 +161,13 @@ server.registerTool(
 )
 ```
 
+**The declaration alone does nothing.** The gateway honors `_meta` `agents-gateway/local-files`
+only for servers the administrator marked **"Receber arquivos do projeto do agente"** on the MCP screen
+(`localFiles`, off by default; turning it on counts as a widening in the catalog). An unmarked server
+gets the arguments as they came (the path stays a path, nothing is read): a server cannot decide on
+its own which files leave the machine. Every file sent is written to the gateway log (the path the
+agent gave, the size and the MCP/tool that received it).
+
 `path` is the field, dot-separated, with `[]` after a list (`files[].filePath`: each item of
 `files`). Before forwarding the call, the gateway reads that path with the agent's **read**
 permissions (the same gate as `read_file`), writes the content in base64 to `content` in the same

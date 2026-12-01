@@ -552,14 +552,36 @@ describe('AgentProvider', () => {
       modes: [EMode.AGENT],
       allowedTools: [],
       adminOnly: true,
+      projectId: 'logiccus',
     }
     const provider = new AgentProvider(new Map([[adapterKey(EProvider.CLAUDE, EMode.AGENT), lane.adapter]]), store, undefined, { list: () => [closed], get: () => closed })
 
-    const opened = await provider.createSession({ agentId: 'fechado', delegated: true, parentSessionId: 'x', bridgeAdmin: true })
+    const opened = await provider.createSession({ agentId: 'fechado', delegated: true, parentSessionId: 'x', bridgeAdmin: true, metadata: { project: 'logiccus' } })
     assert.strictEqual(provider.describe(opened.id).agentId, 'fechado')
     // A marca não é herdada: uma filha dessa sessão continua recusada.
     await assert.rejects(provider.createSession({ agentId: 'fechado', delegated: true, parentSessionId: opened.id }), AgentAdminOnlyError)
     await assert.rejects(provider.createSession({ agentId: 'fechado', bridgeAdmin: false }), AgentAdminOnlyError)
+  })
+
+  it('⛔ bridgeAdmin não abre o adminOnly GLOBAL (o de outro projeto nem alcança): só o do projeto da conversa', async () => {
+    const store = new SessionStore()
+    const lane = spyAdapter(store, EProvider.CLAUDE, EMode.AGENT, [])
+    const base = {
+      id: 'fechado',
+      name: 'F',
+      providers: [{ provider: 'claude', models: ['claude-sonnet-5'] }],
+      systemPrompt: 'p',
+      modes: [EMode.AGENT],
+      allowedTools: [],
+      adminOnly: true,
+    }
+    for (const closed of [base]) {
+      const provider = new AgentProvider(new Map([[adapterKey(EProvider.CLAUDE, EMode.AGENT), lane.adapter]]), store, undefined, { list: () => [closed], get: () => closed })
+      await assert.rejects(
+        provider.createSession({ agentId: 'fechado', delegated: true, parentSessionId: 'x', bridgeAdmin: true, metadata: { project: 'logiccus' } }),
+        AgentAdminOnlyError,
+      )
+    }
   })
 
   it('lets the caller override the configured agent', async () => {

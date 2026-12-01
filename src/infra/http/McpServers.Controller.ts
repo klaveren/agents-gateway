@@ -65,6 +65,7 @@ const createSchema = z.object({
   auth: auth.optional(),
   headerName: z.string().max(64).optional(),
   identity: z.boolean().optional(),
+  localFiles: z.boolean().optional(),
   oauth: oauthSchema.optional(),
   secret: z.string().max(4000).optional(),
 })
@@ -81,6 +82,7 @@ const updateSchema = z.object({
   auth: auth.optional(),
   headerName: z.string().max(64).optional(),
   identity: z.boolean().optional(),
+  localFiles: z.boolean().optional(),
   oauth: oauthSchema.optional(),
   enabled: z.boolean().optional(),
 })
@@ -415,6 +417,7 @@ export class McpServersController {
       auth: server.auth,
       headerName: server.headerName,
       identity: server.identity === true,
+      localFiles: server.localFiles === true,
       ...(server.oauth ? { oauth: server.oauth } : {}),
       ...(server.local ? { local: true } : {}),
       ...this.oauthStatus(server, req),
