@@ -640,6 +640,59 @@ export function makeFileTools(deps: IFileToolDeps): ILocalTool[] {
   return [readFileTool(deps), listFilesTool(deps), searchFilesTool(deps), writeFileTool(deps), editFileTool(deps)]
 }
 
+/**
+ * ⛔ Um arquivo do agente, conferido pelas mesmas travas do `read_file` (raiz, lista protegida, pasta de outro agente, regra
+ * de leitura). A pasta da PRÓPRIA conversa (`conversationDir`, onde o agente sem projeto trabalha) entra sem regra: só ela
+ * grava ali. Quem usa: o `deliver_file` e o arquivo que vai a um MCP (`localFileReader`).
+ */
+function checkAgentFile(
+  deps: IFileToolDeps,
+  context: IExecutionContext | undefined,
+  path: unknown,
+  conversationDir?: (sessionId: string) => string,
+): { abs: string; show: (abs: string) => string } | { error: IToolResult } {
+  if (typeof path !== 'string' || !path.trim()) return { error: fail('path is required.') }
+  const own = context?.sessionId && conversationDir ? realOf(resolve(conversationDir(context.sessionId))) : undefined
+  const place = placeOf(deps, context, path, true)
+  // A pasta da conversa: pelo caminho absoluto, ou porque é ela a raiz de trabalho.
+  const inConversation = !!own && (isAbsolute(path) ? isInside(own, realOf(resolve(path))) : realOf(resolve(place.root)) === own)
+  const checked = inConversation
+    ? guard(own!, path, undefined, false, place.own)
+    : guard(place.root, path, (rel) => deps.access?.(context, 'read', rel, true), false, place.own, !!place.shared, !!place.machine)
+  return 'error' in checked ? checked : { abs: checked.abs, show: place.show }
+}
+
+/** Os bytes do arquivo JÁ CONFERIDO, pelo fd (`openChecked`); acima de `maxBytes`, o tamanho dele (e nada é lido). */
+async function readChecked(abs: string, maxBytes: number): Promise<Buffer | number> {
+  const { handle, size } = await openChecked(abs, fsc.O_RDONLY)
+  try {
+    return size > maxBytes ? size : await handle.readFile()
+  } finally {
+    await handle.close()
+  }
+}
+
+/** A leitura de um arquivo do agente para outro destino que não o modelo: os bytes e o nome, ou o motivo da recusa. */
+export type TAgentFileReader = (context: IExecutionContext | undefined, path: string, maxBytes: number) => Promise<{ data: Buffer; name: string } | { error: string }>
+
+/**
+ * ⚖️ O ARQUIVO QUE O AGENTE MANDA A UM MCP (ver `LocalFile.Arguments`): lido AQUI, na máquina da conversa, com as travas de
+ * leitura do agente — o MCP em outra máquina recebe o conteúdo, nunca o caminho. Mesma conferência do `deliver_file`.
+ */
+export function localFileReader(deps: IFileToolDeps, conversationDir?: (sessionId: string) => string): TAgentFileReader {
+  return async (context, path, maxBytes) => {
+    const checked = checkAgentFile(deps, context, path, conversationDir)
+    if ('error' in checked) return { error: checked.error.result }
+    try {
+      const data = await readChecked(checked.abs, maxBytes)
+      if (typeof data === 'number') return { error: `${checked.show(checked.abs)} is larger than ${Math.floor(maxBytes / (1024 * 1024))} MB (${data} bytes)` }
+      return { data, name: basename(checked.abs) }
+    } catch (error: unknown) {
+      return { error: `could not read ${checked.show(checked.abs)}: ${toMessage(error)}` }
+    }
+  }
+}
+
 /** Onde ficam os arquivos entregues (o repositório de conversas) e o turno em curso de cada conversa. */
 export interface IFileDeliveries {
   files(sessionId: string): Promise<IConversationFile[]>
@@ -670,26 +723,13 @@ export function deliverFileTool(deps: IFileToolDeps, deliveries: IFileDeliveries
     async execute(args, context): Promise<IToolResult> {
       const sessionId = context?.sessionId
       if (!sessionId) return fail(`${DELIVER_FILE_TOOL} only works inside a conversation.`)
-      if (typeof args.path !== 'string' || !args.path.trim()) return fail('path is required.')
-      const own = realOf(resolve(conversationDir(sessionId)))
-      const place = placeOf(deps, context, args.path, true)
-      // A pasta da conversa: pelo caminho absoluto, ou porque é ela a raiz de trabalho.
-      const inConversation = isAbsolute(args.path) ? isInside(own, realOf(resolve(args.path))) : realOf(resolve(place.root)) === own
-      const checked = inConversation
-        ? guard(own, args.path, undefined, false, place.own)
-        : guard(place.root, args.path, (rel) => deps.access?.(context, 'read', rel, true), false, place.own, !!place.shared, !!place.machine)
+      const checked = checkAgentFile(deps, context, args.path, conversationDir)
       if ('error' in checked) return checked.error
       try {
         if ((await deliveries.files(sessionId)).length >= DELIVERED_FILES_PER_CONVERSATION)
           return fail(`this conversation already has ${DELIVERED_FILES_PER_CONVERSATION} delivered files: put the rest in one archive (zip)`)
-        const { handle, size } = await openChecked(checked.abs, fsc.O_RDONLY)
-        let data: Buffer
-        try {
-          if (size > DELIVERED_FILE_MAX_BYTES) return fail(`file is larger than 20 MB (${size} bytes): compress it or split it`)
-          data = await handle.readFile()
-        } finally {
-          await handle.close()
-        }
+        const data = await readChecked(checked.abs, DELIVERED_FILE_MAX_BYTES)
+        if (typeof data === 'number') return fail(`file is larger than 20 MB (${data} bytes): compress it or split it`)
         const name = fileName(typeof args.name === 'string' && args.name.trim() ? args.name : basename(checked.abs))
         const turn = deliveries.turnOf?.(sessionId)
         const file: IConversationFile = {
@@ -705,7 +745,7 @@ export function deliverFileTool(deps: IFileToolDeps, deliveries: IFileDeliveries
         await deliveries.saveFile(file, data)
         return { status: 'success', result: deliveredNote(file) }
       } catch (error: unknown) {
-        return fail(`Could not deliver ${place.show(checked.abs)}: ${toMessage(error)}`)
+        return fail(`Could not deliver ${checked.show(checked.abs)}: ${toMessage(error)}`)
       }
     },
   }

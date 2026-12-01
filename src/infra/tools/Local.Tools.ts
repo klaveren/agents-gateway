@@ -51,7 +51,7 @@ import { renderDocumentTool } from './Document.Tool'
 import { generateImageTool, type IImageSetup } from './Image.Tool'
 import { notifyTool, type INotifyDesk } from './Notify.Tool'
 import type { IDocumentTemplate } from '@infra/documents/Document.Renderer'
-import { deliverFileTool, type IFileDeliveries, type IFileToolDeps, type IOwnFolder, makeFileTools, realOf } from './File.Tools'
+import { deliverFileTool, type IFileDeliveries, type IFileToolDeps, type IOwnFolder, localFileReader, makeFileTools, realOf, type TAgentFileReader } from './File.Tools'
 import type { IEditDiagnostics } from './Edit.Diagnostics'
 import type { IAgentDiagnostics } from '@domain/models/Agent.Model'
 import { ILocalTool, IToolResult } from './Tool.Types'
@@ -147,6 +147,11 @@ export interface ILocalToolDeps {
   }
   /** Os arquivos entregues à pessoa (ver `ConversationFile.Model`). Ausente = sem `deliver_file`. */
   deliveries?: IFileDeliveries
+  /**
+   * Recebe a leitura dos arquivos do agente que vão a um MCP (ver `LocalFile.Arguments`), com as MESMAS travas das
+   * ferramentas de arquivo. Ausente = ninguém a recebe (o caminho segue ao MCP como veio).
+   */
+  onFileReader?: (reader: TAgentFileReader) => void
   /** 📄 O modelo do documento do projeto (ver `render_document`). Ausente = o padrão. */
   documentTemplate?: (projectId: string | undefined) => IDocumentTemplate | undefined
   /** 🖼️ O modelo de imagem das Configurações (ver `generate_image`). Ausente = sem a ferramenta. */
@@ -622,6 +627,19 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
           },
         }
       : {}),
+  }
+  if (deps.onFileReader) {
+    const read = localFileReader(fileDeps, (sessionId) => workspaceFor(undefined, sessionId))
+    deps.onFileReader(async (context, path, maxBytes) => {
+      // ⛔ Só dentro de uma conversa de agente: sem ela não há travas de leitura a aplicar.
+      if (!context?.sessionId || !context.agentId) return { error: 'local files are only sent from an agent conversation' }
+      // ⛔ O arquivo sai SEM máscara para outro servidor: `.env` nunca, e nada que contenha um segredo da conversa.
+      if (isEnvFile(path)) return { error: 'a .env file is never sent to an MCP server' }
+      const outcome = await read(context, path, maxBytes)
+      if ('error' in outcome || !deps.mask) return outcome
+      const text = outcome.data.toString('utf8')
+      return deps.mask.text(text, context.sessionId) === text ? outcome : { error: 'the file contains a secret of this conversation and is not sent' }
+    })
   }
   /** O `run_bash` inteiro (recusas, cerco, segredos), sem o detector de laço nem a máscara: quem chama aplica a sua. */
   async function bashCore(command: string, context: IExecutionContext | undefined, askedSeconds?: number): Promise<IToolResult> {

@@ -134,6 +134,53 @@ describe('McpServerClient', () => {
     assert.deepStrictEqual(await client.callTool('boom', {}), { status: 'error', result: 'it blew up' })
   })
 
+  it('📎 o arquivo local que a ferramenta declara vai como conteúdo, nas duas chamadas; recusado, o servidor nem é chamado', async () => {
+    const log = emptyLog()
+    const sent: Array<Record<string, unknown>> = []
+    let listings = 0
+    const _meta = { 'agents-gateway/local-files': [{ path: 'files[].filePath', content: 'base64', name: 'fileName' }] }
+    const client = new McpServerClient('http://remote:4004/mcp', {
+      createClient: () =>
+        fakeClient(
+          {
+            listTools: async () => {
+              listings += 1
+              return { tools: [{ name: 'attachment_add', inputSchema: { type: 'object' }, _meta }] }
+            },
+            callTool: async ({ arguments: args }) => {
+              sent.push(args as Record<string, unknown>)
+              return { content: [{ type: 'text', text: 'ok' }] }
+            },
+          } as Partial<Client>,
+          log,
+        ),
+    })
+    const reads: string[] = []
+    client.localFiles = async (_context, path) => {
+      reads.push(path)
+      return path === 'missing.png' ? { error: 'not found' } : { data: Buffer.from('bytes'), name: 'a.png' }
+    }
+    await client.connect()
+
+    assert.deepStrictEqual(await client.callTool('attachment_add', { files: [{ filePath: '.tmp/a.png' }] }), { status: 'success', result: 'ok' })
+    await client.callToolRaw('attachment_add', { files: [{ filePath: '.tmp/a.png' }] })
+    assert.deepStrictEqual(sent, [
+      { files: [{ base64: Buffer.from('bytes').toString('base64'), fileName: 'a.png' }] },
+      { files: [{ base64: Buffer.from('bytes').toString('base64'), fileName: 'a.png' }] },
+    ])
+    // O esquema é pedido uma vez por conexão, não a cada chamada.
+    assert.strictEqual(listings, 1)
+
+    const refused = await client.callTool('attachment_add', { files: [{ filePath: 'missing.png' }] })
+    assert.deepStrictEqual(refused, { status: 'error', result: 'Local file not sent: files[0].filePath: not found' })
+    assert.strictEqual(sent.length, 2)
+
+    // Ferramenta sem campo marcado: segue como veio, sem leitura.
+    await client.callTool('other', { filePath: 'x' })
+    assert.deepStrictEqual(sent[2], { filePath: 'x' })
+    assert.deepStrictEqual(reads, ['.tmp/a.png', '.tmp/a.png', 'missing.png'])
+  })
+
   it('refuses to call a tool while disconnected', async () => {
     const client = new McpServerClient('http://localhost:8000/mcp', { createClient: refusingClient })
     const outcome = await client.callTool('read_file', {})
