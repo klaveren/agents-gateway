@@ -527,6 +527,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       for (name, value) in HTTPCookie.requestHeaderFields(with: mine) { request.setValue(value, forHTTPHeaderField: name) }
       request.setValue("web", forHTTPHeaderField: "X-Gateway-Client")
       request.setValue("application/json", forHTTPHeaderField: "Accept")
+      // ⛔ ESCRITA: o gateway só aceita mudança vinda do cookie com a prova de navegador (ver `Session.Cookie`): a origem é a
+      // do próprio servidor e o `X-CSRF` devolve o cookie de CSRF dele (o `gw_csrf_<porta>`, que só quem tem a sessão
+      // tem). É o que a tela daquele servidor faria; o app só aceita este pedido de uma página de servidor da lista.
+      if method != "GET" {
+        let port = Self.port(base)
+        let origin = "\(base.scheme ?? "http")://\(base.host ?? "")\(base.port.map { ":\($0)" } ?? "")"
+        request.setValue(origin, forHTTPHeaderField: "Origin")
+        request.setValue("\(origin)/", forHTTPHeaderField: "Referer")
+        request.setValue("same-origin", forHTTPHeaderField: "Sec-Fetch-Site")
+        request.setValue("cors", forHTTPHeaderField: "Sec-Fetch-Mode")
+        // O nome leva a porta em que o gateway escuta: atrás de um proxy ela difere da do endereço, então vale o único que houver.
+        let csrfCookies = mine.filter { $0.name.hasPrefix("gw_csrf_") }
+        if let csrf = (csrfCookies.first(where: { $0.name == "gw_csrf_\(port)" }) ?? (csrfCookies.count == 1 ? csrfCookies.first : nil))?.value {
+          request.setValue(csrf, forHTTPHeaderField: "X-CSRF")
+        }
+      }
       if let payload, method != "GET" {
         request.httpBody = payload
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
