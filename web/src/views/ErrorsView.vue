@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { computed, onMounted, ref, watch } from 'vue'
-  import { api } from '@/lib/api'
+  import ServerSelect from '@/components/ServerSelect.vue'
+  import { useReportServer } from '@/composables/useReportServer'
+  import { reportRead } from '@/lib/reportRead'
   import ListPager from '@/components/ListPager.vue'
   import { usePaged } from '@/composables/usePaged'
   import PeriodPicker from '@/components/PeriodPicker.vue'
@@ -44,6 +46,10 @@
   const kindOf = (kind: TKind) => KINDS.find((item) => item.kind === kind)!
 
   const agents = useAgentsStore()
+  const { serverId, choose } = useReportServer()
+  /** Os agentes do outro servidor (os ids do relatório são de lá). */
+  const remoteAgents = ref<Array<{ id: string; name: string }>>([])
+  const agentOptions = computed(() => (serverId.value ? remoteAgents.value : agents.list))
   const days = ref(7)
   const agentId = ref('')
   const tool = ref('')
@@ -62,7 +68,7 @@
   /** A chave da linha é a posição dela na lista INTEIRA: virar a página não troca a linha aberta pela vizinha. */
   const rows = computed(() => (log.value?.items ?? []).map((item, index) => ({ item, key: rowKey(item, index) })))
   const errorPage = usePaged(rows)
-  const agentName = (id: string) => (id ? (agents.byId.get(id)?.name ?? id) : 'sem agente')
+  const agentName = (id: string) => (id ? ((serverId.value ? remoteAgents.value.find((agent) => agent.id === id) : agents.byId.get(id))?.name ?? id) : 'sem agente')
   const ORIGINS = { ui: 'tela', api: 'API', hook: 'hook', schedule: 'agendamento' }
 
   async function load() {
@@ -70,8 +76,11 @@
     loading.value = true
     error.value = ''
     try {
-      const result = await api<IErrorLog>('/errors', {
-        query: { days: days.value, ...(agentId.value ? { agentId: agentId.value } : {}), ...(tool.value ? { tool: tool.value } : {}), ...(kind.value ? { kind: kind.value } : {}) },
+      const result = await reportRead<IErrorLog>(serverId.value, '/errors', {
+        days: days.value,
+        ...(agentId.value ? { agentId: agentId.value } : {}),
+        ...(tool.value ? { tool: tool.value } : {}),
+        ...(kind.value ? { kind: kind.value } : {}),
       })
       // ⛔ Resposta velha (filtro trocado no meio) não sobrescreve a nova.
       if (mine !== seq) return
@@ -86,7 +95,22 @@
   }
 
   watch([days, agentId, tool, kind], () => void load())
+  // Outro servidor: os filtros de lá são outros (agente, ferramenta); volta ao recorte limpo e lê.
+  watch(serverId, async (id) => {
+    agentId.value = ''
+    tool.value = ''
+    knownTools.value = []
+    log.value = undefined
+    remoteAgents.value = []
+    void load()
+    if (id) remoteAgents.value = await reportRead<Array<{ id: string; name: string }>>(id, '/agents').catch(() => [])
+  })
   onMounted(() => {
+    if (serverId.value)
+      void reportRead<Array<{ id: string; name: string }>>(serverId.value, '/agents').then(
+        (list) => (remoteAgents.value = list),
+        () => undefined,
+      )
     void agents.ensure().catch(() => undefined)
     void load()
   })
@@ -130,13 +154,14 @@
     <div class="mx-auto flex max-w-5xl flex-col gap-4">
       <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 class="text-xl font-semibold">Erros</h1>
+        <ServerSelect :model-value="serverId" @update:model-value="choose" />
         <PeriodPicker v-model="days" />
       </header>
 
       <div class="flex flex-wrap gap-2 text-sm">
         <select v-model="agentId" class="h-9 rounded-full bg-zinc-900 px-3 text-zinc-200 ring-1 ring-zinc-800" aria-label="Agente">
           <option value="">Todos os agentes</option>
-          <option v-for="agent in agents.list" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+          <option v-for="agent in agentOptions" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
         </select>
         <select v-model="tool" class="h-9 rounded-full bg-zinc-900 px-3 text-zinc-200 ring-1 ring-zinc-800" aria-label="Ferramenta">
           <option value="">Todas as ferramentas</option>
@@ -193,7 +218,12 @@
               <span class="text-zinc-300">{{ agentName(item.agentId) }}</span>
               <span v-if="item.kind === 'refused'" class="font-mono text-sky-300" data-test="status">{{ item.status }}{{ item.code ? ` ${item.code}` : '' }}</span>
               <span v-if="item.origin" class="text-zinc-500">{{ ORIGINS[item.origin] }}</span>
-              <RouterLink v-if="item.conversationId" :to="`/c/${item.conversationId}`" class="min-w-0 truncate text-emerald-300 underline-offset-2 hover:underline" data-test="conversation-link">
+              <RouterLink
+                v-if="item.conversationId"
+                :to="`/c/${item.conversationId}`"
+                class="min-w-0 truncate text-emerald-300 underline-offset-2 hover:underline"
+                data-test="conversation-link"
+              >
                 {{ item.title || item.conversationId }}
               </RouterLink>
               <span v-if="item.turn !== undefined" class="text-zinc-500">turno {{ item.turn }}</span>

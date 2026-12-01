@@ -4,6 +4,8 @@
   import { useRoute, useRouter } from 'vue-router'
   import UsageSummaryView from '@/components/UsageSummaryView.vue'
   import UsageTiles from '@/components/UsageTiles.vue'
+  import ServerSelect from '@/components/ServerSelect.vue'
+  import { useReportServer } from '@/composables/useReportServer'
   import UsageCapBar from '@/components/UsageCapBar.vue'
   import ListPager from '@/components/ListPager.vue'
   import { usePaged } from '@/composables/usePaged'
@@ -24,14 +26,16 @@
   const usage = useUsageStore()
   const projects = useProjectsStore()
 
+  const { serverId, choose } = useReportServer()
+
   const PERIODS = [7, 30, 90]
   const days = ref(30)
   /**
    * O projeto do recorte (`?project=`, na URL para o link levar junto). Ausente = todos. ⚖️ A lite NÃO recorta: o seletor só
    * mostra o projeto dela, e a conversa de quem não é membro dele (sem projeto) também conta.
    */
-  const selectedProject = computed(() => (!lite.value && typeof route.query.project === 'string' && route.query.project ? route.query.project : undefined))
-  const shownProject = computed(() => (lite.value ? projects.current : selectedProject.value))
+  const selectedProject = computed(() => (!lite.value && !serverId.value && typeof route.query.project === 'string' && route.query.project ? route.query.project : undefined))
+  const shownProject = computed(() => (serverId.value ? undefined : lite.value ? projects.current : selectedProject.value))
   const tab = computed(() => (auth.isAdmin && (route.query.tab === 'all' || route.query.tab === 'users' || route.query.tab === 'keys') ? route.query.tab : 'mine'))
   const selectedUser = computed(() => (typeof route.query.user === 'string' ? route.query.user : undefined))
 
@@ -57,10 +61,18 @@
 
   function load() {
     if (!auth.signedIn) return usage.reset()
-    return usage.load({ tab: tab.value, days: days.value, user: selectedUser.value, key: metaKey.value, value: selectedValue.value, project: selectedProject.value })
+    return usage.load({
+      tab: tab.value,
+      days: days.value,
+      user: selectedUser.value,
+      key: metaKey.value,
+      value: selectedValue.value,
+      project: selectedProject.value,
+      server: serverId.value,
+    })
   }
 
-  watch([days, tab, selectedUser, metaKey, selectedValue, selectedProject, () => auth.signedIn], () => void load(), { immediate: true })
+  watch([days, tab, selectedUser, metaKey, selectedValue, selectedProject, serverId, () => auth.signedIn], () => void load(), { immediate: true })
   // A lista do seletor: os projetos que a pessoa pode usar (o admin, todos).
   watch(
     () => auth.signedIn,
@@ -114,9 +126,11 @@
             Por chave
           </button>
         </div>
+        <span class="flex-1" />
+        <ServerSelect :model-value="serverId" @update:model-value="choose" />
         <select
-          v-if="projects.list.length > 1 || shownProject"
-          class="ml-auto h-9 rounded-full bg-zinc-900 px-3 text-sm text-zinc-200 ring-1 ring-zinc-800"
+          v-if="!serverId && (projects.list.length > 1 || shownProject)"
+          class="h-9 rounded-full bg-zinc-900 px-3 text-sm text-zinc-200 ring-1 ring-zinc-800"
           aria-label="Projeto"
           :disabled="lite"
           :value="shownProject ?? ''"
@@ -125,12 +139,7 @@
           <option value="">Todos os projetos</option>
           <option v-for="project in projects.list" :key="project.id" :value="project.id">{{ project.name }}</option>
         </select>
-        <div
-          class="flex shrink-0 gap-1 rounded-full bg-zinc-900 p-1 text-sm whitespace-nowrap"
-          :class="projects.list.length > 1 || shownProject ? '' : 'ml-auto'"
-          role="group"
-          aria-label="Período"
-        >
+        <div class="flex shrink-0 gap-1 rounded-full bg-zinc-900 p-1 text-sm whitespace-nowrap" role="group" aria-label="Período">
           <button
             v-for="period in PERIODS"
             :key="period"
@@ -143,7 +152,7 @@
         </div>
       </header>
 
-      <UsageCapBar />
+      <UsageCapBar v-if="!serverId" />
       <p v-if="error" class="text-sm text-rose-300">{{ error }}</p>
       <p v-if="loading && !mine && !all && !users && !detail && !groups && !valueDetail" class="text-sm text-zinc-500">Carregando…</p>
 

@@ -2,7 +2,9 @@
   import { computed, onMounted, ref, watch } from 'vue'
   import ListPager from '@/components/ListPager.vue'
   import PeriodPicker from '@/components/PeriodPicker.vue'
-  import { api } from '@/lib/api'
+  import ServerSelect from '@/components/ServerSelect.vue'
+  import { useReportServer } from '@/composables/useReportServer'
+  import { reportRead } from '@/lib/reportRead'
   import { fullTime } from '@/lib/format'
 
   /**
@@ -76,6 +78,7 @@
       .filter(Boolean)
       .join(' · ')
 
+  const { serverId, choose } = useReportServer()
   const days = ref(7)
   const actor = ref('')
   const action = ref('')
@@ -100,12 +103,14 @@
       if (actor.value.trim()) query.actor = actor.value.trim()
       if (action.value.trim()) query.action = action.value.trim()
       if (failed.value) query.failed = '1'
-      const result = await api<{ events: IAuditEvent[]; total?: number }>('/audit', { query })
+      const result = await reportRead<{ events: IAuditEvent[]; total?: number }>(serverId.value, '/audit', query)
       events.value = result.events
       total.value = result.total ?? result.events.length
-      scroller.value?.scrollTo({ top: 0 })
+      scroller.value?.scrollTo?.({ top: 0 })
     } catch (caught) {
       error.value = caught instanceof Error ? caught.message : String(caught)
+      events.value = []
+      total.value = 0
     } finally {
       loading.value = false
     }
@@ -119,7 +124,7 @@
 
   onMounted(() => void load())
   watch(page, () => void load())
-  watch([days, failed], () => restart())
+  watch([days, failed, serverId], () => restart())
 </script>
 
 <template>
@@ -127,6 +132,7 @@
     <div class="mx-auto flex max-w-5xl flex-col gap-4">
       <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 class="text-xl font-semibold">Logs da API</h1>
+        <ServerSelect :model-value="serverId" @update:model-value="choose" />
         <PeriodPicker v-model="days" />
       </header>
       <p class="text-xs text-zinc-500">Cada ação que mudou algo: quem, o quê, quando, de onde e como terminou. Senhas, chaves e o texto das conversas não entram aqui.</p>
@@ -134,7 +140,10 @@
       <form class="flex flex-wrap items-center gap-2 text-sm" @submit.prevent="restart()">
         <input v-model="actor" class="h-9 rounded-full bg-zinc-900 px-3 text-zinc-200 ring-1 ring-zinc-800" placeholder="Pessoa (e-mail)" aria-label="Pessoa" />
         <input v-model="action" class="h-9 rounded-full bg-zinc-900 px-3 text-zinc-200 ring-1 ring-zinc-800" placeholder="Ação (agents, login…)" aria-label="Ação" />
-        <label class="flex items-center gap-2 text-zinc-300"><input v-model="failed" type="checkbox" class="accent-emerald-500" /> Só recusadas ou com falha</label>
+        <label class="flex items-center gap-2 text-zinc-300">
+          <input v-model="failed" type="checkbox" class="accent-emerald-500" />
+          Só recusadas ou com falha
+        </label>
         <button type="submit" class="btn btn-secondary">Filtrar</button>
       </form>
 
@@ -145,7 +154,9 @@
       <ul v-else class="flex flex-col gap-2">
         <li v-for="event in events" :key="event.id" class="rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span class="rounded-full border px-2 py-0.5 font-mono" :class="event.status >= 400 ? 'border-rose-500/40 text-rose-300' : 'border-success-500/40 text-success-300'">{{ event.status }}</span>
+            <span class="rounded-full border px-2 py-0.5 font-mono" :class="event.status >= 400 ? 'border-rose-500/40 text-rose-300' : 'border-success-500/40 text-success-300'">
+              {{ event.status }}
+            </span>
             <span class="text-zinc-400">{{ fullTime(event.at) }}</span>
             <span class="font-medium text-zinc-200">{{ label(event) }}</span>
             <span v-if="target(event)" class="min-w-0 truncate font-mono text-zinc-400">{{ target(event) }}</span>
