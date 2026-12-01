@@ -1,0 +1,35 @@
+import assert from 'node:assert'
+import { describe, it } from 'node:test'
+import { notifyTool, type INotifyDesk } from './Notify.Tool'
+
+const context = { sessionId: 's1', agentId: 'zeus' } as never
+
+describe('notify: resolve', () => {
+  it('resolve chama o balcão com o agente e a conversa da própria ferramenta; o envio segue igual', async () => {
+    const calls: unknown[] = []
+    const desk: INotifyDesk = {
+      send: async (input) => (calls.push(['send', input.to]), ['Ana']),
+      resolve: (input) => (calls.push(['resolve', input]), { resolved: true, id: input.messageId }),
+    }
+    const tool = notifyTool(desk)
+    const done = await tool.execute({ resolve: ' m_1 ', note: 'Feito' }, context)
+    assert.strictEqual(done.status, 'success')
+    assert.deepStrictEqual(calls[0], ['resolve', { sessionId: 's1', agentId: 'zeus', messageId: 'm_1', note: 'Feito' }])
+    assert.strictEqual((await tool.execute({ to: 'owner', message: 'oi' }, context)).status, 'success')
+    assert.deepStrictEqual(calls[1], ['send', 'owner'])
+    assert.match(tool.description, /never resolve without having done it/)
+  })
+
+  it('a recusa do serviço volta como erro para o agente; sem to/message e sem resolve, também', async () => {
+    const tool = notifyTool({
+      send: async () => [],
+      resolve: () => {
+        throw new Error('m_9 is not a request of yours')
+      },
+    })
+    const refused = await tool.execute({ resolve: 'm_9' }, context)
+    assert.strictEqual(refused.status, 'error')
+    assert.match(String(refused.result), /not a request of yours/)
+    assert.strictEqual((await tool.execute({}, context)).status, 'error')
+  })
+})

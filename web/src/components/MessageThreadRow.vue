@@ -68,6 +68,7 @@
     data-testid="thread-row"
   >
     <template #title-extra>
+      <span v-if="thread.requestId && resolved" class="badge badge-ok" data-test="thread-resolved">Resolvido</span>
       <span v-if="speaking" class="badge badge-ok" title="Lendo em voz alta agora" data-test="thread-speaking">🔊 lendo</span>
       <span v-if="thread.origin" class="badge badge-info" :title="thread.origin.url" data-test="thread-origin">{{ thread.origin.projectId }} · servidor</span>
     </template>

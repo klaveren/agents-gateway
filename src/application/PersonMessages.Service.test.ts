@@ -208,7 +208,7 @@ describe('Mensagens: um pedido por vez', () => {
     const reply = service.reply('u_ana', 'gw_alfa', 'Pode', 'Ana', first.id)
     assert.strictEqual(
       reply.input,
-      `[Resposta de Ana pela caixa de Mensagens a "Subir?" (pedido ${first.id})]\nResponda a ESTE pedido com notify usando replyTo: "${first.id}".\n\nPode`,
+      `[Resposta de Ana pela caixa de Mensagens a "Subir?" (pedido ${first.id})]\nResponda a ESTE pedido com notify usando replyTo: "${first.id}".\n\nPode\n\n[Quando terminar o que esta resposta pede, marque o pedido ${first.id} como resolvido com notify resolve.]`,
     )
     assert.strictEqual(reply.requestId, first.id)
     const mine = service.thread('u_ana', 'gw_alfa')
@@ -389,5 +389,107 @@ describe('Mensagens: cada resposta volta ao pedido certo', () => {
     assert.deepStrictEqual([mine?.from, mine?.files], ['person', [{ name: 'log.txt', mimeType: 'text/plain', size: 12 }]])
     assert.deepStrictEqual(service.thread('u_bia', service.thread('u_bia', 'gw_alfa')[0].id).at(-1)?.files?.[0].name, 'log.txt')
     assert.throws(() => service.reply('u_ana', first.id, '  ', 'Ana'), /message is required/, 'sem texto e sem anexo, não')
+  })
+})
+
+describe('Mensagens: resolver pelo agente e responder e resolver', () => {
+  const request = (service: PersonMessagesService, title: string, agentId = 'zeus') =>
+    service.send({ sessionId: 'gw_alfa', agentId, to: 'admins', title, body: title, level: 'attention' })
+  const item = (service: PersonMessagesService, recipient: string, index = 0) => service.thread(recipient, 'gw_alfa').filter((message) => message.status)[index]
+
+  it('o agente resolve o próprio pedido: todas as cópias, com quem e quando, e o item vai para as arquivadas', async () => {
+    const { service, events } = build()
+    await request(service, 'Subir?')
+    const asked = item(service, 'u_ana')
+    const done = service.resolveByAgent({ sessionId: 'gw_alfa', agentId: 'zeus', messageId: asked.id, note: 'Subi.' })
+    assert.deepStrictEqual(done, { resolved: true, id: asked.id })
+    for (const who of ['u_ana', 'u_bia']) {
+      const copy = item(service, who)
+      assert.deepStrictEqual([copy.status, copy.resolvedBy, copy.resolvedAt instanceof Date], ['resolved', 'agent', true])
+      assert.strictEqual(service.threads(who).length, 0, 'saiu da caixa')
+      assert.strictEqual(service.threads(who, true).length, 1, 'foi para as arquivadas')
+      assert.strictEqual(
+        service.thread(who, copy.id).some((message) => message.body === 'Subi.'),
+        true,
+        'a nota entrou no item',
+      )
+    }
+    assert.strictEqual(
+      events.some((event) => event.type === 'message.created' && event.recipientId === 'u_bia'),
+      true,
+    )
+    // De novo: nada a fazer.
+    assert.strictEqual(service.resolveByAgent({ sessionId: 'gw_alfa', agentId: 'zeus', messageId: asked.id }).resolved, false)
+    // Desarquivar devolve; reabrir também.
+    service.setArchived('u_ana', asked.id, false)
+    assert.strictEqual(service.threads('u_ana').length, 1)
+  })
+
+  it('pedido de outro agente, mensagem da pessoa, aviso info e id inexistente são recusados', async () => {
+    const { service } = build()
+    await request(service, 'Do Zeus')
+    await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', body: 'só aviso' })
+    service.reply('u_ana', 'gw_alfa', 'ok', 'Ana', item(service, 'u_ana').id)
+    const [asked] = service.thread('u_ana', 'gw_alfa')
+    const person = service.thread('u_ana', 'gw_alfa').find((message) => message.from === 'person')!
+    const info = service.thread('u_ana', 'gw_alfa').find((message) => message.level === 'info' && message.from === 'agent')!
+    const refused =
+      (messageId: string, agentId = 'zeus') =>
+      () =>
+        service.resolveByAgent({ sessionId: 'gw_alfa', agentId, messageId })
+    assert.throws(refused(asked.id, 'hera'), (error: unknown) => error instanceof PersonMessageError && error.field === 'resolve')
+    assert.throws(refused(person.id), PersonMessageError)
+    assert.throws(refused(info.id), PersonMessageError)
+    assert.throws(refused('m_nao_existe'), PersonMessageError)
+    assert.strictEqual(item(service, 'u_ana').status, 'answered', 'nada mudou')
+  })
+
+  it('o texto da resposta termina com a linha do gateway só em pedido não resolvido', async () => {
+    const { service } = build()
+    await request(service, 'Subir?')
+    const asked = item(service, 'u_ana')
+    const reply = service.reply('u_ana', 'gw_alfa', 'Pode', 'Ana', asked.id)
+    assert.ok(reply.input.endsWith(`[Quando terminar o que esta resposta pede, marque o pedido ${asked.id} como resolvido com notify resolve.]`))
+    // Pedido que ela já deu por resolvido: sem a linha (nada a marcar).
+    const closed = service.reply('u_ana', 'gw_alfa', 'Pode, resolvido', 'Ana', asked.id, undefined, true)
+    assert.strictEqual(closed.input.includes('marque o pedido'), false)
+    // Sem pedido (aviso da conversa): sem a linha.
+    await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', body: 'aviso' })
+    assert.strictEqual(service.reply('u_ana', 'gw_alfa', 'ok', 'Ana').input.includes('marque o pedido'), false)
+  })
+
+  it('responder e resolver: a resposta entra no fio, o pedido fica resolvido pela pessoa e o item é arquivado; sem pedido, 422', async () => {
+    const { service } = build()
+    await request(service, 'Subir?')
+    const asked = item(service, 'u_ana')
+    const reply = service.reply('u_ana', asked.id, 'Pode, feito', 'Ana', undefined, undefined, true)
+    assert.strictEqual(reply.requestId, asked.id)
+    const mine = item(service, 'u_ana')
+    assert.deepStrictEqual([mine.status, mine.resolvedBy], ['resolved', 'person'])
+    assert.strictEqual(
+      service.thread('u_ana', asked.id).some((message) => message.from === 'person' && message.body === 'Pode, feito'),
+      true,
+    )
+    assert.strictEqual(service.threads('u_ana', true).length, 1)
+    assert.strictEqual(item(service, 'u_bia').status, 'pending', 'o outro admin tem a cópia dele')
+    await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', body: 'aviso' })
+    assert.throws(
+      () => service.reply('u_ana', 'gw_alfa', 'x', 'Ana', undefined, undefined, true),
+      (error: unknown) => error instanceof PersonMessageError && error.field === 'resolve',
+    )
+  })
+
+  it('auto-arquivar: resolver pela pessoa também arquiva; mensagem nova do agente no item o reabre; reabrir devolve à caixa', async () => {
+    const { service } = build()
+    await request(service, 'Subir?')
+    const asked = item(service, 'u_ana')
+    service.setStatus('u_ana', asked.id, asked.id, 'resolved')
+    assert.strictEqual(service.threads('u_ana').length, 0)
+    service.mirror('gw_alfa', 'zeus', 'Mais uma coisa', 'info', asked.id)
+    assert.strictEqual(service.threads('u_ana').length, 1, 'mensagem nova reabre o item')
+    service.setStatus('u_ana', asked.id, asked.id, 'resolved')
+    service.setStatus('u_ana', asked.id, asked.id, 'pending')
+    assert.strictEqual(service.threads('u_ana').length, 1)
+    assert.strictEqual(service.pending('u_ana'), 1)
   })
 })

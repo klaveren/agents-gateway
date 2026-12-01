@@ -27,3 +27,12 @@ export function replyToOf(body: unknown): string | undefined {
   }
   return typeof raw === 'string' && raw ? raw : undefined
 }
+
+/** O `resolve` do corpo de uma resposta ("Responder e resolver"): ausente = não; o que não é booleano é 422. */
+export function resolveOf(body: unknown): boolean {
+  const raw = (body as { resolve?: unknown } | undefined)?.resolve
+  if (raw !== undefined && raw !== null && typeof raw !== 'boolean') {
+    throw new HttpError(422, 'validation_error', 'resolve must be true or false', [{ field: 'resolve', message: 'must be true or false' }])
+  }
+  return raw === true
+}

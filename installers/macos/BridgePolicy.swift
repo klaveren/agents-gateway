@@ -106,7 +106,7 @@ enum BridgePolicy {
     ("/v1/permission-requests/\(id)/approve", ["note": "string"]),
     ("/v1/permission-requests/\(id)/reject", ["note": "string"]),
     ("/v1/messages/\(id)/read", [:]),
-    ("/v1/messages/\(id)/reply", ["message": "string", "replyTo": "string"]),
+    ("/v1/messages/\(id)/reply", ["message": "string", "replyTo": "string", "resolve": "bool"]),
     ("/v1/messages/\(id)/archive", ["archived": "bool"]),
     ("/v1/messages/\(id)/\(id)/status", ["status": "string"]),
   ]

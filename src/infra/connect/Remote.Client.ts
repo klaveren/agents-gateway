@@ -90,8 +90,8 @@ export class RemoteClient implements IRemoteCatalog {
     return this.call('PUT', `/messages/${encodeURIComponent(key)}/${encodeURIComponent(messageId)}/status`, MESSAGES_TIMEOUT_MS, { status })
   }
 
-  replyMessage(key: string, message: string, replyTo?: string): Promise<{ queued: boolean }> {
-    return this.call('POST', `/messages/${encodeURIComponent(key)}/reply`, TIMEOUT_MS, { message, ...(replyTo ? { replyTo } : {}) })
+  replyMessage(key: string, message: string, replyTo?: string, resolve?: boolean): Promise<{ queued: boolean }> {
+    return this.call('POST', `/messages/${encodeURIComponent(key)}/reply`, TIMEOUT_MS, { message, ...(replyTo ? { replyTo } : {}), ...(resolve ? { resolve: true } : {}) })
   }
 
   async events(handlers: ((version: number) => void) | IRemoteEventHandlers, signal: AbortSignal): Promise<void> {

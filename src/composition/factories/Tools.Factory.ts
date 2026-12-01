@@ -118,7 +118,7 @@ export function makeTools(): ITools {
             panels: panelStore(),
             deliveries: deliveryStore(),
             // 💬 O agente escreve para as pessoas (o turno em curso marca o ponto do contexto).
-            messages: { send: (input) => makePersonMessages().send(input), turnOf: panelStore().turnOf },
+            messages: { send: (input) => makePersonMessages().send(input), resolve: (input) => makePersonMessages().resolveByAgent(input), turnOf: panelStore().turnOf },
             // 📄 O modelo dos documentos do projeto da conversa: sem organização própria, o nome do projeto.
             documentTemplate: (projectId) => {
               if (!projectId) return undefined

@@ -191,6 +191,7 @@ describe('projeto conectado: as mensagens (/connect/:projectId/messages)', () =>
     const item = ((await origin('')).body.result.threads as TThread[])[0]
     assert.strictEqual((await origin(`/${item.id}/reply`, { method: 'POST', body: { message: '  ' } })).status, 422)
     assert.strictEqual((await origin(`/${item.id}/reply`, { method: 'POST', body: { message: 'oi', replyTo: 'm_inexistente' } })).status, 422)
+    assert.strictEqual((await origin(`/${item.id}/reply`, { method: 'POST', body: { message: 'oi', resolve: 'sim' } })).status, 422)
     const sent = await origin(`/${item.id}/reply`, { method: 'POST', body: { message: 'Pode seguir' } })
     assert.strictEqual(sent.status, 202, JSON.stringify(sent.body))
     const thread = (await origin(`/${item.id}`)).body.result.messages as TMessage[]

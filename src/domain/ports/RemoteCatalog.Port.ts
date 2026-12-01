@@ -88,7 +88,7 @@ export interface IRemoteMessages {
   readMessage(key: string): Promise<{ unread: number }>
   archiveMessage(key: string, archived: boolean): Promise<{ unread: number }>
   setMessageStatus(key: string, messageId: string, status: Exclude<TPersonMessageStatus, 'answered'>): Promise<{ status: string; pending: number }>
-  replyMessage(key: string, message: string, replyTo?: string): Promise<{ queued: boolean }>
+  replyMessage(key: string, message: string, replyTo?: string, resolve?: boolean): Promise<{ queued: boolean }>
 }
 
 /** 🔌 A origem de um projeto conectado (as rotas `/connect/<projeto>/*` de outro gateway). */

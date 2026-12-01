@@ -34,6 +34,9 @@ export interface IPersonMessage {
   /** Só no pedido (`attention`/`urgent`): pendente, respondido ou resolvido. */
   status?: 'pending' | 'answered' | 'resolved'
   answeredAt?: string
+  /** Quem deu o pedido por resolvido (o agente ou a pessoa) e quando. */
+  resolvedBy?: 'agent' | 'person'
+  resolvedAt?: string
   /** Na resposta da pessoa: o id do pedido a que ela respondeu. */
   replyTo?: string
   /** 📎 Na resposta da pessoa: os anexos que foram com ela (o nome, o tipo e o tamanho). */
@@ -259,8 +262,8 @@ export const useMessagesStore = defineStore('messages', () => {
     outbox.value = outbox.value.filter((item) => item.id !== id)
   }
 
-  /** Responde pela caixa; com `replyTo`, é a resposta a UM pedido (que vira respondido). 📎 `files` vão junto, para o turno. */
-  async function reply(key: string, message: string, replyTo?: string, files: IOutgoingFile[] = []): Promise<{ queued: boolean }> {
+  /** Responde pela caixa; com `replyTo`, é a resposta a UM pedido (que vira respondido; com `resolve`, resolvido: "Responder e resolver"). 📎 `files` vão junto, para o turno. */
+  async function reply(key: string, message: string, replyTo?: string, files: IOutgoingFile[] = [], resolve = false): Promise<{ queued: boolean }> {
     // A que falhou antes no mesmo item sai: a pessoa está mandando de novo.
     const item: IOutgoingReply = {
       id: `local-${++outgoingSeq}`,
@@ -274,12 +277,16 @@ export const useMessagesStore = defineStore('messages', () => {
     outbox.value = [...outbox.value.filter((other) => other.key !== key || other.state !== 'failed'), item]
     let result: { queued: boolean }
     const origin = splitRemoteKey(key)
-    const body = { message, ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}) }
+    const body = { message, ...(replyTo ? { replyTo } : {}), ...(files.length ? { files } : {}), ...(resolve ? { resolve: true } : {}) }
     try {
       // ⛔ A ponte do app só leva `{message, replyTo?}`: anexo se manda na tela do servidor de origem.
       if (origin.serverId && files.length) throw new ApiError(0, 'own_screen', 'Anexos só vão pela tela do servidor de origem: abra lá para responder.')
       result = origin.serverId
-        ? await remoteWrite<{ queued: boolean }>(origin.serverId, 'POST', `/messages/${encodeURIComponent(origin.id)}/reply`, { message, ...(replyTo ? { replyTo } : {}) })
+        ? await remoteWrite<{ queued: boolean }>(origin.serverId, 'POST', `/messages/${encodeURIComponent(origin.id)}/reply`, {
+            message,
+            ...(replyTo ? { replyTo } : {}),
+            ...(resolve ? { resolve: true } : {}),
+          })
         : await api<{ queued: boolean }>(`/messages/${encodeURIComponent(key)}/reply`, { method: 'POST', body })
     } catch (failure) {
       patchOutgoing(item.id, { state: 'failed', error: failure instanceof Error ? failure.message : String(failure) })
@@ -311,7 +318,15 @@ export const useMessagesStore = defineStore('messages', () => {
       open.value = {
         ...open.value,
         messages: open.value.messages.map((message) =>
-          message.id === messageId ? { ...message, status: result.status, ...(result.status === 'pending' ? { answeredAt: undefined } : {}) } : message,
+          message.id === messageId
+            ? {
+                ...message,
+                status: result.status,
+                ...(result.status === 'pending'
+                  ? { answeredAt: undefined, resolvedBy: undefined, resolvedAt: undefined }
+                  : { resolvedBy: 'person' as const, resolvedAt: new Date().toISOString() }),
+              }
+            : message,
         ),
       }
     }
