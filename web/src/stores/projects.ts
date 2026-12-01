@@ -86,20 +86,32 @@ export const useProjectsStore = defineStore('projects', () => {
     writeLocal(CURRENT_KEY, id ?? null)
   }
 
+  /**
+   * 🗂️ O recorte com que a caixa de entrada foi lida por último (projeto e papel). ⚖️ Qualquer caminho que mude o projeto
+   * atual — o seletor, o `?project=` do menu do app, o guardado que sumiu, a lista de projetos que chegou depois da de
+   * conversas — relê a lista: antes só o seletor relia, e a lista de outro projeto ficava na tela (e escolher o projeto
+   * "de novo" não fazia nada, porque ele já era o atual).
+   */
+  let scoped = `${current.value ?? ''}|${seesAll.value}`
+  function rescope(): Promise<void> | undefined {
+    const key = `${current.value ?? ''}|${seesAll.value}`
+    if (key === scoped) return undefined
+    scoped = key
+    return useConversationsStore().rescope(seesAll.value)
+  }
+  watch([current, seesAll], () => void rescope()?.catch(() => undefined))
+
   /** Troca de projeto: agentes, conversas e o stream de eventos passam a ser os dele. */
   async function select(id: string): Promise<void> {
     if (id === current.value) return
     setCurrent(id)
-    const admin = seesAll.value
     useThreadStore().reset()
-    const conversations = useConversationsStore()
-    conversations.subscribe(admin)
     // ⚖️ Trocar de projeto relê os agentes dele (o `unavailable` muda por fora); a lista guardada aparece enquanto isso.
     await Promise.all([
       useAgentsStore()
         .load()
         .catch(() => undefined),
-      conversations.load(admin).catch(() => undefined),
+      rescope()?.catch(() => undefined),
     ])
   }
 

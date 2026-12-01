@@ -93,8 +93,17 @@
    * ⚠️ Esse rascunho guarda a escolha de ANTES: a lista de agentes muda (modelo desativado, lane que saiu,
    * agente que ficou indisponível), então ele é conferido contra o agente de agora toda vez.
    */
-  function ensureDraft() {
+  function ensureDraft(entering = false) {
     // Enviando, o rascunho já virou sessão: mexer nele agora jogaria fora a conversa que está nascendo.
+    // ⚠️ Menos ao ENTRAR na tela vindo de uma conversa aberta: o envio em curso é o DELA (a resposta ainda chegando), não
+    // o desta tela — sem isto, o "+" mostrava a conversa de antes até recarregar a página.
+    if (entering && thread.sessionId) {
+      const asked = usable.value.find((option) => option.id === String(route.query.agent ?? ''))
+      const first = asked ?? usable.value[0]
+      if (first) return asked ? pick(asked.id, true) : thread.startDraft(reconcileDraft({ agentId: first.id, mode: 'chat', tools: false }, first, lanesOf))
+      // Os agentes ainda não chegaram: a tela fica limpa, e o `watch` dos agentes monta o rascunho.
+      return thread.reset()
+    }
     if (thread.sending) return
     const asked = usable.value.find((option) => option.id === String(route.query.agent ?? ''))
     if (asked && thread.draft?.agentId !== asked.id) return pick(asked.id, true)
@@ -111,8 +120,11 @@
     if (first) thread.startDraft(reconcileDraft({ agentId: first.id, mode: 'chat', tools: false }, first, lanesOf))
   }
 
-  onMounted(ensureDraft)
-  watch(() => [agents.list, protocols.loaded], ensureDraft)
+  onMounted(() => ensureDraft(true))
+  watch(
+    () => [agents.list, protocols.loaded],
+    () => ensureDraft(),
+  )
 
   function pick(id: string, fresh = false) {
     const next = usable.value.find((option) => option.id === id)
