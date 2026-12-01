@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { api } from '@/lib/api'
+import { reportRead } from '@/lib/reportRead'
 import type { IGroupUsage, IUsageFigure, IUsageSummary, IUserUsage } from '@/lib/types'
 
 /** O fuso do navegador, como o gateway espera: minutos a SOMAR ao UTC (São Paulo: -180). */
@@ -15,6 +15,8 @@ export interface IUsageTarget {
   value?: string
   /** Só as conversas deste projeto. Ausente = todos. */
   project?: string
+  /** Outro servidor do app do Mac. Ausente = o da janela. */
+  server?: string
 }
 
 export const useUsageStore = defineStore('usage', () => {
@@ -30,31 +32,33 @@ export const useUsageStore = defineStore('usage', () => {
 
   /** ⚠️ Cada carga ganha um número; resposta de carga antiga (troca rápida de usuário, chave ou período) é descartada. */
   let generation = 0
+  /** O servidor da carga em curso (cada `fetch*` sai na mesma volta em que `load` o fixa). */
+  let server: string | undefined
 
   function fetchMine(days: number, scope: Record<string, string> = {}): Promise<IUsageSummary> {
-    return api<IUsageSummary>('/usage/me', { query: { days, tz: tz(), ...scope } })
+    return reportRead<IUsageSummary>(server, '/usage/me', { days, tz: tz(), ...scope })
   }
 
   function fetchAll(days: number, scope: Record<string, string> = {}): Promise<IUsageSummary> {
-    return api<IUsageSummary>('/usage/all', { query: { days, tz: tz(), ...scope } })
+    return reportRead<IUsageSummary>(server, '/usage/all', { days, tz: tz(), ...scope })
   }
 
   function fetchUsers(days: number, scope: Record<string, string> = {}): Promise<{ totals: IUsageFigure; users: IUserUsage[] }> {
-    return api('/usage/users', { query: { days, tz: tz(), ...scope } })
+    return reportRead(server, '/usage/users', { days, tz: tz(), ...scope })
   }
 
   function fetchUser(ownerId: string, days: number, scope: Record<string, string> = {}): Promise<IUsageSummary & { ownerId: string; name?: string; email?: string }> {
-    return api(`/usage/users/${encodeURIComponent(ownerId)}`, { query: { days, tz: tz(), ...scope } })
+    return reportRead(server, `/usage/users/${encodeURIComponent(ownerId)}`, { days, tz: tz(), ...scope })
   }
 
   /** Os valores de uma chave do `metadata`, com custo. Só admin. */
   function fetchByKey(key: string, days: number, scope: Record<string, string> = {}): Promise<{ key: string; totals: IUsageFigure; groups: IGroupUsage[] }> {
-    return api(`/usage/by/${encodeURIComponent(key)}`, { query: { days, tz: tz(), ...scope } })
+    return reportRead(server, `/usage/by/${encodeURIComponent(key)}`, { days, tz: tz(), ...scope })
   }
 
   /** O detalhe de um valor; `~none` = as conversas sem a chave. */
   function fetchByKeyValue(key: string, value: string, days: number, scope: Record<string, string> = {}): Promise<IUsageSummary & { key: string; value?: string }> {
-    return api(`/usage/by/${encodeURIComponent(key)}/${encodeURIComponent(value)}`, { query: { days, tz: tz(), ...scope } })
+    return reportRead(server, `/usage/by/${encodeURIComponent(key)}/${encodeURIComponent(value)}`, { days, tz: tz(), ...scope })
   }
 
   function clear(): void {
@@ -80,6 +84,7 @@ export const useUsageStore = defineStore('usage', () => {
    */
   async function load(target: IUsageTarget): Promise<void> {
     const mineGeneration = ++generation
+    server = target.server
     clear()
     error.value = undefined
     loading.value = true
