@@ -4,6 +4,9 @@
   import AgentAvatar from '@/components/AgentAvatar.vue'
   import Icon from '@/components/Icon.vue'
   import MasterDetail from '@/components/MasterDetail.vue'
+  import ListEmpty from '@/components/list/ListEmpty.vue'
+  import ListMenu from '@/components/list/ListMenu.vue'
+  import ListPane from '@/components/list/ListPane.vue'
   import MessageThreadRow from '@/components/MessageThreadRow.vue'
   import { api } from '@/lib/api'
   import { disablePush, enablePush, pushState, type TPushState } from '@/lib/push'
@@ -11,7 +14,6 @@
   import { renderMarkdown } from '@/lib/markdown'
   import type { ITurn } from '@/lib/types'
   import { readDraft, writeDraft } from '@/lib/draftStorage'
-  import { usePopover } from '@/lib/popover'
   import { useAttachments } from '@/composables/useAttachments'
   import { useAgentsStore } from '@/stores/agents'
   import { useSpeechStore } from '@/stores/speech'
@@ -285,70 +287,46 @@
     }
   }
 
-  /** O menu de três pontos ao lado da busca, no desenho do de Conversas: arquivar as resolvidas e as arquivadas. */
-  const { open: menuOpen, root: menuRoot } = usePopover()
-  function pick(action: () => unknown) {
-    menuOpen.value = false
-    void action()
-  }
-
   const snippet = (text: string) => text.replace(/\s+/g, ' ').slice(0, 140)
 </script>
 
 <template>
   <MasterDetail :open="!!id" back-to="/messages" back-label="Mensagens" :title="current ? agentName(current.agentId) : undefined">
     <template #list>
-      <section class="flex h-full flex-col" data-test="messages-list">
-        <header class="flex items-center gap-2 px-4 pt-4 pb-2">
-          <h1 class="text-xl font-semibold">{{ messages.archived ? 'Arquivadas' : 'Mensagens' }}</h1>
+      <ListPane
+        v-model="search"
+        :title="messages.archived ? 'Arquivadas' : 'Mensagens'"
+        search-placeholder="Buscar por agente ou assunto…"
+        search-testid="messages-search"
+        data-test="messages-list"
+      >
+        <template #title-extra>
           <span v-if="messages.totalUnread" class="rounded-full bg-emerald-500 px-1.5 text-xs font-semibold text-zinc-950">{{ messages.totalUnread }}</span>
-        </header>
-        <p v-for="server in messages.serverStates" :key="server.id" class="px-4 pb-1 text-xs text-amber-300" data-test="server-state">
-          {{ server.name }}
-          <span class="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px]">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
-        </p>
-        <div class="flex items-center gap-2 px-4 pb-2 text-xs" data-test="push">
-          <template v-if="push === 'on'">
-            <Icon name="bell" class="h-3.5 w-3.5 text-emerald-400" />
-            <span class="text-zinc-400">Aviso neste aparelho ligado</span>
-            <button type="button" class="ml-auto text-zinc-500 hover:text-zinc-300" :disabled="pushBusy" @click="togglePush(false)">Desligar</button>
-          </template>
-          <button v-else-if="push === 'off'" type="button" class="btn btn-ghost btn-sm -ml-2" :disabled="pushBusy" data-test="push-enable" @click="togglePush(true)">
-            <Icon name="bell" class="h-4 w-4" />
-            Receber aviso neste aparelho
-          </button>
-          <span v-else-if="push === 'install'" class="text-zinc-500">Para receber no iPhone: Safari → Compartilhar → Adicionar à Tela de Início, e abra por lá.</span>
-          <span v-else-if="push === 'denied'" class="text-zinc-500">Notificações bloqueadas para este site nos ajustes do navegador.</span>
-          <span v-if="pushError" class="text-rose-300">{{ pushError }}</span>
-        </div>
-        <!-- A busca e o menu de três pontos: arquivar as resolvidas e ver as arquivadas. -->
-        <div class="flex items-center gap-1.5 px-4 pb-2">
-          <input
-            v-model="search"
-            type="search"
-            class="h-9 min-w-0 flex-1 rounded-full bg-zinc-900 px-4 text-sm outline-none placeholder:text-zinc-500"
-            placeholder="Buscar por agente ou assunto…"
-          />
-          <div ref="menuRoot" class="relative shrink-0">
-            <button
-              type="button"
-              class="grid h-9 w-9 place-items-center rounded-full hover:bg-zinc-800"
-              :class="menuOpen || messages.archived ? 'bg-zinc-800 text-emerald-400' : 'text-zinc-400'"
-              title="Mais opções"
-              aria-label="Mais opções"
-              aria-haspopup="menu"
-              :aria-expanded="menuOpen"
-              data-test="messages-menu"
-              @click="menuOpen = !menuOpen"
-            >
-              <Icon name="more" class="h-5 w-5" />
+        </template>
+        <template #notices>
+          <p v-for="server in messages.serverStates" :key="server.id" class="px-4 pb-1 text-xs text-amber-300" data-test="server-state">
+            {{ server.name }}
+            <span class="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px]">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
+          </p>
+          <div class="flex items-center gap-2 px-4 pb-2 text-xs" data-test="push">
+            <template v-if="push === 'on'">
+              <Icon name="bell" class="h-3.5 w-3.5 text-emerald-400" />
+              <span class="text-zinc-400">Aviso neste aparelho ligado</span>
+              <button type="button" class="ml-auto text-zinc-500 hover:text-zinc-300" :disabled="pushBusy" @click="togglePush(false)">Desligar</button>
+            </template>
+            <button v-else-if="push === 'off'" type="button" class="btn btn-ghost btn-sm -ml-2" :disabled="pushBusy" data-test="push-enable" @click="togglePush(true)">
+              <Icon name="bell" class="h-4 w-4" />
+              Receber aviso neste aparelho
             </button>
-            <div
-              v-if="menuOpen"
-              role="menu"
-              class="absolute top-full right-0 z-50 mt-1 w-64 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
-            >
-              <div class="border-b border-zinc-800 px-3 py-2 text-xs font-medium text-zinc-500">Mensagens</div>
+            <span v-else-if="push === 'install'" class="text-zinc-500">Para receber no iPhone: Safari → Compartilhar → Adicionar à Tela de Início, e abra por lá.</span>
+            <span v-else-if="push === 'denied'" class="text-zinc-500">Notificações bloqueadas para este site nos ajustes do navegador.</span>
+            <span v-if="pushError" class="text-rose-300">{{ pushError }}</span>
+          </div>
+        </template>
+        <!-- O menu de três pontos: arquivar as resolvidas e ver as arquivadas. -->
+        <template #actions>
+          <ListMenu heading="Mensagens" :active="messages.archived" testid="messages-menu">
+            <template #default="{ pick }">
               <button
                 v-if="resolvedThreads.length"
                 type="button"
@@ -379,27 +357,26 @@
                   <span class="block truncate text-xs text-zinc-500">{{ messages.archived ? 'As mensagens em aberto' : 'As mensagens que você guardou' }}</span>
                 </span>
               </button>
-            </div>
-          </div>
-        </div>
-        <p v-if="messages.loaded && !shown.length" class="px-4 py-8 text-center text-sm text-zinc-500">
-          {{ messages.archived ? 'Nenhuma mensagem arquivada.' : 'Nenhuma mensagem. Quando um agente precisar de você, ela aparece aqui.' }}
-        </p>
-        <ul class="min-h-0 flex-1 overflow-y-auto px-2">
-          <li v-for="thread in shown" :key="thread.id">
-            <MessageThreadRow
-              :thread="thread"
-              :active="thread.id === id"
-              :archived="messages.archived"
-              :name="agentName(thread.agentId)"
-              :provider="agentProvider(thread.agentId)"
-              :speaking="speech.current?.thread === thread.id"
-              @archive="archiveThread"
-              @status="setThreadStatus"
-            />
-          </li>
-        </ul>
-      </section>
+            </template>
+          </ListMenu>
+        </template>
+        <ListEmpty
+          v-if="messages.loaded && !shown.length"
+          :text="messages.archived ? 'Nenhuma mensagem arquivada.' : 'Nenhuma mensagem. Quando um agente precisar de você, ela aparece aqui.'"
+        />
+        <MessageThreadRow
+          v-for="thread in shown"
+          :key="thread.id"
+          :thread="thread"
+          :active="thread.id === id"
+          :archived="messages.archived"
+          :name="agentName(thread.agentId)"
+          :provider="agentProvider(thread.agentId)"
+          :speaking="speech.current?.thread === thread.id"
+          @archive="archiveThread"
+          @status="setThreadStatus"
+        />
+      </ListPane>
     </template>
 
     <template #actions>
