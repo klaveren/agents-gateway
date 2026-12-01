@@ -371,13 +371,13 @@ function readFileTool(deps: IFileToolDeps): ILocalTool {
     origin: 'local',
     name: 'read_file',
     description:
-      'Reads a text file from the project folder and returns its lines numbered. Without limit it returns the whole file (from offset), split in parts, up to a reading ceiling; past it, the answer says the offset to continue from. Binary files are refused. Paths are relative to the project folder.',
+      'Reads a text file of the project folder, lines numbered. Without limit: the whole file (from offset) in parts, up to a reading ceiling; past it, the answer gives the offset to continue. Refuses binaries.',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'File path, relative to the project folder' },
-        offset: { type: 'number', description: 'First line to read (1-based). Default: 1' },
-        limit: { type: 'number', description: 'How many lines to read. Default: all (up to the reading ceiling)' },
+        path: { type: 'string', description: 'Path relative to the project folder' },
+        offset: { type: 'number', description: 'First line (1-based, default 1)' },
+        limit: { type: 'number', description: 'Lines to read (default all, up to the ceiling)' },
       },
       required: ['path'],
       additionalProperties: false,
@@ -423,12 +423,12 @@ function listFilesTool(deps: IFileToolDeps): ILocalTool {
   return {
     origin: 'local',
     name: 'list_files',
-    description: `Lists files in the project folder that match a glob pattern (e.g. "**/*.ts"), sorted, relative paths, at most ${LIST_MAX}. Skips node_modules and .git.`,
+    description: `Lists project files matching a glob, sorted, relative paths, max ${LIST_MAX}. Skips node_modules and .git.`,
     inputSchema: {
       type: 'object',
       properties: {
-        pattern: { type: 'string', description: 'Glob pattern, e.g. "**/*.ts" or "src/*.md"' },
-        path: { type: 'string', description: 'Folder to search in, relative to the project folder. Default: the project folder' },
+        pattern: { type: 'string', description: 'Glob, e.g. "**/*.ts"' },
+        path: { type: 'string', description: 'Folder relative to the project folder (default: it)' },
       },
       required: ['pattern'],
       additionalProperties: false,
@@ -460,13 +460,13 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
   return {
     origin: 'local',
     name: 'search_files',
-    description: `Searches file contents in the project folder with a JavaScript regular expression. Returns "path:line: text" (at most ${SEARCH_MAX} matches). Skips binary, large, protected files, node_modules and .git.`,
+    description: `Searches project file contents with a JavaScript regex. Returns "path:line: text" (max ${SEARCH_MAX} matches). Skips binary, large, protected files, node_modules and .git.`,
     inputSchema: {
       type: 'object',
       properties: {
         pattern: { type: 'string', description: 'JavaScript regular expression' },
-        path: { type: 'string', description: 'Folder to search in, relative to the project folder. Default: the project folder' },
-        glob: { type: 'string', description: 'Only files matching this glob. Default: "**/*"' },
+        path: { type: 'string', description: 'Folder relative to the project folder (default: it)' },
+        glob: { type: 'string', description: 'Only files matching this glob (default "**/*")' },
       },
       required: ['pattern'],
       additionalProperties: false,
@@ -551,13 +551,12 @@ function writeFileTool(deps: IFileToolDeps): ILocalTool {
   return {
     origin: 'local',
     name: 'write_file',
-    description:
-      'Writes a file in the project folder (creates it and its folders, or replaces it entirely). Content up to 1 MB. For small changes to an existing file prefer edit_file.',
+    description: 'Writes a project file (creates it and its folders, or replaces it entirely). Max 1 MB. Prefer edit_file for small changes.',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'File path, relative to the project folder' },
-        content: { type: 'string', description: 'The full file content' },
+        path: { type: 'string', description: 'Path relative to the project folder' },
+        content: { type: 'string', description: 'Full content' },
       },
       required: ['path', 'content'],
       additionalProperties: false,
@@ -587,15 +586,14 @@ function editFileTool(deps: IFileToolDeps): ILocalTool {
   return {
     origin: 'local',
     name: 'edit_file',
-    description:
-      'Replaces an exact string in a file of the project folder. Fails if old_string is not found, or if it appears more than once and replace_all is not true (then add context to make it unique).',
+    description: 'Replaces an exact string in a project file. Fails if old_string is absent, or appears more than once without replace_all (add context to make it unique).',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'File path, relative to the project folder' },
-        old_string: { type: 'string', description: 'The exact text to replace' },
-        new_string: { type: 'string', description: 'The text to put in its place' },
-        replace_all: { type: 'boolean', description: 'Replace every occurrence. Default: false' },
+        path: { type: 'string', description: 'Path relative to the project folder' },
+        old_string: { type: 'string', description: 'Exact text to replace' },
+        new_string: { type: 'string', description: 'Replacement text' },
+        replace_all: { type: 'boolean', description: 'Replace every occurrence (default false)' },
       },
       required: ['path', 'old_string', 'new_string'],
       additionalProperties: false,
@@ -709,13 +707,12 @@ export function deliverFileTool(deps: IFileToolDeps, deliveries: IFileDeliveries
   return {
     origin: 'local',
     name: DELIVER_FILE_TOOL,
-    description:
-      'Hands a file you created to the person: it shows up in the chat as a download button, and stays there while the conversation exists. Use it whenever the person should get a file (CSV, report, image, PDF…) — the conversation folder is temporary and they cannot open it. A screenshot you took only to look at a page stays in the folder; deliver it only when it is for the person to see or to keep as evidence. Pass the path of the file (relative to your working folder, or absolute); at most 20 MB.',
+    description: 'Hands a file to the person as a download button in the chat, kept while the conversation exists. At most 20 MB.',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'The file to deliver: relative to your working folder, or absolute' },
-        name: { type: 'string', description: 'The name the person downloads it as. Default: the file name' },
+        path: { type: 'string', description: 'Relative to your working folder, or absolute' },
+        name: { type: 'string', description: 'Download name (default: the file name)' },
       },
       required: ['path'],
       additionalProperties: false,

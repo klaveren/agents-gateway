@@ -292,6 +292,16 @@ export const AGENT_MIGRATIONS: readonly IAgentMigration[] = [
     },
   },
   {
+    // O alias `conversation_panel` saiu (o nome é `board`): troca onde o `board` ainda não está; onde está, só tira o antigo.
+    key: 'board-alias',
+    agentIds: '*',
+    change: (agent) => {
+      if (!agent.allowedTools.includes('conversation_panel')) return undefined
+      const rest = agent.allowedTools.filter((tool) => tool !== 'conversation_panel')
+      return { ...agent, allowedTools: rest.includes('board') ? rest : [...rest, 'board'] }
+    },
+  },
+  {
     // 🌐 O texto que o gateway escreve para o modelo passou a ser inglês: a alma, o prompt e os triggers do Atlas e do Atlas
     // Admin trocam SÓ onde ainda são idênticos aos de antes, em português (ver `atlasEnglish`). O editado fica.
     key: 'atlas-english',

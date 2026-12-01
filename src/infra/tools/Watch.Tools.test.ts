@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import { IWatchConversation, WatchService } from '@application/Watch.Service'
 import { WAKE_ME_TOOL, WATCH_LIST_TOOL, WATCH_START_TOOL, WATCH_STOP_TOOL, WATCH_TOOLS } from '@domain/models/Watch.Model'
 import { SqliteWatchRepository } from '@infra/persistence/Sqlite.WatchRepository'
+import { waitLine } from '@domain/Ambient.Policy'
 import { IToolResult } from './Tool.Types'
 import { makeWatchTools, WatchDesk, watchVerdict } from './Watch.Tools'
 
@@ -64,6 +65,13 @@ describe('Watch.Tools', () => {
       [...WATCH_TOOLS],
     )
     assert.ok(tools.every((tool) => tool.origin === 'local'))
+  })
+
+  it('a regra de fluxo ("avisar depois") fica na seção do prompt, não na descrição da ferramenta', () => {
+    const tools = makeWatchTools(new WatchDesk())
+    const text = tools.map((tool) => tool.description).join(' ')
+    assert.doesNotMatch(text, /let you know/)
+    assert.match(waitLine({ watch: true, terminal: true }), /Promise "I'll tell you when…" only with the watch set/)
   })
 
   it('watch_start confere na hora e arma; watch_list mostra; watch_stop cancela', async () => {

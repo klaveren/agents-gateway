@@ -74,15 +74,15 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
       origin: 'local',
       name: WATCH_START_TOOL,
       description:
-        'Arms a watch on this conversation: the gateway runs `command` every `everySeconds` (no tokens are spent while waiting) and, when it exits 0, wakes this conversation with a notice so you continue from where you stopped. Use it whenever you would tell the person "I will let you know when…" about something that outlasts the turn: a server coming back, a rollout finishing, a file appearing. The command runs once right away: if it already exits 0, nothing is armed and you proceed now. The watch also fires when the deadline passes without the condition. The command must be quick (30 s limit) and only check, never change anything. It runs exactly like run_bash (same folder, same access rules): what run_bash cannot see or run reads as "not yet" until the deadline, so when unsure try the command with run_bash first.',
+        'Arms a watch: the gateway runs `command` every `everySeconds` (no tokens spent waiting); when it exits 0, this conversation wakes with a notice and you continue. The command runs once right away: if it already exits 0, nothing is armed, proceed now. It also fires when the deadline passes without the condition. The command must be quick (30 s limit) and only check, never change anything. It runs exactly like run_bash (same folder, same access rules): what run_bash cannot see or run reads as "not yet" until the deadline, so test it with run_bash first when unsure.',
       inputSchema: {
         type: 'object',
         properties: {
-          label: { type: 'string', description: "What is being waited for, in a few words, in the person's language (shown on screen)" },
-          command: { type: 'string', description: 'Bash command that checks the condition: exit 0 = it happened, any other exit = not yet' },
-          everySeconds: { type: 'number', description: `Seconds between checks (minimum ${WATCH_LIMITS.minEverySeconds}, default ${WATCH_LIMITS.defaultEverySeconds})` },
-          deadlineMinutes: { type: 'number', description: `Give up after this many minutes (default ${WATCH_LIMITS.defaultDeadlineMinutes}, maximum 7 days)` },
-          then: { type: 'string', description: 'Note to yourself: what you will do when it happens. It comes back to you in the notice' },
+          label: { type: 'string', description: "What is awaited, in few words, in the person's language (shown on screen)" },
+          command: { type: 'string', description: 'Bash check: exit 0 = happened, other = not yet' },
+          everySeconds: { type: 'number', description: `Seconds between checks (min ${WATCH_LIMITS.minEverySeconds}, default ${WATCH_LIMITS.defaultEverySeconds})` },
+          deadlineMinutes: { type: 'number', description: `Give up after N minutes (default ${WATCH_LIMITS.defaultDeadlineMinutes}, max 7 days)` },
+          then: { type: 'string', description: 'Note to yourself: what to do when it happens (returned in the notice)' },
         },
         required: ['label', 'command', 'then'],
         additionalProperties: false,
@@ -113,13 +113,13 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
       origin: 'local',
       name: WAKE_ME_TOOL,
       description:
-        'Wakes this conversation after `afterMinutes`, with a notice, so you check something no shell command can see (a ticket, a job behind another tool) and continue. No tokens are spent while waiting. If it has not happened yet when you wake, call wake_me again. When a shell command can check the condition, prefer watch_start.',
+        'Wakes this conversation after `afterMinutes`, with a notice, to check what no shell command can see (a ticket, a job behind another tool). No tokens spent waiting. Not happened yet when you wake? Call wake_me again. Prefer watch_start when a shell command can check.',
       inputSchema: {
         type: 'object',
         properties: {
-          label: { type: 'string', description: "What is being waited for, in a few words, in the person's language (shown on screen)" },
-          afterMinutes: { type: 'number', description: `Minutes from now (minimum ${WATCH_LIMITS.minWakeMinutes}, maximum 7 days)` },
-          then: { type: 'string', description: 'Note to yourself: what you will check and do when you wake. It comes back to you in the notice' },
+          label: { type: 'string', description: "What is awaited, in few words, in the person's language (shown on screen)" },
+          afterMinutes: { type: 'number', description: `Minutes from now (min ${WATCH_LIMITS.minWakeMinutes}, max 7 days)` },
+          then: { type: 'string', description: 'Note to yourself: what to check and do on waking (returned in the notice)' },
         },
         required: ['label', 'afterMinutes', 'then'],
         additionalProperties: false,
@@ -141,7 +141,7 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
     {
       origin: 'local',
       name: WATCH_LIST_TOOL,
-      description: 'Lists the watches of this conversation (armed, fired, expired, cancelled) with the state of each.',
+      description: "Lists this conversation's watches (armed, fired, expired, cancelled) with state.",
       inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
       async execute(_args, context): Promise<IToolResult> {
         const service = desk.get()
@@ -156,10 +156,10 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
     {
       origin: 'local',
       name: WATCH_STOP_TOOL,
-      description: 'Cancels an armed watch of this conversation, by id (see watch_list). No notice is sent for a cancelled watch.',
+      description: 'Cancels an armed watch by id (see watch_list); sends no notice.',
       inputSchema: {
         type: 'object',
-        properties: { id: { type: 'string', description: 'The watch id (w-…)' } },
+        properties: { id: { type: 'string', description: 'Watch id (w-…)' } },
         required: ['id'],
         additionalProperties: false,
       },

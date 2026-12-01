@@ -97,11 +97,11 @@ export function ambientSection(ambient: IAmbient): string {
     lines.push(
       '',
       '## Conversation board',
-      'The person sees the board you maintain with `board` beside the conversation. Its summary comes at the start of each turn: follow its route.',
-      '- **One item per request.** Split the message into separate requests; each becomes a queue item (`add`) with a short title. Never a generic item that lumps them ("adjustments").',
-      '- **Item cycle:** started -> `doing`; delivered -> `done`, with what you delivered and the links; stuck -> `blocked`, with the reason. Direction changed -> `set_goal`; something agreed -> `decide`; something that depends on the person -> `ask`.',
-      "- **An item's steps go in `update_todos`:** for an item with several steps, list them; one in progress at a time; mark each done right away. Keep steps short.",
-      '- **Plan (`plan`):** when the person asks for a plan, strategy or design to approve, write it with `plan` (`create`: title, Markdown body with context, approach, risks, out of scope, and the steps), then `submit` for approval. They decide on the board; the decision arrives at the start of the turn. Once approved, each step becomes a board item: execute them through `board`. A new request that is part of an approved plan -> `add_steps`; a new subject -> another plan. Never give a request that becomes a plan or plan step its own board item: the step already is the item (no "Add X to the plan" or "Write the plan" items).',
+      'The person sees the board (`board`, `plan`) beside the conversation. Its summary comes at the start of each turn: follow it. Keep it up to date without being asked.',
+      '- **One item per request.** Split the message into requests; `add` one item each, with a short title. Never a generic item that lumps them.',
+      '- **Item cycle:** started -> `update` status `doing`; delivered -> `done`, with `note` (what) and `links` (PR, file, conversation); stuck -> `blocked`, with the reason. Handed to another agent -> `delegatedTo`. Direction changed -> `set_goal`; agreed -> `decide`; needs the person -> `ask`.',
+      "- **An item's steps go in `update_todos`**, not on the board: one in progress at a time; mark each done right away. Keep steps short.",
+      '- **Plan:** when the person asks for a plan, strategy or design to approve: `create` (Markdown body: context, approach, risks, out of scope; steps), then `submit`. They decide on the board; the decision arrives at the start of the next turn. Changes asked -> `update`, `submit` again. Approved in the chat instead -> `approve`, `note` quoting them. Approved -> each step is a board item (run it with `board`; the plan follows its items). More that belongs to it -> `add_steps` (new items at once). A new subject -> another plan. Finished or abandoned outside the items -> `close`. Never give a request that becomes a plan or plan step its own board item ("Write the plan", "Add X to the plan"): the step already is the item.',
     )
   if (ambient.secrets) lines.push('', secretsSection(ambient.secrets))
   return lines.join('\n')

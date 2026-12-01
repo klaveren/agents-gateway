@@ -58,10 +58,7 @@ describe('AgentProvider — painel da conversa', () => {
 
     await run('migre os ledgers')
     assert.match(seen[0].text, /<conversation board>[\s\S]*In progress:\n- p1 Migrar os ledgers[\s\S]*migre os ledgers$/)
-    assert.ok(
-      seen[0].tools.includes('board') && seen[0].tools.includes('plan') && !seen[0].tools.includes('conversation_panel'),
-      'board e plan vão em todo agente; o alias, só se o prompt o cita',
-    )
+    assert.ok(seen[0].tools.includes('board') && seen[0].tools.includes('plan') && !seen[0].tools.includes('conversation_panel'), 'board e plan vão em todo agente; o alias saiu')
     // O turno não mexeu no painel: o próximo começa com o aviso.
     await run('e as specs?')
     assert.match(seen[1].text, /not recorded on the conversation board/)

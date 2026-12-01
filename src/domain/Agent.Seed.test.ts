@@ -190,6 +190,17 @@ describe('AGENT_SEED', () => {
     assert.strictEqual(migration.change(ATLAS_AGENTS[0]), undefined)
   })
 
+  it('a migração board-alias troca `conversation_panel` por `board` (ou só o tira, se o `board` já está) e o agente segue válido', () => {
+    const migration = AGENT_MIGRATIONS.find((item) => item.key === 'board-alias')!
+    const base = { ...ATLAS_AGENTS[0], allowedTools: ['run_bash', 'conversation_panel'] }
+    assert.deepStrictEqual(migration.change(base)?.allowedTools, ['run_bash', 'board'])
+    assert.deepStrictEqual(migration.change({ ...base, allowedTools: ['board', 'conversation_panel'] })?.allowedTools, ['board'])
+    assert.strictEqual(migration.change({ ...base, allowedTools: ['run_bash'] }), undefined)
+    // Sem a migração, o nome aposentado ainda gravado não recusa o agente.
+    const rules = { takenIds: [], knownTools: ['run_bash'] }
+    assert.ok(!agentIssues(base, rules).some((issue) => issue.field === 'allowedTools'))
+  })
+
   it('a migração da migração: o Atlas que já existe aprende a migrar um ambiente (import_items, construtor, importedFrom) — uma vez', () => {
     const migration = AGENT_MIGRATIONS.find((item) => item.key === 'atlas-migration')!
     const changed = migration.change({ ...ATLAS_AGENTS[0], systemPrompt: 'antigo' })!

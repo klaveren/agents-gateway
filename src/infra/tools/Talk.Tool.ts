@@ -39,14 +39,16 @@ export function makeTalkTool(allowed: readonly string[], slot: DelegationSlot, p
     origin: 'local',
     name: DELEGATE_TOOL_NAME,
     description:
-      "Talk to another agent — the ONLY way to (agents do not get start_conversation, send_message nor delegate_to_agent). A target may be `<projectId>/<agentId>`: an agent of ANOTHER project, whose conversation opens in that project, under its rules and resources (you only get the reply text); it needs the grant on both sides, and `conversation` for it only continues one you opened. No arguments: who you can talk to and the conversations already open with each (yours, and the ones the same person has with them in this project). `to` + `message`: a new conversation with that agent. `conversation` + `message`: continue that conversation (one you opened, or the person's own conversation with that agent — e.g. an id the person gave you). `conversation` alone: is it running, and its last reply. `wait: 0`: do not wait — the reply comes later into this conversation as a gateway message. If the other agent is busy in a turn, the message is queued for it (never refused) and the reply comes into this conversation the same way — do not resend. Give the other agent everything it needs in `message`: it does not see this conversation.",
+      'Talk to another agent — the ONLY way (no start_conversation, send_message nor delegate_to_agent). A target may be `<projectId>/<agentId>`: an agent of ANOTHER project, opened there under its rules and resources (you get only the reply text); needs the grant on both sides, and `conversation` only continues one you opened. ' +
+      "No arguments: who you can talk to and the conversations open with each (yours, and the same person's in this project). `to`+`message`: new conversation. `conversation`+`message`: continue it (yours, or the person's own with that agent, e.g. an id they gave you). `conversation` alone: running? and last reply. " +
+      '`wait: 0`: do not wait; the reply comes later as a gateway message. A busy agent queues the message (never refused) and replies the same way: do not resend. Put everything the agent needs in `message`: it does not see this conversation.',
     inputSchema: {
       type: 'object',
       properties: {
-        to: { type: 'string', enum: [...allowed], description: 'The agent to talk to (needed for a new conversation).' },
-        message: { type: 'string', description: 'The full request — the other agent does not see this conversation.' },
-        conversation: { type: 'string', description: 'A conversation to continue (or to check, without message): its id, e.g. gw_….' },
-        wait: { type: 'number', description: 'Absent: wait for the reply. 0: do not wait; the reply arrives later in this conversation.' },
+        to: { type: 'string', enum: [...allowed], description: 'Agent to talk to (new conversation)' },
+        message: { type: 'string', description: 'Full request' },
+        conversation: { type: 'string', description: 'Id (gw_…) to continue, or to check without message' },
+        wait: { type: 'number', description: 'Absent: wait for the reply. 0: do not wait' },
       },
       required: [],
       additionalProperties: false,

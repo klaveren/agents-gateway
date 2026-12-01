@@ -19,23 +19,22 @@ export function notifyTool(desk: INotifyDesk): ILocalTool {
     origin: 'local',
     name: NOTIFY_TOOL,
     description:
-      'Sends a message to a person, in their Messages inbox (and phone, when they enabled it): use it when you need someone (a decision, an access, a confirmation) or to report what finished when nobody is watching (a schedule, a hook). ' +
-      'They can reply right there: the reply comes back into this conversation as a message from them. to: "admins" (the administrators of this project), "owner" (the person who owns this conversation) or the name or e-mail of a person of the project. ' +
-      'Write a short title and a self-contained message: say what you need and why, so they can answer without opening the conversation. ' +
-      'Answering a request the person replied to (the reply names it: "pedido m_…")? Pass replyTo with that id and level info: your answer stays in that request\'s item. ' +
-      "Resolving: when you FINISHED what a person's reply to your request asked, call this tool with resolve set to the request id (m_…, the one the reply names) and an optional note (a short closing line, shown in the item): the request leaves their inbox as resolved by you. " +
-      'Only your own requests; never resolve without having done it, and not while the work is still open or blocked. Resolving sends nothing else (no to/message needed). ' +
-      'Not for delegated conversations: when another agent delegated to you, report to it in your reply instead.',
+      'Message a person in their Messages inbox (and phone, if enabled): when you need someone (decision, access, confirmation) or to report what finished when nobody watches (schedule, hook). ' +
+      'Their reply returns here as a message from them. Write a short title and a self-contained message (what you need and why). ' +
+      'Answering a reply that names a request ("pedido m_…")? Pass replyTo with that id and level info: your answer stays in its item. ' +
+      'Resolving: once you FINISHED what the reply to your request asked, call with resolve = the request id (m_…) and an optional note (short closing line): it leaves their inbox as resolved by you. ' +
+      'Only your own requests; never resolve without having done it, nor while the work is open or blocked. Resolving sends nothing else (no to/message). ' +
+      'Not for delegated conversations: report to the delegating agent in your reply.',
     inputSchema: {
       type: 'object',
       properties: {
-        to: { type: 'string', description: '"admins", "owner", or the name or e-mail of a person of this project' },
-        title: { type: 'string', description: 'A short subject' },
-        message: { type: 'string', description: 'The message (Markdown): what you need or what happened, self-contained' },
-        level: { type: 'string', enum: [...PERSON_MESSAGE_LEVELS], description: 'info (default), attention (needs an answer) or urgent' },
-        replyTo: { type: 'string', description: 'The id (m_…) of the request you are answering; your message (level info) goes into its item' },
-        resolve: { type: 'string', description: 'The id (m_…) of YOUR request that you finished: marks it resolved (use alone, with an optional note)' },
-        note: { type: 'string', description: 'With resolve: an optional short closing line, added to the request item' },
+        to: { type: 'string', description: '"admins" (project administrators), "owner" (owner of this conversation), or name/e-mail of a project person' },
+        title: { type: 'string', description: 'Short subject' },
+        message: { type: 'string', description: 'Markdown message, self-contained' },
+        level: { type: 'string', enum: [...PERSON_MESSAGE_LEVELS], description: 'info (default), attention (needs answer) or urgent' },
+        replyTo: { type: 'string', description: 'Id (m_…) of the request you answer' },
+        resolve: { type: 'string', description: 'Id (m_…) of YOUR finished request (use alone, optional note)' },
+        note: { type: 'string', description: 'With resolve: short closing line' },
       },
       required: [],
       additionalProperties: false,

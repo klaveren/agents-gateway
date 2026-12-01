@@ -19,7 +19,7 @@ export interface IDeprecatedTool {
 }
 
 export const DEPRECATED_TOOLS: readonly IDeprecatedTool[] = [
-  { name: 'conversation_panel', replacement: 'board', scope: 'agent', kind: 'alias', since: '1.0.0-alpha.12', removeIn: '1.0.0', note: 'Os mesmos argumentos.' },
+  { name: 'conversation_panel', replacement: 'board', scope: 'agent', kind: 'removed', since: '1.0.0-alpha.12', removeIn: '1.0.0', note: 'Os mesmos argumentos.' },
   {
     name: 'delegate_to_agent',
     replacement: 'talk',

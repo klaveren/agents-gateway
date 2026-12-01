@@ -117,13 +117,13 @@ export function makeLedgerTools(desk: TLedgerDesk): ILocalTool[] {
     origin: 'local',
     name: LEDGER_READ_TOOL,
     description:
-      'Your ledger: the durable knowledge of HOW TO ACT you collected (contexts by theme, each with a trigger saying when to load it, telegraphic lines and an optional playbook). No arguments = your index with health warnings; `tema` = that context in full (trigger, lines with ids, playbook); `busca` = the lines and contexts matching the words; `agente` = read another agent ledger (read-only; only agents you can see).',
+      "Your ledger: durable know-how of HOW TO ACT (contexts by theme, each with a trigger saying when to load it, telegraphic lines, optional playbook). No arguments = index with health warnings; `tema` = that context in full; `busca` = matching lines and contexts; `agente` = another agent's ledger (read-only; only agents you can see).",
     inputSchema: {
       type: 'object',
       properties: {
-        tema: { type: 'string', description: 'The context theme (slug), from the index.' },
-        busca: { type: 'string', description: 'Words to find in the lines, triggers and playbooks.' },
-        agente: { type: 'string', description: 'Another agent id: read its ledger instead of yours (read-only).' },
+        tema: { type: 'string', description: 'Context theme (slug), from the index' },
+        busca: { type: 'string', description: 'Words to find in lines, triggers and playbooks' },
+        agente: { type: 'string', description: 'Another agent id: read its ledger instead (read-only)' },
       },
       required: [],
       additionalProperties: false,
@@ -167,23 +167,23 @@ export function makeLedgerTools(desk: TLedgerDesk): ILocalTool[] {
     origin: 'local',
     name: LEDGER_WRITE_TOOL,
     description:
-      'Change YOUR ledger (only yours). Write right away when you learn something durable — how to act from now on ("when X, I do Y"), a recurring root cause, a fix that really worked, a convention you were taught — never session state (where you stopped, next steps, pending). One line = one learning in one sentence; an existing line about it? edit it, do not stack; check the index before creating a theme. Wrong data is worse than none: fix or delete it on the spot. acao: criar (tema + gatilho [+ playbook]); gatilho (new trigger); playbook (set the markdown appendix; empty clears); linha_nova (tipo, situacao, aprendizado [, ref, data], or `linhas` = several at once); linha_editar (linha = the id, plus the fields to change); linha_apagar (linha); excluir (the whole context and its lines).',
+      'Change YOUR ledger (only yours). Write when you learn something durable (how to act from now on, a recurring root cause, a fix that worked, a convention taught), never session state (where you stopped, next steps, pending). One line = one learning, one sentence; a line on it exists? edit it, do not stack; check the index before creating a theme. Wrong data is worse than none: fix or delete it at once. acao: criar (tema + gatilho [+ playbook]); gatilho (new trigger); playbook (set the markdown appendix; empty clears); linha_nova (tipo, situacao, aprendizado [, ref, data], or `linhas` = several); linha_editar (linha = id, plus fields to change); linha_apagar (linha); excluir (whole context and lines).',
     inputSchema: {
       type: 'object',
       properties: {
-        tema: { type: 'string', description: 'The context theme, as a slug (e.g. build-oom).' },
-        acao: { type: 'string', enum: [...LEDGER_ACTIONS], description: 'What to do.' },
-        gatilho: { type: 'string', description: 'criar/gatilho: ONE line saying WHEN to load this context (the situation that triggers it), at least 15 characters.' },
-        playbook: { type: 'string', description: 'criar/playbook: the rich appendix (markdown): structure, diagram, contract.' },
-        linha: { type: 'number', description: 'linha_editar/linha_apagar: the line id (#id in ledger_read).' },
+        tema: { type: 'string', description: 'Context theme, slug (e.g. build-oom)' },
+        acao: { type: 'string', enum: [...LEDGER_ACTIONS], description: 'Action' },
+        gatilho: { type: 'string', description: 'criar/gatilho: ONE line saying WHEN to load this context, min 15 characters' },
+        playbook: { type: 'string', description: 'criar/playbook: markdown appendix (structure, diagram, contract)' },
+        linha: { type: 'number', description: 'linha_editar/linha_apagar: line id (#id in ledger_read)' },
         tipo: {
           type: 'string',
           enum: [...LEDGER_LINE_TYPES],
-          description: 'APRENDIZADO = verified how-to/rule; POSTURA = how to act (tone, mode); DIFICULDADE = an honest episode or failure, NOT a rule.',
+          description: 'APRENDIZADO = verified how-to/rule; POSTURA = how to act (tone, mode); DIFICULDADE = honest episode or failure, NOT a rule',
         },
         linhas: {
           type: 'array',
-          description: 'linha_nova: several lines at once (migrating, a batch of learnings): each { tipo, situacao, aprendizado, ref?, data? }.',
+          description: 'linha_nova: several lines at once, each { tipo, situacao, aprendizado, ref?, data? }',
           items: {
             type: 'object',
             properties: {
@@ -197,10 +197,10 @@ export function makeLedgerTools(desk: TLedgerDesk): ILocalTool[] {
             additionalProperties: false,
           },
         },
-        situacao: { type: 'string', description: 'The trigger/context of the line: when it applies (one line).' },
-        aprendizado: { type: 'string', description: 'The learning, in one sentence (≤ 300 characters).' },
-        ref: { type: 'string', description: 'Optional: the action or reference (file, command, ticket).' },
-        data: { type: 'string', description: 'Optional YYYY-MM-DD: when it was learned (default today; keep the original when migrating).' },
+        situacao: { type: 'string', description: 'When the line applies (one line)' },
+        aprendizado: { type: 'string', description: 'The learning, one sentence (≤ 300 characters)' },
+        ref: { type: 'string', description: 'Optional: action or reference (file, command, ticket)' },
+        data: { type: 'string', description: 'Optional YYYY-MM-DD learned (default today; keep original when migrating)' },
       },
       required: ['tema', 'acao'],
       additionalProperties: false,
