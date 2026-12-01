@@ -63,7 +63,8 @@ export interface IOffered {
 export function findOrphans(allowed: readonly string[], offered: IOffered): string[] {
   return allowed.filter((entry) => {
     if (entry.startsWith('sdk:')) return !!offered.natives && !offered.natives.has(entry)
-    if (entry.startsWith('agent:')) return !!offered.agents && !offered.agents.has(entry.slice(6))
+    // 🌉 `agent:<projeto>/<agente>` é de outro projeto: o servidor confere (a lista daqui não o conhece).
+    if (entry.startsWith('agent:')) return !entry.includes('/') && !!offered.agents && !offered.agents.has(entry.slice(6))
     if (entry.startsWith('mcp:')) return !!offered.mcp && !offered.mcp(entry)
     return false
   })

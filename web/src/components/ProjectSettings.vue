@@ -19,6 +19,7 @@
   import ProjectServices from './ProjectServices.vue'
   import ProjectModels from './ProjectModels.vue'
   import ProjectDocuments from './ProjectDocuments.vue'
+  import ProjectInboundTalk from './ProjectInboundTalk.vue'
   import SaveFooter from './SaveFooter.vue'
 
   /**
@@ -35,7 +36,7 @@
   const settings = useSettingsStore()
   const connections = useConnectionsStore()
 
-  type TProjectTab = 'projeto' | 'membros' | 'servicos' | 'modelos' | 'documentos' | 'env' | 'maquina'
+  type TProjectTab = 'projeto' | 'membros' | 'servicos' | 'modelos' | 'documentos' | 'ponte' | 'env' | 'maquina'
   const tab = ref<TProjectTab>('projeto')
   const sandbox = computed(() => settings.current?.deployment?.sandbox)
 
@@ -152,6 +153,8 @@
     // 🔐 Os modelos do projeto: o admin do gateway libera ao projeto; o do projeto, a cada papel.
     ...(managesThis.value || auth.isAdmin ? [{ id: 'modelos' as const, label: 'Modelos', count: 0, unsaved: false }] : []),
     ...(managesThis.value ? [{ id: 'documentos' as const, label: 'Documentos', count: 0, unsaved: false }] : []),
+    // 🌉 Quem pode chamar agentes deste projeto a partir de outro.
+    ...(managesThis.value ? [{ id: 'ponte' as const, label: 'Quem chama', count: selected.value?.inboundTalk?.length ?? 0, unsaved: false }] : []),
     ...(envTab.value ? [{ id: 'env' as const, label: 'Arquivos .env', count: selected.value?.envFileAgents?.length ?? 0, unsaved: false }] : []),
     ...(machineTab.value ? [{ id: 'maquina' as const, label: 'Agentes de máquina', count: selected.value?.machineAgents?.length ?? 0, unsaved: false }] : []),
   ])
@@ -282,6 +285,10 @@
 
     <div v-if="tab === 'documentos'" role="tabpanel">
       <ProjectDocuments :project-id="selected.id" />
+    </div>
+
+    <div v-if="tab === 'ponte'" role="tabpanel">
+      <ProjectInboundTalk :project-id="selected.id" />
     </div>
 
     <div v-if="tab === 'env'" class="flex flex-col gap-2" role="tabpanel">

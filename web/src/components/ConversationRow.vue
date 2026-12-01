@@ -2,11 +2,13 @@
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import { openRowId } from '@/composables/useOpenRow'
   import { CLASSIFICATION_COLOR, CLASSIFICATION_LABEL, shortTime } from '@/lib/format'
+  import { calledFromLabel, calledFromOf } from '@/lib/calledFrom'
   import { gatewayNotice } from '@/lib/notice'
   import { usePopover } from '@/lib/popover'
   import type { IConversation } from '@/lib/types'
   import { useAgentsStore } from '@/stores/agents'
   import { useConversationsStore, type IConversationActivity } from '@/stores/conversations'
+  import { useProjectsStore } from '@/stores/projects'
   import AgentAvatar from './AgentAvatar.vue'
   import ConfirmDialog from './ConfirmDialog.vue'
   import Icon from './Icon.vue'
@@ -55,8 +57,14 @@
   const WHEEL_SETTLE_MS = 140
 
   const agents = useAgentsStore()
+  const projects = useProjectsStore()
   const conversations = useConversationsStore()
   const agentName = computed(() => agents.byId.get(props.conversation.agentId)?.name ?? props.conversation.agentId)
+  /** 🌉 A conversa aberta por um agente de outro projeto: a etiqueta "chamada por … (projeto …)". */
+  const calledBy = computed(() => {
+    const called = calledFromOf(props.conversation.metadata)
+    return called ? calledFromLabel(called, agents.byId.get(called.agentId)?.name, projects.list.find((project) => project.id === called.projectId)?.name) : undefined
+  })
   const owner = computed(() => props.conversation.metadata?.owner?.email ?? props.conversation.metadata?.owner?.id)
   const archiveLabel = computed(() => (props.archived ? 'Desarquivar' : 'Arquivar'))
 
@@ -330,6 +338,9 @@
               {{ shortTime(conversation.preview?.at ?? conversation.updatedAt) }}
             </span>
           </div>
+          <span v-if="calledBy" class="mb-0.5 inline-block max-w-full truncate rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] text-violet-200" data-test="row-called-from">
+            {{ calledBy }}
+          </span>
           <div class="flex items-center gap-2">
             <span class="truncate text-xs" :class="unread ? 'text-zinc-200' : 'text-zinc-400'">
               <span class="text-zinc-500">

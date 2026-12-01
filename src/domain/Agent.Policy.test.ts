@@ -161,6 +161,24 @@ describe('agentIssues', () => {
     )
   })
 
+  it('🌉 ponte: só agent:<projeto>/<agente> exato vale; curinga, lista e o próprio projeto são recusados', () => {
+    const withBridge = {
+      ...rules,
+      crossTargetIssue: (project: string, id: string) => (project === 'logiccus' && id === 'maya' ? undefined : `unknown agent to delegate to: ${project}/${id}`),
+    }
+    const messages = (tool: string) =>
+      agentIssues(agent({ id: 'assistente', projectId: 'pessoal', allowedTools: [tool] }), withBridge)
+        .filter((issue) => issue.field === 'allowedTools')
+        .map((issue) => issue.message)
+    assert.deepStrictEqual(messages('agent:logiccus/maya'), [])
+    for (const wild of ['agent:logiccus/*', 'agent:*/maya', 'agent:logiccus/maya,zeus', 'agent:logiccus/'])
+      assert.match(messages(wild)[0], /invalid cross-project delegation/, wild)
+    assert.match(messages('agent:logiccus/zeus')[0], /unknown agent to delegate to: logiccus\/zeus/)
+    assert.match(messages('agent:pessoal/maya')[0], /is the project of this agent/)
+    // Sem a ponte ligada (as regras não sabem de outros projetos), nenhuma vale.
+    assert.match(agentIssues(agent({ allowedTools: ['agent:logiccus/maya'] }), rules).find((issue) => issue.field === 'allowedTools')?.message ?? '', /not available here/)
+  })
+
   it('recusa id que já existe', () => {
     assert.deepStrictEqual(fields(agentIssues(agent({ id: 'operador-teste' }), rules)), ['id'])
   })

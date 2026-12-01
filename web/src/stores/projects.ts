@@ -5,7 +5,7 @@ import { lite, LITE_PROJECT } from '@/lib/edition'
 import { applyAccent } from '@/lib/projectColors'
 import { keyedResource } from '@/lib/resource'
 import { readLocal, writeLocal } from '@/lib/storage'
-import type { IProject, IProjectMcpVar, IProjectMember, TProjectRole } from '@/lib/types'
+import type { IInboundTalk, IProject, IProjectMcpVar, IProjectMember, TProjectRole } from '@/lib/types'
 import { useAgentsStore } from './agents'
 import { useAuthStore } from './auth'
 import { useConversationsStore } from './conversations'
@@ -151,6 +151,11 @@ export const useProjectsStore = defineStore('projects', () => {
     putOne(await api<IProject>(`/projects/${encodeURIComponent(id)}/machine-agents`, { method: 'PUT', body: { agents } }))
   }
 
+  /** 🌉 A lista INTEIRA de quem pode chamar agentes deste projeto (vazia = ninguém). Um agente exato por entrada. */
+  async function setInboundTalk(id: string, entries: IInboundTalk[]): Promise<void> {
+    putOne(await api<IProject>(`/projects/${encodeURIComponent(id)}/inbound-talk`, { method: 'PUT', body: { entries } }))
+  }
+
   /** 🎨 A cor do destaque do projeto (`undefined` = o verde do tema). */
   async function setColor(id: string, color: string | undefined): Promise<void> {
     putOne(await api<IProject>(`/projects/${encodeURIComponent(id)}/color`, { method: 'PUT', body: { color: color ?? null } }))
@@ -201,6 +206,7 @@ export const useProjectsStore = defineStore('projects', () => {
     setEnvFileAgents,
     envWarnings,
     setMachineAgents,
+    setInboundTalk,
     remove,
     memberLists,
     members,

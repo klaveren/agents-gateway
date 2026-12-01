@@ -27,6 +27,7 @@ import { IMcpServerRepository } from '@domain/ports/McpServerRepository.Port'
 import { McpRegistry } from '@infra/mcp/Mcp.Registry'
 import { DEFAULT_DB_PATH } from '@infra/persistence/Sqlite.ConversationRepository'
 import { SqliteMcpServerRepository } from '@infra/persistence/Sqlite.McpServerRepository'
+import { isCrossTarget } from '@domain/models/Delegation.Model'
 import { DelegationSlot, makeTalkTool } from '@infra/tools/Talk.Tool'
 import { ILocalToolDeps, ITodoStore, makeLocalTools } from '@infra/tools/Local.Tools'
 import { makeSessionStore } from './Orchestrator.Factory'
@@ -296,6 +297,8 @@ const SYSTEM = 'system'
 function runnableTargets(allowed: readonly string[]): string[] {
   const agents = makeAgents()
   const active = allowed.filter((id) => {
+    // 🌉 `<projeto>/<agente>` é conferido na hora de chamar (as liberações mudam): a ferramenta o anuncia sempre.
+    if (isCrossTarget(id)) return true
     const agent = agents.get(id)
     return !!agent && agents.isRunnable(agent)
   })

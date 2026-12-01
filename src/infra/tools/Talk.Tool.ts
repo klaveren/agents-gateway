@@ -25,7 +25,7 @@ const str = (value: unknown) => (typeof value === 'string' && value.trim() ? val
 
 /**
  * ⚖️ O `talk` de UM agente: a ÚNICA ferramenta para falar com outro agente (o lugar do antigo `delegate_to_agent`). O
- * `to` só aceita os que ele pode chamar (`agent:<id>`). Os casos saem dos campos:
+ * `to` só aceita os que ele pode chamar (`agent:<id>`; de outro projeto, `agent:<projeto>/<id>`, que só abre com a liberação nos DOIS lados). Os casos saem dos campos:
  * - nada → com quem ele fala e as conversas abertas com cada um;
  * - `conversation` sem `message` → o estado dela (rodando? a última resposta);
  * - `message` → fala: numa conversa nova (`to`), na filha dele ou na da mesma pessoa com o outro agente (`conversation`);
@@ -38,7 +38,7 @@ export function makeTalkTool(allowed: readonly string[], slot: DelegationSlot, p
     origin: 'local',
     name: DELEGATE_TOOL_NAME,
     description:
-      "Talk to another agent — the ONLY way to (agents do not get start_conversation, send_message nor delegate_to_agent). No arguments: who you can talk to and the conversations already open with each (yours, and the ones the same person has with them in this project). `to` + `message`: a new conversation with that agent. `conversation` + `message`: continue that conversation (one you opened, or the person's own conversation with that agent — e.g. an id the person gave you). `conversation` alone: is it running, and its last reply. `wait: 0`: do not wait — the reply comes later into this conversation as a gateway message. If the other agent is busy in a turn, the message is queued for it (never refused) and the reply comes into this conversation the same way — do not resend. Give the other agent everything it needs in `message`: it does not see this conversation.",
+      "Talk to another agent — the ONLY way to (agents do not get start_conversation, send_message nor delegate_to_agent). A target may be `<projectId>/<agentId>`: an agent of ANOTHER project, whose conversation opens in that project, under its rules and resources (you only get the reply text); it needs the grant on both sides, and `conversation` for it only continues one you opened. No arguments: who you can talk to and the conversations already open with each (yours, and the ones the same person has with them in this project). `to` + `message`: a new conversation with that agent. `conversation` + `message`: continue that conversation (one you opened, or the person's own conversation with that agent — e.g. an id the person gave you). `conversation` alone: is it running, and its last reply. `wait: 0`: do not wait — the reply comes later into this conversation as a gateway message. If the other agent is busy in a turn, the message is queued for it (never refused) and the reply comes into this conversation the same way — do not resend. Give the other agent everything it needs in `message`: it does not see this conversation.",
     inputSchema: {
       type: 'object',
       properties: {

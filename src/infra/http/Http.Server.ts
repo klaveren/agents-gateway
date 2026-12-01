@@ -515,6 +515,7 @@ function buildRoutes(
     { method: 'get', path: '/projects/:id/env-warnings', handler: projects.envWarnings },
     { method: 'put', path: '/projects/:id/env-files', handler: projects.setEnvFiles },
     { method: 'put', path: '/projects/:id/machine-agents', handler: projects.setMachineAgents },
+    { method: 'put', path: '/projects/:id/inbound-talk', handler: projects.setInboundTalk },
     { method: 'get', path: '/projects/:id/models', handler: projects.models },
     { method: 'put', path: '/projects/:id/models', handler: projects.setAllowedModels },
     { method: 'put', path: '/projects/:id/member-models', handler: projects.setMemberModels },

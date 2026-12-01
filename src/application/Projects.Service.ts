@@ -2,6 +2,8 @@ import { ignoreIssues, normalizeIgnore } from '@domain/Import.Ignore'
 import { IAgenticScope, normalizeScope, scopeIssues } from '@domain/Import.Scope'
 import { InvalidProjectError, ProjectInUseError, ProjectNotFoundError } from '@domain/errors/Domain.Error'
 import { IAgent } from '@domain/models/Agent.Model'
+import { IInboundTalk } from '@domain/models/Delegation.Model'
+import { reaches } from '@domain/Share.Policy'
 import {
   DEFAULT_PROJECT_ID,
   IProject,
@@ -16,7 +18,7 @@ import {
   TProjectColor,
   TProjectRole,
 } from '@domain/models/Project.Model'
-import { AGENT_ENV_NAME, fixedEnvIssues } from '@domain/Agent.Policy'
+import { AGENT_ENV_NAME, AGENT_ID_PATTERN, fixedEnvIssues } from '@domain/Agent.Policy'
 import { memberModelsIssues, modelListIssues } from '@domain/ModelAccess.Policy'
 import { IFallbackStep, IModelGroup, modelGroupIssues, NO_MODEL_GROUP } from '@domain/Fallback.Policy'
 import { MCP_SERVER_ID_PATTERN } from '@domain/models/McpServer.Model'
@@ -34,6 +36,8 @@ export interface IProjectCaller {
 /** Um membro como chega na gravação: a conta e, se dito, o papel (sem papel, fica o que tinha, ou `member`). */
 export type TMemberInput = string | { userId: string; role?: TProjectRole }
 
+/** Teto das entradas de entrada da ponte por projeto. */
+const INBOUND_TALK_MAX = 200
 const NAME_MAX = 80
 const DESCRIPTION_MAX = 2_000
 
@@ -167,6 +171,49 @@ export class ProjectsService {
     this.get(id)
     const unique = [...new Set(agents.map((agent) => agent.trim()).filter(Boolean))].sort()
     return this.projects.update(id, { machineAgents: unique, updatedAt: this.now(), updatedBy: by })!
+  }
+
+  /**
+   * 🌉 A lista INTEIRA de quem pode chamar agentes deste projeto (ver `IProject.inboundTalk`); vazia = ninguém. Cada entrada é
+   * exata: o projeto de origem existe, o agente de origem e o de destino existem e valem em cada projeto. Sem curinga.
+   */
+  setInboundTalk(id: string, entries: IInboundTalk[], by: string): IProject {
+    this.get(id)
+    const issues: Array<{ field: string; message: string }> = []
+    const seen = new Set<string>()
+    const list: IInboundTalk[] = []
+    const agents = this.agents()
+    if (entries.length > INBOUND_TALK_MAX) issues.push({ field: 'entries', message: `at most ${INBOUND_TALK_MAX} entries` })
+    entries.forEach((raw, index) => {
+      const entry = { fromProject: raw.fromProject.trim(), fromAgent: raw.fromAgent.trim(), toAgent: raw.toAgent.trim() }
+      const at = `entries.${index}`
+      const exact = (field: keyof IInboundTalk, pattern: RegExp): boolean => {
+        if (pattern.test(entry[field])) return true
+        issues.push({ field: `${at}.${field}`, message: 'an exact id (no wildcard, no list)' })
+        return false
+      }
+      const valid = [exact('fromProject', PROJECT_ID_PATTERN), exact('fromAgent', AGENT_ID_PATTERN), exact('toAgent', AGENT_ID_PATTERN)]
+      if (valid.includes(false)) return
+      if (entry.fromProject === id)
+        return void issues.push({ field: `${at}.fromProject`, message: 'the source is this project: agents of the same project already talk with agent:<id>' })
+      if (!this.projects.get(entry.fromProject)) return void issues.push({ field: `${at}.fromProject`, message: `no such project: ${entry.fromProject}` })
+      const from = agents.find((agent) => agent.id === entry.fromAgent)
+      if (!from || !reaches(from, entry.fromProject)) issues.push({ field: `${at}.fromAgent`, message: `no agent ${entry.fromAgent} in project ${entry.fromProject}` })
+      const to = agents.find((agent) => agent.id === entry.toAgent)
+      if (!to || !reaches(to, id)) issues.push({ field: `${at}.toAgent`, message: `no agent ${entry.toAgent} in project ${id}` })
+      const key = `${entry.fromProject}/${entry.fromAgent}>${entry.toAgent}`
+      if (seen.has(key)) return
+      seen.add(key)
+      list.push(entry)
+    })
+    if (issues.length) throw new InvalidProjectError(issues)
+    list.sort((a, b) => a.fromProject.localeCompare(b.fromProject) || a.fromAgent.localeCompare(b.fromAgent) || a.toAgent.localeCompare(b.toAgent))
+    return this.projects.update(id, { inboundTalk: list, updatedAt: this.now(), updatedBy: by })!
+  }
+
+  /** A pessoa é membro do projeto (qualquer papel)? A ponte só abre conversa para quem já é do projeto de destino. */
+  isMember(projectId: string, userId: string): boolean {
+    return this.projects.members(projectId).some((member) => member.userId === userId)
   }
 
   /**

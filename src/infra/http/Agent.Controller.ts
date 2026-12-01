@@ -105,7 +105,7 @@ import { gatewayAbout } from './Gateway.About'
 import { HttpError, toHttpFailure } from './Http.Error'
 import { fail, ok } from './Http.Response'
 import { administers, adminView, IAdminView, isConnectedProject, requireAnyAdmin, requireProjectAdmin, requireProjectsAdmin } from './Project.Access'
-import { normalizeShares, sharedInto } from '@domain/Share.Policy'
+import { normalizeShares, reaches, sharedInto } from '@domain/Share.Policy'
 import { parseBody, replyToOf } from './Request.Parser'
 import {
   agentBodySchema,
@@ -1309,6 +1309,12 @@ export class AgentController {
       // o global ou o do projeto dele — nunca o de outro projeto.
       mcpServerExists: (id, projectId) => this.usecases.catalog.mcp.resolve(id, projectId)?.enabled === true,
       agentExists: (id) => delegable(id, this.agents),
+      crossTargetIssue: (projectId, agentId) => {
+        if (!this.usecases.projects?.exists(projectId)) return `unknown project to delegate to: ${projectId}`
+        const target = this.agents.get(agentId)
+        if (!target || !delegable(agentId, this.agents)) return `unknown agent to delegate to: ${projectId}/${agentId}`
+        return reaches(target, projectId) ? undefined : `${agentId} does not work in project ${projectId}`
+      },
       modelEnabled: this.usecases.models ? (provider, model) => this.usecases.models!.isEnabled(provider, model) : undefined,
       // 🔐 O modelo liberado ao projeto do agente (ver `ModelAccess.Policy`): projeto sem lista libera tudo.
       // O modelo de um provider do PRÓPRIO projeto não passa pela lista do gateway (o provider é do projeto).

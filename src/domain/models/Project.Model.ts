@@ -1,4 +1,5 @@
 import { IAgenticScope } from '@domain/Import.Scope'
+import type { IInboundTalk } from './Delegation.Model'
 import type { IFallbackStep, IModelGroup } from '@domain/Fallback.Policy'
 
 /**
@@ -45,6 +46,12 @@ export interface IProject {
    * Configurações (`machineAgentsOn`). Desta máquina (nunca no catálogo), escolhidos pelo admin do projeto na tela.
    */
   machineAgents?: string[]
+  /**
+   * 🌉 QUEM PODE CHAMAR AGENTES DESTE PROJETO (a ponte entre projetos, ver `Delegation.Service`): cada entrada libera UM agente de
+   * UM projeto a chamar UM agente deste. Ids exatos, nunca curinga nem lista. Só vale com a saída também liberada no agente de
+   * origem (`agent:<este projeto>/<agente>`). Desta máquina (nunca no catálogo), definida pelo admin do projeto na tela.
+   */
+  inboundTalk?: IInboundTalk[]
   /** 🔐 Os modelos que o projeto pode usar e os de cada papel ou pessoa (ver `ModelAccess.Policy`). Ausente = tudo do gateway. */
   models?: IProjectModels
   /** 📄 O modelo dos documentos que os agentes geram (`render_document`): cabeçalho, rodapé e cor. Ausente = o padrão. */

@@ -79,12 +79,12 @@ export function makeUsecases() {
         const stored = await conversations.findSession(sessionId)
         if (!stored) return undefined
         const delegatedBy = stored.metadata?.delegatedBy
-        if (delegatedBy !== parentId) return { agentId: stored.agentId, delegatedBy }
+        if (delegatedBy !== parentId) return { agentId: stored.agentId, delegatedBy, ...(stored.metadata ? { metadata: stored.metadata } : {}) }
         // ⛔ Arquivada não volta sozinha: quem arquivou decide (desarquiva pela tela).
         if (stored.archivedAt) throw new Error('the conversation is archived; unarchive it on the screen to continue')
         const [turns, native] = await Promise.all([conversations.listTurns(sessionId), conversations.findNative?.(sessionId)])
         await agentProvider.resume?.({ session: stored, turns, delegatedBy: parentId, ...(native ? { native } : {}) })
-        return { agentId: stored.agentId, delegatedBy }
+        return { agentId: stored.agentId, delegatedBy, ...(stored.metadata ? { metadata: stored.metadata } : {}) }
       },
       // A filha sai da memória quando para: com processo em segundo plano dela rodando, ou outro turno já em curso, fica.
       (sessionId) => {
@@ -108,6 +108,39 @@ export function makeUsecases() {
       },
     ),
   )
+  // 🌉 A ponte entre projetos: as liberações de entrada, quem é membro e a máscara de segredos da conversa de destino.
+  makeTools()
+    .delegation.get()
+    ?.useBridge({
+      projectName: (projectId) => {
+        try {
+          return makeProjects().get(projectId).name
+        } catch {
+          return undefined
+        }
+      },
+      inbound: (projectId) => {
+        try {
+          return makeProjects().get(projectId).inboundTalk ?? []
+        } catch {
+          return []
+        }
+      },
+      isMember: (projectId, userId) => makeProjects().isMember(projectId, userId),
+      agent: (agentId) => {
+        const agent = makeAgents().get(agentId)
+        return agent
+          ? {
+              name: agent.name,
+              ...(agent.projectId ? { projectId: agent.projectId } : {}),
+              ...(agent.sharedWith ? { sharedWith: agent.sharedWith } : {}),
+              modes: agent.modes,
+              runnable: makeAgents().isRunnable(agent),
+            }
+          : undefined
+      },
+      mask: (text, sessionId) => makeSecretMasker().text(text, sessionId),
+    })
   // Com o destino num turno, a mensagem do `talk` entra na fila dele: pelo turno ao vivo a delegação vê a resposta sair.
   makeTools().delegation.get()?.useLive(live)
   // O `talk` sem mensagem: com quem o agente fala, as conversas abertas com cada um e o estado de uma delas.

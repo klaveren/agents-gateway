@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { ICatalogDocument, TCatalogKind } from './Catalog.Document'
 import { EMode } from './enums/EMode.Enum'
 import type { IAgentTarget } from './models/Agent.Model'
-import { AGENT_TOOL_PREFIX } from './models/Delegation.Model'
+import { AGENT_TOOL_PREFIX, parseCrossTarget } from './models/Delegation.Model'
 import type { IMcpContainer, IMcpOAuth, IMcpProcess, TMcpAuth } from './models/McpServer.Model'
 import { MCP_ALL_TOOLS, MCP_TOOL_PREFIX } from './models/McpServer.Model'
 import type { IAgentResources } from './models/Resource.Model'
@@ -192,8 +192,17 @@ function agentWidenings(out: Collector, before: IAgentBody | undefined, after: I
   for (const tool of after.allowedTools ?? []) {
     if (toolCovered(tool, tools)) continue
     const allOf = MCP_ALL.exec(tool)?.[1]
-    if (tool.startsWith(AGENT_TOOL_PREFIX)) out.add('delegation', `allowedTools+${tool}`, `passa a delegar ao agente "${tool.slice(AGENT_TOOL_PREFIX.length)}"`)
-    else if (allOf) out.add('tool', `allowedTools+${tool}`, `ganha todas as ferramentas do MCP "${allOf}"`)
+    if (tool.startsWith(AGENT_TOOL_PREFIX)) {
+      const target = tool.slice(AGENT_TOOL_PREFIX.length)
+      const cross = parseCrossTarget(target)
+      out.add(
+        'delegation',
+        `allowedTools+${tool}`,
+        cross
+          ? `passa a chamar o agente "${cross.agentId}" do OUTRO projeto "${cross.projectId}" (precisa também da liberação de entrada lá)`
+          : `passa a delegar ao agente "${target}"`,
+      )
+    } else if (allOf) out.add('tool', `allowedTools+${tool}`, `ganha todas as ferramentas do MCP "${allOf}"`)
     else out.add('tool', `allowedTools+${tool}`, `ganha a ferramenta "${tool}"`)
   }
   // A lane `agent` é a que roda ferramenta; ganhá-la liga as que já estavam lá. No item novo, as ferramentas já entram.

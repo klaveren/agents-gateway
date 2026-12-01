@@ -1,5 +1,17 @@
 import { PROJECT_METADATA_KEY } from '@domain/Session.Metadata'
-import { DELEGATED_BY, DELEGATED_FROM, DELEGATION_CHAIN, DELEGATION_DEPTH, delegationMaxDepth } from '@domain/models/Delegation.Model'
+import {
+  CALLED_FROM,
+  DELEGATED_BY,
+  DELEGATED_FROM,
+  DELEGATION_CHAIN,
+  DELEGATION_DEPTH,
+  delegationMaxDepth,
+  ICalledFrom,
+  IInboundTalk,
+  isCrossTarget,
+  parseCrossTarget,
+} from '@domain/models/Delegation.Model'
+import { reaches } from '@domain/Share.Policy'
 import { EMode } from '@domain/enums/EMode.Enum'
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { IAgentProvider } from '@domain/ports/AgentProvider.Port'
@@ -23,7 +35,7 @@ export interface IDelegationRequest {
 
 /** Com quem o agente fala: os que ele pode chamar e as conversas abertas com eles (as filhas e as da pessoa). */
 export interface ITalkDirectory {
-  agents: Array<{ id: string; name?: string }>
+  agents: Array<{ id: string; name?: string; project?: string }>
   conversations: Array<{ conversation: string; to: string; kind: 'child' | 'person'; title?: string; updatedAt?: string }>
 }
 
@@ -42,6 +54,23 @@ export interface ITalkLookup {
   /** As conversas da pessoa (dono), as mais recentes primeiro. */
   conversations(owner: { id: string; account?: string }): Promise<Array<IStoredConversation & { id: string; title?: string; updatedAt?: Date }>>
   lastReply(sessionId: string): Promise<string | undefined>
+}
+
+/**
+ * 🌉 O que a ponte entre projetos confere (ver `Delegation.Service`): o projeto de destino, quem pode chamá-lo, quem é dele e
+ * o agente. Ligado na composição; sem ela, nenhuma chamada entre projetos.
+ */
+export interface ITalkBridge {
+  /** O projeto existe? Devolve o nome dele, ou nada. */
+  projectName(projectId: string): string | undefined
+  /** As liberações de entrada do projeto (`IProject.inboundTalk`). */
+  inbound(projectId: string): readonly IInboundTalk[]
+  /** A conta é membro do projeto (qualquer papel)? */
+  isMember(projectId: string, userId: string): boolean
+  /** O agente como o gateway o conhece; `runnable` = pode abrir conversa agora. */
+  agent(agentId: string): { name?: string; projectId?: string; sharedWith?: readonly string[]; modes?: readonly EMode[]; runnable: boolean } | undefined
+  /** O texto como a conversa de destino o mascara (os segredos dela). */
+  mask(text: string, sessionId: string): string
 }
 
 /** O que a delegação confere de uma conversa (viva ou gravada) antes de continuá-la. */
@@ -107,7 +136,7 @@ export class DelegationService {
      * ⚖️ Retoma a filha que não está mais viva (o gateway reiniciou, a sessão expirou): qualquer conversa volta, a menos
      * que tenha sido apagada. Devolve a conversa gravada (para conferir de quem é) ou nada. Ausente = sem retomada.
      */
-    private readonly resumeChild?: (sessionId: string, parentId: string) => Promise<{ agentId: string; delegatedBy?: unknown } | undefined>,
+    private readonly resumeChild?: (sessionId: string, parentId: string) => Promise<{ agentId: string; delegatedBy?: unknown; metadata?: Record<string, unknown> } | undefined>,
     /**
      * ⚖️ Ao fim do turno da filha, a sessão viva dela sai: ninguém mais a encerra, e ela ocupava a vaga de conversa viva
      * da conta por horas. A conversa fica gravada; continuar (com o `sessionId`) a retoma pelo histórico.
@@ -128,6 +157,45 @@ export class DelegationService {
   }
 
   private lookup?: ITalkLookup
+
+  private bridge?: ITalkBridge
+
+  /** 🌉 Liga a ponte entre projetos (ver `ITalkBridge`). */
+  useBridge(bridge: ITalkBridge): void {
+    this.bridge = bridge
+  }
+
+  /**
+   * ⛔ A PONTE: o agente `parent.agentId` (do projeto da conversa que chama) pode chamar `<projectId>/<agentId>`? Confere, nesta ordem,
+   * a saída (o `agent:<projeto>/<agente>` do chamador), a entrada (a liberação do projeto de destino para ESTE agente de ESTE
+   * projeto, exata), o dono da conversa (membro do projeto de destino) e o agente de destino. Devolve o que falta, nomeando-o.
+   */
+  private bridgeIssue(parent: { agentId: string; metadata?: Record<string, unknown> }, projectId: string, agentId: string, allowed: readonly string[]): string | undefined {
+    const ref = `${projectId}/${agentId}`
+    const from = parent.metadata?.[PROJECT_METADATA_KEY]
+    if (typeof from !== 'string' || !from) return 'the calling conversation has no project; only a conversation of a project calls an agent of another project'
+    if (projectId === from) return `${projectId} is the project of this conversation: talk to ${agentId} directly (agent:${agentId})`
+    if (!allowed.includes(ref))
+      return `no outbound grant: ${parent.agentId} does not have agent:${ref} in its allowed tools (the admin of project ${from} adds it); allowed: ${allowed.join(', ') || 'none'}`
+    if (!this.bridge) return 'talking to an agent of another project is not available in this process'
+    if (!this.bridge.projectName(projectId)) return `no such project: ${projectId}`
+    if (!this.bridge.inbound(projectId).some((entry) => entry.fromProject === from && entry.fromAgent === parent.agentId && entry.toAgent === agentId))
+      return `no inbound grant: project ${projectId} has not allowed ${parent.agentId} (project ${from}) to call ${agentId} (the admin of ${projectId} adds it in the project settings, "Quem pode chamar agentes deste projeto")`
+    const owner = ownerOf(parent.metadata)
+    if (typeof owner?.id !== 'string' || !this.bridge.isMember(projectId, owner.id))
+      return `the person who owns this conversation is not a member of project ${projectId}; add them to its members first`
+    const target = this.bridge.agent(agentId)
+    if (!target || !target.runnable) return `unknown agent, or not available now: ${ref}`
+    if (!reaches(target, projectId)) return `${agentId} does not work in project ${projectId}`
+    return undefined
+  }
+
+  /** A chave com que o `talk` cita o agente de uma conversa: `<projeto>/<agente>` na chamada vinda de outro projeto, senão o id. */
+  private refOf(conversation: IStoredConversation): string {
+    const called = conversation.metadata?.[CALLED_FROM]
+    const project = conversation.metadata?.[PROJECT_METADATA_KEY]
+    return called && typeof project === 'string' ? `${project}/${conversation.agentId}` : conversation.agentId
+  }
 
   /** O turno ao vivo das conversas: por ele a delegação vê a mensagem enfileirada entrar e a resposta sair. */
   private live?: ITurnLive
@@ -161,7 +229,8 @@ export class DelegationService {
 
   /** O agente de uma conversa que o agente que chama alcança (filha dele, ou da mesma pessoa e projeto). */
   async agentOf(sessionId: string): Promise<string | undefined> {
-    return (await this.conversationOf(sessionId))?.agentId
+    const conversation = await this.conversationOf(sessionId)
+    return conversation ? this.refOf(conversation) : undefined
   }
 
   /**
@@ -170,16 +239,27 @@ export class DelegationService {
    */
   async directory(allowed: readonly string[], context: IExecutionContext | undefined): Promise<ITalkDirectory> {
     const parent = this.parentOf(context)
-    const agents = allowed.map((id) => ({ id, ...(this.lookup?.name(id) ? { name: this.lookup.name(id)! } : {}) }))
+    // 🌉 Os de outro projeto só aparecem se passam pelas duas liberações e pelo dono (o mesmo conferido ao chamar).
+    const reachable = allowed.filter((id) => {
+      if (!isCrossTarget(id)) return true
+      const cross = parseCrossTarget(id)
+      return !!parent && !!cross && !this.bridgeIssue(parent, cross.projectId, cross.agentId, allowed)
+    })
+    const agents = reachable.map((id) => {
+      const cross = parseCrossTarget(id)
+      const name = cross ? this.bridge?.agent(cross.agentId)?.name : this.lookup?.name(id)
+      const project = cross ? this.bridge?.projectName(cross.projectId) : undefined
+      return { id, ...(name ? { name } : {}), ...(project ? { project } : {}) }
+    })
     const owner = ownerOf(parent?.metadata)
     if (!parent || typeof owner?.id !== 'string' || !this.lookup) return { agents, conversations: [] }
     const project = parent.metadata?.[PROJECT_METADATA_KEY]
     const found = (await this.lookup.conversations({ id: owner.id, ...(typeof owner.account === 'string' ? { account: owner.account } : {}) }))
-      .filter((item) => item.id !== parent.id && allowed.includes(item.agentId))
+      .filter((item) => item.id !== parent.id && reachable.includes(this.refOf(item)))
       .flatMap((item): Array<{ item: typeof item; kind: 'child' | 'person' }> => {
         const by = item.metadata?.[DELEGATED_BY]
         if (by === parent.id) return [{ item, kind: 'child' }]
-        if (by === undefined && item.metadata?.[PROJECT_METADATA_KEY] === project) return [{ item, kind: 'person' }]
+        if (by === undefined && item.metadata?.[PROJECT_METADATA_KEY] === project && !item.metadata?.[CALLED_FROM]) return [{ item, kind: 'person' }]
         return []
       })
       .slice(0, 15)
@@ -187,7 +267,7 @@ export class DelegationService {
       agents,
       conversations: found.map(({ item, kind }) => ({
         conversation: item.id,
-        to: item.agentId,
+        to: this.refOf(item),
         kind,
         ...(item.title ? { title: item.title } : {}),
         ...(item.updatedAt ? { updatedAt: item.updatedAt.toISOString() } : {}),
@@ -201,8 +281,18 @@ export class DelegationService {
     if (!parent) return { ok: false, error: 'talk needs the calling conversation; none in this call' }
     const target = await this.conversationOf(sessionId)
     if (!target) return { ok: false, error: `conversation ${sessionId} was deleted or does not exist` }
-    if (!allowed.includes(target.agentId)) return { ok: false, error: `not allowed to talk to ${target.agentId}; allowed: ${allowed.join(', ') || 'none'}` }
+    const ref = this.refOf(target)
+    if (!allowed.includes(ref)) return { ok: false, error: `not allowed to talk to ${ref}; allowed: ${allowed.join(', ') || 'none'}` }
     const child = target.metadata?.[DELEGATED_BY] === parent.id
+    const cross = isCrossTarget(ref) ? parseCrossTarget(ref) : undefined
+    if (cross) {
+      // 🌉 A conversa de outro projeto: só a filha desta conversa, e com as liberações ainda valendo.
+      const called = target.metadata?.[CALLED_FROM] as Partial<ICalledFrom> | undefined
+      if (!child || called?.conversationId !== parent.id)
+        return { ok: false, error: `conversation ${sessionId} is in another project; only the conversation that opened it can read it` }
+      const refused = this.bridgeIssue(parent, cross.projectId, cross.agentId, allowed)
+      if (refused) return { ok: false, error: refused }
+    }
     const issue = child ? undefined : ownIssue(parent, target, sessionId, target.agentId)
     if (issue) return { ok: false, error: issue }
     let running: boolean
@@ -211,8 +301,9 @@ export class DelegationService {
     } catch {
       running = false
     }
-    const reply = await this.lookup?.lastReply(sessionId)
-    return { ok: true, status: { conversation: sessionId, to: target.agentId, running, ...(reply ? { reply } : {}) } }
+    const stored = await this.lookup?.lastReply(sessionId)
+    const reply = stored && cross && this.bridge ? this.bridge.mask(stored, sessionId) : stored
+    return { ok: true, status: { conversation: sessionId, to: ref, running, ...(reply ? { reply } : {}) } }
   }
 
   async delegate(request: IDelegationRequest, context: IExecutionContext | undefined): Promise<TDelegationResult> {
@@ -228,8 +319,17 @@ export class DelegationService {
     const depth = (typeof metadata[DELEGATION_DEPTH] === 'number' ? (metadata[DELEGATION_DEPTH] as number) : 0) + 1
     const chain = Array.isArray(metadata[DELEGATION_CHAIN]) ? (metadata[DELEGATION_CHAIN] as string[]) : [parent.agentId]
 
-    if (!request.allowed.includes(request.agentId)) return { ok: false, error: `not allowed to delegate to ${request.agentId}; allowed: ${request.allowed.join(', ') || 'none'}` }
-    if (request.agentId === parent.agentId || chain.includes(request.agentId))
+    // 🌉 `<projeto>/<agente>` = a ponte para outro projeto (as travas dela em `bridgeIssue`); `agentId` é só o id do agente.
+    const cross = parseCrossTarget(request.agentId)
+    if (isCrossTarget(request.agentId) && !cross)
+      return { ok: false, error: `invalid target ${request.agentId}: use <projectId>/<agentId>, one exact agent of one exact project (no wildcard)` }
+    const agentId = cross ? cross.agentId : request.agentId
+    if (cross) {
+      const refused = this.bridgeIssue(parent, cross.projectId, cross.agentId, request.allowed)
+      if (refused) return { ok: false, error: refused }
+    } else if (!request.allowed.includes(request.agentId))
+      return { ok: false, error: `not allowed to delegate to ${request.agentId}; allowed: ${request.allowed.join(', ') || 'none'}` }
+    if (agentId === parent.agentId || chain.includes(agentId))
       return { ok: false, error: `${request.agentId} is already in this delegation chain (${chain.join(' → ')}); no cycles` }
     if (depth > this.maxDepth()) return { ok: false, error: `delegation depth limit reached (${this.maxDepth()}); answer with what you have` }
 
@@ -244,8 +344,12 @@ export class DelegationService {
       } catch {
         child = undefined
       }
-      if (child && (child.metadata?.[DELEGATED_BY] !== parent.id || child.agentId !== request.agentId)) {
-        const issue = ownIssue(parent, child, sessionId, request.agentId)
+      if (child) {
+        const wrong = this.bridgeChildIssue(parent.id, child, sessionId, request.agentId, cross)
+        if (wrong) return { ok: false, error: wrong }
+      }
+      if (child && (child.metadata?.[DELEGATED_BY] !== parent.id || child.agentId !== agentId)) {
+        const issue = ownIssue(parent, child, sessionId, agentId)
         if (issue) return { ok: false, error: issue }
         own = { resumed: false }
       }
@@ -254,11 +358,13 @@ export class DelegationService {
         try {
           const stored = await this.resumeChild?.(sessionId, parent.id)
           if (!stored) return { ok: false, error: `conversation ${sessionId} was deleted or does not exist; start a new one (omit sessionId)` }
+          const wrong = this.bridgeChildIssue(parent.id, { agentId: stored.agentId, ...(stored.metadata ? { metadata: stored.metadata } : {}) }, sessionId, request.agentId, cross)
+          if (wrong) return { ok: false, error: wrong }
           if (stored.delegatedBy === undefined && this.resumeOwn) {
-            const refused = await this.resumeOwn(sessionId, (found) => ownIssue(parent, found, wanted, request.agentId), parent.id)
+            const refused = await this.resumeOwn(sessionId, (found) => ownIssue(parent, found, wanted, agentId), parent.id)
             if (refused) return { ok: false, error: refused }
             own = { resumed: true }
-          } else if (stored.delegatedBy !== parent.id || stored.agentId !== request.agentId)
+          } else if (stored.delegatedBy !== parent.id || stored.agentId !== agentId)
             return { ok: false, error: `conversation ${sessionId} is not a delegation of this conversation to ${request.agentId}` }
         } catch (error: unknown) {
           return { ok: false, error: `could not resume ${sessionId}: ${error instanceof Error ? error.message : String(error)}` }
@@ -266,10 +372,10 @@ export class DelegationService {
       }
     } else {
       try {
-        const modes = this.modesOf(request.agentId) ?? []
+        const modes = (cross ? this.bridge?.agent(agentId)?.modes : this.modesOf(agentId)) ?? []
         const mode = modes.includes(EMode.AGENT) ? EMode.AGENT : EMode.CHAT
         const created = await this.createSession.execute({
-          agentId: request.agentId,
+          agentId,
           mode,
           delegated: true,
           parentSessionId: parent.id,
@@ -277,14 +383,24 @@ export class DelegationService {
           metadata: {
             ...(metadata.owner ? { owner: metadata.owner } : {}),
             // O projeto da conversa-mãe: o filho global (o construtor) trabalha nele — é onde o que ele grava nasce.
-            ...(typeof metadata[PROJECT_METADATA_KEY] === 'string' ? { [PROJECT_METADATA_KEY]: metadata[PROJECT_METADATA_KEY] } : {}),
+            // 🌉 Na ponte, o projeto é o de DESTINO: a conversa roda com as regras, os recursos e os segredos dele.
+            ...(cross
+              ? {
+                  [PROJECT_METADATA_KEY]: cross.projectId,
+                  [CALLED_FROM]: { projectId: String(metadata[PROJECT_METADATA_KEY]), agentId: parent.agentId, conversationId: parent.id } satisfies ICalledFrom,
+                }
+              : typeof metadata[PROJECT_METADATA_KEY] === 'string'
+                ? { [PROJECT_METADATA_KEY]: metadata[PROJECT_METADATA_KEY] }
+                : {}),
             [DELEGATED_BY]: parent.id,
             [DELEGATED_FROM]: parent.agentId,
             [DELEGATION_DEPTH]: depth,
-            [DELEGATION_CHAIN]: [...chain, request.agentId],
+            [DELEGATION_CHAIN]: [...chain, agentId],
           },
         })
         sessionId = created.id
+        if (cross)
+          console.log(`[delegação] ponte: ${parent.agentId} (projeto ${String(metadata[PROJECT_METADATA_KEY])}, conversa ${parent.id}) → ${request.agentId} (${sessionId})`)
       } catch (error: unknown) {
         return { ok: false, error: `could not open a conversation with ${request.agentId}: ${error instanceof Error ? error.message : String(error)}` }
       }
@@ -318,6 +434,29 @@ export class DelegationService {
     const outcome = await exchange
     this.deliverIfLost(parent.id, turnAtCall, request.agentId, target, outcome)
     return outcome.ok ? { ok: true, agentId: request.agentId, sessionId: target, reply: outcome.reply } : { ok: false, error: `${request.agentId} failed: ${outcome.error}` }
+  }
+
+  /**
+   * ⛔ A filha que se continua tem de ser do tipo da chamada: na ponte, só a que ESTA conversa abriu naquele projeto (com o
+   * `calledFrom` dela); fora da ponte, nunca a que veio de outro projeto. Devolve o motivo da recusa.
+   */
+  private bridgeChildIssue(
+    parentId: string,
+    child: IStoredConversation,
+    sessionId: string,
+    ref: string,
+    cross: { projectId: string; agentId: string } | undefined,
+  ): string | undefined {
+    const called = child.metadata?.[CALLED_FROM] as Partial<ICalledFrom> | undefined
+    if (!cross) return called ? `conversation ${sessionId} is a call into another project; continue it with to: ${this.refOf(child)}` : undefined
+    if (
+      child.metadata?.[DELEGATED_BY] !== parentId ||
+      called?.conversationId !== parentId ||
+      child.metadata?.[PROJECT_METADATA_KEY] !== cross.projectId ||
+      child.agentId !== cross.agentId
+    )
+      return `conversation ${sessionId} is not a call of this conversation to ${ref}; a conversation of another project continues only from the conversation that opened it`
+    return undefined
   }
 
   private runningNow(sessionId: string): boolean {
@@ -383,13 +522,18 @@ export class DelegationService {
       stop()
       if (how === 'entered') {
         console.log(`[delegação] ${parent.agentId} → ${request.agentId} (${sessionId}): respondeu à mensagem da fila`)
-        return { ok: true, reply }
+        return { ok: true, reply: this.shielded(request.agentId, sessionId, reply) }
       }
       if (this.runningNow(sessionId)) return await this.queued(parent, request, sessionId, own, text, attempts - 1)
       return await this.exchange(parent, request, sessionId, own)
     } finally {
       stop()
     }
+  }
+
+  /** 🌉 A resposta que sai de outro projeto passa de novo pela máscara de segredos da conversa de destino. */
+  private shielded(ref: string, sessionId: string, reply: string): string {
+    return isCrossTarget(ref) && this.bridge ? this.bridge.mask(reply, sessionId) : reply
   }
 
   /** Espera o turno ao vivo da conversa acabar (ou ela já não rodar). */
@@ -429,7 +573,7 @@ export class DelegationService {
       return { ok: false, error: failure }
     }
     console.log(`[delegação] ${parent.agentId} → ${request.agentId} (${sessionId}): respondeu em ${took}`)
-    return { ok: true, reply }
+    return { ok: true, reply: this.shielded(request.agentId, sessionId, reply) }
   }
 
   /**

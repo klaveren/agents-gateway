@@ -11,6 +11,7 @@
   import { coreAgentName } from '@/lib/builder'
   import { useAgentCommands } from '@/lib/commands'
   import { contextMeter } from '@/lib/contextMeter'
+  import { calledFromLabel, calledFromOf } from '@/lib/calledFrom'
   import { effortLabel, fullTime } from '@/lib/format'
   import { useAgentsStore } from '@/stores/agents'
   import { useProtocolsStore } from '@/stores/protocols'
@@ -381,6 +382,11 @@
   const parentAgent = computed(() => {
     const from = header.value?.metadata?.delegatedFrom
     return typeof from === 'string' ? (agents.byId.get(from)?.name ?? from) : 'outro agente'
+  })
+  /** 🌉 Aberta por um agente de outro projeto: "chamada por … (projeto …)". */
+  const calledBy = computed(() => {
+    const called = calledFromOf(header.value?.metadata)
+    return called ? calledFromLabel(called, agents.byId.get(called.agentId)?.name, projects.list.find((project) => project.id === called.projectId)?.name) : undefined
   })
   const children = computed({ get: () => thread.aux.children ?? [], set: (value) => (thread.aux.children = value) })
   // Relida também quando uma conversa começa ou para de rodar: a filha contactada no meio do turno aparece e sobe na hora.
@@ -888,7 +894,10 @@
       </header>
 
       <div v-if="parentId" class="flex items-center gap-2 border-b border-violet-500/20 bg-violet-500/10 px-4 py-2 text-xs text-violet-200">
-        Delegada por {{ parentAgent }}.
+        <template v-if="calledBy">
+          <span data-test="called-from">{{ calledBy }}.</span>
+        </template>
+        <template v-else>Delegada por {{ parentAgent }}.</template>
         <RouterLink :to="`/c/${parentId}`" class="ml-auto hover:text-white">← Voltar à conversa original</RouterLink>
       </div>
       <DelegationsPanel v-if="children.length" :items="children" :show-cost="projects.manages" />

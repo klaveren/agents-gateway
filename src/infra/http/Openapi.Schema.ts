@@ -2349,6 +2349,31 @@ export const OPENAPI_DOCUMENT = {
         responses: { '200': { description: 'The project', ...json(envelope({ type: 'object' })) }, '403': failures['403'], '404': failures['404'], '422': failures['422'] },
       },
     },
+    '/projects/{id}/inbound-talk': {
+      put: {
+        summary:
+          'Choose who may CALL the agents of this project from another project (the cross-project bridge): `{ entries: [{ fromProject, fromAgent, toAgent }] }`, the WHOLE list; empty = nobody. One exact agent of one exact project per entry, to one exact agent of this project: wildcards and lists are refused (422), and the three ids must exist. It only works together with the outbound side: `agent:<id of this project>/<toAgent>` in the allowedTools of `fromAgent`. The conversation opens IN this project, under its rules, resources and secrets; the caller only gets the reply text back (masked). The owner of the calling conversation must be a member of this project. Project administrators (or the gateway administrator). Audited. Local to this installation',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['entries'],
+            properties: {
+              entries: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['fromProject', 'fromAgent', 'toAgent'],
+                  properties: { fromProject: { type: 'string' }, fromAgent: { type: 'string' }, toAgent: { type: 'string' } },
+                },
+              },
+            },
+          }),
+        },
+        responses: { '200': { description: 'The project', ...json(envelope({ type: 'object' })) }, '403': failures['403'], '404': failures['404'], '422': failures['422'] },
+      },
+    },
     '/projects/{id}/color': {
       put: {
         summary:
