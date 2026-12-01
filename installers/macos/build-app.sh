@@ -67,7 +67,13 @@ install -m 755 "$AGY_TMP/antigravity" "$RUNTIME/bin/agy"
 rm -rf "$AGY_TMP"
 cp "$ROOT/installers/macos/run-server.sh" "$ROOT/installers/macos/service.sh" "$APP/Contents/Resources/"
 # A janela (WebKit): o executável do app. Precisa das Command Line Tools (`xcode-select --install`).
-swiftc -O -target arm64-apple-macos12.0 "$ROOT/installers/macos/App.swift" -o "$APP/Contents/MacOS/Agents Gateway"
+# Com mais de um arquivo, o código do topo só vale no `main.swift`: o App.swift entra com esse nome.
+SWIFT_SRC="$OUT/swift-src"
+rm -rf "$SWIFT_SRC" && mkdir -p "$SWIFT_SRC"
+cp "$ROOT/installers/macos/App.swift" "$SWIFT_SRC/main.swift"
+cp "$ROOT/installers/macos/BridgePolicy.swift" "$SWIFT_SRC/BridgePolicy.swift"
+swiftc -O -target arm64-apple-macos12.0 "$SWIFT_SRC/main.swift" "$SWIFT_SRC/BridgePolicy.swift" -o "$APP/Contents/MacOS/Agents Gateway"
+rm -rf "$SWIFT_SRC"
 chmod +x "$APP/Contents/MacOS/Agents Gateway" "$APP/Contents/Resources/run-server.sh" "$APP/Contents/Resources/service.sh"
 
 echo "▶ ícone"
