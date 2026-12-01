@@ -59,7 +59,8 @@
     answered: { label: 'Respondido', css: 'bg-emerald-500/20 text-emerald-300' },
     resolved: { label: 'Resolvido', css: 'bg-zinc-700/60 text-zinc-300' },
   } as const
-  const statusLabel = (message: IPersonMessage) => (message.status === 'answered' && message.answeredAt ? `Respondido ${shortTime(message.answeredAt)}` : STATUS[message.status ?? 'pending'].label)
+  const statusLabel = (message: IPersonMessage) =>
+    message.status === 'answered' && message.answeredAt ? `Respondido ${shortTime(message.answeredAt)}` : STATUS[message.status ?? 'pending'].label
   /** O nome do pedido: o título ou o começo do texto. */
   const requestLabel = (message: IPersonMessage) => (message.title || message.body.replace(/\s+/g, ' ').trim()).slice(0, 60)
   const replyTarget = ref<string>()
@@ -97,6 +98,8 @@
   const conversationId = computed(() => current.value?.conversationId ?? (messages.open?.key === props.id ? messages.open?.conversationId : undefined))
   /** 🔌 O item é de um projeto conectado: a conversa mora na origem (sem o contexto daqui; o link abre lá). */
   const origin = computed(() => current.value?.origin)
+  /** 🌐 O item é de OUTRO servidor salvo: a conversa e o histórico moram lá (nada de contexto nem link daqui). */
+  const elsewhere = computed(() => (current.value?.server ? !current.value.server.current : !!props.id && props.id.includes('::')))
   /** O endereço da conversa na origem (o endereço da conexão pode vir com `/v1`). */
   const originLink = computed(() => {
     if (!origin.value || !conversationId.value) return undefined
@@ -148,9 +151,11 @@
     contextError.value = undefined
     // A conversa de um item da origem não existe aqui: nada de `/conversations/:id/turns`.
     // E só depois de a lista chegar: é nela que se sabe se o item é da origem (a rota aberta direto não sabe antes).
-    if (!messages.loaded || origin.value || !conversationId.value || turn.value === undefined) return
+    if (!messages.loaded || origin.value || elsewhere.value || !conversationId.value || turn.value === undefined) return
     try {
-      const history = await api<{ turns: ITurn[] }>(`/conversations/${encodeURIComponent(conversationId.value)}/turns`, { query: { limit: contextLimit.value, before: turn.value + 1 } })
+      const history = await api<{ turns: ITurn[] }>(`/conversations/${encodeURIComponent(conversationId.value)}/turns`, {
+        query: { limit: contextLimit.value, before: turn.value + 1 },
+      })
       context.value = history.turns
     } catch {
       contextError.value = 'Sem acesso ao histórico desta conversa.'
@@ -296,8 +301,12 @@
       <section class="flex h-full flex-col" data-test="messages-list">
         <header class="flex items-center gap-2 px-4 pt-4 pb-2">
           <h1 class="text-xl font-semibold">{{ messages.archived ? 'Arquivadas' : 'Mensagens' }}</h1>
-          <span v-if="messages.unread" class="rounded-full bg-emerald-500 px-1.5 text-xs font-semibold text-zinc-950">{{ messages.unread }}</span>
+          <span v-if="messages.totalUnread" class="rounded-full bg-emerald-500 px-1.5 text-xs font-semibold text-zinc-950">{{ messages.totalUnread }}</span>
         </header>
+        <p v-for="server in messages.serverStates" :key="server.id" class="px-4 pb-1 text-xs text-amber-300" data-test="server-state">
+          {{ server.name }}
+          <span class="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px]">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
+        </p>
         <div class="flex items-center gap-2 px-4 pb-2 text-xs" data-test="push">
           <template v-if="push === 'on'">
             <Icon name="bell" class="h-3.5 w-3.5 text-emerald-400" />
@@ -334,7 +343,11 @@
             >
               <Icon name="more" class="h-5 w-5" />
             </button>
-            <div v-if="menuOpen" role="menu" class="absolute top-full right-0 z-50 mt-1 w-64 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40">
+            <div
+              v-if="menuOpen"
+              role="menu"
+              class="absolute top-full right-0 z-50 mt-1 w-64 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
+            >
               <div class="border-b border-zinc-800 px-3 py-2 text-xs font-medium text-zinc-500">Mensagens</div>
               <button
                 v-if="resolvedThreads.length"
@@ -415,7 +428,8 @@
             <!-- O contexto: o que estava acontecendo na conversa quando o agente escreveu. -->
             <section v-if="origin" class="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-xs text-zinc-500" data-test="message-origin">
               <span>
-                Esta conversa está no servidor ({{ origin.projectId }}).<template v-if="origin.stale"> A origem não respondeu: esta é a última lista que ela deu.</template>
+                Esta conversa está no servidor ({{ origin.projectId }}).
+                <template v-if="origin.stale">A origem não respondeu: esta é a última lista que ela deu.</template>
               </span>
               <a
                 v-if="originLink"
@@ -428,7 +442,7 @@
                 Abrir na conversa →
               </a>
             </section>
-            <section v-else-if="turn !== undefined" class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3" data-test="message-context">
+            <section v-else-if="turn !== undefined && !elsewhere" class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3" data-test="message-context">
               <div class="mb-2 flex items-center gap-2 text-xs text-zinc-500">
                 <span>Na conversa, até o momento em que {{ current ? agentName(current.agentId) : 'o agente' }} escreveu</span>
                 <RouterLink :to="{ path: `/c/${conversationId}`, query: { turn: String(turn) } }" class="ml-auto text-emerald-300 hover:underline" data-test="message-open-turn">
@@ -503,7 +517,13 @@
                 </div>
               </div>
               <div v-else class="flex max-w-[85%] flex-col items-end gap-1 self-end" data-test="message-person">
-                <button v-if="requestOf(message)" type="button" class="text-[11px] text-zinc-500 hover:text-zinc-300" data-test="message-in-reply-to" @click="goToRequest(message.replyTo!)">
+                <button
+                  v-if="requestOf(message)"
+                  type="button"
+                  class="text-[11px] text-zinc-500 hover:text-zinc-300"
+                  data-test="message-in-reply-to"
+                  @click="goToRequest(message.replyTo!)"
+                >
                   ↳ em resposta a {{ requestLabel(requestOf(message)!) }}
                 </button>
                 <div v-if="message.body" class="rounded-2xl rounded-br-md bg-violet-600/80 px-3.5 py-2 text-sm whitespace-pre-wrap text-white">{{ message.body }}</div>
@@ -537,11 +557,24 @@
                 <span v-else-if="item.state === 'sent'" class="text-[11px] text-zinc-500">{{ item.queued ? 'Enviada · entra no turno em andamento' : 'Enviada' }}</span>
                 <span v-else class="flex items-center gap-2 text-[11px] text-rose-300" data-test="message-outgoing-error">
                   Não enviada: {{ item.error }}
-                  <button type="button" class="text-zinc-400 hover:text-zinc-100" title="Tirar da tela" aria-label="Tirar a mensagem não enviada" @click="messages.dismissOutgoing(item.id)">×</button>
+                  <button
+                    type="button"
+                    class="text-zinc-400 hover:text-zinc-100"
+                    title="Tirar da tela"
+                    aria-label="Tirar a mensagem não enviada"
+                    @click="messages.dismissOutgoing(item.id)"
+                  >
+                    ×
+                  </button>
                 </span>
               </div>
             </template>
-            <div v-if="awaiting" class="flex h-9 items-center gap-1 self-start rounded-2xl rounded-bl-md bg-zinc-800/90 px-3.5" aria-label="Aguardando a resposta do agente" data-test="message-awaiting">
+            <div
+              v-if="awaiting"
+              class="flex h-9 items-center gap-1 self-start rounded-2xl rounded-bl-md bg-zinc-800/90 px-3.5"
+              aria-label="Aguardando a resposta do agente"
+              data-test="message-awaiting"
+            >
               <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.3s]" />
               <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400 [animation-delay:-0.15s]" />
               <span class="h-1.5 w-1.5 animate-bounce rounded-full bg-zinc-400" />
@@ -561,7 +594,14 @@
           <p v-if="error" class="mb-2 text-sm text-rose-300">{{ error }}</p>
           <div v-if="targetMessage" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 text-xs" data-test="reply-target">
             <span class="min-w-0 truncate rounded-full bg-emerald-500/15 px-3 py-1 text-emerald-300">Respondendo: {{ requestLabel(targetMessage) }}</span>
-            <button type="button" class="text-zinc-400 hover:text-zinc-100" title="Cancelar" aria-label="Cancelar a resposta ao pedido" data-test="reply-target-cancel" @click="replyTarget = undefined">
+            <button
+              type="button"
+              class="text-zinc-400 hover:text-zinc-100"
+              title="Cancelar"
+              aria-label="Cancelar a resposta ao pedido"
+              data-test="reply-target-cancel"
+              @click="replyTarget = undefined"
+            >
               ×
             </button>
           </div>

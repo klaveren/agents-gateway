@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, ref } from 'vue'
+  import { computed, onMounted, ref } from 'vue'
   import ConfirmDialog from '@/components/ConfirmDialog.vue'
   import ListPager from '@/components/ListPager.vue'
   import { ApiError } from '@/lib/api'
@@ -40,7 +40,15 @@
   const projects = useProjectsStore()
   const projectNameOf = (id: string) => projects.list.find((project) => project.id === id)?.name
   const store = usePermissionRequestsStore()
-  const { data, loading } = useResource(store.lists, () => (projects.managesAny ? '' : undefined))
+  const { loading } = useResource(store.lists, () => (projects.managesAny ? '' : undefined))
+  // 🌐 No app do Mac: os pedidos dos outros servidores salvos entram na mesma lista (cada linha diz o servidor e o projeto).
+  const data = computed(() => store.all)
+  onMounted(() => void store.loadRemote())
+  const serverLabel = (request: IPermissionRequest) =>
+    request.server
+      ? `${request.server.name} · ${request.server.projectName ?? (request.projectId ? (projectNameOf(request.projectId) ?? request.projectId) : 'sem projeto')}`
+      : undefined
+  const isRemote = (request: IPermissionRequest) => request.server !== undefined && !request.server.current
 
   interface IBatch {
     /** O `batchId`; `''` = sem origem. */
@@ -230,10 +238,13 @@
     <section class="mx-auto flex max-w-3xl flex-col gap-4">
       <header>
         <h1 class="text-xl font-semibold">Notificações</h1>
-        <p class="text-xs text-zinc-500">
-          Pedidos de permissão dos agentes, um lote por chamada. Nada vale até você aprovar aqui; o que só restringia já foi aplicado.
-        </p>
+        <p class="text-xs text-zinc-500">Pedidos de permissão dos agentes, um lote por chamada. Nada vale até você aprovar aqui; o que só restringia já foi aplicado.</p>
       </header>
+
+      <p v-for="server in store.serverStates" :key="server.id" class="text-xs text-amber-300" data-test="server-state">
+        {{ server.name }}: {{ server.state === 'login' ? 'entrar para ver os pedidos deste servidor' : 'fora do ar' }}
+        <span class="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px]">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
+      </p>
 
       <div v-if="expired.length" class="flex gap-1 border-b border-zinc-800" role="tablist">
         <button
@@ -343,7 +354,7 @@
                     <code>{{ request.requestedBy.agentId }}</code>
                   </template>
                   <template v-else>Pedido</template>
-                  <template v-if="request.requestedBy.conversationId">
+                  <template v-if="request.requestedBy.conversationId && !isRemote(request)">
                     na
                     <RouterLink :to="`/c/${request.requestedBy.conversationId}`" class="underline hover:text-zinc-200" data-test="request-conversation">conversa</RouterLink>
                   </template>
@@ -360,8 +371,10 @@
                     :class="isRestoration(request) ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'"
                     :title="isRestoration(request) && request.restoredRevision ? `o agente já tinha isso na revisão ${request.restoredRevision}` : undefined"
                     data-test="request-origin"
-                    >{{ originLabel(request) }}</span
                   >
+                    {{ originLabel(request) }}
+                  </span>
+                  <span v-if="serverLabel(request)" class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-300" data-test="request-server">{{ serverLabel(request) }}</span>
                   <span v-if="request.kind === 'agent-local'" class="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] text-sky-300" data-test="request-local">só nesta máquina</span>
                   <span class="flex-1" />
                   <span class="text-[11px] text-zinc-500">vence em {{ day(request.expiresAt) }}</span>
@@ -382,8 +395,8 @@
                   <li v-if="request.entries" data-test="request-entries">{{ requestEntriesLine(request, request.entries) }}</li>
                 </ul>
                 <p v-if="request.changed" class="text-xs text-amber-300">
-                  {{ request.kind === 'agent-patch' || request.kind === 'agent-local' ? 'O agente mudou' : 'As regras mudaram' }} desde o pedido: a lista abaixo foi recalculada sobre o
-                  que vale agora.
+                  {{ request.kind === 'agent-patch' || request.kind === 'agent-local' ? 'O agente mudou' : 'As regras mudaram' }} desde o pedido: a lista abaixo foi recalculada
+                  sobre o que vale agora.
                 </p>
 
                 <div v-if="request.widenings.length" class="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5" data-test="widening-confirm">
@@ -456,6 +469,7 @@
           :data-request="request.id"
           data-test="expired-item"
         >
+          <p v-if="serverLabel(request)" class="text-[11px] text-indigo-300" data-test="request-server">{{ serverLabel(request) }}</p>
           <p class="text-xs text-zinc-400">
             <span class="font-medium text-zinc-200">{{ targetTitle(request) }}.</span>
             <template v-if="request.requestedBy.agentId">
@@ -463,7 +477,7 @@
               <code>{{ request.requestedBy.agentId }}</code>
             </template>
             <template v-else>Pedido</template>
-            <template v-if="request.requestedBy.conversationId">
+            <template v-if="request.requestedBy.conversationId && !isRemote(request)">
               na
               <RouterLink :to="`/c/${request.requestedBy.conversationId}`" class="underline hover:text-zinc-200">conversa</RouterLink>
             </template>

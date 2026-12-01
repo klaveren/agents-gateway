@@ -3,6 +3,7 @@
   import { openRowId } from '@/composables/useOpenRow'
   import { shortTime } from '@/lib/format'
   import { usePopover } from '@/lib/popover'
+  import { useProjectsStore } from '@/stores/projects'
   import type { IPersonThread } from '@/stores/messages'
   import AgentAvatar from './AgentAvatar.vue'
   import Icon from './Icon.vue'
@@ -34,6 +35,15 @@
   const WHEEL_SETTLE_MS = 140
   /** Se a linha ainda estiver aqui depois de arquivar (o servidor recusou), ela volta. */
   const RETURN_MS = 600
+
+  const projects = useProjectsStore()
+  /** 🌐 No app do Mac: "servidor · projeto" (o nome do projeto vem do servidor de origem; os deste, da lista daqui). */
+  const serverTag = computed(() => {
+    const server = props.thread.server
+    if (!server) return undefined
+    const project = server.projectName ?? (props.thread.projectId ? (projects.list.find((item) => item.id === props.thread.projectId)?.name ?? props.thread.projectId) : undefined)
+    return project ? `${server.name} · ${project}` : server.name
+  })
 
   const archiveLabel = computed(() => (props.archived ? 'Voltar à caixa' : 'Arquivar'))
   const id = computed(() => props.thread.id)
@@ -296,12 +306,20 @@
         <span class="min-w-0 flex-1">
           <span class="flex items-baseline gap-2">
             <span class="truncate text-sm" :class="thread.unread ? 'font-semibold text-zinc-50' : 'text-zinc-200'">{{ thread.title || name }}</span>
-            <span v-if="speaking" class="shrink-0 rounded bg-emerald-500/15 px-1.5 text-[10px] font-medium text-emerald-300" title="Lendo em voz alta agora" data-test="thread-speaking">🔊 lendo</span>
+            <span
+              v-if="speaking"
+              class="shrink-0 rounded bg-emerald-500/15 px-1.5 text-[10px] font-medium text-emerald-300"
+              title="Lendo em voz alta agora"
+              data-test="thread-speaking"
+            >
+              🔊 lendo
+            </span>
             <span v-if="thread.origin" class="shrink-0 rounded bg-sky-500/15 px-1.5 text-[10px] font-medium text-sky-300" :title="thread.origin.url" data-test="thread-origin">
               {{ thread.origin.projectId }} · servidor
             </span>
             <span class="ml-auto shrink-0 text-xs text-zinc-500">{{ shortTime(thread.last.createdAt) }}</span>
           </span>
+          <span v-if="serverTag" class="block truncate text-[10px] text-indigo-300" data-test="thread-server">{{ serverTag }}</span>
           <span class="flex items-center gap-2">
             <span class="min-w-0 flex-1 truncate text-xs text-zinc-400">
               <template v-if="thread.last.from === 'person'">Você:</template>

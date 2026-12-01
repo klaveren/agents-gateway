@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, ref } from 'vue'
+  import { computed, ref, watch } from 'vue'
   import { useRouter } from 'vue-router'
   import { useResource } from '@/composables/useResource'
   import { initials } from '@/lib/format'
@@ -8,7 +8,7 @@
   import { useAuthStore } from '@/stores/auth'
   import { usePermissionRequestsStore } from '@/stores/permissionRequests'
   import { useProjectsStore } from '@/stores/projects'
-import { useSpeechStore } from '@/stores/speech'
+  import { useSpeechStore } from '@/stores/speech'
   import AboutDialog from './AboutDialog.vue'
   import Icon from './Icon.vue'
 
@@ -29,7 +29,16 @@ import { useSpeechStore } from '@/stores/speech'
   // anda sozinha com o `catalog.changed`: o número aqui não precisa de tela aberta nem de releitura.
   const requests = usePermissionRequestsStore()
   const { data: allRequests } = useResource(requests.lists, () => (projects.managesAny ? '' : undefined))
-  const pending = computed(() => (projects.managesAny ? (allRequests.value ?? []).filter((request) => request.status === 'pending').length : 0))
+  const pending = computed(() => (projects.managesAny ? (requests.all ?? allRequests.value ?? []).filter((request) => request.status === 'pending').length : 0))
+
+  // 🌐 No app do Mac, o número soma os outros servidores salvos.
+  watch(
+    () => projects.managesAny,
+    (manages) => {
+      if (manages) void requests.loadRemote()
+    },
+    { immediate: true },
+  )
 
   // O cadastro dos servidores só existe no app do Mac, e só a tela deste Mac cadastra (ver `lib/servers`).
   void loadServers()
