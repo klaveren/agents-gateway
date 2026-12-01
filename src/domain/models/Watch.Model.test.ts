@@ -31,7 +31,7 @@ describe('Watch.Model', () => {
     assert.ok('issues' in bad)
     assert.strictEqual(bad.issues.length, 5)
     const never = watchStartInput({ label: 'x', command: 'c', then: 't', everySeconds: 600, deadlineMinutes: 5 })
-    assert.ok('issues' in never && never.issues[0].includes('nunca conferiria'))
+    assert.ok('issues' in never && never.issues[0].includes('never check'))
   })
 
   it('o wake_me tem piso e teto', () => {
@@ -62,36 +62,36 @@ describe('Watch.Model', () => {
     assert.strictEqual(watchSpan(5 * 60_000), '5 min')
     assert.strictEqual(watchSpan(125 * 60_000), '2 h 5 min')
     assert.strictEqual(watchSpan(2 * 60 * 60_000), '2 h')
-    assert.strictEqual(watchSpan(3 * 24 * 60 * 60_000), '3 dias')
+    assert.strictEqual(watchSpan(3 * 24 * 60 * 60_000), '3 days')
   })
 
   it('o aviso diz que não é a pessoa, o que houve, a saída e o que o agente anotou', () => {
     const met = watchNotice(base, new Date('2026-01-01T10:05:00Z'))
-    assert.ok(met.startsWith('[Aviso do gateway, não é mensagem da pessoa: a vigia "servidor voltar"'))
-    assert.ok(met.includes('disparou') && met.includes('5 min') && met.includes('5 conferências'))
-    assert.ok(met.includes('Comando conferido: curl -sf http://x/health'))
-    assert.ok(met.includes('Saída da última conferência:\nok'))
-    assert.ok(met.includes('O que você anotou para fazer agora: avisar que voltou'))
+    assert.ok(met.startsWith('[Gateway notice — not from the person: the watch "servidor voltar"'))
+    assert.ok(met.includes('fired') && met.includes('5 min') && met.includes('5 checks'))
+    assert.ok(met.includes('Command checked: curl -sf http://x/health'))
+    assert.ok(met.includes('Output of the last check:\nok'))
+    assert.ok(met.includes('What you noted to do now: avisar que voltou'))
 
     const expired = watchNotice({ ...base, status: 'expired', endedAt: base.deadlineAt }, base.deadlineAt)
-    assert.ok(expired.includes('SEM a condição acontecer') && !expired.includes('atraso'))
+    assert.ok(expired.includes('WITHOUT the condition happening') && !expired.includes('This notice is'))
     const failed = watchNotice({ ...base, status: 'failed', endReason: 'a conferência não rodou 5 vezes seguidas' }, base.deadlineAt)
-    assert.ok(failed.includes('parou: a conferência não rodou 5 vezes seguidas'))
+    assert.ok(failed.includes('stopped: a conferência não rodou 5 vezes seguidas'))
   })
 
   it('o aviso que sai atrasado diz que atrasou', () => {
     const timer: IWatch = { ...base, kind: 'timer', command: undefined, lastOutput: undefined, endedAt: new Date('2026-01-01T11:30:00Z') }
     const late = watchNotice(timer, new Date('2026-01-01T11:30:00Z'))
-    assert.ok(late.includes('chegou a hora de "servidor voltar"') && late.includes('30 min de atraso'))
-    assert.ok(!late.includes('Comando conferido'))
-    assert.ok(!watchNotice({ ...timer, endedAt: timer.deadlineAt }, new Date('2026-01-01T11:00:05Z')).includes('atraso'))
-    assert.ok(watchNotice({ ...base, status: 'expired' }, new Date('2026-01-01T12:00:00Z')).includes('1 h de atraso'))
+    assert.ok(late.includes('the time has come for "servidor voltar"') && late.includes('30 min late'))
+    assert.ok(!late.includes('Command checked'))
+    assert.ok(!watchNotice({ ...timer, endedAt: timer.deadlineAt }, new Date('2026-01-01T11:00:05Z')).includes('This notice is'))
+    assert.ok(watchNotice({ ...base, status: 'expired' }, new Date('2026-01-01T12:00:00Z')).includes('1 h late'))
   })
 
   it('a linha da lista mostra o estado', () => {
     const now = new Date('2026-01-01T10:10:00Z')
-    assert.strictEqual(watchLine({ ...base, status: 'active' }, now), 'w-1 · servidor voltar · confere a cada 60 s · prazo em 50 min · 5 conferência(s)')
-    assert.strictEqual(watchLine({ ...base, status: 'active', kind: 'timer' }, now), 'w-1 · servidor voltar · acorda em 50 min')
-    assert.strictEqual(watchLine({ ...base, status: 'cancelled', endReason: 'cancelada' }, now), 'w-1 · servidor voltar · cancelada (cancelada)')
+    assert.strictEqual(watchLine({ ...base, status: 'active' }, now), 'w-1 · servidor voltar · checks every 60 s · deadline in 50 min · 5 check(s)')
+    assert.strictEqual(watchLine({ ...base, status: 'active', kind: 'timer' }, now), 'w-1 · servidor voltar · wakes in 50 min')
+    assert.strictEqual(watchLine({ ...base, status: 'cancelled', endReason: 'cancelada' }, now), 'w-1 · servidor voltar · cancelled (cancelada)')
   })
 })

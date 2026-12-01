@@ -171,7 +171,7 @@ export function startCommand(line: string, options: IRunOptions): IStarted {
     if (!log || logged > cap) return
     if (logged + chunk.length > cap) {
       log.write(chunk.subarray(0, cap - logged))
-      log.write(`\n…[log cortado em ${cap} bytes: o resto da saída não é gravado]…\n`)
+      log.write(`\n…[log cut at ${cap} bytes: the rest of the output is not written]…\n`)
       logged = cap + 1
       return
     }

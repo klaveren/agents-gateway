@@ -195,7 +195,7 @@ export function withMacLocalPorts(wrapped: string, gatePort: number, ports: read
   if (!exact.length) return wrapped
   const anchor = `(allow network-outbound (remote ip "localhost:${gatePort}"))`
   const at = wrapped.indexOf(anchor)
-  if (at < 0) throw new Error(`${SANDBOX_UNAVAILABLE}: o perfil do cerco não tem a regra da porta do gateway; as portas locais (${exact.join(', ')}) não foram abertas`)
+  if (at < 0) throw new Error(`${SANDBOX_UNAVAILABLE}: the sandbox profile has no gateway-port rule; the local ports (${exact.join(', ')}) were not opened`)
   const unique = [...new Set([...exact, ...DEV_HMR_PORTS])].filter((port) => port !== gatePort)
   const rules = unique.flatMap((port) => [
     `(allow network-bind (local ip "localhost:${port}"))`,
@@ -219,7 +219,7 @@ export function withMacTcpPorts(wrapped: string, gatePort: number, ports: readon
   if (!unique.length) return wrapped
   const anchor = `(allow network-outbound (remote ip "localhost:${gatePort}"))`
   const at = wrapped.indexOf(anchor)
-  if (at < 0) throw new Error(`${SANDBOX_UNAVAILABLE}: o perfil do cerco não tem a regra da porta do gateway; as portas TCP (${unique.join(', ')}) não foram abertas`)
+  if (at < 0) throw new Error(`${SANDBOX_UNAVAILABLE}: the sandbox profile has no gateway-port rule; the TCP ports (${unique.join(', ')}) were not opened`)
   const rules = [
     ...unique.map((port) => `(allow network-outbound (remote ip "*:${port}"))`),
     '(allow system-socket (socket-domain AF_UNIX))',
@@ -243,7 +243,7 @@ export function withMacTcpPorts(wrapped: string, gatePort: number, ports: readon
  */
 export function withMacOpenNetwork(wrapped: string, gatePort: number, gatewayPorts: readonly number[]): string {
   const anchor = `(allow network-outbound (remote ip "localhost:${gatePort}"))`
-  if (!wrapped.includes(anchor)) throw new Error(`${SANDBOX_UNAVAILABLE}: o perfil do cerco mudou e a rede do agente de máquina não foi aberta`)
+  if (!wrapped.includes(anchor)) throw new Error(`${SANDBOX_UNAVAILABLE}: the sandbox profile changed and the machine agent's network was not opened`)
   const closed = [...new Set([gatePort, ...gatewayPorts])].map((port) => `(deny network-outbound (remote ip "localhost:${port}"))`)
   const lines = [anchor, '(allow network*)', '(allow system-socket)', '(allow mach-lookup (global-name "com.apple.dnssd.service"))', ...closed]
   return wrapped.replace(anchor, lines.join('\n'))
@@ -272,7 +272,7 @@ export function noProxyFor(platform: NodeJS.Platform): string {
   return platform === 'linux' ? 'localhost,127.0.0.1,::1' : ''
 }
 
-export const SANDBOX_UNAVAILABLE = 'cerco indisponível neste servidor'
+export const SANDBOX_UNAVAILABLE = 'sandbox unavailable on this server'
 
 /** A porta da ponte HTTP que o runtime monta DENTRO do cerco no Linux (`initializeLinuxNetworkBridge`). */
 const LINUX_BRIDGE_PORT = 3128
@@ -385,7 +385,7 @@ export class ProjectSandbox implements IProjectSandbox {
 
   private async wrapWithPlan(command: string, root: string, plan: (base: ICercoBase) => ICercoPlan, networkToken: string, place: ICercoPlace): Promise<string> {
     const status = await this.status()
-    if (!status.available) throw new Error(`${SANDBOX_UNAVAILABLE}: ${status.reason ?? 'sem motivo'}`)
+    if (!status.available) throw new Error(`${SANDBOX_UNAVAILABLE}: ${status.reason ?? 'no reason given'}`)
     const manager = await this.ready()
     const port = await networkGate().start()
     // A varredura dos modelos poupados, sem travar o servidor (ver `TreeIndexCache`): o plano abaixo é síncrono.
@@ -521,7 +521,7 @@ export class ProjectSandbox implements IProjectSandbox {
 
   async wrap(command: string, projectId: string): Promise<string> {
     const status = await this.status()
-    if (!status.available) throw new Error(`${SANDBOX_UNAVAILABLE}: ${status.reason ?? 'sem motivo'}`)
+    if (!status.available) throw new Error(`${SANDBOX_UNAVAILABLE}: ${status.reason ?? 'no reason given'}`)
     const project = projectWorkspace(projectId, this.env)
     const entry = this.begin([project])
     try {
@@ -1422,7 +1422,7 @@ const CONNECTOR_SOURCE = [
   // quê — achava que era o app e pedia reinício (24/11). Agora sai a linha que ele precisa ("rede local: só com regra exata").
   "    let body = buffer.subarray(end + 4).toString('utf8')",
   "    const status = head.split('\\r\\n')[0]",
-  "    const done = () => { process.stderr.write('gateway: conexão a ' + host + ':' + port + ' recusada (' + status + '): ' + (body.trim() || 'sem motivo') + '\\n'); process.exit(1) }",
+  "    const done = () => { process.stderr.write('gateway: connection to ' + host + ':' + port + ' refused (' + status + '): ' + (body.trim() || 'no reason given') + '\\n'); process.exit(1) }",
   "    socket.on('data', (more) => { body += more.toString('utf8') })",
   "    socket.on('end', done)",
   '    setTimeout(done, 1000)',
@@ -1507,7 +1507,7 @@ export function projectPathIssue(projectDir: string, cwd: string, toolName: stri
     if ((field === 'pattern' || field === 'glob') && !isAbsolute(value)) continue
     const target = realOrNearest(resolve(cwd, field === 'pattern' || field === 'glob' ? globBase(value) : value))
     const inside = relative(root, target)
-    if (inside.startsWith('..') || isAbsolute(inside)) return `${toolName}: ${value} está fora da pasta do projeto`
+    if (inside.startsWith('..') || isAbsolute(inside)) return `${toolName}: ${value} is outside the project folder`
   }
   return undefined
 }

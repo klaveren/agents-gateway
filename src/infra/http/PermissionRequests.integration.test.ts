@@ -153,7 +153,7 @@ describe('pedidos de permissão (integração: MCP do gateway, API, cookie da te
       },
     })
     const [notice, json] = texts(result)
-    assert.match(notice, /PENDENTE — NÃO aplicado/)
+    assert.match(notice, /PENDING — NOT applied/)
     assert.match(notice, /Agentes → Theo → Permissões → Pedidos pendentes/)
     assert.match(notice, /permite terminal "npm test"/)
     const parsed = JSON.parse(json)
@@ -308,7 +308,7 @@ describe('pedidos de permissão (integração: MCP do gateway, API, cookie da te
       arguments: { agentId: 'theo', patch: { systemPrompt: 'faça melhor', adminOnly: false, role: 'subagent' }, reason: 'virar subagente' },
     })
     const [notice, json] = texts(ok)
-    assert.match(notice, /Nada mudou|Aplicado agora/)
+    assert.match(notice, /Nothing changed|Applied now/)
     const parsed = JSON.parse(json)
     assert.deepStrictEqual(parsed.applied.sort(), ['adminOnly', 'role', 'systemPrompt'])
     assert.strictEqual(parsed.pending, undefined)
@@ -316,7 +316,7 @@ describe('pedidos de permissão (integração: MCP do gateway, API, cookie da te
 
     const widening = await client.callTool({ name: 'patch_agent', arguments: { agentId: 'theo', patch: { role: null }, reason: 'conversar direto' } })
     const [warn, data] = texts(widening)
-    assert.match(warn, /PENDENTE — NÃO aplicado/)
+    assert.match(warn, /PENDING — NOT applied/)
     const pending = JSON.parse(data).pending[0]
     assert.deepStrictEqual(
       pending.widenings.map((item: { key: string }) => item.key),

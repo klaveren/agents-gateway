@@ -194,8 +194,8 @@ export function dumpsClusterSecret(command: string): boolean {
 }
 
 export const CLUSTER_SECRET_REFUSAL = [
-  'Recusado: este comando imprime o `data` de um Secret do Kubernetes (base64 é codificação, não cifra), e o valor iria',
-  'inteiro para o modelo e para o histórico. Para saber QUAIS chaves existem, sem os valores:',
-  '  kubectl -n <namespace> describe secret <nome>',
-  'Precisa do valor? Quem lê é uma pessoa, fora da conversa.',
+  'Refused: this command prints the `data` of a Kubernetes Secret (base64 is encoding, not encryption), so the whole value would go',
+  'to the model and the history. To list WHICH keys exist, without the values:',
+  '  kubectl -n <namespace> describe secret <name>',
+  'Need the value? A person reads it, outside the conversation.',
 ].join('\n')

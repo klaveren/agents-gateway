@@ -113,15 +113,15 @@ describe('PermissionRequestsService — o agente pede, a pessoa confirma na tela
 
   it('⛔ o resultado manda avisar a pessoa: pendente, onde confirmar na tela, a lista, e nunca dizer que foi liberado', () => {
     const { notice } = service.change(theoRef, { add: [allow('terminal', 'npm test')], reason: 'testes' }, asker)
-    assert.match(notice, /PENDENTE — NÃO aplicado/)
+    assert.match(notice, /PENDING — NOT applied/)
     assert.match(notice, /Agentes → Theo → Permissões → Pedidos pendentes/)
     assert.match(notice, /permite terminal "npm test"/)
-    assert.match(notice, /Não diga que o acesso foi liberado/)
+    assert.match(notice, /Do not say access was granted/)
   })
 
   it('⚠️ a regra de terminal que nunca libera o que parece querer vai com aviso no resultado (o pedido segue)', () => {
     const result = service.change(theoRef, { add: [allow('terminal', 'ssh * 10.10.0.4 bash *')], reason: 'release' }, asker)
-    assert.match(result.notice, /⚠️ Sem efeito: `ssh \* 10\.10\.0\.4 bash \*` nunca libera script por stdin/)
+    assert.match(result.notice, /⚠️ No effect: `ssh \* 10\.10\.0\.4 bash \*` never allows a script via stdin/)
     assert.strictEqual(result.warnings?.length, 1)
     assert.strictEqual(service.change(theoRef, { add: [allow('terminal', 'ssh * 10.10.0.4 bash -s')], reason: 'release' }, asker).warnings, undefined)
   })
@@ -133,7 +133,7 @@ describe('PermissionRequestsService — o agente pede, a pessoa confirma na tela
     assert.strictEqual(revisions.length, 1)
     const same = service.change(theoRef, { add: [deny('write', '**/*.lock')], reason: 'de novo' }, asker)
     assert.strictEqual(revisions.length, 1)
-    assert.match(same.notice, /Nada mudou/)
+    assert.match(same.notice, /Nothing changed/)
   })
 
   it('regra inválida volta campo a campo e nada é gravado', () => {
@@ -201,7 +201,7 @@ describe('PermissionRequestsService — o agente pede, a pessoa confirma na tela
     assert.strictEqual(pending!.length, 2)
     assert.ok(pending![0].batchId)
     assert.strictEqual(pending![0].batchId, pending![1].batchId)
-    assert.match(notice, /estas 2 mudanças ampliam/)
+    assert.match(notice, /these 2 changes widen/)
     await service.approve(pending![1].id, ['agent/theo@alfa#permissions+allow:read:docs/**'], screen)
     service.reject(pending![0].id, { by: 'root@x.test' })
     assert.ok(rulesOf().some((rule) => rule.pattern === 'docs/**'))
@@ -368,7 +368,7 @@ describe('PermissionRequestsService — o agente pede, a pessoa confirma na tela
         result.pending?.[0]?.widenings.map((item) => item.key),
         ['agent/theo@alfa#allowedTools+cap:terminal'],
       )
-      assert.match(result.notice, /PENDENTE — NÃO aplicado/)
+      assert.match(result.notice, /PENDING — NOT applied/)
       assert.match(result.notice, /Agentes → Theo 2 → Permissões → Pedidos pendentes/)
     })
 

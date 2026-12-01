@@ -101,7 +101,7 @@ describe('DelegationService', () => {
     await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'dois' }, { sessionId: 'pai' })
     assert.strictEqual(late.length, 1)
     assert.strictEqual(late[0].parent, 'pai')
-    assert.match(late[0].text, /Resposta de tradutor \(conversation filha-2\), que chegou depois do fim do seu turno[\s\S]*\[tradutor\] dois/)
+    assert.match(late[0].text, /Reply from tradutor \(conversation filha-2\), that arrived after your turn ended[\s\S]*\[tradutor\] dois/)
   })
 
   it('⚖️ a filha sai da memória ao fim do turno dela (não ocupa a vaga de conversa viva); a mãe, não', async () => {
@@ -200,7 +200,7 @@ describe('DelegationService', () => {
     sessions.set('da-ana', session('da-ana', 'integra', { owner: { id: 'ana' }, project: 'bh' }))
     const result = await service.delegate({ allowed: ['integra'], agentId: 'integra', sessionId: 'da-ana', message: 'oi' }, { sessionId: 'pai' })
     assert.ok(result.ok)
-    assert.match(result.reply, /^\[integra\] \[Mensagem do agente redator \(conversa pai\), em nome da mesma pessoa/)
+    assert.match(result.reply, /^\[integra\] \[Message from agent redator \(conversation pai\), on behalf of the same person/)
     assert.match(result.reply, /\n\noi$/)
     assert.deepStrictEqual(released, [])
 
@@ -268,7 +268,7 @@ describe('DelegationService', () => {
     const result = await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'um', wait: false }, { sessionId: 'pai' })
     assert.deepStrictEqual(result, { ok: true, agentId: 'tradutor', sessionId: 'filha-1', reply: '', pending: true })
     await until(() => late.length > 0)
-    assert.match(late[0], /^\[Resposta de tradutor \(conversation filha-1\), que você pediu sem esperar[\s\S]*\[tradutor\] um$/)
+    assert.match(late[0], /^\[Reply from tradutor \(conversation filha-1\), that you requested without waiting[\s\S]*\[tradutor\] um$/)
 
     const queued: string[] = []
     const internals = service as unknown as { provider: IAgentProvider }
@@ -276,7 +276,7 @@ describe('DelegationService', () => {
     sessions.get('pai')!.status = 'running'
     await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'dois', wait: false }, { sessionId: 'pai' })
     await until(() => queued.length > 0)
-    assert.match(queued[0], /que você pediu sem esperar[\s\S]*\[tradutor\] dois$/)
+    assert.match(queued[0], /that you requested without waiting[\s\S]*\[tradutor\] dois$/)
     assert.strictEqual(late.length, 1)
   })
 
@@ -384,7 +384,7 @@ describe('DelegationService', () => {
       await tick()
       assert.strictEqual(late.length, 1)
       assert.strictEqual(late[0].parent, 'pai')
-      assert.match(late[0].text, /^\[Resposta de tradutor \(conversation ocupada\), à mensagem que entrou na fila dele[^\]]*\]\n\nhello$/)
+      assert.match(late[0].text, /^\[Reply from tradutor \(conversation ocupada\), to the message queued for it[^\]]*\]\n\nhello$/)
     })
 
     it('com a mãe rodando, a resposta entra no turno dela (a fila da mãe)', async () => {
@@ -397,7 +397,7 @@ describe('DelegationService', () => {
       await tick()
       assert.deepStrictEqual(late, [])
       assert.strictEqual(queued[1].id, 'pai')
-      assert.match(queued[1].text, /Resposta de tradutor[\s\S]*\n\none$/)
+      assert.match(queued[1].text, /Reply from tradutor[\s\S]*\n\none$/)
     })
 
     it('duas mensagens para o mesmo destino seguem a ordem da fila; cada uma chega', async () => {
@@ -459,7 +459,7 @@ describe('DelegationService', () => {
       sessions.set('da-ana', { ...session('da-ana', 'integra', { owner: { id: 'ana' }, project: 'bh' }), status: 'running' })
       const result = await service.delegate({ allowed: ['integra'], agentId: 'integra', sessionId: 'da-ana', message: 'oi' }, { sessionId: 'pai' })
       assert.ok(result.ok && result.queued)
-      assert.match(queued[0].text, /^\[Mensagem do agente redator \(conversa pai\), em nome da mesma pessoa[\s\S]*\n\noi$/)
+      assert.match(queued[0].text, /^\[Message from agent redator \(conversation pai\), on behalf of the same person[\s\S]*\n\noi$/)
     })
   })
 })

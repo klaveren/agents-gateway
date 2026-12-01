@@ -149,7 +149,7 @@ export class OpenAIAgentAdapter implements IAgentAdapter {
     const oaiAgent = new Agent({
       name: agent.name,
       instructions: collide
-        ? `${record.systemPrompt}\n\n## Ferramentas com o mesmo nome em dois servidores\nAs ferramentas MCP vêm com o servidor no nome (\`mcp_<servidor>__<ferramenta>\`): escolha a do servidor certo.`
+        ? `${record.systemPrompt}\n\n## Tools with the same name on two servers\nMCP tools carry the server in their name (\`mcp_<server>__<tool>\`): pick the one from the right server.`
         : record.systemPrompt,
       model,
       modelSettings,

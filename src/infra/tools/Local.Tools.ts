@@ -310,7 +310,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     // 🌿 As travas de git desta instalação (ver `Git.Guard`): a pasta principal não troca de branch; protegida só por PR.
     const git = deps.gitGuard ? gitGuard((await analyzeShell(command)).commands, root, deps.gitGuard(), currentBranchOf) : { notes: [] }
     if (git.refusal) return { status: 'error', result: `Not permitted: ${git.refusal}` }
-    if (!sandbox.wrapWith) return { status: 'error', result: 'O terminal fica bloqueado: este servidor não monta o cerco das permissões.' }
+    if (!sandbox.wrapWith) return { status: 'error', result: 'Terminal blocked: this server does not set up the permission sandbox.' }
     const { system, ...layers } = permissions.layers?.(asker) ?? { system: [] }
     // ⚠️ O projeto liberou a leitura dos `.env` para este agente (ver `IProject.envFileAgents`): os valores deles passam a ser mascarados em tudo
     // o que a conversa mostra e grava ANTES de o comando rodar (um `cat .env`, ou o log que imprime o valor).
@@ -354,11 +354,9 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       ...(accounts?.problems ?? []).map((problem) => `⚠️ ${problem}`),
       // A porta do próprio gateway é negada sempre, salvo a Configuração do admin: o agente fica sabendo o porquê.
       ...(!gatewayReachOn() && new RegExp(`(?:localhost|127\\.0\\.0\\.1|\\[?::1\\]?):${gatewayHttpPort()}(?!\\d)`).test(command)
-        ? [
-            `⚠️ a porta ${gatewayHttpPort()} é a API do próprio gateway: fica sempre negada para os comandos, a menos que o admin ligue "Agentes alcançam a API deste gateway" (Sistema → Configurações).`,
-          ]
+        ? [`⚠️ Port ${gatewayHttpPort()} is the gateway's own API: always denied to commands unless the admin enables "Agents reach this gateway's API" (System → Settings).`]
         : []),
-      ...(literal ? [`⚠️ o comando tem um segredo escrito por extenso (${literal}): use a variável de ambiente, não o valor.`] : []),
+      ...(literal ? [`⚠️ The command contains a secret written out literally (${literal}). Use the environment variable, not the value.`] : []),
     ]
       .map((line) => `${line}\n`)
       .join('')
@@ -370,7 +368,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       const verdict = permissions.check(asker, { category: 'network', value: `${host}:${port}` }, { log: true })
       // ⚖️ A conta liberada abre a rede para o servidor dela (o GitHub, o host do Git HTTPS) sem regra `network`. Só onde nenhuma
       // regra decidiu (`default`): negar, do agente ou do projeto, e as travas do sistema seguem vencendo.
-      if (accountOpensHost(verdict, accounts?.hosts, host, port)) return { allowed: true, reason: `permitido pela conta liberada (${host})`, ...(machine ? { open: true } : {}) }
+      if (accountOpensHost(verdict, accounts?.hosts, host, port)) return { allowed: true, reason: `allowed by the opened account (${host})`, ...(machine ? { open: true } : {}) }
       return { allowed: verdict.allowed, reason: verdict.reason, ...(verdict.rule ? { pattern: verdict.rule.pattern } : {}), ...(machine && verdict.allowed ? { open: true } : {}) }
     })
     // ⛔ O token de rede deste comando também é segredo da conversa: se aparecer em qualquer saída (`processes`, `run_bash`), sai mascarado.
@@ -412,7 +410,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       return { line, root, env, notes: `${notes}${hidden}`, release, logDir: logDirOf(context?.sessionId) }
     } catch (error: unknown) {
       release()
-      return { status: 'error', result: `${toMessage(error)}. O terminal fica bloqueado até o cerco funcionar.` }
+      return { status: 'error', result: `${toMessage(error)}. The terminal stays blocked until the sandbox works.` }
     }
   }
 
@@ -459,7 +457,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     const body = clipOutput(raw, limits.maxOutputChars, long && context?.sessionId ? `o log inteiro: bash_logs id ${id}` : undefined)
     const note = readOnlyNote(raw, command, context?.workFolder)
     if (result.timedOut)
-      return { status: 'error', result: `${prepared.notes}Tempo esgotado (${Math.round(timeoutMs / 1000)}s): o comando e os filhos dele foram parados.\n${body}${note}` }
+      return { status: 'error', result: `${prepared.notes}Timed out (${Math.round(timeoutMs / 1000)}s): the command and its children were stopped.\n${body}${note}` }
     if (result.code !== 0) return { status: 'error', result: `${prepared.notes}Exit code ${result.code ?? 1}: ${body.trim()}${note}` }
     return { status: 'success', result: prepared.notes + body + note }
   }
@@ -480,8 +478,9 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       reason,
       password,
     })
-    if (!answer.approved) return { status: 'error', result: `Not permitted: ${reason}. A pessoa não aprovou (ou não respondeu a tempo): não rode de novo sem ela pedir.` }
-    if (password && !answer.password) return { status: 'error', result: 'Aprovado sem a senha: o sudo não roda. Peça de novo se for preciso.' }
+    if (!answer.approved)
+      return { status: 'error', result: `Not permitted: ${reason}. The person did not approve (or did not answer in time). Do not run it again unless they ask.` }
+    if (password && !answer.password) return { status: 'error', result: 'Approved without the password: sudo does not run. Ask again if needed.' }
     const limits = terminalOf(context)
     const timeoutMs = askedSeconds && askedSeconds > 0 ? Math.min(askedSeconds * 1000, Math.max(limits.timeoutMs, policy.timeoutMs)) : limits.timeoutMs
     const own = commandDirOf(runDir(), `host-${Date.now()}-${Math.random().toString(36).slice(2)}`)
@@ -504,8 +503,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       const result = await startCommand(line, { cwd: fileRoot(context), env, shell: SANDBOX_SHELL, timeoutMs, logFile }).done
       rmSync(logFile, { force: true })
       const body = clipOutput(masked(result.output, context) || (result.timedOut ? '' : 'Command executed successfully with no output.'), limits.maxOutputChars)
-      const head = `Aprovado pela pessoa${answer.by ? ` (${answer.by})` : ''}: rodou fora do cerco.\n`
-      if (result.timedOut) return { status: 'error', result: `${head}Tempo esgotado (${Math.round(timeoutMs / 1000)}s).\n${body}` }
+      const head = `Approved by the person${answer.by ? ` (${answer.by})` : ''}: ran outside the sandbox.\n`
+      if (result.timedOut) return { status: 'error', result: `${head}Timed out (${Math.round(timeoutMs / 1000)}s).\n${body}` }
       if (result.code !== 0) return { status: 'error', result: `${head}Exit code ${result.code ?? 1}: ${body.trim()}` }
       return { status: 'success', result: head + body }
     } finally {
@@ -534,14 +533,16 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
   /** `bash_start`: o comando em segundo plano, com o mesmo cerco e as mesmas regras do `run_bash`. */
   async function startBackground(command: string, name: string | undefined, context: IExecutionContext | undefined, permissions: IPermissionChecker): Promise<IToolResult> {
     const sessionId = context?.sessionId
-    if (!sessionId) return { status: 'error', result: 'bash_start só funciona dentro de uma conversa.' }
+    if (!sessionId) return { status: 'error', result: 'bash_start only works inside a conversation.' }
     const printing = secretPrintRefusal(command, context, deps.secrets)
     if (printing) return { status: 'error', result: printing }
     // ⛔ A vaga é guardada ANTES da preparação (que espera): chamadas juntas não passam todas pela conta (`reserve`).
     const slot = processes.reserve(sessionId)
-    if (slot === 'session') return { status: 'error', result: `Já há ${BACKGROUND_LIMITS.perSession} processos em segundo plano nesta conversa: pare um com bash_stop.` }
+    if (slot === 'session')
+      return { status: 'error', result: `There are already ${BACKGROUND_LIMITS.perSession} background processes in this conversation. Stop one with bash_stop.` }
     // ⛔ O teto do gateway inteiro: cinco por conversa, em muitas conversas, ainda enchia a máquina.
-    if (slot === 'total') return { status: 'error', result: `O servidor já tem ${backgroundMaxProcesses()} processos em segundo plano (somadas as conversas): espere um acabar.` }
+    if (slot === 'total')
+      return { status: 'error', result: `The server already has ${backgroundMaxProcesses()} background processes (all conversations combined). Wait for one to finish.` }
     try {
       const prepared = await prepareSandboxed(command, context, permissions)
       if ('status' in prepared) return prepared
@@ -555,7 +556,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       })
       return {
         status: 'success',
-        result: `${prepared.notes}Iniciado em segundo plano: id ${entry.id} (${entry.name}). Leia com bash_logs id ${entry.id}; pare com bash_stop id ${entry.id}. Vive até 8 h.`,
+        result: `${prepared.notes}Started in background: id ${entry.id} (${entry.name}). Read with bash_logs id ${entry.id}; stop with bash_stop id ${entry.id}. Lives up to 8 h.`,
       }
     } finally {
       slot()
@@ -643,7 +644,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       try {
         line = await sandbox.wrap(command, context.projectId)
       } catch (error: unknown) {
-        return { status: 'error', result: `${toMessage(error)}. O run_bash de agente de projeto fica bloqueado até o cerco funcionar.` }
+        return { status: 'error', result: `${toMessage(error)}. run_bash for project agents stays blocked until the sandbox works.` }
       }
     }
 
@@ -790,7 +791,7 @@ export async function terminalRefusal(
 ): Promise<string | undefined> {
   const analysis = await analyzeShell(command, options.variables)
   if (analysis.opaque.length) return opaqueRefusal(analysis.opaque)
-  if (!analysis.commands.length && !analysis.redirects.length) return 'nenhum comando'
+  if (!analysis.commands.length && !analysis.redirects.length) return 'no command'
   // ⛔ O programa que o transporte do ssh lança (`-o ProxyCommand`, `rsync -e`, `GIT_SSH_COMMAND`…) não passa pela análise: só o `ssh` simples.
   const transport = transportRefusal(analysis.commands, command)
   if (transport) return transport
@@ -798,7 +799,7 @@ export async function terminalRefusal(
   const layers = permissions.layers?.(asker)
   if (hasGitDeny([...(layers?.agent ?? []), ...(layers?.project ?? [])])) {
     if (analysis.commands.some((part) => definesGitAlias(part.argv)) || /\bGIT_CONFIG_KEY_\d+\s*=\s*["']?alias\./i.test(command))
-      return 'apelido do git (alias.*) não pode ser criado enquanto há regra que nega comandos do git'
+      return 'git aliases (alias.*) cannot be created while a rule denies git commands'
   }
   const moved = leadingCd(command, analysis.commands, [...(options.scratch ?? []), ...(options.own?.dirs ?? [])])
   for (const part of analysis.commands) {
@@ -859,7 +860,7 @@ export function looseRemoteHint(commands: readonly IShellCommand[]): string {
     return words.length > 1 && words.some((word) => !REMOTE_PLAIN_WORD.test(word))
   })
   return loose
-    ? ". ⚠️ O comando remoto foi solto, sem aspas em volta: o ssh junta as palavras e o shell de lá relê `>`, `|`, aspas e `$` (o `'a>b'` vira gravação em arquivo). Ponha o comando remoto INTEIRO entre aspas duplas: `ssh host \"sudo comando 'arg>com>sinal'\"` — uma regra como `ssh * sudo *` cobre essa forma"
+    ? ". ⚠️ The remote command is unquoted: ssh joins the words and the remote shell re-reads `>`, `|`, quotes and `$` (`'a>b'` becomes a file write). Put the WHOLE remote command in double quotes: `ssh host \"sudo command 'arg>with>sign'\"`. A rule like `ssh * sudo *` covers that form"
     : ''
 }
 
@@ -945,7 +946,7 @@ const endsWith = (whole: readonly string[], tail: readonly string[]) => tail.eve
 
 /** Pedir a regra: a saída que o agente tem quando o terminal nega (a ferramenta é a do MCP do gateway, quando ele a tem). */
 const RULE_HINT =
-  'peça a regra (com save_permission_rules, se você tem a ferramenta; senão, a quem coordena você): no PROJETO se ela serve a vários agentes dele, no agente se é só de um. O pedido fica pendente até uma pessoa aprovar na tela (menu da conta → Notificações)'
+  'request the rule (with save_permission_rules if you have it; otherwise ask whoever coordinates you): at PROJECT level if several of its agents need it, at agent level if only you do. The request stays pending until a person approves it on screen (account menu → Notifications)'
 
 /**
  * ⚠️ No cerco, "Read-only file system" é o caminho SEM regra de escrita para o agente, não o disco: o `/proc/mounts` de
@@ -958,8 +959,8 @@ export function readOnlyNote(output: string, command = '', place?: IWorktreePlac
   const main = mainRepositoryNote(output, command, place)
   if (main) return main
   return (
-    '\n\nℹ️ No cerco, "Read-only file system" quer dizer que você não tem regra de escrita nesse caminho; o disco do servidor não está somente leitura. ' +
-    `Arquivo NOVO por regra com curinga (\`**/*.test.ts\`) se cria pela ferramenta de escrita (Write), não pelo terminal. Fora disso, ${RULE_HINT}.`
+    '\n\nℹ️ In the sandbox, "Read-only file system" means you have no write rule for that path; the server disk is not read-only. ' +
+    `A NEW file matched by a wildcard rule (\`**/*.test.ts\`) is created with the write tool (Write), not the terminal. Otherwise, ${RULE_HINT}.`
   )
 }
 
@@ -1293,7 +1294,7 @@ function proposeDraftTool(drafts: IDraftChecker): ILocalTool {
 function secretPrintRefusal(command: string, context: IExecutionContext | undefined, secrets: ILocalToolDeps['secrets']): string | undefined {
   const names = secrets?.sources(context?.agentId, context?.sessionId, context?.conversationProjectId).map((source) => source.name) ?? []
   const reason = printsSecret(command, names)
-  return reason ? `Recusado: ${reason}. Use a variável no comando ($NOME), nunca a imprima.` : undefined
+  return reason ? `Refused: ${reason}. Use the variable in the command ($NAME); never print it.` : undefined
 }
 
 /**
@@ -1398,7 +1399,7 @@ function searchDocsTool(docs: IDocReader): ILocalTool {
 }
 
 /** O status na linha da busca: o substituído e o arquivado aparecem, mas marcados (não aplique). */
-const STATUS_LABEL: Readonly<Record<TDocStatus, string>> = { proposed: 'proposta', accepted: 'aceita', superseded: 'SUBSTITUÍDA', archived: 'ARQUIVADA' }
+const STATUS_LABEL: Readonly<Record<TDocStatus, string>> = { proposed: 'proposed', accepted: 'accepted', superseded: 'SUPERSEDED', archived: 'ARCHIVED' }
 
 /**
  * `read_doc`: o documento inteiro (markdown) de uma spec ou ADR do índice que a conversa recebeu no prompt.
@@ -1412,7 +1413,7 @@ function readDocTool(docs: IDocReader, permissions?: IPermissionChecker): ILocal
   return {
     origin: 'local',
     name: READ_DOC_TOOL,
-    description: 'Reads the full markdown of a spec or ADR listed under "Documentos de referência" in your instructions, by its id.',
+    description: 'Reads the full markdown of a spec or ADR listed under "Reference documents" in your instructions, by its id.',
     inputSchema: {
       type: 'object',
       properties: { id: { type: 'string', description: 'The document id, as listed' } },
@@ -1517,8 +1518,8 @@ function sshSignTool(sign: (projectId: string, id: string, namespace: string, da
       const asker = askerOf(context)
       const account = String(args.account ?? '').trim()
       const namespace = String(args.namespace ?? '').trim()
-      if (!asker.projectId) return { status: 'error', result: 'ssh_sign só funciona numa conversa de projeto.' }
-      if (!/^[A-Za-z0-9@._-]{1,64}$/.test(namespace)) return { status: 'error', result: 'namespace: letras, números, @ . _ -' }
+      if (!asker.projectId) return { status: 'error', result: 'ssh_sign only works in a project conversation.' }
+      if (!/^[A-Za-z0-9@._-]{1,64}$/.test(namespace)) return { status: 'error', result: 'namespace: letters, digits, @ . _ -' }
       const verdict = permissions.check(asker, { category: 'account', value: account }, { log: true })
       if (!verdict.allowed) return { status: 'error', result: `Not permitted: ${verdict.reason}` }
       try {
@@ -1543,7 +1544,7 @@ interface IPrepared {
 /** O aviso do tempo cortado: o que valeu e o caminho para o comando longo. */
 export function capNotice(askedSeconds: number, ceilingMs: number): string {
   const ceiling = Math.round(ceilingMs / 1000)
-  return `Aviso: você pediu ${askedSeconds}s, mas o limite do run_bash deste agente é ${ceiling}s; o comando roda com ${ceiling}s. Para comando longo (build, testes, pre-commit), use bash_start e acompanhe com bash_logs.\n`
+  return `Notice: you asked for ${askedSeconds}s, but this agent's run_bash limit is ${ceiling}s; the command runs with ${ceiling}s. For long commands (build, tests, pre-commit), use bash_start and follow with bash_logs.\n`
 }
 
 /** `bash_logs`, `bash_stop` e `bash_list`: os processos da conversa (cada uma só vê os seus). */
@@ -1553,7 +1554,7 @@ function backgroundTools(
   guardRefusal: (command: string, context: IExecutionContext | undefined) => Promise<string | undefined>,
 ): ILocalTool[] {
   const describe = (entry: { id: string; name: string; status: string; code?: number | null; startedAt: Date; background: boolean }) =>
-    `${entry.id} · ${entry.background ? 'segundo plano' : 'comando'} · ${entry.status}${entry.code !== undefined && entry.code !== null ? ` (código ${entry.code})` : ''} · ${entry.name} · desde ${entry.startedAt.toISOString().slice(11, 19)}`
+    `${entry.id} · ${entry.background ? 'background' : 'command'} · ${entry.status}${entry.code !== undefined && entry.code !== null ? ` (code ${entry.code})` : ''} · ${entry.name} · since ${entry.startedAt.toISOString().slice(11, 19)}`
   return [
     {
       origin: 'local',
@@ -1589,7 +1590,7 @@ function backgroundTools(
       },
       async execute(args, context) {
         const entry = context?.sessionId ? processes.get(context.sessionId, String(args.id ?? '')) : undefined
-        if (!entry?.logFile) return { status: 'error', result: `Não há processo com o id ${String(args.id)} nesta conversa.` }
+        if (!entry?.logFile) return { status: 'error', result: `No process with id ${String(args.id)} in this conversation.` }
         const lines = Math.min(Math.max(Number(args.tail) || 200, 1), 2000)
         const grep = typeof args.grep === 'string' && args.grep ? args.grep : undefined
         const text = tailOf(entry.logFile, grep ? 20_000 : lines)
@@ -1602,7 +1603,7 @@ function backgroundTools(
           : text
         // O `bash_start` que escreveu no principal (conversa em worktree): a mesma nota do `run_bash`, só a dela.
         const main = mainRepositoryNote(picked, entry.command, context?.workFolder)
-        return { status: 'success', result: `${describe(entry)}\n${clipOutput(picked || '(sem saída ainda)', 20_000)}${main}` }
+        return { status: 'success', result: `${describe(entry)}\n${clipOutput(picked || '(no output yet)', 20_000)}${main}` }
       },
     },
     {
@@ -1612,7 +1613,7 @@ function backgroundTools(
       inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'], additionalProperties: false },
       async execute(args, context) {
         const entry = context?.sessionId ? processes.stop(context.sessionId, String(args.id ?? '')) : undefined
-        if (!entry) return { status: 'error', result: `Não há processo com o id ${String(args.id)} nesta conversa.` }
+        if (!entry) return { status: 'error', result: `No process with id ${String(args.id)} in this conversation.` }
         return { status: 'success', result: describe(entry) }
       },
     },
@@ -1623,7 +1624,7 @@ function backgroundTools(
       inputSchema: { type: 'object', properties: {}, required: [], additionalProperties: false },
       async execute(_args, context) {
         const entries = context?.sessionId ? processes.list(context.sessionId) : []
-        return { status: 'success', result: entries.length ? entries.map(describe).join('\n') : 'Nenhum processo nesta conversa.' }
+        return { status: 'success', result: entries.length ? entries.map(describe).join('\n') : 'No processes in this conversation.' }
       },
     },
   ]
@@ -1656,11 +1657,11 @@ export function exactTcpTarget(pattern: string): boolean {
 export function policyRefusal(denied: string, command: string): string {
   const base = `Refused by the gateway tool policy: ${denied}.`
   // ⚖️ A trava que cede à regra exata: a recusa já diz a regra; falta dizer como pedir.
-  if (/só passa com regra exata/.test(denied)) return `${base} Para liberar, ${RULE_HINT}.`
+  if (/exact rule/.test(denied)) return `${base} To allow it, ${RULE_HINT}.`
   if (!/privilege escalation|host power control/.test(denied)) return base
   return /(^|[\s;&|(])ssh\s/.test(command)
-    ? `${base} No host remoto, sudo/su/reboot só passam com uma regra de terminal que os libere E cite (ex.: \`ssh 10.10.0.1 sudo k3s kubectl *\`); peça a regra (com save_permission_rules, se você tem a ferramenta; senão, a quem coordena você); uma pessoa aprova.`
-    : `${base} Local, só com uma regra de terminal exata que o cite (ex.: \`sudo systemctl restart nginx\`); peça a regra (com save_permission_rules, se você tem a ferramenta; senão, a quem coordena você); uma pessoa aprova.`
+    ? `${base} On the remote host, sudo/su/reboot only pass with a terminal rule that allows them AND cites them (e.g. \`ssh 10.10.0.1 sudo k3s kubectl *\`). Request the rule (with save_permission_rules if you have it; otherwise ask whoever coordinates you); a person approves.`
+    : `${base} Locally, only with an exact terminal rule that cites it (e.g. \`sudo systemctl restart nginx\`). Request the rule (with save_permission_rules if you have it; otherwise ask whoever coordinates you); a person approves.`
 }
 
 /**
@@ -1719,5 +1720,5 @@ function fileReadOf(command: string): ((line: number) => string) | undefined {
   const first = /^\s*sed\s+-n\s+['"]?(\d+)/.exec(command)
   const shift = first ? Number(first[1]) - 1 : 0
   const plain = /^\s*(cat|sed)\b/.test(command)
-  return (line) => (plain ? `Continue com read_file (path: ${path}, offset: ${line + shift}).` : `Continue com read_file (path: ${path}) a partir de onde parou.`)
+  return (line) => (plain ? `Continue with read_file (path: ${path}, offset: ${line + shift}).` : `Continue with read_file (path: ${path}) from where you stopped.`)
 }

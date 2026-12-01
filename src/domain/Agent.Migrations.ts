@@ -4,6 +4,7 @@ import {
   ATLAS_ADMIN_LITE_PROMPT,
   ATLAS_ADMIN_PERMISSIONS,
   ATLAS_ADMIN_PROMPT,
+  ATLAS_AGENTS,
   ATLAS_ALL_GATEWAY_TOOLS,
   ATLAS_IMPORT_LINE,
   ATLAS_INSTALL_REFERENCE,
@@ -12,6 +13,7 @@ import {
   ATLAS_AGENT_LINE,
   ATLAS_BUILDERS_SECTION,
   ATLAS_KNOWLEDGE_LINE,
+  ATLAS_LITE_PROMPT,
   ATLAS_MIGRATION_SECTION,
   ATLAS_TRIGGERS,
   BUILDER_DELEGATIONS,
@@ -25,7 +27,8 @@ import {
   RETIRED_ATLAS_AGENT_TOOL,
   RETIRED_ATLAS_TOOLS,
 } from './Agent.Seed'
-import { IAgent } from './models/Agent.Model'
+import { PT_ATLAS_ADMIN_LITE_PROMPT, PT_ATLAS_ADMIN_PROMPT, PT_ATLAS_LITE_PROMPT, PT_ATLAS_PROMPT, PT_ATLAS_SOUL, PT_ATLAS_TRIGGERS } from './Agent.Seed.Legacy.Pt'
+import { IAgent, IAgentTrigger } from './models/Agent.Model'
 import { UPDATE_TODOS_TOOL } from './models/ConversationTodo.Model'
 import { hasWatch, RETIRED_ALLOWED_TOOLS, toCapabilities } from './Capability.Catalog'
 import { EProvider } from './enums/EProvider.Enum'
@@ -66,20 +69,67 @@ export function withoutAtlasTalkLine(prompt: string): string {
 const hasTrigger = (agent: IAgent, id: string) => (agent.triggers ?? []).some((trigger) => trigger.id === id)
 
 /**
+ * 🕰️ Os prompts em PORTUGUÊS da semente de ANTES dos triggers, remontados a partir da fotografia (`Agent.Seed.Legacy.Pt`): quem
+ * ainda os tem passa pela `atlas-triggers` e cai no prompt PT de hoje, que a `atlas-english` leva ao inglês.
+ */
+const PT_HOST_LEGACY = PT_ATLAS_ADMIN_LITE_PROMPT.slice(PT_ATLAS_ADMIN_LITE_PROMPT.indexOf('## Sistema operacional'))
+const PT_INSTALL_BODY = PT_ATLAS_TRIGGERS.find((trigger) => trigger.id === 'install-missing-tool')!.body
+const PT_LEGACY_ADMIN_PROMPT = `${PT_ATLAS_PROMPT}\n\n${PT_HOST_LEGACY}\n\n## Instalar o que falta\n${PT_INSTALL_BODY}`
+const PT_LEGACY_ADMIN_LITE_PROMPT = `${PT_ATLAS_LITE_PROMPT}\n\n${PT_HOST_LEGACY}`
+/** O corpo de preços da semente mais antiga, em português (a seção do prompt PT que virou trigger). */
+const PT_PRICES_STEPS = PT_ATLAS_PROMPT.slice(
+  PT_ATLAS_PROMPT.indexOf('## Atualizar os preços dos modelos\n') + '## Atualizar os preços dos modelos\n'.length,
+  PT_ATLAS_PROMPT.indexOf('\n\n## Hooks'),
+)
+
+/**
  * O prompt do Atlas Admin depois que as seções viraram trigger. O da semente de antes, intacto, vira o de hoje. O que
  * quem administra mexeu perde só as seções que AINDA são idênticas às de antes (a editada fica, é dele) e ganha no fim
  * a linha do importador (menos na lite, que não o tem).
  */
 export function atlasTriggersPrompt(prompt: string, edition: TEdition = gatewayEdition()): string {
+  if (prompt === PT_LEGACY_ADMIN_PROMPT) return PT_ATLAS_ADMIN_PROMPT
+  if (prompt === PT_LEGACY_ADMIN_LITE_PROMPT) return PT_ATLAS_ADMIN_LITE_PROMPT
   if (prompt === LEGACY_ATLAS_ADMIN_PROMPT) return ATLAS_ADMIN_PROMPT
   if (prompt === LEGACY_ATLAS_ADMIN_LITE_PROMPT) return ATLAS_ADMIN_LITE_PROMPT
   let next = prompt
   for (const section of LEGACY_ATLAS_TRIGGER_SECTIONS) next = next.split(section).join('')
   // Sem a seção de instalar, a frase que apontava para ela aponta para o trigger.
-  if (edition !== 'lite' && !next.includes('## Instalar o que falta')) next = next.replace(ATLAS_INSTALL_REFERENCE.legacy, ATLAS_INSTALL_REFERENCE.current)
+  if (edition !== 'lite' && !next.includes('## Install what is missing') && !next.includes('## Instalar o que falta'))
+    next = next.replace(ATLAS_INSTALL_REFERENCE.legacy, ATLAS_INSTALL_REFERENCE.current)
   next = next.replace(ATLAS_AGENT_LINE, ATLAS_ADMIN_AGENT_LINE).replace(LEGACY_ATLAS_BUILDERS_RULE, ATLAS_ADMIN_BUILDERS_RULE)
   if (next !== prompt) next = next.replace(/\n{3,}/g, '\n\n').trimEnd()
   return edition === 'lite' || next.includes('migrate-environment') ? next : `${next.trimEnd()}\n\n${ATLAS_IMPORT_LINE}`
+}
+
+/**
+ * 🌐 A semente do Atlas passou a ser escrita em inglês (`atlas-english`). Troca SÓ o que ainda é idêntico à fotografia em português
+ * (`Agent.Seed.Legacy.Pt`): a alma, o prompt (da PRO e da lite) e cada trigger (o "quando" e o corpo juntos). O que quem administra
+ * editou fica como está.
+ */
+export function atlasEnglish(agent: IAgent): IAgent | undefined {
+  const [atlas, admin] = ATLAS_AGENTS
+  const prompts: Record<string, Array<[string, string]>> = {
+    [atlas.id]: [
+      [PT_ATLAS_PROMPT, atlas.systemPrompt],
+      [PT_ATLAS_LITE_PROMPT, ATLAS_LITE_PROMPT],
+    ],
+    [admin.id]: [
+      [PT_ATLAS_ADMIN_PROMPT, admin.systemPrompt],
+      [PT_ATLAS_ADMIN_LITE_PROMPT, ATLAS_ADMIN_LITE_PROMPT],
+    ],
+  }
+  const systemPrompt = prompts[agent.id]?.find(([portuguese]) => portuguese === agent.systemPrompt)?.[1] ?? agent.systemPrompt
+  const soul = agent.soul === PT_ATLAS_SOUL ? atlas.soul : agent.soul
+  const triggers = agent.triggers?.map((trigger) => {
+    const portuguese = PT_ATLAS_TRIGGERS.find((candidate) => candidate.id === trigger.id)
+    const english = ATLAS_TRIGGERS.find((candidate) => candidate.id === trigger.id)
+    if (!portuguese || !english) return trigger
+    // Trigger editado (o "quando" ou o corpo diferem da fotografia) não se toca.
+    return trigger.when === portuguese.when && trigger.body === portuguese.body ? { ...trigger, when: english.when, body: english.body } : trigger
+  })
+  const same = systemPrompt === agent.systemPrompt && soul === agent.soul && (triggers ?? []).every((trigger, index) => trigger === agent.triggers?.[index])
+  return same ? undefined : { ...agent, systemPrompt, soul, ...(triggers ? { triggers } : {}) }
 }
 
 /**
@@ -114,7 +164,7 @@ export const AGENT_MIGRATIONS: readonly IAgentMigration[] = [
     agentIds: ['atlas', 'atlas-admin'],
     change: (agent) => {
       const allowedTools = agent.allowedTools.filter((tool) => tool !== RETIRED_ATLAS_AGENT_TOOL)
-      const systemPrompt = agent.systemPrompt.includes('builder-agent') ? agent.systemPrompt : `${agent.systemPrompt.trimEnd()}\n\n## Agentes\n${ATLAS_AGENT_LINE}`
+      const systemPrompt = agent.systemPrompt.includes('builder-agent') ? agent.systemPrompt : `${agent.systemPrompt.trimEnd()}\n\n## Agents\n${ATLAS_AGENT_LINE}`
       return allowedTools.length === agent.allowedTools.length && systemPrompt === agent.systemPrompt ? undefined : { ...agent, allowedTools, systemPrompt }
     },
   },
@@ -134,7 +184,9 @@ export const AGENT_MIGRATIONS: readonly IAgentMigration[] = [
     agentIds: ['atlas', 'atlas-admin'],
     // Idem com o trigger `migrate-environment`.
     change: (agent) =>
-      agent.systemPrompt.includes('## Migrar um ambiente para o gateway') || hasTrigger(agent, 'migrate-environment')
+      agent.systemPrompt.includes('## Migrating an environment to the gateway') ||
+      agent.systemPrompt.includes('## Migrar um ambiente para o gateway') ||
+      hasTrigger(agent, 'migrate-environment')
         ? undefined
         : { ...agent, systemPrompt: `${agent.systemPrompt.trimEnd()}\n\n${ATLAS_MIGRATION_SECTION}` },
   },
@@ -214,10 +266,9 @@ export const AGENT_MIGRATIONS: readonly IAgentMigration[] = [
     key: 'prices-trigger-v2',
     agentIds: ['atlas-admin'],
     change: (agent) => {
-      if (!(agent.triggers ?? []).some((trigger) => trigger.id === 'update-model-prices' && trigger.body === ATLAS_PRICES_STEPS)) return undefined
-      const triggers = (agent.triggers ?? []).map((trigger) =>
-        trigger.id === 'update-model-prices' && trigger.body === ATLAS_PRICES_STEPS ? { ...trigger, body: ATLAS_PRICES_TRIGGER_STEPS } : trigger,
-      )
+      const isOld = (trigger: IAgentTrigger) => trigger.id === 'update-model-prices' && (trigger.body === ATLAS_PRICES_STEPS || trigger.body === PT_PRICES_STEPS)
+      if (!(agent.triggers ?? []).some(isOld)) return undefined
+      const triggers = (agent.triggers ?? []).map((trigger) => (isOld(trigger) ? { ...trigger, body: ATLAS_PRICES_TRIGGER_STEPS } : trigger))
       return { ...agent, triggers }
     },
   },
@@ -239,5 +290,12 @@ export const AGENT_MIGRATIONS: readonly IAgentMigration[] = [
       const same = allowedTools.length === agent.allowedTools.length && permissions?.length === agent.permissions?.length
       return same ? undefined : { ...agent, allowedTools, ...(permissions ? { permissions } : {}) }
     },
+  },
+  {
+    // 🌐 O texto que o gateway escreve para o modelo passou a ser inglês: a alma, o prompt e os triggers do Atlas e do Atlas
+    // Admin trocam SÓ onde ainda são idênticos aos de antes, em português (ver `atlasEnglish`). O editado fica.
+    key: 'atlas-english',
+    agentIds: ['atlas', 'atlas-admin'],
+    change: atlasEnglish,
   },
 ]

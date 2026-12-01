@@ -53,11 +53,11 @@ export function loopRefusal(times: number, stopAt: number): string {
   const left = stopAt - times
   const countdown =
     left <= 1
-      ? `⛔ A PRÓXIMA chamada idêntica (a ${stopAt}ª) PARA o seu turno.`
-      : `⚠️ Mais ${left - 1} recusa${left - 1 > 1 ? 's' : ''} e, na ${stopAt}ª chamada idêntica, o seu turno é parado.`
+      ? `⛔ The next identical call (#${stopAt}) stops your turn.`
+      : `⚠️ ${left - 1} more refusal${left - 1 > 1 ? 's' : ''}, then identical call #${stopAt} stops your turn.`
   return [
-    `Recusado pelo detector de laço do gateway: esta é a ${times}ª chamada idêntica neste turno (você já fez ${times - 1}), e o resultado não muda.`,
+    `Refused by the gateway loop detector: this is identical call #${times} in this turn (${times - 1} before), and the result does not change.`,
     countdown,
-    'Mude a abordagem ou responda com o que já sabe. Para esperar algo (um processo, um horário), não repita a chamada: use bash_start e bash_logs, ou arme uma vigia (watch_start, wake_me) e encerre o turno. Sem vigia armada, não prometa avisar: diga que é preciso perguntar de novo.',
+    'Change approach or answer with what you know. To wait for something (a process, a time), do not repeat the call: use bash_start and bash_logs, or arm a watch (watch_start, wake_me) and end the turn. Without an armed watch, do not promise to notify: say the person must ask again.',
   ].join(' ')
 }

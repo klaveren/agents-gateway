@@ -1,3 +1,5 @@
+import { gatewayNotice } from './Gateway.Notice'
+
 /**
  * ⚖️ O 1.º TURNO ESPERA OS MCPs. O CLI do Claude conecta sozinho aos servidores remotos e, por padrão, NÃO espera:
  * o turno começava sem as ferramentas de um servidor lento (o `agents-mcp` da Infoccus leva segundos) e o agente
@@ -40,5 +42,7 @@ export function unavailableMcpServers(reported: readonly { name: string; status:
 export function mcpPendingNote(servers: readonly string[]): string {
   const list = servers.join(', ')
   const one = servers.length === 1
-  return `[Aviso do gateway:] ${one ? 'o servidor' : 'os servidores'} ${list} ainda ${one ? 'está' : 'estão'} conectando; as ferramentas ${one ? 'dele' : 'deles'} não estão disponíveis neste turno — não conclua que não existem.`
+  return gatewayNotice(
+    `MCP ${one ? 'server' : 'servers'} ${list} ${one ? 'is' : 'are'} still connecting; ${one ? 'its' : 'their'} tools are unavailable this turn. Do not conclude ${one ? 'it does' : 'they do'} not exist.`,
+  )
 }

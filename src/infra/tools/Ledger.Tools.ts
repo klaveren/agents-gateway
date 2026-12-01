@@ -39,19 +39,19 @@ const day = (date: Date) => date.toISOString().slice(0, 10)
 const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 function warningsText(warnings: readonly ILedgerWarning[]): string[] {
-  return warnings.length ? ['', 'Saúde:', ...warnings.map((warning) => `- ⚠️ ${warning.message}`)] : []
+  return warnings.length ? ['', 'Health:', ...warnings.map((warning) => `- ⚠️ ${warning.message}`)] : []
 }
 
 function summaryLine(context: ILedgerContextSummary): string {
-  const extras = [`${context.lineCount} linha${context.lineCount === 1 ? '' : 's'}`, ...(context.hasPlaybook ? ['playbook'] : []), `atualizado ${day(context.updatedAt)}`]
+  const extras = [`${context.lineCount} line${context.lineCount === 1 ? '' : 's'}`, ...(context.hasPlaybook ? ['playbook'] : []), `updated ${day(context.updatedAt)}`]
   return `- ${context.topic} — ${context.trigger} (${extras.join(', ')})`
 }
 
 function indexText(index: ILedgerIndex, owner: string, readOnly: boolean): string {
-  const title = `Ledger de ${owner}${readOnly ? ' (somente leitura)' : ''}`
-  if (!index.contexts.length) return readOnly ? `${title}: vazio.` : `${title}: vazio. Aprendeu algo durável? ${LEDGER_WRITE_TOOL} { acao: "criar", tema, gatilho }.`
+  const title = `Ledger of ${owner}${readOnly ? ' (read-only)' : ''}`
+  if (!index.contexts.length) return readOnly ? `${title}: empty.` : `${title}: empty. Learned something durable? ${LEDGER_WRITE_TOOL} { acao: "criar", tema, gatilho }.`
   return [
-    `${title} — ${index.contexts.length} contexto(s), ${index.lineCount} linha(s). Abra um com ${LEDGER_READ_TOOL} { tema }.`,
+    `${title} — ${index.contexts.length} context(s), ${index.lineCount} line(s). Open one with ${LEDGER_READ_TOOL} { tema }.`,
     ...index.contexts.map(summaryLine),
     ...warningsText(index.warnings),
   ].join('\n')
@@ -59,11 +59,11 @@ function indexText(index: ILedgerIndex, owner: string, readOnly: boolean): strin
 
 function contextText(context: ILedgerContextDetail, owner: string, readOnly: boolean, warnings: readonly ILedgerWarning[] = context.warnings): string {
   return [
-    `# ${context.topic}${readOnly ? ` (ledger de ${owner}, somente leitura)` : ''}`,
-    `Gatilho: ${context.trigger}`,
-    `Atualizado: ${day(context.updatedAt)} por ${authorLabel(context.updatedBy)}`,
+    `# ${context.topic}${readOnly ? ` (ledger of ${owner}, read-only)` : ''}`,
+    `Trigger: ${context.trigger}`,
+    `Updated: ${day(context.updatedAt)} by ${authorLabel(context.updatedBy)}`,
     '',
-    context.lines.length ? 'Linhas (#id [DATA] | TIPO | situação | aprendizado | ref):' : 'Sem linhas.',
+    context.lines.length ? 'Lines (#id [DATE] | TYPE | situation | learning | ref):' : 'No lines.',
     ...context.lines.map((line) => `#${line.id} ${lineText(line)}`),
     ...(context.playbook ? ['', '## Playbook', context.playbook] : []),
     ...warningsText(warnings),
@@ -86,7 +86,7 @@ function lineOf(item: unknown) {
 /** O erro da regra vira resultado de ferramenta com os campos pelo nome do argumento. */
 function failure(error: unknown): IToolResult {
   if (error instanceof InvalidLedgerError)
-    return { status: 'error', result: `Não gravado: ${error.issues.map((issue) => `${ARGUMENT[issue.field] ?? issue.field}: ${issue.message}`).join('; ')}` }
+    return { status: 'error', result: `Not saved: ${error.issues.map((issue) => `${ARGUMENT[issue.field] ?? issue.field}: ${issue.message}`).join('; ')}` }
   if (error instanceof LedgerNotFoundError) return { status: 'error', result: error.message }
   // A origem do projeto conectado caiu: a escrita espera na fila — não é erro do agente.
   if (error instanceof LedgerQueuedError) return { status: 'success', result: error.message }
@@ -103,7 +103,7 @@ function readerOf(context: IExecutionContext | undefined): ILedgerReader | undef
 /** O dono do ledger de quem conversa: o global num projeto tem o dele no projeto. */
 const ownerIn = (desk: TLedgerDesk, reader: ILedgerReader): string => desk.owner?.(reader.agentId, reader.conversationProjectId) ?? reader.agentId
 
-const NO_AGENT: IToolResult = { status: 'error', result: 'O ledger só funciona na conversa de um agente.' }
+const NO_AGENT: IToolResult = { status: 'error', result: 'The ledger only works in an agent conversation.' }
 
 /**
  * As DUAS ferramentas do ledger (ver `Ledger.Model`), ligadas a todo agente (ver `AgentProvider.withDocs`).
@@ -211,9 +211,9 @@ export function makeLedgerTools(desk: TLedgerDesk): ILocalTool[] {
       // ⛔ Escrever é só no próprio ledger: o agente que vem em argumento (de outro) é recusado, nunca obedecido.
       const claimed = str(args.agente) ?? str(args.agentId)
       if (claimed && claimed.trim() !== reader.agentId)
-        return { status: 'error', result: `⛔ Você só escreve no SEU ledger (${reader.agentId}); o de ${claimed} é só leitura (${LEDGER_READ_TOOL} { agente }).` }
+        return { status: 'error', result: `⛔ You can only write to YOUR ledger (${reader.agentId}); ${claimed}'s is read-only (${LEDGER_READ_TOOL} { agente }).` }
       const action = str(args.acao) as TLedgerAction | undefined
-      if (!action || !(LEDGER_ACTIONS as readonly string[]).includes(action)) return { status: 'error', result: `acao: uma de ${LEDGER_ACTIONS.join(', ')}` }
+      if (!action || !(LEDGER_ACTIONS as readonly string[]).includes(action)) return { status: 'error', result: `acao: one of ${LEDGER_ACTIONS.join(', ')}` }
       const line = {
         ...(args.tipo !== undefined ? { type: String(args.tipo) as never } : {}),
         ...(args.situacao !== undefined ? { trigger: String(args.situacao) } : {}),
@@ -253,7 +253,7 @@ export function makeLedgerTools(desk: TLedgerDesk): ILocalTool[] {
             // No lote, o que já entrou fica (cada linha é uma versão); o erro diz qual parou.
             if (!batch || !written.length) throw error
             const stopped = failure(error)
-            return { status: 'error', result: [`${written.length} linha(s) gravada(s) em ${topic}; parou na ${index + 1}ª:`, ...written, stopped.result].join('\n') }
+            return { status: 'error', result: [`${written.length} line(s) saved in ${topic}; stopped at #${index + 1}:`, ...written, stopped.result].join('\n') }
           }
           const changedLine =
             action === 'linha_nova'
@@ -269,16 +269,16 @@ export function makeLedgerTools(desk: TLedgerDesk): ILocalTool[] {
       // ⚖️ Só a CONFIRMAÇÃO, nunca o contexto inteiro: devolver 24 linhas e o playbook a cada gravação pesa no resto da
       // conversa. Quem quer ver o todo chama `ledger_read { tema }`.
       const result = last!
-      const head = result.changed ? `Gravado: ${action} em ${result.topic}.` : `Nada mudou em ${result.topic} (já estava assim).`
+      const head = result.changed ? `Saved: ${action} in ${result.topic}.` : `Nothing changed in ${result.topic} (already like that).`
       const detail =
         action === 'excluir'
-          ? [`Contexto ${result.topic} excluído.`]
+          ? [`Context ${result.topic} deleted.`]
           : action === 'criar' || action === 'gatilho'
-            ? [`Gatilho: ${result.context?.trigger ?? ''}`]
+            ? [`Trigger: ${result.context?.trigger ?? ''}`]
             : action === 'playbook'
-              ? [`Playbook: ${result.context?.playbook ? `${result.context.playbook.length} caracteres` : 'vazio'}`]
+              ? [`Playbook: ${result.context?.playbook ? `${result.context.playbook.length} characters` : 'empty'}`]
               : action === 'linha_apagar'
-                ? [`Linha #${lineId} apagada.`]
+                ? [`Line #${lineId} deleted.`]
                 : written
       const mine = result.warnings.filter((warning) => !warning.topic || warning.topic === result.topic || warning.related === result.topic)
       return { status: 'success', result: [head, ...detail, ...warningsText(mine)].join('\n') }

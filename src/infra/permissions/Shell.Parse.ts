@@ -543,18 +543,17 @@ export async function analyzeShell(command: string, variables?: Readonly<Record<
 
 /** O que fazer em vez do que não se deixa analisar, por motivo (os que o agente mais bate). */
 const OPAQUE_ADVICE: Readonly<Record<string, string>> = {
-  'env:PATH': 'mudar o PATH esconde qual programa roda; chame pelo caminho: ./node_modules/.bin/x (ou packages/…/node_modules/.bin/x)',
-  'dynamic-command': 'o nome do comando vem de variável; escreva o caminho literal (relativo à pasta) no lugar de $VAR',
-  'dynamic-redirect': 'o destino vem de variável; escreva o caminho literal',
-  function:
-    'uma função do shell esconde o que roda a cada chamada; escreva os comandos por extenso, um por vez, ou grave cada arquivo pela ferramenta de escrita (em vez de `f() { … }; f a; f b`)',
+  'env:PATH': 'changing PATH hides which program runs; call it by path: ./node_modules/.bin/x (or packages/…/node_modules/.bin/x)',
+  'dynamic-command': 'the command name comes from a variable; write the literal path (relative to the folder) instead of $VAR',
+  'dynamic-redirect': 'the target comes from a variable; write the literal path',
+  function: 'a shell function hides what runs on each call; write the commands out one at a time, or write each file with the write tool (instead of `f() { … }; f a; f b`)',
   'heredoc-interpreter':
-    'o script no heredoc não é analisável; grave-o num arquivo em $TMPDIR (pela ferramenta de escrita) e rode o arquivo com o interpretador que a sua regra libera (`node $TMPDIR/x.mjs`, `python3 $TMPDIR/x.py`…)',
+    'the heredoc script cannot be analyzed; write it to a file in $TMPDIR (with the write tool) and run the file with an interpreter your rule allows (`node $TMPDIR/x.mjs`, `python3 $TMPDIR/x.py`…)',
 }
 
 /** A recusa por não poder analisar: a saída em uma linha por motivo, com o motivo técnico entre parênteses no fim (o log usa). */
 export function opaqueRefusal(reasons: readonly string[]): string {
   const advice = [...new Set(reasons.map((reason) => OPAQUE_ADVICE[reason]).filter((line): line is string => !!line))]
   const detail = `(${reasons.join('; ')})`
-  return advice.length ? `não dá para analisar com segurança: ${advice.join('. ')} ${detail}` : `não dá para analisar com segurança ${detail}`
+  return advice.length ? `cannot be safely analyzed: ${advice.join('. ')} ${detail}` : `cannot be safely analyzed ${detail}`
 }

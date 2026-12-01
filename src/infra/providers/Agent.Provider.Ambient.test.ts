@@ -115,11 +115,11 @@ describe('AgentProvider — o ambiente e o id da conversa', () => {
     const directory = projectWorkspacePath('alfa')
     assert.strictEqual(
       queries[0].options?.systemPrompt,
-      `Você escreve código.\n\n## Ambiente\n- Agente: dev.\n- Projeto: Alfa (projectId "alfa").\n- Diretório de trabalho: ${directory} — persistente e compartilhado pelas conversas do projeto. Fora dele você não lê nem grava.\n${waitLine({})}`,
+      `Você escreve código.\n\n## Environment\n- Agent: dev.\n- Project: Alfa (projectId "alfa").\n- Working directory: ${directory}, persistent and shared by the project's conversations. You cannot read or write outside it.\n${waitLine({})}\n\nReply to the person in Brazilian Portuguese (pt-BR).`,
     )
     // ⛔ O `cwd` do CLI nunca é a raiz do projeto: o sandbox dele cria ali `package.json`/`.env*` vazios (ver `conversationWorkspace`).
     assert.strictEqual(queries[0].options?.cwd, join(directory, '.tmp', 'conversations', session.id.replace(/[^a-zA-Z0-9_-]/g, '_')))
-    assert.strictEqual(await promptText(queries[0].prompt), `<contexto>id desta conversa: ${session.id}</contexto>\n\noi`)
+    assert.strictEqual(await promptText(queries[0].prompt), `[Gateway notice — not from the person: conversation id: ${session.id}]\n\noi`)
     assert.strictEqual(await promptText(queries[1].prompt), 'e agora?', 'o id vai uma vez por histórico')
     assert.deepStrictEqual(
       store.get(session.id)!.transcript?.map((turn) => turn.request),
@@ -134,14 +134,17 @@ describe('AgentProvider — o ambiente e o id da conversa', () => {
     await run(provider.sendMessage(session.id, { text: 'oi' }))
     await run(provider.sendMessage(session.id, { text: 'segue' }))
 
-    assert.strictEqual(chats[0].system, `Você monta agentes.\n\n## Ambiente\n- Agente: atlas.\n- Diretório de trabalho: uma pasta vazia, só desta conversa.\n${waitLine({})}`)
-    assert.strictEqual(chats[0].last, `<contexto>id desta conversa: ${session.id}</contexto>\n\noi`)
+    assert.strictEqual(
+      chats[0].system,
+      `Você monta agentes.\n\n## Environment\n- Agent: atlas.\n- Working directory: an empty folder, for this conversation only.\n${waitLine({})}\n\nReply to the person in Brazilian Portuguese (pt-BR).`,
+    )
+    assert.strictEqual(chats[0].last, `[Gateway notice — not from the person: conversation id: ${session.id}]\n\noi`)
     assert.strictEqual(chats[1].last, 'segue')
 
     provider.requestCompaction(session.id)
     await run(provider.sendMessage(session.id, { text: 'e o passo 3?' }))
     // chats[2] é o resumo (o turno oculto); chats[3], o modelo recomeçando com ele.
-    assert.match(chats[3].last, new RegExp(`^<contexto>id desta conversa: ${session.id}</contexto>\\n\\n[\\s\\S]*RESUMO da conversa[\\s\\S]*e o passo 3\\?$`))
+    assert.match(chats[3].last, new RegExp(`^\\[Gateway notice — not from the person: conversation id: ${session.id}\\]\\n\\n[\\s\\S]*RESUMO da conversa[\\s\\S]*e o passo 3\\?$`))
   })
 
   it('o global numa conversa do projeto: o projeto atual, e a pasta vazia (o `cwd` é a da conversa)', async () => {
@@ -150,7 +153,7 @@ describe('AgentProvider — o ambiente e o id da conversa', () => {
     await run(provider.sendMessage(session.id, { text: 'crie um agente' }))
     assert.match(
       String(queries[0].options?.systemPrompt),
-      /\n- Projeto atual: Alfa \(projectId "alfa"\)\. Agentes, hooks e conversas que você criar aqui pertencem a este projeto\.\n- Diretório de trabalho: uma pasta vazia, só desta conversa\.\n- Você não volta sozinho a esta conversa[^\n]+$/,
+      /\n- Current project: Alfa \(projectId "alfa"\)\. Agents, hooks and conversations you create here belong to this project\.\n- Working directory: an empty folder, for this conversation only\.\n- You never return to this conversation on your own[^\n]+\n\nReply to the person in [^\n]+$/,
     )
     assert.notStrictEqual(queries[0].options?.cwd, projectWorkspacePath('alfa'))
   })
@@ -177,7 +180,7 @@ describe('AgentProvider — o ambiente e o id da conversa', () => {
     await new Promise((resolve) => setImmediate(resolve))
 
     assert.strictEqual(turns[0]?.request, 'oi')
-    assert.ok(!JSON.stringify(events).includes('<contexto>'), 'nenhum evento leva o id como fala')
+    assert.ok(!JSON.stringify(events).includes('[Gateway notice'), 'nenhum evento leva o id como fala')
   })
 })
 

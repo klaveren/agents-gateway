@@ -58,7 +58,7 @@ describe('talk — a ferramenta do agente para falar com outro', () => {
     assert.strictEqual(outcome.status, 'success')
     const result = JSON.parse(String(outcome.result))
     assert.deepStrictEqual([result.status, result.conversation], ['queued', 'gw_ocupada'])
-    assert.match(result.note, /integra está ocupado; sua mensagem entrou na fila e a resposta chega nesta conversa/)
+    assert.match(result.note, /integra is busy; your message is queued and the reply will arrive in this conversation/)
   })
 
   it('fala: `to` abre conversa nova; `conversation` continua, com o agente dela; `wait: 0` não espera', async () => {

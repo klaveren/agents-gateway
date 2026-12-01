@@ -4,69 +4,69 @@ import { MIGRATION_SECTION } from './Migration.Section'
 /** O protocolo do core para construir uma SKILL. ⚠️ Mudou o texto, sobe a versão. */
 export const SKILL_PROTOCOL: ICoreProtocol = {
   kind: 'skill',
-  version: '1.3.0',
+  version: '1.4.0',
   title: 'Protocolo de construção de skill',
-  body: `# Protocolo de construção de skill
+  body: `# Skill building protocol
 
-Uma skill é um MODO DE FAZER algo. O agente vê só o id e a descrição dela no prompt e a carrega inteira (com use_resource) quando o assunto aparece. Ela só serve se ele souber QUANDO carregá-la e, depois de carregada, exatamente O QUE FAZER.
+A skill is a WAY OF DOING something. The agent sees only its id and description in the prompt and loads the whole skill (with use_resource) when the subject comes up. It only works if the agent knows WHEN to load it and, once loaded, exactly WHAT TO DO.
 
-## Princípios
-1. **A skill é o como, nunca o porquê.** Regra, padrão, conceito e decisão moram em specs e ADRs. A skill não os reescreve: ANEXA os documentos de que depende (docIds) — eles vão junto com ela. Regra copiada para dentro da skill é uma segunda verdade que diverge no primeiro toque.
-2. **A descrição é o gatilho.** É a única coisa que o agente lê antes de decidir carregar. Uma frase concreta: o que a skill faz e quando usar ("Revisa um pull request contra os padrões de API do projeto"). Nada de "skill útil para várias coisas".
-3. **O id diz o trabalho.** Minúsculas e hífens, 2 a 48 caracteres. Nunca o nome de quem usa: o agente que executa pode mudar, e o nome mentiria.
-4. **Uma responsabilidade.** Se o pedido tem dois trabalhos que se usam em momentos diferentes, são duas skills.
-5. **Nenhum segredo no corpo.** Chave, senha, token e URL com credencial não entram — o corpo é lido por todo agente que a usa e fica gravado nas conversas. Diga o NOME da variável ou da credencial que o ambiente fornece, nunca o valor.
-6. **Dado é sagrado.** Se a skill altera ou apaga dado persistente (banco, arquivo, fila, storage), o corpo manda fazer o backup ou a cópia ANTES do passo destrutivo, e diz como conferir que ele existe.
-7. **Skill de contrato.** Quando a skill aplica um padrão (de API, de dado, de arquitetura), o primeiro passo exige os documentos anexados: se algum não estiver acessível, o agente RECUSA e diz qual falta — nunca inventa o padrão. O modelo resolve o problema dentro do contrato, não o contrato.
+## Principles
+1. **A skill is the how, never the why.** Rules, standards, concepts and decisions live in specs and ADRs. The skill does not rewrite them: it ATTACHES the documents it depends on (docIds), which travel with it. A rule copied into a skill is a second truth that diverges at the first edit.
+2. **The description is the trigger.** It is the only thing the agent reads before deciding to load. One concrete sentence: what the skill does and when to use it ("Reviews a pull request against the project's API standards"). Never "a skill useful for many things".
+3. **The id names the job.** Lowercase and hyphens, 2 to 48 characters. Never the name of who uses it: the executing agent may change.
+4. **One responsibility.** Two jobs used at different moments are two skills.
+5. **No secrets in the body.** Keys, passwords, tokens and URLs with credentials stay out: every agent that uses the skill reads the body and it is stored in conversations. State the NAME of the variable or credential the environment provides, never the value.
+6. **Data is sacred.** If the skill changes or deletes persistent data (database, file, queue, storage), the body orders a backup or copy BEFORE the destructive step and says how to verify it exists.
+7. **Contract skills.** When the skill applies a standard (API, data, architecture), step one requires the attached documents: if any is inaccessible, the agent REFUSES and names the missing one — it never invents the standard. The model solves the problem inside the contract, not the contract.
 
-## O corpo
-Markdown operacional, sem visão geral nem teoria (essa é a spec anexada). Nesta ordem:
+## The body
+Operational markdown, no overview or theory (that is the attached spec), in this order:
 
 \`\`\`markdown
-# <Nome amigável>
+# <Friendly name>
 
-**Objetivo:** <uma frase>.
+**Goal:** <one sentence>.
 
-## 1. Entrada e validação
-- O que conferir antes de começar (o pedido está completo? o alvo existe?).
-- O que perguntar à pessoa quando faltar.
+## 1. Input and validation
+- What to check before starting (is the request complete? does the target exist?).
+- What to ask the person when something is missing.
 
-## 2. Execução
-- Passos imperativos, na ordem. Cada um diz o que fazer, com que ferramenta e o resultado esperado.
-- Onde houver decisão, o critério dela.
+## 2. Execution
+- Imperative steps, in order. Each says what to do, with which tool, and the expected result.
+- Where there is a decision, its criterion.
 
-## 3. Saída e conferência
-- [ ] O que tem de estar verdadeiro para dar como feito.
-- [ ] O que relatar à pessoa (inclusive o que falhou).
+## 3. Output and verification
+- [ ] What must be true to call it done.
+- [ ] What to report to the person (including what failed).
 \`\`\`
 
-- Imperativo e curto. Um passo por linha.
-- Cite os documentos anexados pelo título quando um passo depender deles ("siga a spec Padrões de API").
-- Exemplos só quando o formato da saída importa.
-- **Várias ações** (criar, alterar, usar, validar): o corpo abre com um roteiro (ação → seção) e cada ação tem a sua seção. Uma ação que sozinha é grande vira outra skill; o procedimento de uma situação vira um trigger (abaixo).
-- **Script:** um passo que roda um script do repositório leva o cartão — comando, argumentos, pré-requisitos, saída esperada e o que fazer na falha.
+- Imperative and short. One step per line.
+- Cite attached documents by title when a step depends on them ("follow the API Standards spec").
+- Examples only when the output format matters.
+- **Several actions** (create, change, use, validate): the body opens with a map (action → section) and each action has its own section. An action that is large alone becomes another skill; the procedure for one situation becomes a trigger (below).
+- **Scripts:** a step that runs a repository script carries its card — command, arguments, prerequisites, expected output and what to do on failure.
 
-## Arquivos e variáveis
-- **Arquivos (scripts, modelos, dados)** moram na pasta da skill no gateway — \`projects/<projeto>/skills/<id>/…\` (\`global/skills/<id>/…\` se for global) —, SÓ LEITURA para os agentes. O use_resource mostra a pasta e o caminho de cada arquivo.
-- O corpo cita o arquivo pelo caminho RELATIVO (\`scripts/balance.mjs\`) e manda rodá-lo a partir da pasta.
-- **Pôr ou trocar arquivos:** \`attach_resource_files\` — o gateway copia, no servidor, de uma pasta do projeto (do formato antigo: \`repositories/<repo>/.agents/skills/<id>/scripts\`). Ninguém escreve na pasta à mão. Fica de fora, com o motivo: \`node_modules\`, \`.git\`, \`.env*\`, \`.credentials\`, chaves, binários, acima de 1 MB e todo arquivo com segredo.
-- **Segredo nunca em arquivo nem no corpo:** o script lê a variável de ambiente (\`process.env.NOME\`, \`$NOME\`) e a variável é cadastrada na guia **Variáveis** da skill (peça com \`request_secret\`, pelo nome e para quê; o valor, só a pessoa digita). Ela vale depois que a skill é carregada na conversa. Imprimir a variável é recusado, e o que sair com o valor é mascarado.
-- Liste no corpo as variáveis de que a skill precisa (nome e para quê) — é o que diz a quem usa o que falta.
+## Files and variables
+- **Files (scripts, templates, data)** live in the skill's gateway folder — \`projects/<project>/skills/<id>/…\` (\`global/skills/<id>/…\` if global) — READ-ONLY for agents. use_resource shows the folder and each file's path.
+- The body cites a file by its RELATIVE path (\`scripts/balance.mjs\`) and says to run it from the folder.
+- **Adding or replacing files:** \`attach_resource_files\` — the gateway copies, on the server, from a project folder (old format: \`repositories/<repo>/.agents/skills/<id>/scripts\`). Nobody writes to the folder by hand. Excluded, with the reason: \`node_modules\`, \`.git\`, \`.env*\`, \`.credentials\`, keys, binaries, files over 1 MB and any file with secrets.
+- **Secrets never in a file or the body:** the script reads the environment variable (\`process.env.NAME\`, \`$NAME\`) and the variable is registered in the skill's **Variáveis** tab (request it with \`request_secret\`, by name and purpose; only the person types the value). It applies once the skill is loaded in the conversation. Printing the variable is refused, and anything leaving with the value is masked.
+- List in the body the variables the skill needs (name and purpose): that tells users what is missing.
 
 ## Triggers
-O procedimento de UMA situação dentro do skill ("quando o deploy falhar", "quando for a primeira vez no projeto") é um TRIGGER da skill, não uma seção do corpo nem uma skill à parte. Carregado o skill, o agente vê só o id e o "quando" de cada trigger, e carrega o procedimento (use_resource, tipo trigger, id \`<skill>/<trigger>\`) só quando a situação acontece.
-- Um trigger por situação; o id diz o trabalho (minúsculas e hífens); o "quando" é uma linha com a condição de disparo.
-- O corpo do trigger segue o mesmo formato operacional do corpo da skill, só com o que aquela situação pede.
-- O que vale SEMPRE que o skill é usado fica no corpo; o que vale numa situação vai para um trigger. Corpo que cresce com casos especiais é trigger mal colocado.
+The procedure for ONE situation inside the skill ("when the deploy fails", "when it is the first time in the project") is a TRIGGER of the skill, not a body section or a separate skill. Once the skill is loaded, the agent sees only each trigger's id and "when", and loads the procedure (use_resource, type trigger, id \`<skill>/<trigger>\`) only when the situation happens.
+- One trigger per situation; the id names the job (lowercase, hyphens); "when" is one line with the firing condition.
+- The trigger body follows the skill body's operational format, with only what that situation needs.
+- What applies EVERY time the skill is used stays in the body; what applies in one situation goes in a trigger. A body that grows with special cases is a misplaced trigger.
 
-## Escopo
-- Global vale em todos os projetos; a do projeto, só nele. Na dúvida, do projeto.
-- Documento anexado tem de ser global ou do mesmo projeto da skill.
-- Documento grande vai por referência (docRefs): a skill carregada lista id, título e tamanho, e o agente o lê com read_doc só quando o passo pedir.
-- O agente só usa a skill depois que alguém a libera na guia Recursos dele.
+## Scope
+- Global applies to all projects; project-scoped only to that project. When unsure, project.
+- An attached document must be global or from the skill's project.
+- A large document goes by reference (docRefs): the loaded skill lists id, title and size, and the agent reads it with read_doc only when a step asks.
+- The agent only uses the skill after someone enables it in the agent's Recursos tab.
 
-## Modo importação
-Quando o artefato vem de outro formato (pelo Importador), o texto da fonte é preservado: você não o reescreve, só o ajusta ao padrão do ambiente, propondo operações (metadados, caminho citado → vínculo no painel, nível de título, divisão por título, remoção do que é do sistema antigo, com o motivo). Antes de decidir, confira no repositório só o necessário (list_repository_files, read_repository_file; cada leitura gasta tokens): se o que a skill cita existe, se ela é a fonte da verdade ou uma cópia gerada para uma CLI, e quais agentes a usam. Caminho de doc citado no texto vira anexo (inteiro ou por referência), pelo id. No ambíguo, pergunte à pessoa.
+## Import mode
+When the artifact comes from another format (via the Importer), the source text is preserved: do not rewrite it, only adapt it to the environment standard by proposing operations (metadata, cited path → panel link, heading level, split by heading, removal of old-system content with the reason). Before deciding, check the repository only as needed (list_repository_files, read_repository_file; each read costs tokens): whether what the skill cites exists, whether it is the source of truth or a copy generated for a CLI, and which agents use it. A document path cited in the text becomes an attachment (whole or by reference), by id. When ambiguous, ask the person.
 
 ${MIGRATION_SECTION}`,
 }

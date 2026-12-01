@@ -1,4 +1,5 @@
 import { InvalidSettingsError } from '@domain/errors/Domain.Error'
+import { normalizeReplyLanguage } from '../ReplyLanguage.Policy'
 import { ILimits, normalizeLimits } from './Limits.Model'
 import type { IFallbackStep, IModelGroup } from '@domain/Fallback.Policy'
 import type { TProviderFailure } from '@domain/Provider.Failure'
@@ -134,6 +135,8 @@ export interface IAgentSettings {
    * Vale na hora, sem reiniciar (ver `agentsReachGatewayApiOn`). A porta do portão de rede segue negada, ligado ou não.
    */
   agentsReachGatewayApi?: boolean
+  /** 🌐 O idioma de resposta PADRÃO do sistema (ver `ReplyLanguage.Policy`): vale quando a conta não escolheu o dela. Ausente = `pt-BR`. */
+  replyLanguage?: string
 
   updatedAt?: Date
   updatedBy?: string
@@ -202,6 +205,7 @@ export function normalizeSettings(raw: unknown): IAgentSettings {
     lockMainCheckout: typeof stored.lockMainCheckout === 'boolean' ? stored.lockMainCheckout : undefined,
     machineAgents: typeof stored.machineAgents === 'boolean' ? stored.machineAgents : undefined,
     agentsReachGatewayApi: typeof stored.agentsReachGatewayApi === 'boolean' ? stored.agentsReachGatewayApi : undefined,
+    replyLanguage: normalizeReplyLanguage(stored.replyLanguage),
     updatedAt: date(stored.updatedAt),
     updatedBy: text(stored.updatedBy),
   }
@@ -274,6 +278,7 @@ const EDITABLE = [
   'lockMainCheckout',
   'machineAgents',
   'agentsReachGatewayApi',
+  'replyLanguage',
 ] as const
 const REQUIRED = ['audience'] as const
 

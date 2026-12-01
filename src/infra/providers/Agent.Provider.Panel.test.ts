@@ -57,21 +57,21 @@ describe('AgentProvider — painel da conversa', () => {
     }
 
     await run('migre os ledgers')
-    assert.match(seen[0].text, /<board da conversa>[\s\S]*Em andamento:\n- p1 Migrar os ledgers[\s\S]*migre os ledgers$/)
+    assert.match(seen[0].text, /<conversation board>[\s\S]*In progress:\n- p1 Migrar os ledgers[\s\S]*migre os ledgers$/)
     assert.ok(
       seen[0].tools.includes('board') && seen[0].tools.includes('plan') && !seen[0].tools.includes('conversation_panel'),
       'board e plan vão em todo agente; o alias, só se o prompt o cita',
     )
     // O turno não mexeu no painel: o próximo começa com o aviso.
     await run('e as specs?')
-    assert.match(seen[1].text, /não entrou no board/)
+    assert.match(seen[1].text, /not recorded on the conversation board/)
     touchPanel = true
     panel = emptyPanel()
     await run('obrigado')
-    assert.match(seen[2].text, /não entrou no board/)
+    assert.match(seen[2].text, /not recorded on the conversation board/)
     await run('mais uma')
-    assert.doesNotMatch(seen[3].text, /não entrou no board/, 'o turno anterior mexeu no painel')
-    assert.ok(!seen[3].text.includes('<board da conversa>'), 'painel vazio não entra')
+    assert.doesNotMatch(seen[3].text, /not recorded on the conversation board/, 'o turno anterior mexeu no painel')
+    assert.ok(!seen[3].text.includes('<conversation board>'), 'painel vazio não entra')
   })
 
   it('⚖️ MCP que não respondeu no começo do turno: o agente recebe o aviso na entrada do modelo, e a pessoa, no turno', async () => {
@@ -130,15 +130,15 @@ describe('AgentProvider — painel da conversa', () => {
     }
 
     const events = await run('meus tickets')
-    assert.match(seen[0], /Servidor MCP fora do ar agora: `tickets`[\s\S]*não falta de acesso[\s\S]*meus tickets$/)
+    assert.match(seen[0], /MCP server down right now: `tickets`[\s\S]*not missing access[\s\S]*meus tickets$/)
     assert.ok(events.some((event) => event.type === 'warning' && /MCP fora do ar neste turno: tickets/.test(String(event.payload?.message))))
     assert.ok(asked[0].includes('mcp:tickets/ticket_get'))
     down = []
     back.push('tickets')
     await run('de novo')
     assert.doesNotMatch(seen[1], /fora do ar/)
-    assert.match(seen[1], /O MCP `tickets` voltou; pode usar as ferramentas dele de novo\.[\s\S]*de novo$/)
+    assert.match(seen[1], /MCP `tickets` is back; you can use its tools again\.[\s\S]*de novo$/)
     await run('e agora')
-    assert.doesNotMatch(seen[2], /voltou/, 'o aviso de volta vai uma vez')
+    assert.doesNotMatch(seen[2], /is back/, 'o aviso de volta vai uma vez')
   })
 })

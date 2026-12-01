@@ -80,7 +80,7 @@ describe('WatchRunner', () => {
     assert.strictEqual(delivered.length, 0)
     drain(false)
     await Promise.all(runner.tick())
-    assert.ok(delivered[0].includes('20 min de atraso'))
+    assert.ok(delivered[0].includes('20 min late'))
   })
 
   it('não confere a mesma vigia duas vezes ao mesmo tempo, e respeita o teto de simultâneas', async () => {
@@ -113,8 +113,8 @@ describe('WatchRunner', () => {
     after.state.verdict = 'met'
     await Promise.all(after.runner.tick())
     assert.strictEqual(after.delivered.length, 2)
-    assert.ok(after.delivered.some((text) => text.includes('chegou a hora de "ticket"') && text.includes('15 min de atraso')))
-    assert.ok(after.delivered.some((text) => text.includes('a vigia "servidor voltar"') && text.includes('disparou')))
+    assert.ok(after.delivered.some((text) => text.includes('the time has come for "ticket"') && text.includes('15 min late')))
+    assert.ok(after.delivered.some((text) => text.includes('the watch "servidor voltar"') && text.includes('fired')))
   })
 
   it('a falha de uma vigia não derruba o ciclo', async () => {

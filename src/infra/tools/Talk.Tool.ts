@@ -89,7 +89,7 @@ export function makeTalkTool(allowed: readonly string[], slot: DelegationSlot, p
                 to: outcome.agentId,
                 conversation: outcome.sessionId,
                 status: 'queued',
-                note: `${outcome.agentId} está ocupado; sua mensagem entrou na fila e a resposta chega nesta conversa quando ele responder. Não reenvie.`,
+                note: `${outcome.agentId} is busy; your message is queued and the reply will arrive in this conversation. Do not resend.`,
               }
             : outcome.pending
               ? { to: outcome.agentId, conversation: outcome.sessionId, status: 'pending', note: 'the reply will come into this conversation as a gateway message' }

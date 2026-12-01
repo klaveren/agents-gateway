@@ -42,7 +42,7 @@ export function deprecatedCitedIn(text: string | undefined): IDeprecatedTool[] {
 
 /** A linha do "## Ambiente" para cada obsoleta citada: use o nome novo. */
 export function deprecationLine(tool: IDeprecatedTool): string {
-  return `- Onde o seu prompt diz \`${tool.name}\`, use \`${tool.replacement}\` — \`${tool.name}\` está obsoleta e sai na versão ${tool.removeIn}.`
+  return `- Where your prompt says \`${tool.name}\`, use \`${tool.replacement}\` — \`${tool.name}\` is deprecated and goes away in version ${tool.removeIn}.`
 }
 
 /** O aviso que vai na resposta de um alias obsoleto. */

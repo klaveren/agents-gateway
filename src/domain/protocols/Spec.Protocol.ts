@@ -4,49 +4,49 @@ import { MIGRATION_SECTION } from './Migration.Section'
 /** O protocolo do core para construir uma SPEC. ⚠️ Mudou o texto, sobe a versão. */
 export const SPEC_PROTOCOL: ICoreProtocol = {
   kind: 'spec',
-  version: '1.1.4',
+  version: '1.2.0',
   title: 'Protocolo de construção de spec',
-  body: `# Protocolo de construção de spec
+  body: `# Spec building protocol
 
-Uma spec diz COMO ALGO DEVE SER: um padrão, um contrato, um conceito. A conversa recebe só o índice (id, título e resumo) e o agente lê a spec inteira com read_doc quando o assunto aparece; a marcada no contexto inicial do projeto ou do agente vai inteira no prompt. Skills e commands a anexam em vez de repetir as regras dela.
+A spec says HOW SOMETHING MUST BE: a standard, a contract, a concept. The conversation receives only the index (id, title, summary) and the agent reads the whole spec with read_doc when the subject comes up; one marked in the project's or agent's initial context goes whole into the prompt. Skills and commands attach it instead of repeating its rules.
 
-## Princípios
-1. **Fonte única.** Uma regra mora em UMA spec. Se outra spec já trata do assunto, ajuste-a ou cite-a pelo id — nunca copie. Duas versões da mesma regra divergem no primeiro toque.
-2. **O resumo é o gatilho.** Uma linha concreta do que a spec cobre: é a única coisa que o agente lê antes de decidir abri-la.
-3. **O id diz o assunto.** Minúsculas e hífens ("padroes-api-rest"). Ele não muda depois: skills e commands apontam para ele.
-4. **Regra, não história.** O que vale, no presente. Por que se decidiu assim é uma ADR — cite-a pelo id quando ajudar.
-5. **Verificável.** Cada regra permite dizer se algo está conforme ou não. Exemplo bom e exemplo ruim quando a regra deixa dúvida.
-6. **Nenhum segredo.** Nome da variável ou da credencial, nunca o valor.
-7. **Do tamanho do assunto.** Se ela vai para o contexto inicial, cada palavra pesa em toda conversa do projeto: corte o que não muda decisão.
-8. **Diga quem a carrega.** No topo: se vai no contexto inicial (de qual projeto ou de quais agentes) ou só sob demanda, pelo índice. Spec que cresce sem parar (histórico, registro) nunca vai no contexto inicial.
-9. **Regra superada sai.** A spec descreve só o que vale. Regra substituída é apagada, sem "obsoleto" ou "substituída por" — senão um agente aplica a regra morta. O porquê da troca é uma ADR.
-10. **Poucas, por tema.** Uma spec por tema durável, nunca uma por caso. O assunto já tem spec? Ajuste-a.
+## Principles
+1. **Single source.** A rule lives in ONE spec. If another spec covers the subject, adjust it or cite it by id — never copy. Two versions of a rule diverge at the first edit.
+2. **The summary is the trigger.** One concrete line of what the spec covers: the only thing the agent reads before deciding to open it.
+3. **The id names the subject.** Lowercase and hyphens ("rest-api-standards"). It never changes afterwards: skills and commands point to it.
+4. **Rule, not history.** What holds, in the present. Why it was decided is an ADR — cite it by id when helpful.
+5. **Verifiable.** Each rule lets you say whether something conforms. A good and a bad example when the rule leaves doubt.
+6. **No secrets.** The variable or credential name, never the value.
+7. **Sized to the subject.** If it goes in the initial context, every word weighs on every project conversation: cut what does not change a decision.
+8. **Say who loads it.** At the top: whether it goes in the initial context (of which project or agents) or only on demand, via the index. A spec that grows endlessly (history, logs) never goes in the initial context.
+9. **A superseded rule leaves.** The spec describes only what holds. A replaced rule is deleted, with no "obsolete" or "replaced by" — otherwise an agent applies the dead rule. The reason for the change is an ADR.
+10. **Few, by topic.** One spec per durable topic, never one per case. Does the subject already have a spec? Adjust it.
 
-## O corpo
+## The body
 \`\`\`markdown
-# <Título>
+# <Title>
 
-**Objetivo:** <uma frase — o que esta spec garante>.
-**Quem carrega:** <contexto inicial de … | sob demanda, pelo índice>
+**Goal:** <one sentence — what this spec guarantees>.
+**Loaded by:** <initial context of … | on demand, via the index>
 
-## Regras
-1. <regra verificável>
+## Rules
+1. <verifiable rule>
 2. …
 
-## Exemplos
-- ✅ <conforme>
-- ⛔ <não conforme, e por quê>
+## Examples
+- ✅ <conforming>
+- ⛔ <non-conforming, and why>
 
-## Fora do escopo
-- <o que esta spec não cobre, e onde está (id de outra spec ou ADR)>
+## Out of scope
+- <what this spec does not cover, and where it is (id of another spec or ADR)>
 \`\`\`
 
-## Escopo
-- Global vale em todos os projetos; a do projeto, só nele. Na dúvida, do projeto.
-- Relação com outro documento é ANEXO no painel (docIds; o grande, por referência em docRefs), nunca caminho de arquivo citado no texto.
+## Scope
+- Global applies to all projects; project-scoped only to that project. When unsure, project.
+- A relation to another document is an ATTACHMENT in the panel (docIds; large ones by reference in docRefs), never a file path cited in the text.
 
-## Modo importação
-Quando o artefato vem de outro formato (pelo Importador), o texto da fonte é preservado: você não o reescreve, só o ajusta ao padrão do ambiente, propondo operações (metadados, caminho citado → vínculo no painel, nível de título, divisão por título, remoção do que é do sistema antigo, com o motivo). Antes de decidir, confira no repositório só o necessário (list_repository_files, read_repository_file; cada leitura gasta tokens): se o que a spec cita existe e se ela é a fonte da verdade ou uma cópia gerada. Spec longa ou que mistura assuntos: proponha dividir pelo título (split), não resumir. No ambíguo, pergunte à pessoa.
+## Import mode
+When the artifact comes from another format (via the Importer), the source text is preserved: do not rewrite it, only adapt it to the environment standard by proposing operations (metadata, cited path → panel link, heading level, split by heading, removal of old-system content with the reason). Before deciding, check the repository only as needed (list_repository_files, read_repository_file; each read costs tokens): whether what the spec cites exists and whether it is the source of truth or a generated copy. A long spec or one mixing subjects: propose splitting by heading (split), not summarizing. When ambiguous, ask the person.
 
 ${MIGRATION_SECTION}`,
 }

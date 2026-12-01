@@ -24,7 +24,7 @@ describe('o auxiliar do SSH pelo portão (.gateway-connect)', () => {
       child.stderr.on('data', (chunk) => (stderr += String(chunk)))
       const code = await new Promise<number | null>((resolve) => child.on('close', resolve))
       assert.strictEqual(code, 1)
-      assert.match(stderr, /10\.10\.0\.1:22 recusada \(HTTP\/1\.1 403 Forbidden\): 10\.10\.0\.1 é rede local: só com regra exata/)
+      assert.match(stderr, /connection to 10\.10\.0\.1:22 refused \(HTTP\/1\.1 403 Forbidden\): 10\.10\.0\.1 é rede local: só com regra exata/)
     } finally {
       proxy.close()
     }

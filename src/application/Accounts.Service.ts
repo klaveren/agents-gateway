@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { InvalidCredentialsError, InvalidUserError, LoginLockedError, SessionNotFoundError, SetupUnavailableError, UserNotFoundError } from '@domain/errors/Domain.Error'
 import { keepSignedInTtlMs, sessionRenewIntervalMs } from '@domain/LoginSession.Policy'
 import { ILoginSession } from '@domain/models/LoginSession.Model'
+import { isReplyLanguage } from '@domain/ReplyLanguage.Policy'
 import { IUser, TUserRole, toUser } from '@domain/models/User.Model'
 import { IPasswordHasher } from '@domain/ports/PasswordHasher.Port'
 import { ITokenIssuer } from '@domain/ports/TokenIssuer.Port'
@@ -185,6 +186,21 @@ export class AccountsService {
 
     const updated = this.users.update(id, { ...change, name: change.name?.trim(), updatedAt: new Date(this.now()), updatedBy: by })
     return toUser(updated as NonNullable<typeof updated>)
+  }
+
+  /** A pessoa escolhe o idioma em que os agentes respondem a ela (`null`/vazio: volta ao padrão do sistema). */
+  setLanguage(id: string, language: string | null): IUser {
+    const target = this.users.findById(id)
+    if (!target || target.disabled) throw new UserNotFoundError(id)
+    if (language && !isReplyLanguage(language)) throw new InvalidUserError([{ field: 'language', message: 'unsupported' }])
+    // Troca por `null` apaga: a coluna recebe vazio, que a leitura trata como ausente.
+    const updated = this.users.update(id, { language: language ?? '', updatedAt: new Date(this.now()), updatedBy: id })
+    return toUser(updated as NonNullable<typeof updated>)
+  }
+
+  /** O idioma da conta (para o prompt): ausente = o padrão do sistema. */
+  languageOf(id: string): string | undefined {
+    return this.users.findById(id)?.language
   }
 
   /** O admin define a senha de outra conta (esquecida, ou a inicial). As sessões dela caem. */

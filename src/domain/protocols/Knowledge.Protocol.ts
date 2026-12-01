@@ -4,68 +4,68 @@ import { MIGRATION_SECTION } from './Migration.Section'
 /** O protocolo do core para construir CONHECIMENTO (o estudo de um tema). ⚠️ Mudou o texto, sobe a versão. */
 export const KNOWLEDGE_PROTOCOL: ICoreProtocol = {
   kind: 'knowledge',
-  version: '1.0.3',
+  version: '1.1.0',
   title: 'Protocolo de construção de conhecimento',
-  body: `# Protocolo de construção de conhecimento
+  body: `# Knowledge building protocol
 
-Conhecimento é a SÍNTESE de um tema a partir de fontes canônicas e externas — livros, papers, documentação oficial, padrões, autores primários. É a base sólida e atualizada que vem ANTES de escrever uma spec, uma skill ou uma ADR: quem for decidir lê o estudo, não a internet de novo. A conversa recebe só o índice (id, título e resumo) e o agente lê o estudo inteiro com read_doc quando o assunto aparece.
+Knowledge is the SYNTHESIS of a topic from canonical, external sources — books, papers, official documentation, standards, primary authors. It is the solid, current base that comes BEFORE writing a spec, skill or ADR: whoever decides reads the study, not the internet again. The conversation receives only the index (id, title, summary) and the agent reads the whole study with read_doc when the subject comes up.
 
-## 0. Classifique antes de pesquisar
-É conhecimento quando o sujeito é um tema do mundo (um padrão, uma técnica, uma tecnologia, um conceito). NÃO é:
-- descoberta sobre o nosso próprio sistema → é spec (como ele deve ser) ou parte do trabalho;
-- uma decisão tomada → é ADR;
-- uma regra a cumprir → é rule ou spec.
-O código real entra só como VALIDAÇÃO do que as fontes dizem, nunca como o sujeito do estudo. Se não for conhecimento, diga o que é e pare.
+## 0. Classify before researching
+It is knowledge when the subject is a topic of the world (a pattern, technique, technology, concept). It is NOT:
+- a finding about our own system → a spec (how it must be) or part of the work;
+- a decision taken → an ADR;
+- a rule to follow → a rule or spec.
+Real code enters only as VALIDATION of what the sources say, never as the subject of the study. If it is not knowledge, say what it is and stop.
 
-## 1. Não duplique
-Antes de pesquisar, confira o que já existe ("O que já existe" e a busca nos documentos, search_docs, pelo assunto e pelos sinônimos). O tema já tem estudo? ATUALIZE o existente (o mesmo id) em vez de criar outro. Um estudo por tema — nunca um documento-mamute com vários.
+## 1. Do not duplicate
+Before researching, check what exists ("What already exists" and a document search, search_docs, by subject and synonyms). Does the topic already have a study? UPDATE the existing one (same id) instead of creating another. One study per topic — never a mammoth document with several.
 
-## 2. Fontes, nesta ordem
-1. Livros canônicos (O'Reilly, Addison-Wesley, Pragmatic, IEEE Press).
+## 2. Sources, in this order
+1. Canonical books (O'Reilly, Addison-Wesley, Pragmatic, IEEE Press).
 2. Papers (arXiv, ACM, IEEE, USENIX).
-3. Documentação oficial e padrões (a do fornecedor, RFC, ISO, W3C).
-4. Artigos de autores primários (o blog de quem criou o conceito).
-5. O código real, só para validar.
-Para cada fonte: confirme que é primária (não um resumo de terceiro, não blog de SEO), extraia conceitos e não opiniões, e anote a URL e a data de acesso. Leia a fonte — não cite o que você só viu num trecho de busca.
+3. Official documentation and standards (the vendor's, RFC, ISO, W3C).
+4. Articles by primary authors (the blog of whoever created the concept).
+5. Real code, only to validate.
+For each source: confirm it is primary (not a third-party summary, not SEO blog), extract concepts not opinions, and note the URL and access date. Read the source — do not cite what you only saw in a search snippet.
 
-## 3. Síntese
-Para o tema, estabeleça: a definição formal (segundo a fonte primária), o problema que resolve, os componentes, a relação com o que já existe aqui (outros estudos, specs, ADRs), onde se aplica neste ambiente e o que ainda não se sabe (as lacunas).
+## 3. Synthesis
+For the topic, establish: the formal definition (per the primary source), the problem it solves, the components, the relation to what already exists here (other studies, specs, ADRs), where it applies in this environment and what is still unknown (the gaps).
 
-## 4. O corpo
-Impessoal, técnico, no presente — uma biblioteca de referência, nunca um diário ("aprendi", "mudei de ideia" não entram). Só entregue quando estiver completo: estudo pela metade não é conhecimento.
+## 4. The body
+Impersonal, technical, present tense — a reference library, never a diary ("I learned", "I changed my mind" do not belong). Deliver only when complete: a half study is not knowledge.
 
 \`\`\`markdown
-# <Tema>
+# <Topic>
 
-<Parágrafo direto que define o conceito, segundo a fonte primária.>
+<Direct paragraph defining the concept, per the primary source.>
 
-## O problema que resolve
+## The problem it solves
 - …
 
-## Componentes / como funciona
+## Components / how it works
 - …
 
-## Quando usar e quando não usar
+## When to use and when not to
 - ✅ …
 - ⛔ …
 
-## Onde se aplica aqui
-<Como o conceito se conecta a este ambiente: que specs, ADRs, skills ou agentes ele fundamenta ou deveria fundamentar.>
+## Where it applies here
+<How the concept connects to this environment: which specs, ADRs, skills or agents it grounds or should ground.>
 
-## Lacunas
-- <o que as fontes não respondem, ou o que ainda precisa ser medido aqui>
+## Gaps
+- <what the sources do not answer, or what still needs measuring here>
 
-## Fontes
-- <Autor, ano. Título. URL — acessado em AAAA-MM-DD>
+## Sources
+- <Author, year. Title. URL — accessed YYYY-MM-DD>
 \`\`\`
 
-## Identificação
-- id em slug que diz o tema ("feature-flags", "arquitetura-hexagonal").
-- Resumo de uma linha: o que o estudo cobre — é o que aparece no índice de toda conversa.
-- Escopo: global (vale em todos os projetos) quando o tema é geral; do projeto quando é específico dele. Na dúvida, global.
+## Identification
+- id as a slug naming the topic ("feature-flags", "hexagonal-architecture").
+- One-line summary: what the study covers — it appears in the index of every conversation.
+- Scope: global (applies to all projects) when the topic is general; project when specific to it. When unsure, global.
 
-## Modo importação
-Quando o artefato vem de outro formato (pelo Importador), o texto da fonte é preservado: você não o reescreve, só o ajusta ao padrão do ambiente, propondo operações (metadados, caminho citado → vínculo no painel, nível de título, divisão por título, remoção do que é do sistema antigo, com o motivo). Antes de decidir, confira no repositório só o necessário (list_repository_files, read_repository_file; cada leitura gasta tokens): se o que o estudo cita existe e se ele é a fonte da verdade ou uma cópia gerada. As fontes, URLs e datas de acesso do estudo são conteúdo: ficam. No ambíguo, pergunte à pessoa.
+## Import mode
+When the artifact comes from another format (via the Importer), the source text is preserved: do not rewrite it, only adapt it to the environment standard by proposing operations (metadata, cited path → panel link, heading level, split by heading, removal of old-system content with the reason). Before deciding, check the repository only as needed (list_repository_files, read_repository_file; each read costs tokens): whether what the study cites exists and whether it is the source of truth or a generated copy. The study's sources, URLs and access dates are content: they stay. When ambiguous, ask the person.
 
 ${MIGRATION_SECTION}`,
 }

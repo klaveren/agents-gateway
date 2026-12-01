@@ -45,22 +45,22 @@ export function gitGuard(commands: readonly IShellCommand[], root: string, optio
 
     if ((sub === 'checkout' || sub === 'switch') && options.lockMainCheckout && switchesBranch(sub, args, cwd) && isMainWorktree(cwd))
       return {
-        refusal: `trocar de branch na pasta principal do repositório troca o ambiente inteiro (o que roda e recarrega lê dela). Trabalhe numa worktree: git worktree add ../_worktrees/<nome> -b ${options.branchPrefix ?? ''}<nome>`,
+        refusal: `Refused: switching branch in the repository's main folder changes the whole environment (what runs and reloads reads from it). Work in a worktree instead: git worktree add ../_worktrees/<nome> -b ${options.branchPrefix ?? ''}<nome>`,
         notes,
       }
 
     if (sub === 'push' && options.protectedBranches.length) {
       if (args.some((arg) => arg === '--all' || arg === '--mirror' || arg === '--branches'))
-        return { refusal: `git push --all/--mirror com branches protegidas (${options.protectedBranches.join(', ')}): mande a branch do trabalho e abra um PR.`, notes }
+        return { refusal: `Refused: git push --all/--mirror while branches are protected (${options.protectedBranches.join(', ')}). Push your work branch and open a PR.`, notes }
       const targets = pushTargets(args, () => currentBranch(cwd))
       const hit = targets.find((target) => options.protectedBranches.includes(target))
-      if (hit) return { refusal: `push direto em ${hit} é recusado nesta instalação (branch protegida): mande a sua branch e abra um PR.`, notes }
+      if (hit) return { refusal: `Refused: direct push to ${hit} (protected branch). Push your own branch and open a PR.`, notes }
     }
 
     const created = newBranch(sub, args)
     if (created && options.branchPrefix && !created.startsWith(options.branchPrefix))
       notes.push(
-        `⚠️ a branch ${created} está fora do prefixo desta instalação (${options.branchPrefix}): use ${options.branchPrefix}${created} para não colidir com outro gateway no mesmo remoto.`,
+        `⚠️ Branch ${created} lacks this installation's prefix (${options.branchPrefix}). Use ${options.branchPrefix}${created} to avoid colliding with another gateway on the same remote.`,
       )
   }
   return { notes }

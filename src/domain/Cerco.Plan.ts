@@ -173,7 +173,7 @@ export function hiddenWriteNote(plan: ICercoPlan, root: string, command: string)
     !/(^|[\s;&|])(git\s+(checkout|clone|pull|merge|reset|restore|apply|stash|commit|add|rm|mv)|touch|mkdir|cp|mv|rm|tee|sed\s+-i|npm\s+(i|install|ci)|yarn|pnpm)\b|>/.test(command)
   )
     return ''
-  return '⚠️ Esta pasta de trabalho não está liberada para leitura nem escrita: o que o comando gravar aqui some ao terminar (sem erro). Libere o repositório (regra `repository` sem Negar) ou peça a regra `write <pasta>/**` (e `read`) ao admin.\n'
+  return '⚠️ This working folder is not allowed for reading or writing: whatever the command writes here vanishes when it ends (no error). Allow the repository (`repository` rule without Deny) or ask the admin for the rule `write <folder>/**` (and `read`).\n'
 }
 
 /** A negação `deny` sai se uma liberação da camada de cima mora dentro dela (o agente reabriu um pedaço). */

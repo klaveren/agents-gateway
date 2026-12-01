@@ -64,7 +64,7 @@ describe('AgentProvider — turno vazio depois de ferramenta que falhou', () => 
     const events = await turnOf((id) => [...failed(id), completed(id)])
     const texts = gatewayText(events)
     assert.strictEqual(texts.length, 1)
-    assert.match(JSON.stringify(texts[0].payload), /Parou em `run_bash`: Exit code 127: sh: vitest: not found\./)
+    assert.match(JSON.stringify(texts[0].payload), /It stopped at `run_bash`: Exit code 127: sh: vitest: not found\./)
     assert.strictEqual(events.at(-1)?.type, 'message.completed')
   })
 

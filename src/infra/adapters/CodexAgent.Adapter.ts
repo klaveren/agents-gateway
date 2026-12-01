@@ -303,10 +303,10 @@ export class CodexAgentAdapter implements IAgentAdapter {
 export function withMcpHint(systemPrompt: string, remotes: readonly IAgentMcpServer[], gatewayTools: readonly string[] = []): string {
   if (!remotes.length && !gatewayTools.length) return systemPrompt
   const lines = [
-    ...(gatewayTools.length ? [`- servidor MCP \`${CODEX_TURN_TOOLS_SERVER}\` (o terminal e os arquivos desta conversa): ${gatewayTools.join(', ')}`] : []),
-    ...remotes.map((remote) => `- servidor MCP \`${remote.config.id}\`: ${remote.tools?.join(', ') ?? 'todas as ferramentas dele'}`),
+    ...(gatewayTools.length ? [`- MCP server \`${CODEX_TURN_TOOLS_SERVER}\` (this conversation's terminal and files): ${gatewayTools.join(', ')}`] : []),
+    ...remotes.map((remote) => `- MCP server \`${remote.config.id}\`: ${remote.tools?.join(', ') ?? 'all its tools'}`),
   ]
-  return `${systemPrompt}\n\n## Ferramentas\nAs ferramentas deste agente chegam por MCP:\n${lines.join('\n')}\nQuando o pedido citar uma delas, chame a do MCP, nunca uma ferramenta interna de mesmo nome.`
+  return `${systemPrompt}\n\n## Tools\nThis agent's tools come through MCP:\n${lines.join('\n')}\nWhen a request names one of them, call the MCP tool, never an internal tool with the same name.`
 }
 
 /** `mcp_servers` da config do Codex: URL, headers (a credencial de quem conversa) e o filtro de ferramentas. */

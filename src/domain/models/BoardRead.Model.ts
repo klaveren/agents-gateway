@@ -42,17 +42,17 @@ const short = (text: string, max = 160) => (text.length > max ? `${text.slice(0,
 
 /** Uma linha do item: id, status, título, passo do plano e com quem está. Sem detalhe, nota nem links. */
 export const itemRow = (item: IPanelItem) =>
-  `- ${item.id} [${item.status}] ${item.title}${item.plan ? ` [${item.plan.id}·${item.plan.step}]` : ''}${item.delegatedTo ? ` (com ${item.delegatedTo.agentId})` : ''}`
+  `- ${item.id} [${item.status}] ${item.title}${item.plan ? ` [${item.plan.id}·${item.plan.step}]` : ''}${item.delegatedTo ? ` (with ${item.delegatedTo.agentId})` : ''}`
 export const decisionRow = (decision: IPanelDecision) => `- ${decision.id} ${short(decision.text)}`
 export const questionRow = (question: IPanelQuestion) =>
-  `- ${question.id} [${question.answer ? 'respondida' : 'aberta'}] ${short(question.text)}${question.answer ? ` → ${short(question.answer, 80)}` : ''}`
+  `- ${question.id} [${question.answer ? 'answered' : 'open'}] ${short(question.text)}${question.answer ? ` → ${short(question.answer, 80)}` : ''}`
 
 /** A linha do "página X de Y" e como pedir a próxima (com os mesmos filtros). */
 function pageLine(total: number, paged: { page: number; pages: number; limit: number }, args: string[]): string {
-  if (!total) return 'Nada encontrado.'
+  if (!total) return 'Nothing found.'
   if (paged.limit !== READ_LIMITS.default) args = [...args, `limit=${paged.limit}`]
-  const next = paged.page < paged.pages ? ` — próxima: ${BOARD_TOOL} read ${[...args, `page=${paged.page + 1}`].join(' ')}` : ''
-  return `página ${paged.page} de ${paged.pages} (${total} no filtro)${next}`
+  const next = paged.page < paged.pages ? ` — next: ${BOARD_TOOL} read ${[...args, `page=${paged.page + 1}`].join(' ')}` : ''
+  return `page ${paged.page} of ${paged.pages} (${total} matching)${next}`
 }
 
 /** O `board read`: objetivo, totais do board inteiro e a lista (uma linha por entrada) do filtro, paginada. */
@@ -65,8 +65,8 @@ export function boardListMarkdown(panel: IConversationPanel, options: IBoardRead
   const counts = PANEL_ITEM_STATUSES.map((status) => [status, panel.items.filter((item) => item.status === status).length] as const).filter(([, count]) => count)
   const open = panel.questions.filter((question) => !question.answer).length
   const lines = [
-    `Objetivo: ${panel.goal ?? '(sem objetivo)'}`,
-    `Itens: ${panel.items.length}${counts.length ? ` (${counts.map(([status, count]) => `${status} ${count}`).join(', ')})` : ''} · decisões: ${panel.decisions.length} · perguntas: ${panel.questions.length} (${open} abertas) · planos: ${(panel.plans ?? []).length}`,
+    `Goal: ${panel.goal ?? '(none)'}`,
+    `Items: ${panel.items.length}${counts.length ? ` (${counts.map(([status, count]) => `${status} ${count}`).join(', ')})` : ''} · decisions: ${panel.decisions.length} · questions: ${panel.questions.length} (${open} open) · plans: ${(panel.plans ?? []).length}`,
   ]
   const args: string[] = []
   if (section !== 'items') args.push(`section=${section}`)
@@ -97,7 +97,7 @@ export function boardListMarkdown(panel: IConversationPanel, options: IBoardRead
     total = ordered.length
   }
   if (needle) args.push(`q=${options.q!.trim()}`)
-  lines.push(pageLine(total, paged, args), ...rows, `(texto completo de uma entrada: ${BOARD_TOOL} get id=…)`)
+  lines.push(pageLine(total, paged, args), ...rows, `(full text of an entry: ${BOARD_TOOL} get id=…)`)
   return lines.join('\n')
 }
 
@@ -105,39 +105,39 @@ export function boardListMarkdown(panel: IConversationPanel, options: IBoardRead
 function lastChange(panel: IConversationPanel, id: string): string | undefined {
   const own = new RegExp(`^(decisão|pergunta|plano) ${id}\\b`)
   const event = [...panel.history].reverse().find((candidate) => candidate.text.startsWith(`${id} `) || own.test(candidate.text))
-  return event ? `${event.at}${event.turn !== undefined ? ` (turno ${event.turn})` : ''} por ${event.by}` : undefined
+  return event ? `${event.at}${event.turn !== undefined ? ` (turn ${event.turn})` : ''} by ${event.by}` : undefined
 }
 
 /** O `board get`: a entrada inteira (item, decisão, pergunta ou plano). Lança se o id não existe. */
 export function boardEntryMarkdown(panel: IConversationPanel, id: string): string {
   const changed = lastChange(panel, id)
-  const when = changed ? [`Mudou: ${changed}`] : []
+  const when = changed ? [`Changed: ${changed}`] : []
   const item = panel.items.find((candidate) => candidate.id === id)
   if (item) {
     const lines = [`${item.id} ${item.title}`, `Status: ${item.status}`]
-    if (item.detail) lines.push(`Detalhe: ${item.detail}`)
-    if (item.note) lines.push(`Nota: ${item.note}`)
+    if (item.detail) lines.push(`Detail: ${item.detail}`)
+    if (item.note) lines.push(`Note: ${item.note}`)
     if (item.links?.length) lines.push('Links:', ...item.links.map((link) => `- ${link.href ? `[${link.label}](${link.href})` : link.label}`))
-    if (item.plan) lines.push(`Passo do plano: ${item.plan.id}·${item.plan.step}`)
-    if (item.delegatedTo) lines.push(`Com: ${item.delegatedTo.agentId}${item.delegatedTo.sessionId ? ` (${item.delegatedTo.sessionId})` : ''}`)
-    if (item.askedTurn !== undefined) lines.push(`Pedido no turno ${item.askedTurn}${item.doneTurn !== undefined ? `; fechado no turno ${item.doneTurn}` : ''}`)
+    if (item.plan) lines.push(`Plan step: ${item.plan.id}·${item.plan.step}`)
+    if (item.delegatedTo) lines.push(`With: ${item.delegatedTo.agentId}${item.delegatedTo.sessionId ? ` (${item.delegatedTo.sessionId})` : ''}`)
+    if (item.askedTurn !== undefined) lines.push(`Asked in turn ${item.askedTurn}${item.doneTurn !== undefined ? `; closed in turn ${item.doneTurn}` : ''}`)
     return [...lines, ...when].join('\n')
   }
   const decision = panel.decisions.find((candidate) => candidate.id === id)
   if (decision)
     return [
-      `${decision.id} decisão: ${decision.text}`,
-      ...(decision.why ? [`Motivo: ${decision.why}`] : []),
-      ...(decision.by ? [`Por: ${decision.by}`] : []),
-      ...(decision.turn !== undefined ? [`Turno: ${decision.turn}`] : []),
+      `${decision.id} decision: ${decision.text}`,
+      ...(decision.why ? [`Why: ${decision.why}`] : []),
+      ...(decision.by ? [`By: ${decision.by}`] : []),
+      ...(decision.turn !== undefined ? [`Turn: ${decision.turn}`] : []),
       ...when,
     ].join('\n')
   const question = panel.questions.find((candidate) => candidate.id === id)
   if (question)
     return [
-      `${question.id} pergunta: ${question.text}`,
-      question.answer ? `Resposta${question.answeredBy ? ` (${question.answeredBy})` : ''}: ${question.answer}` : 'Em aberto.',
-      ...(question.turn !== undefined ? [`Turno: ${question.turn}`] : []),
+      `${question.id} question: ${question.text}`,
+      question.answer ? `Answer${question.answeredBy ? ` (${question.answeredBy})` : ''}: ${question.answer}` : 'Open.',
+      ...(question.turn !== undefined ? [`Turn: ${question.turn}`] : []),
       ...when,
     ].join('\n')
   if ((panel.plans ?? []).some((candidate) => candidate.id === id)) return plansMarkdown(panel, id)
@@ -148,19 +148,19 @@ export function boardEntryMarkdown(panel: IConversationPanel, id: string): strin
 export function planRow(panel: IConversationPanel, plan: IPlan): string {
   const status = statusOf(panel)
   const done = plan.steps.filter((step) => step.item && status(step.item) === 'done').length
-  return `- ${plan.id} ${plan.title} (${PLAN_STATUS_LABEL[planStatusOf(plan, status)]}) — ${plan.steps.length} passo${plan.steps.length === 1 ? '' : 's'}, ${done} pronto${done === 1 ? '' : 's'}`
+  return `- ${plan.id} ${plan.title} (${PLAN_STATUS_LABEL[planStatusOf(plan, status)]}) — ${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}, ${done} done`
 }
 
 /** O `plan read` sem id: uma linha por plano, paginada. */
 export function planListMarkdown(panel: IConversationPanel, options: { limit?: number; page?: number } = {}): string {
   const plans = panel.plans ?? []
-  if (!plans.length) return 'Nenhum plano nesta conversa ainda.'
+  if (!plans.length) return 'No plans in this conversation yet.'
   const paged = paginate(plans, options)
-  const next = paged.page < paged.pages ? ` — próxima: ${PLAN_TOOL} read page=${paged.page + 1}${paged.limit !== READ_LIMITS.default ? ` limit=${paged.limit}` : ''}` : ''
+  const next = paged.page < paged.pages ? ` — next: ${PLAN_TOOL} read page=${paged.page + 1}${paged.limit !== READ_LIMITS.default ? ` limit=${paged.limit}` : ''}` : ''
   return [
-    `Planos: ${plans.length} · página ${paged.page} de ${paged.pages}${next}`,
+    `Plans: ${plans.length} · page ${paged.page} of ${paged.pages}${next}`,
     ...paged.rows.map((plan) => planRow(panel, plan)),
-    `(o plano inteiro: ${PLAN_TOOL} read id=…)`,
+    `(the whole plan: ${PLAN_TOOL} read id=…)`,
   ].join('\n')
 }
 
@@ -174,7 +174,7 @@ export function touchedLine(panel: IConversationPanel, op: TPanelOp): string {
   }
   switch (op.op) {
     case 'set_goal':
-      return `Objetivo: ${panel.goal ?? ''}`
+      return `Goal: ${panel.goal ?? ''}`
     case 'add': {
       const item = last(panel.items)
       return item ? itemRow(item) : ''

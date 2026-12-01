@@ -322,7 +322,7 @@ export class ProjectConnectionService {
       const cached = this.recalled<T>(projectId, agentId, cacheKey) ?? (ask === 'search' ? (this.searchCached(projectId, agentId, key) as T | undefined) : undefined)
       if (cached !== undefined) return cached
       throw new Error(
-        `O ledger mora na origem do projeto, que não respondeu agora (${error instanceof Error ? error.message : String(error)}), e este trecho não estava guardado aqui. Tente de novo mais tarde.`,
+        `The ledger lives at the project's origin, which did not answer now (${error instanceof Error ? error.message : String(error)}), and this part was not cached here. Try again later.`,
         {
           cause: error,
         },
@@ -353,7 +353,7 @@ export class ProjectConnectionService {
       if (error instanceof RemoteRequestError) throw remoteRefusal(error)
       if (!(error instanceof RemoteUnauthorizedError)) this.unreachable(projectId, error)
       if (error instanceof RemoteUnauthorizedError)
-        throw new Error(`O ledger mora na origem do projeto, que recusou a conexão: ${error.message}. Troque o token do projeto.`, { cause: error })
+        throw new Error(`The ledger lives at the project's origin, which refused the connection: ${error.message}. The project token must be replaced.`, { cause: error })
       throw queue()
     }
   }

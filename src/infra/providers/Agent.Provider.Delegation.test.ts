@@ -61,7 +61,7 @@ describe('AgentProvider — delegação cortada pelo cliente do modelo', () => {
 
     // O aviso entra no MESMO turno (a rodada a mais com a fila), e aparece como mensagem injetada.
     assert.strictEqual(seen.length, 2)
-    assert.match(seen[1], /conversa com o outro agente CONTINUA no gateway/)
-    assert.ok(events.some((event) => event.type === 'message.injected' && /CONTINUA no gateway/.test(event.payload.text)))
+    assert.match(seen[1], /conversation with the other agent CONTINUES in the gateway/)
+    assert.ok(events.some((event) => event.type === 'message.injected' && /CONTINUES in the gateway/.test(event.payload.text)))
   })
 })

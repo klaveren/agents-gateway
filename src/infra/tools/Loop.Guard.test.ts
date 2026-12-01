@@ -15,13 +15,13 @@ describe('LoopGuard — o detector de laço', () => {
       verdicts.map((verdict) => !!verdict),
       [false, false, false, true, true, true],
     )
-    assert.match(verdicts[3]!, /4ª chamada idêntica neste turno \(você já fez 3\)/)
-    assert.match(verdicts[3]!, /Mais 1 recusa e, na 6ª chamada idêntica, o seu turno é parado/)
-    assert.match(verdicts[4]!, /A PRÓXIMA chamada idêntica \(a 6ª\) PARA o seu turno/)
-    assert.match(verdicts[3]!, /bash_start e bash_logs/)
+    assert.match(verdicts[3]!, /identical call #4 in this turn \(3 before\)/)
+    assert.match(verdicts[3]!, /1 more refusal, then identical call #6 stops your turn/)
+    assert.match(verdicts[4]!, /The next identical call \(#6\) stops your turn/)
+    assert.match(verdicts[3]!, /bash_start and bash_logs/)
     // ⛔ Nada de "encerre dizendo quando retomar": sem vigia armada, o agente não promete avisar.
-    assert.match(verdicts[3]!, /arme uma vigia \(watch_start, wake_me\)/)
-    assert.match(verdicts[3]!, /Sem vigia armada, não prometa avisar/)
+    assert.match(verdicts[3]!, /arm a watch \(watch_start, wake_me\)/)
+    assert.match(verdicts[3]!, /Without an armed watch, do not promise to notify/)
     assert.match(guard.stopReason('s') ?? '', /run_bash \{"command":"cat x"\} repetido 6 vezes/)
     assert.strictEqual(guard.check('s', 'run_bash', { command: 'cat y' }), undefined)
   })

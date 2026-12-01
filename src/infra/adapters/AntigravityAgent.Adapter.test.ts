@@ -158,7 +158,7 @@ describe('AntigravityAgentAdapter', () => {
   it('📥 prompt acima dos 128 KiB do Linux roda: vai pela entrada padrão, inteiro, e nada dele nos argumentos', async () => {
     const calls: ISpawned[] = []
     const adapter = new AntigravityAgentAdapter({ store: new SessionStore(), spawn: fakeSpawn(calls, turn), home: () => '/gw' })
-    const session = await adapter.createSession(agent, { environment: `## Specs do agente\n${'y'.repeat(100_000)}` })
+    const session = await adapter.createSession(agent, { environment: `## Agent specs\n${'y'.repeat(100_000)}` })
     const events = await collect(adapter.sendMessage(agent, session.id, { text: 'z'.repeat(40_000) }, {}))
     assert.strictEqual(calls.length, 1)
     assert.ok(events.some((event) => event.type === 'message.completed'))
@@ -288,7 +288,7 @@ describe('AntigravityAgentAdapter', () => {
     assert.strictEqual(calls.length, 2)
     assert.deepStrictEqual(calls[1].args.slice(-2), ['--conversation', 'conv-1'])
     const followUp = (JSON.parse(calls[1].input) as { message: { content: string } }).message.content
-    assert.match(followUp, /run_command: negado pelo sandbox do Antigravity \(RunCommand\)/)
+    assert.match(followUp, /run_command: denied by the Antigravity sandbox \(RunCommand\)/)
     assert.match(followUp, /run_bash/)
     assert.strictEqual(events.filter((event) => event.type === 'message.completed').length, 1)
     assert.strictEqual(events.at(-1)?.type, 'message.completed')
@@ -306,7 +306,7 @@ describe('AntigravityAgentAdapter', () => {
     // ⛔ Nunca vazio: o gateway fecha o turno com o que falhou, marcado como dele, antes do fim.
     const texts = events.filter((event) => event.type === 'text.delta')
     assert.strictEqual(texts.length, 1)
-    assert.match(texts[0].payload.text, /^\[gateway\] .*Parou em `run_command`: negado pelo sandbox do Antigravity \(RunCommand\)\./)
+    assert.match(texts[0].payload.text, /^\[gateway\] .*It stopped at `run_command`: denied by the Antigravity sandbox \(RunCommand\)\./)
     assert.strictEqual(events.at(-2), texts[0])
   })
 
@@ -329,7 +329,7 @@ describe('AntigravityAgentAdapter', () => {
   it('⛔ o plugin diz que o terminal é o do gateway e recusa o `run_command` nativo com o motivo (o gancho roda e decide)', () => {
     const workspace = mkdtempSync(join(tmpdir(), 'agy-ws-'))
     const dir = writeTurnToolsPlugin(workspace, 'http://x', { 'X-Turn-Grant': 'g' }, ['run_bash', 'read_file'])
-    assert.match(readFileSync(join(dir, 'rules', 'AGENTS.md'), 'utf8'), /run_command\) está DESLIGADO.*run_bash do servidor gateway_tools/)
+    assert.match(readFileSync(join(dir, 'rules', 'AGENTS.md'), 'utf8'), /run_command\) is OFF.*run_bash tool of the gateway_tools server/)
     const hooks = JSON.parse(readFileSync(join(dir, 'hooks.json'), 'utf8')) as Record<string, { PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string }> }> }>
     const group = hooks['gateway-terminal'].PreToolUse[0]
     assert.strictEqual(group.matcher, 'run_command')
@@ -341,7 +341,7 @@ describe('AntigravityAgentAdapter', () => {
     assert.strictEqual(decision.decision, 'deny')
     assert.match(decision.reason, /run_bash/)
     const none = writeTurnToolsPlugin(mkdtempSync(join(tmpdir(), 'agy-ws-')), 'http://x', {}, ['read_file'])
-    assert.match(readFileSync(join(none, 'rules', 'AGENTS.md'), 'utf8'), /não tem terminal/)
+    assert.match(readFileSync(join(none, 'rules', 'AGENTS.md'), 'utf8'), /has no terminal/)
   })
   /** As linhas do `agy` 1.4.9 de verdade (26/11): o resultado em `tool_info.output`, um passo CANCELADO e um que ficou aberto. */
   const toolTurn = () => [
@@ -386,7 +386,7 @@ describe('AntigravityAgentAdapter', () => {
     assert.deepStrictEqual(
       calls.map((call) => [call.args.command, call.result ?? null, call.error ?? null]),
       [
-        ['ls -la apps', null, 'interrompida: o Antigravity encerrou o passo antes do resultado'],
+        ['ls -la apps', null, 'interrupted: Antigravity ended the step before its result'],
         ['pwd', '/repo/_worktrees/EP-1', null],
         ['x --help', null, "Exit code 1: ERRO uso: flag desconhecida '--help'\n→ FAÇA: …"],
         ['x --dry-run', null, UNFINISHED_STEP_MESSAGE],
@@ -397,18 +397,18 @@ describe('AntigravityAgentAdapter', () => {
       .filter((event) => event.type === 'text.delta')
       .map((event) => event.payload.text)
       .join('')
-    assert.match(summary, /Parou em `mcp_gateway_tools_run_bash`: sem resultado: o Antigravity encerrou a rodada/)
+    assert.match(summary, /It stopped at `mcp_gateway_tools_run_bash`: no result: Antigravity ended the round/)
   })
 
   it('⏱️ a ferramenta sempre responde antes dos 3 min do agy: o run_bash longo é cortado com aviso, a que não volta vira erro com o motivo', async () => {
     let seen: Record<string, unknown> = {}
     const capped = await withToolDeadline('run_bash', { command: 'pnpm test', timeoutSeconds: 600 }, async (args) => ((seen = args), { status: 'success', result: 'ok' }))
     assert.strictEqual(seen.timeoutSeconds, ANTIGRAVITY_BASH_MAX_S)
-    assert.match(capped.result, /^Aviso: o Antigravity espera no máximo 3 min.*\nok$/s)
+    assert.match(capped.result, /^Notice: Antigravity waits at most 3 min.*\nok$/s)
     const kept = await withToolDeadline('run_bash', { command: 'ls', timeoutSeconds: 30 }, async (args) => ((seen = args), { status: 'success', result: 'ok' }))
     assert.deepStrictEqual([seen.timeoutSeconds, kept.result], [30, 'ok'])
     const late = await withToolDeadline('read_file', {}, () => new Promise(() => undefined), 20)
     assert.strictEqual(late.status, 'error')
-    assert.match(late.result, /Sem resposta do gateway em 0s \(read_file\)/)
+    assert.match(late.result, /No reply from the gateway in 0s \(read_file\)/)
   })
 })

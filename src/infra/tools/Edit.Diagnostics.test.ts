@@ -43,11 +43,11 @@ describe('Edit.Diagnostics', () => {
     lines.length = 0
     const text = await diagnoseEdit(join(app, 'src', 'a.ts'), root, { typecheck: true, lint: true, format: true }, run)
     assert.ok(text)
-    assert.match(text, /depois da edição \(app\/src\/a\.ts\)/)
-    assert.match(text, /- tsc: 1 erro neste arquivo; 1 em outros arquivos do projeto\n {2}1:14 TS2322: Type 'string'/)
+    assert.match(text, /after the edit \(app\/src\/a\.ts\)/)
+    assert.match(text, /- tsc: 1 error in this file; 1 in other project files\n {2}1:14 TS2322: Type 'string'/)
     assert.ok(!text.includes("Cannot find name 'y'"), 'o erro de outro arquivo só é contado')
-    assert.match(text, /- eslint: 1 erro, 1 aviso\n {2}1:14 error no \(no-x\)\n {2}2:1 warn meh/)
-    assert.match(text, /- prettier: fora do padrão \(rode prettier --write src\/a\.ts\)/)
+    assert.match(text, /- eslint: 1 error, 1 warning\n {2}1:14 error no \(no-x\)\n {2}2:1 warn meh/)
+    assert.match(text, /- prettier: not formatted \(run prettier --write src\/a\.ts\)/)
     // O eslint do próprio pacote; o tsc e o prettier vêm da raiz; todos rodam na pasta do pacote.
     assert.ok(lines.every((call) => call.cwd === app))
     assert.ok(lines.some((call) => call.line.startsWith(`'${join(app, 'node_modules/.bin/eslint')}'`)))
@@ -57,35 +57,38 @@ describe('Edit.Diagnostics', () => {
   it('só o que vale para a extensão; o que falta é dito, não baixado; fora da pasta não roda', async () => {
     assert.strictEqual(await diagnoseEdit(join(app, 'README.md'), root, { typecheck: true, lint: true }, run), undefined)
     const md = await diagnoseEdit(join(app, 'README.md'), root, { format: true }, run)
-    assert.match(md!, /prettier: fora do padrão/)
+    assert.match(md!, /prettier: not formatted/)
     assert.ok(!md!.includes('tsc'))
 
     const bare = realpathSync(mkdtempSync(join(tmpdir(), 'diag-bare-')))
     writeFileSync(join(bare, 'x.ts'), '')
     const missing = await diagnoseEdit(join(bare, 'x.ts'), bare, { typecheck: true, lint: true }, run)
-    assert.match(missing!, /fora do node_modules\/\.bin do pacote: tsc \(sem tsconfig\.json\), eslint/)
+    assert.match(missing!, /not in the package's node_modules\/\.bin: tsc \(no tsconfig\.json\), eslint/)
     assert.strictEqual(await diagnoseEdit(join(bare, 'x.ts'), root, { typecheck: true }, run), undefined)
     rmSync(bare, { recursive: true, force: true })
   })
 
   it('a leitura das saídas: tsc limpo, configuração quebrada, eslint ignorado ou sem JSON', () => {
     assert.strictEqual(readTsc({ code: 0, output: '', timedOut: false }, '/x/a.ts', '/x'), 'ok')
-    assert.strictEqual(readTsc({ code: 2, output: 'b.ts(1,1): error TS1: z', timedOut: false }, '/x/a.ts', '/x'), 'ok neste arquivo; 1 em outros arquivos do projeto')
-    assert.match(readTsc({ code: 1, output: "error TS5058: The specified path does not exist: 'x'.", timedOut: false }, '/x/a.ts', '/x'), /falhou \(código 1\)\n {2}error TS5058/)
-    assert.strictEqual(readTsc({ code: null, output: '', timedOut: true }, '/x/a.ts', '/x'), 'tempo esgotado')
+    assert.strictEqual(readTsc({ code: 2, output: 'b.ts(1,1): error TS1: z', timedOut: false }, '/x/a.ts', '/x'), 'ok in this file; 1 in other project files')
+    assert.match(
+      readTsc({ code: 1, output: "error TS5058: The specified path does not exist: 'x'.", timedOut: false }, '/x/a.ts', '/x'),
+      /failed \(exit code 1\)\n {2}error TS5058/,
+    )
+    assert.strictEqual(readTsc({ code: null, output: '', timedOut: true }, '/x/a.ts', '/x'), 'timed out')
     assert.strictEqual(
       readEslint({ code: 0, output: '[{"messages":[{"message":"File ignored because of a matching ignore pattern.","severity":1}]}]', timedOut: false }),
-      'arquivo ignorado pela configuração',
+      'file ignored by the config',
     )
     assert.strictEqual(readEslint({ code: 0, output: '[{"messages":[]}]', timedOut: false }), 'ok')
-    assert.match(readEslint({ code: 2, output: 'Oops! Something went wrong!', timedOut: false }), /falhou \(código 2\)\n {2}Oops/)
+    assert.match(readEslint({ code: 2, output: 'Oops! Something went wrong!', timedOut: false }), /failed \(exit code 2\)\n {2}Oops/)
   })
 
   it('desligado não roda; sem cerco no servidor, diz que não roda', async () => {
     const diagnostics = makeEditDiagnostics()
     assert.strictEqual(await diagnostics.after(join(app, 'src', 'a.ts'), root, undefined, undefined), undefined)
     assert.strictEqual(await diagnostics.after(join(app, 'src', 'a.ts'), root, { typecheck: false }, undefined), undefined)
-    assert.match((await diagnostics.after(join(app, 'src', 'a.ts'), root, { typecheck: true }, undefined))!, /não monta o cerco/)
+    assert.match((await diagnostics.after(join(app, 'src', 'a.ts'), root, { typecheck: true }, undefined))!, /does not build the permissions sandbox/)
   })
 
   it('o write_file e o edit_file que deram certo trazem o diagnóstico do agente; o que falhou e o de outro agente, não', async () => {

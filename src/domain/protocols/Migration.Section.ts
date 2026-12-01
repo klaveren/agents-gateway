@@ -2,5 +2,5 @@
  * O FIM COMUM dos protocolos: migrar de outro ambiente POR FORA do Importador (o agente lê o repositório e grava com
  * `save_*`). Uma seção só, igual em todos — o que muda de um tipo para outro já está no protocolo dele.
  */
-export const MIGRATION_SECTION = `## Migração (fora do Importador)
-Quando o artefato vem do repositório e você o grava direto (não pela revisão do Importador): leia a fonte inteira, ajuste ao padrão deste protocolo (aqui reescrever é permitido), confira no código cada nome que o texto cita antes de gravar, e grave com \`importedFrom: { path }\` (o arquivo principal da fonte: é o que tira o item da fila do Importador) e \`tags\` do grupo. Resposta com \`importer.marked: false\` traz o motivo: corrija e grave de novo.`
+export const MIGRATION_SECTION = `## Migration (outside the Importer)
+When the artifact comes from the repository and you save it directly (not through Importer review): read the whole source, adapt it to this protocol (rewriting is allowed here), check in the code every name the text cites before saving, and save with \`importedFrom: { path }\` (the source's main file: this removes the item from the Importer queue) and the group's \`tags\`. A response with \`importer.marked: false\` gives the reason: fix and save again.`

@@ -63,16 +63,19 @@ describe('ConversationPanel.Model', () => {
       { op: 'ask', text: 'Aprovar?' },
     )
     const note = panelTurnNote(panel)
-    assert.match(note, /Objetivo: Fechar a migração/)
-    assert.match(note, /Em andamento:\n- p2 Triggers \(com agent-god, gw_1\)/)
-    assert.match(note, /Na fila:\n- p3 Specs/)
-    assert.match(note, /Perguntas para a pessoa \(.*feche com board answer\):\n- q1 Aprovar\?/)
+    assert.match(note, /Goal: Fechar a migração/)
+    assert.match(note, /In progress:\n- p2 Triggers \(with agent-god, gw_1\)/)
+    assert.match(note, /Queued:\n- p3 Specs/)
+    assert.match(note, /Questions for the person \(.*close any.*board answer\):\n- q1 Aprovar\?/)
     assert.doesNotMatch(note, /Ledgers/)
-    assert.match(note, /\(1 entregue;/)
-    assert.match(note, /um item por pedido \(add\) — o que vira plano ou passo de plano \(plan\) não ganha item: o passo já é o item\. Etapas do item em andamento: update_todos/)
-    assert.match(panelTurnNote(panel, true), /não entrou no board/)
+    assert.match(note, /\(1 delivered;/)
+    assert.match(
+      note,
+      /one item per request \(add\)\. Anything that becomes a plan or plan step \(plan\) gets no item: the step is the item\. Sub-steps of an in-progress item: update_todos/,
+    )
+    assert.match(panelTurnNote(panel, true), /not recorded on the conversation board/)
     assert.strictEqual(panelTurnNote(emptyPanel()), '')
-    assert.match(panelTurnNote(emptyPanel(), true), /não entrou no board/)
+    assert.match(panelTurnNote(emptyPanel(), true), /not recorded on the conversation board/)
   })
 
   it('a resposta da pessoa no painel vai ao agente UMA vez; a do agente, nunca', () => {
@@ -83,7 +86,7 @@ describe('ConversationPanel.Model', () => {
       freshAnswers(both).map((question) => question.id),
       ['q1'],
     )
-    assert.match(panelTurnNote(both), /A pessoa respondeu no board \(considere agora\):\n- q1 Qual porta\? → 27017/)
+    assert.match(panelTurnNote(both), /The person answered on the board \(take into account now\):\n- q1 Qual porta\? → 27017/)
     assert.doesNotMatch(panelTurnNote(both), /Pode subir/)
     const seen = markAnswersDelivered(both, ['q1'])
     assert.deepStrictEqual(freshAnswers(seen), [])
@@ -93,8 +96,8 @@ describe('ConversationPanel.Model', () => {
   it('o Markdown tem tudo, e o gravado é lido tolerante', () => {
     const panel = run(emptyPanel(), { op: 'add', title: 'Ledgers', status: 'done' }, { op: 'decide', text: 'um pedido por item', why: 'aprovar parte' })
     const markdown = panelMarkdown(panel)
-    assert.match(markdown, /## Entregue\n- p1 Ledgers/)
-    assert.match(markdown, /## Decisões\n- d1 um pedido por item — aprovar parte/)
+    assert.match(markdown, /## Done\n- p1 Ledgers/)
+    assert.match(markdown, /## Decisions\n- d1 um pedido por item — aprovar parte/)
     assert.deepStrictEqual(
       normalizePanel({
         items: [

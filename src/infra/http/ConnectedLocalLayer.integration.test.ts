@@ -301,7 +301,7 @@ describe('projeto conectado: a camada local do agente (integração)', () => {
       // `agent:ajudante` já está ligado aqui: só o que muda o agente vira pedido.
       const asked = await patch('sre', { localLayer: { allowedTools: { add: ['agent:ops', 'agent:ajudante'] } } })
       assert.strictEqual(asked.error, false, JSON.stringify(asked.body))
-      assert.match(asked.texts[0], /PENDENTE/)
+      assert.match(asked.texts[0], /PENDING/)
       assert.match(asked.texts[0], /Notificações/)
       assert.match(asked.texts[0], /só nesta máquina/)
       assert.deepStrictEqual(asked.body.applied, [])

@@ -626,6 +626,7 @@ function buildRoutes(
     { method: 'get', path: '/auth/me', handler: auth.me },
     { method: 'post', path: '/auth/cookie', handler: auth.sessionCookie },
     { method: 'put', path: '/auth/password', handler: auth.changePassword },
+    { method: 'put', path: '/auth/language', handler: auth.setLanguage },
     { method: 'get', path: '/auth/tokens', handler: auth.listTokens },
     { method: 'post', path: '/auth/tokens', handler: auth.createToken },
     { method: 'delete', path: '/auth/tokens/:id', handler: auth.revokeToken },

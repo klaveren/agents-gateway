@@ -55,11 +55,11 @@ describe('ConversationPlan — o plano da conversa', () => {
       panel.plans[0].steps.map((step) => step.item),
       ['p1', 'p2'],
     )
-    assert.match(panelTurnNote(panel), /A pessoa APROVOU o plano pl1: os passos estão no board \(p1, p2\)/)
+    assert.match(panelTurnNote(panel), /The person APPROVED plan pl1: its steps are on the board \(p1, p2\)/)
     assert.match(panelTurnNote(panel), /- p1 Exportar \[pl1·s1\]/)
     assert.deepStrictEqual(freshIds(panel), ['pl1'])
     panel = markAnswersDelivered(panel, freshIds(panel))
-    assert.doesNotMatch(panelTurnNote(panel), /APROVOU/)
+    assert.doesNotMatch(panelTurnNote(panel), /APPROVED/)
   })
 
   it('o status do aprovado anda com os itens: algum andando → em execução; todos fechados → concluído', () => {
@@ -76,7 +76,7 @@ describe('ConversationPlan — o plano da conversa', () => {
   it('ajustes pedidos: vão ao agente com o texto; ele atualiza (versão sobe) e envia de novo', () => {
     let panel = apply(apply(draft(), { op: 'plan_submit', id: 'pl1' }), { op: 'plan_changes', id: 'pl1', text: 'Falta o rollback' }, person)
     assert.strictEqual(panel.plans[0].status, 'changes')
-    assert.match(panelTurnNote(panel), /A pessoa pediu AJUSTES no plano pl1: Falta o rollback/)
+    assert.match(panelTurnNote(panel), /The person requested CHANGES to plan pl1: Falta o rollback/)
     panel = apply(panel, { op: 'plan_update', id: 'pl1', steps: [{ title: 'Exportar' }, { title: 'Importar' }, { title: 'Rollback' }] })
     assert.deepStrictEqual([panel.plans[0].version, panel.plans[0].steps.length, panel.plans[0].status], [2, 3, 'changes'])
     panel = apply(panel, { op: 'plan_submit', id: 'pl1' })
@@ -127,9 +127,9 @@ describe('ConversationPlan — o plano da conversa', () => {
 
   it('o Markdown traz os planos com status e passos; o gravado é lido tolerante', () => {
     const panel = apply(apply(draft(), { op: 'plan_submit', id: 'pl1' }), { op: 'plan_approve', id: 'pl1' }, person)
-    assert.match(plansMarkdown(panel, 'pl1'), /^# pl1 · Migrar os ledgers\n\n\*\*Status:\*\* planejado · versão 1[\s\S]*- s1 Exportar → p1 \(queued\)/)
-    assert.match(panelMarkdown(panel), /# Planos[\s\S]*## pl1 · Migrar os ledgers/)
-    assert.doesNotMatch(panelMarkdown(panel, { plans: false }), /# Planos/)
+    assert.match(plansMarkdown(panel, 'pl1'), /^# pl1 · Migrar os ledgers\n\n\*\*Status:\*\* planned · version 1[\s\S]*- s1 Exportar → p1 \(queued\)/)
+    assert.match(panelMarkdown(panel), /# Plans[\s\S]*## pl1 · Migrar os ledgers/)
+    assert.doesNotMatch(panelMarkdown(panel, { plans: false }), /# Plans/)
     assert.throws(() => plansMarkdown(panel, 'pl9'), /plan not found/)
     assert.deepStrictEqual(
       normalizePanel({

@@ -1,3 +1,4 @@
+import { gatewayNotice } from '@domain/Gateway.Notice'
 import { IPermissionRequestView, itemLine } from './PermissionRequests.Service'
 
 /** Quando o aviso SOBE de uma subconversa parada para a mãe: de qual subconversa e de qual subagente era o pedido. */
@@ -91,26 +92,30 @@ export class PermissionDecisionNoticeService {
 
 /** O texto do aviso: o que foi aprovado, o que foi recusado e o que o agente faz com isso. */
 export function decisionNotice(decided: readonly IPermissionRequestView[], by: string, via?: INoticeVia): string {
-  const line = (request: IPermissionRequestView) => `• ${itemLine(request)} (pedido ${request.id})`
+  const line = (request: IPermissionRequestView) => `• ${itemLine(request)} (request ${request.id})`
   const approved = decided.filter((request) => request.status === 'approved')
   const rejected = decided.filter((request) => request.status === 'rejected')
   return [
     via
-      ? `[Aviso do gateway, não é mensagem da pessoa: ${by} decidiu pedidos de permissão que o subagente ${via.agentId} fez na subconversa ${via.conversationId}, que já parou.]`
-      : `[Aviso do gateway, não é mensagem da pessoa: ${by} decidiu pedidos de permissão feitos nesta conversa.]`,
-    ...(approved.length ? ['', 'Aprovados (já valem):', ...approved.map(line)] : []),
+      ? gatewayNotice(`${by} decided permission requests that subagent ${via.agentId} made in subconversation ${via.conversationId}, which has already stopped.`)
+      : gatewayNotice(`${by} decided permission requests made in this conversation.`),
+    ...(approved.length ? ['', 'Approved (in effect now):', ...approved.map(line)] : []),
     ...(rejected.length
-      ? ['', 'Recusados (não valem):', ...rejected.map((request) => `${line(request)}${request.decisionNote ? ` — nota de quem recusou: ${request.decisionNote}` : ''}`)]
+      ? [
+          '',
+          'Rejected (not in effect):',
+          ...rejected.map((request) => `${line(request)}${request.decisionNote ? ` — note from the person who rejected: ${request.decisionNote}` : ''}`),
+        ]
       : []),
     '',
     [
       approved.length
-        ? 'Regra aprovada vale já. Ferramenta, MCP ou delegação ligada agora pode não aparecer nesta conversa, que segue com as que tinha ao abrir: se não aparecer, diga à pessoa que é preciso uma conversa nova.'
+        ? 'An approved rule is in effect now. A tool, MCP or delegation just enabled may not appear in this conversation, which keeps the ones it opened with: if it does not appear, tell the person a new conversation is needed.'
         : '',
-      rejected.length ? 'Não peça de novo o que foi recusado sem um motivo novo; siga por outro caminho ou diga à pessoa o que ficou sem fazer.' : '',
+      rejected.length ? 'Do not request again what was rejected without a new reason; take another route or tell the person what was left undone.' : '',
       via
-        ? `Se a tarefa que dependia disso continua em aberto, continue a subconversa com talk (conversation: ${via.conversationId}) para o subagente seguir; se não, confirme em uma linha.`
-        : 'Se a tarefa que dependia disso continua em aberto, siga de onde parou; se não, confirme em uma linha.',
+        ? `If the task that depended on this is still open, continue the subconversation with talk (conversation: ${via.conversationId}) so the subagent proceeds; otherwise confirm in one line.`
+        : 'If the task that depended on this is still open, continue where you left off; otherwise confirm in one line.',
     ]
       .filter(Boolean)
       .join(' '),

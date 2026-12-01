@@ -1,3 +1,4 @@
+import { gatewayNotice } from './Gateway.Notice'
 import { deprecationLine, IDeprecatedTool } from './Tool.Deprecations'
 /**
  * ⚖️ O MÍNIMO QUE O AGENTE SABE SEM GASTAR FERRAMENTA: quem ele é (o id), em que projeto está e onde opera (o diretório).
@@ -48,40 +49,40 @@ export interface IAmbientSecrets {
  * sabiam que dava para continuar a conversa que a pessoa já tem com o outro agente.
  */
 export function talkLine(): string {
-  return '- Outro agente: fale com `talk` — sem nada, mostra com quem você fala e as conversas abertas; `conversation` continua uma conversa (inclusive a que a pessoa já tem com ele, pelo id que ela passar); `wait: 0` não espera, e a resposta chega depois aqui. Não existe `send_message` nem `start_conversation` para você.'
+  return '- Other agents: use `talk`. With no arguments it lists who you can talk to and your open conversations. `conversation` continues a conversation (including one the person already has with that agent, by the id they give you). `wait: 0` does not wait; the reply arrives later in this conversation. You have no `send_message` or `start_conversation`.'
 }
 
 /** ⛔ A porta do próprio gateway é negada aos comandos; sem esta linha o agente só via um `EPERM` e não sabia por quê. */
 export const GATEWAY_PORT_LINE =
-  '- Rede: as portas do próprio gateway (a da API dele e a do portão de rede) são sempre negadas aos seus comandos e aos processos que eles sobem, mesmo com regra de rede. A da API só abre se o admin ligar "Agentes alcançam a API deste gateway" (Sistema → Configurações); aí vale só com a regra exata `localhost:<porta>`.'
+  '- Network: the gateway\'s own ports (its API and its network gate) are always denied to your commands and the processes they start, even with a network rule. The API port opens only if the admin enables "Agentes alcançam a API deste gateway" (Sistema → Configurações), and then only with the exact rule `localhost:<port>`.'
 
 /**
  * ⛔ A WORKTREE É A PASTA DE TRABALHO: desde que o cerco lê o repositório principal (o `package.json` e o `node_modules` da
  * raiz, #640), a Vera passou a rodar testes e scripts nele e recebia `Read-only file system` e `vitest: not found` (26/11).
  */
 export function worktreeLine(worktree: string, main: string): string {
-  return `- Sua pasta de trabalho é \`${worktree}\` (rode testes, builds e scripts lá). O repositório principal \`${main}\` é só leitura nesta conversa.`
+  return `- Your working folder is \`${worktree}\`: run tests, builds and scripts there. The main repository \`${main}\` is read-only in this conversation.`
 }
 
 /** A seção "## Ambiente" do system prompt. */
 export function ambientSection(ambient: IAmbient): string {
-  const lines = ['## Ambiente', `- Agente: ${ambient.agentId}.`]
+  const lines = ['## Environment', `- Agent: ${ambient.agentId}.`]
   const { project, repository, directory } = ambient
   if (project) {
     const label = project.name ? `${project.name} (projectId "${project.id}")` : `projectId "${project.id}"`
-    lines.push(project.own || repository ? `- Projeto: ${label}.` : `- Projeto atual: ${label}. Agentes, hooks e conversas que você criar aqui pertencem a este projeto.`)
+    lines.push(project.own || repository ? `- Project: ${label}.` : `- Current project: ${label}. Agents, hooks and conversations you create here belong to this project.`)
   }
   if (repository)
-    lines.push(`- Repositório: ${repository.name}${repository.worktree ? `, worktree ${repository.worktree}` : ''}${repository.branch ? ` (branch ${repository.branch})` : ''}.`)
+    lines.push(`- Repository: ${repository.name}${repository.worktree ? `, worktree ${repository.worktree}` : ''}${repository.branch ? ` (branch ${repository.branch})` : ''}.`)
   if (ambient.machine && directory)
     lines.push(
-      `- Diretório de trabalho: ${directory}, o ponto de partida. Você é um AGENTE DE MÁQUINA: lê e grava tudo o que o usuário desta máquina pode (a casa dele, outros repositórios, \`/opt\`), usa a rede sem regra e vê os processos dele. Ficam fechados os dados e a configuração do gateway e os segredos (\`.env\`, chaves). \`sudo\` e o que apaga ou desliga a máquina param e pedem a aprovação da pessoa na conversa (o \`sudo\`, com a senha dela): aprovado, roda fora do cerco; recusado, não insista.`,
+      `- Working directory: ${directory} (your starting point). You are a MACHINE AGENT: you can read and write anything the user of this machine can (their home, other repositories, \`/opt\`), use the network without rules and see their processes. Still closed: the gateway's data and configuration, and secrets (\`.env\`, keys). \`sudo\` and anything that deletes data or shuts the machine down stops and asks the person to approve in the conversation (\`sudo\` with their password). If approved it runs outside the sandbox; if refused, do not insist.`,
     )
-  else if (!directory) lines.push('- Diretório de trabalho: uma pasta vazia, só desta conversa.')
+  else if (!directory) lines.push('- Working directory: an empty folder, for this conversation only.')
   else if (repository?.main)
-    lines.push(`- Diretório de trabalho: ${directory}. Fora dele você não grava; o git dele funciona (status, commit, push).`, worktreeLine(directory, repository.main))
-  else if (repository) lines.push(`- Diretório de trabalho: ${directory}. Fora dele você não lê nem grava; o git dele funciona (status, commit, push).`)
-  else lines.push(`- Diretório de trabalho: ${directory} — persistente e compartilhado pelas conversas do projeto. Fora dele você não lê nem grava.`)
+    lines.push(`- Working directory: ${directory}. You cannot write outside it; its git works (status, commit, push).`, worktreeLine(directory, repository.main))
+  else if (repository) lines.push(`- Working directory: ${directory}. You cannot read or write outside it; its git works (status, commit, push).`)
+  else lines.push(`- Working directory: ${directory}, persistent and shared by the project's conversations. You cannot read or write outside it.`)
   if (ambient.files) lines.push(agentFolderLine(ambient.files))
   if (ambient.terminal) lines.push(TEMP_LINE)
   if (ambient.terminal && !ambient.gatewayReach) lines.push(GATEWAY_PORT_LINE)
@@ -90,17 +91,17 @@ export function ambientSection(ambient: IAmbient): string {
   lines.push(waitLine(ambient))
   if (ambient.panel)
     lines.push(
-      '- Arquivo para a pessoa (CSV, relatório, imagem, PDF): entregue com `deliver_file` — ela baixa pelo botão na conversa. Ela não abre a sua pasta; não mande o caminho. Screenshot só para você ver a página fica na pasta; para mostrar à pessoa ou guardar como prova, entregue.',
+      '- Files for the person (CSV, report, image, PDF): use `deliver_file`; they download it with a button in the conversation. They cannot open your folder, so never send a path. A screenshot only for your own view stays in the folder; deliver it to show the person or keep it as proof.',
     )
   if (ambient.panel)
     lines.push(
       '',
-      '## Board da conversa',
-      'A pessoa vê, ao lado da conversa, o board que VOCÊ mantém com `board`, sem precisar pedir. O resumo dele vem no começo de cada turno: siga a rota, não se desvie.',
-      '- **Um item por pedido.** Separe a mensagem da pessoa em pedidos distintos, e cada um vira um item da fila (`add`), com título curto do que foi pedido. Nunca um item genérico que junta tudo ("ajustes", "melhorias").',
-      '- **O ciclo do item:** começou → `doing`; entregou → `done`, com o que entregou e os links; travou → `blocked`, com o motivo. O rumo mudou → `set_goal`; o combinado → `decide`; o que depende dela → `ask`.',
-      '- **As etapas do item vão no `update_todos`**: ao começar um item com mais de um passo, liste os passos dele; um em andamento por vez; marque o feito na hora. Passos curtos, sem texto corrido.',
-      '- **Plano (`plan`)**: quando a pessoa pedir um plano, uma estratégia ou um desenho para aprovar, escreva-o com `plan` (`create`: título, o texto em Markdown — contexto, abordagem, riscos, o que fica de fora — e os passos) e peça a aprovação (`submit`). Ela aprova ou pede ajustes no board; a decisão chega no começo do turno. Aprovado, cada passo vira um item do board: execute-os pelo `board`, como qualquer item. Pedido novo que faz parte de um plano aprovado → `add_steps` (o passo entra no plano e no board); assunto novo → outro plano. ⛔ O pedido que vira plano ou passo de plano NÃO ganha item próprio no board: o passo já é o item — nada de "Incluir X no plano" ou "Elaborar o plano" como item.',
+      '## Conversation board',
+      'The person sees the board you maintain with `board` beside the conversation. Its summary comes at the start of each turn: follow its route.',
+      '- **One item per request.** Split the message into separate requests; each becomes a queue item (`add`) with a short title. Never a generic item that lumps them ("adjustments").',
+      '- **Item cycle:** started -> `doing`; delivered -> `done`, with what you delivered and the links; stuck -> `blocked`, with the reason. Direction changed -> `set_goal`; something agreed -> `decide`; something that depends on the person -> `ask`.',
+      "- **An item's steps go in `update_todos`:** for an item with several steps, list them; one in progress at a time; mark each done right away. Keep steps short.",
+      '- **Plan (`plan`):** when the person asks for a plan, strategy or design to approve, write it with `plan` (`create`: title, Markdown body with context, approach, risks, out of scope, and the steps), then `submit` for approval. They decide on the board; the decision arrives at the start of the turn. Once approved, each step becomes a board item: execute them through `board`. A new request that is part of an approved plan -> `add_steps`; a new subject -> another plan. Never give a request that becomes a plan or plan step its own board item: the step already is the item (no "Add X to the plan" or "Write the plan" items).',
     )
   if (ambient.secrets) lines.push('', secretsSection(ambient.secrets))
   return lines.join('\n')
@@ -111,12 +112,13 @@ export function ambientSection(ambient: IAmbient): string {
  * a pessoa esperando um aviso que não vinha. Todo agente recebe a proibição; quem arma vigia recebe o caminho.
  */
 export function waitLine(ambient: Pick<IAmbient, 'watch' | 'terminal'>): string {
-  const head = '- Você não volta sozinho a esta conversa: só fala quando recebe mensagem.'
-  if (!ambient.watch) return `${head} Não prometa avisar depois ("te aviso quando…"): nada o traz de volta. Diga o que ficou pendente e que é preciso perguntar de novo.`
+  const head = '- You never return to this conversation on your own: you only speak when you receive a message.'
+  if (!ambient.watch)
+    return `${head} Never promise to notify later ("I'll tell you when…"): nothing brings you back. State what is still pending and that the person must ask again.`
   const tools = ambient.terminal
-    ? '`watch_start` (um comando confere de tempos em tempos; a conversa retoma quando ele sair com 0) ou `wake_me` (acorda num horário, para o que só uma ferramenta enxerga)'
-    : '`wake_me` (acorda esta conversa num horário; você confere e continua)'
-  return `${head} Para esperar algo: se é curto (até uns minutos), espere DENTRO do turno e confira antes de responder; se é longo, arme uma vigia — ${tools}. Só prometa "te aviso quando…" com a vigia armada; sem ela, diga que é preciso perguntar de novo.`
+    ? '`watch_start` (a command checks periodically; the conversation resumes when it exits 0) or `wake_me` (wakes you at a set time, for what only a tool can see)'
+    : '`wake_me` (wakes this conversation at a set time; you check and continue)'
+  return `${head} To wait for something: if short (up to a few minutes), wait INSIDE the turn and check before replying; if long, set a watch: ${tools}. Promise "I'll tell you when…" only with the watch set; otherwise say the person must ask again.`
 }
 
 /**
@@ -125,13 +127,13 @@ export function waitLine(ambient: Pick<IAmbient, 'watch' | 'terminal'>): string 
  */
 function secretsSection(secrets: IAmbientSecrets): string {
   const lines = [
-    '## Variáveis secretas',
-    'Estão no ambiente dos seus comandos: use `$NOME` (ex.: `curl -H "Authorization: Bearer $NOME"`). Nunca as imprima, copie para arquivo nem as passe ao modelo; o valor não está aqui de propósito. Falta uma? Peça com `request_secret`.',
+    '## Secret variables',
+    'They are in your commands\' environment: use `$NAME` (e.g. `curl -H "Authorization: Bearer $NAME"`). Never print them, copy them to a file or pass them to the model; the value is deliberately not shown here. Missing one? Ask with `request_secret`.',
   ]
-  if (secrets.agent.length) lines.push(`- Suas: ${secrets.agent.map((name) => `\`${name}\``).join(', ')}.`)
-  if (secrets.project?.length) lines.push(`- Do projeto: ${secrets.project.map((name) => `\`${name}\``).join(', ')}.`)
+  if (secrets.agent.length) lines.push(`- Yours: ${secrets.agent.map((name) => `\`${name}\``).join(', ')}.`)
+  if (secrets.project?.length) lines.push(`- Project: ${secrets.project.map((name) => `\`${name}\``).join(', ')}.`)
   for (const resource of secrets.resources)
-    lines.push(`- ${resource.kind === 'skill' ? 'Skill' : 'Command'} ${resource.id} (valem depois de carregá-la): ${resource.names.map((name) => `\`${name}\``).join(', ')}.`)
+    lines.push(`- ${resource.kind === 'skill' ? 'Skill' : 'Command'} ${resource.id} (valid once loaded): ${resource.names.map((name) => `\`${name}\``).join(', ')}.`)
   return lines.join('\n')
 }
 
@@ -140,7 +142,7 @@ function secretsSection(secrets: IAmbientSecrets): string {
  * retomada). ⛔ Não é gravado, não aparece na tela, não entra na transcrição: é do sistema, não da pessoa.
  */
 export function conversationNote(conversationId: string): string {
-  return `<contexto>id desta conversa: ${conversationId}</contexto>`
+  return gatewayNotice(`conversation id: ${conversationId}`)
 }
 
 /** Os nomes das variáveis secretas do ambiente, numa lista só (as do agente, as do projeto e as de cada skill/command). */
@@ -159,13 +161,15 @@ export function secretsChangedNote(before: readonly string[] | undefined, now: r
   const code = (names: readonly string[]) => names.map((name) => `\`${name}\``).join(', ')
   if (!before)
     return now.length
-      ? `<contexto>Variáveis secretas no ambiente dos seus comandos agora (use \`$NOME\`; esta lista vale mais que a do começo da conversa): ${code(now)}.</contexto>`
+      ? gatewayNotice(`Secret variables now in your commands' environment (use \`$NAME\`; this list supersedes the one at the start of the conversation): ${code(now)}.`)
       : ''
   const added = now.filter((name) => !before.includes(name))
   const removed = before.filter((name) => !now.includes(name))
   if (!added.length && !removed.length) return ''
-  const parts = [added.length ? `novas, já no ambiente dos seus comandos (use \`$NOME\`): ${code(added)}` : '', removed.length ? `removidas: ${code(removed)}` : ''].filter(Boolean)
-  return `<contexto>As variáveis secretas mudaram desde o começo desta conversa — ${parts.join('; ')}. Vale isto, não a lista do começo.</contexto>`
+  const parts = [added.length ? `new, already in your commands' environment (use \`$NAME\`): ${code(added)}` : '', removed.length ? `removed: ${code(removed)}` : ''].filter(
+    Boolean,
+  )
+  return gatewayNotice(`Secret variables changed since the conversation started: ${parts.join('; ')}. This supersedes the list at the start.`)
 }
 
 /**
@@ -174,7 +178,9 @@ export function secretsChangedNote(before: readonly string[] | undefined, now: r
  */
 export function mcpDownNote(servers: readonly string[]): string {
   const list = servers.map((id) => `\`${id}\``).join(', ')
-  return `<contexto>Servidor MCP fora do ar agora: ${list}. As ferramentas dele não vieram neste turno — é indisponibilidade, não falta de acesso. Diga isso à pessoa se precisar delas; no próximo turno o gateway tenta de novo.</contexto>`
+  return gatewayNotice(
+    `MCP server down right now: ${list}. Its tools did not load this turn. This is an outage, not missing access. If you need them, tell the person; the gateway retries next turn.`,
+  )
 }
 
 /**
@@ -183,8 +189,7 @@ export function mcpDownNote(servers: readonly string[]): string {
  */
 export function mcpBackNote(servers: readonly string[]): string {
   const list = servers.map((id) => `\`${id}\``).join(', ')
-  const one = servers.length === 1
-  return `<contexto>${one ? 'O MCP' : 'Os MCPs'} ${list} ${one ? 'voltou' : 'voltaram'}; pode usar as ferramentas ${one ? 'dele' : 'deles'} de novo.</contexto>`
+  return gatewayNotice(`MCP ${list} ${servers.length === 1 ? 'is' : 'are'} back; you can use ${servers.length === 1 ? 'its' : 'their'} tools again.`)
 }
 
 /**
@@ -193,9 +198,9 @@ export function mcpBackNote(servers: readonly string[]): string {
  */
 export function agentFolderLine(files: { dir: string; write: boolean }): string {
   const use = files.write
-    ? 'leia e grave nela seus scripts, notas e dados de trabalho (o caminho absoluto, pelas ferramentas de arquivo ou pelo terminal)'
-    : 'leia e rode por ela seus scripts e modelos (só leitura para você: gravar pede Escrever arquivos)'
-  return `- Sua pasta: ${files.dir} — privada, sua: nenhum outro agente a vê. Persiste entre conversas e vale em todas as suas, de qualquer pessoa: não guarde nela o que uma pessoa não pode ver da outra. ${use[0]!.toUpperCase()}${use.slice(1)}. Quem cuida do gateway também pode pôr arquivos nela.`
+    ? 'Read and write your scripts, notes and working data there (absolute path, via file tools or the terminal).'
+    : 'Read and run your scripts and templates from it (read-only for you: writing requires Escrever arquivos).'
+  return `- Your folder: ${files.dir}. Private to you; no other agent sees it. It persists across all your conversations, with any person: never store there what one person must not see from another. ${use} Whoever maintains the gateway may also place files in it.`
 }
 
 /**
@@ -203,4 +208,4 @@ export function agentFolderLine(files: { dir: string; write: boolean }): string 
  * gastavam tentativas nisso. O `$TMPDIR` persiste (fica na pasta do projeto, fora do git).
  */
 export const TEMP_LINE =
-  '- Arquivos temporários: use `$TMPDIR` (persiste entre os comandos do terminal). O `/tmp` do terminal é seu e some no fim do comando: o que você grava nele não existe no seguinte; para guardar entre comandos, use a pasta tmp do projeto (`$TMPDIR`).'
+  "- Temporary files: use `$TMPDIR` (the project's tmp folder, persists across terminal commands). The terminal's `/tmp` is private and vanishes when the command ends: anything written there is gone in the next command."

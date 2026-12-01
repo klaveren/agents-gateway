@@ -65,3 +65,17 @@ describe('ProfileView — Voz', () => {
     expect(options).toContain('minha-voz · voz da conta')
   })
 })
+
+describe('ProfileView — Idioma de resposta', () => {
+  it('escolher o idioma grava na conta (PUT /auth/language); "Padrão do sistema" manda vazio', async () => {
+    const host = await mount({ enabled: false, rate: 1, minLevel: 'info', engine: { available: false } })
+    const select = host.querySelector('[data-test="language-select"]') as HTMLSelectElement
+    expect(select.value).toBe('')
+    vi.mocked(api).mockResolvedValueOnce({ name: 'Ana', email: 'ana@x.test', role: 'member', language: 'en' } as never)
+    select.value = 'en'
+    select.dispatchEvent(new Event('change'))
+    await flush()
+    expect(api).toHaveBeenCalledWith('/auth/language', { method: 'PUT', body: { language: 'en' } })
+    expect((host.querySelector('[data-test="language-select"]') as HTMLSelectElement).value).toBe('en')
+  })
+})

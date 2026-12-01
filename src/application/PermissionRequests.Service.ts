@@ -313,7 +313,7 @@ export class PermissionRequestsService {
       applied,
       ...(pending ? { pending } : {}),
       rules: split.rules,
-      notice: notice(target.screen, done, pending) + warnings.map((line) => `\n⚠️ Sem efeito: ${line}.`).join(''),
+      notice: notice(target.screen, done, pending) + warnings.map((line) => `\n⚠️ No effect: ${line}.`).join(''),
       ...(warnings.length ? { warnings } : {}),
     }
   }
@@ -807,7 +807,7 @@ export function label(requester: IPermissionRequester): string {
   return `agent:${requester.agentId}${requester.conversationId ? ` (conversa ${requester.conversationId})` : ''} por ${requester.by}`
 }
 
-const ruleText = (rule: IPermissionRule) => `${rule.decision === 'allow' ? 'permitir' : 'negar'} ${rule.category} "${rule.pattern}"`
+const ruleText = (rule: IPermissionRule) => `${rule.decision === 'allow' ? 'allow' : 'deny'} ${rule.category} "${rule.pattern}"`
 
 /**
  * ⛔ O QUE O AGENTE DIZ À PESSOA: o que já valeu, e — havendo pedido — que as ampliações NÃO valem até ela confirmar na
@@ -815,15 +815,15 @@ const ruleText = (rule: IPermissionRule) => `${rule.decision === 'allow' ? 'perm
  */
 function notice(screen: string, done: readonly string[], pending: readonly IPermissionRequestView[] | undefined): string {
   const lines: string[] = []
-  if (done.length) lines.push(`Aplicado agora (restringe ou não abre acesso):`, ...done.map((line) => `  ${line}`))
+  if (done.length) lines.push(`Applied now (restricts or does not open access):`, ...done.map((line) => `  ${line}`))
   if (pending?.length) {
     lines.push(
-      `PENDENTE — NÃO aplicado: ${pending.length === 1 ? 'esta mudança amplia' : `estas ${pending.length} mudanças ampliam`} acesso e só ${pending.length === 1 ? 'vale' : 'valem'} depois que um administrador confirmar NA TELA, em ${screen} (ou no menu da conta → Notificações, onde os pedidos desta chamada aparecem juntos, num lote: o que só restaura o que o agente já teve ela aprova de uma vez; o que ele nunca teve, item a item). Vencem em ${pending[0].expiresAt.toISOString().slice(0, 10)}.`,
+      `PENDING — NOT applied: ${pending.length === 1 ? 'this change widens' : `these ${pending.length} changes widen`} access and ${pending.length === 1 ? 'takes' : 'take'} effect only after an administrator confirms ON SCREEN, in ${screen} (or in the account menu → Notificações, where this call's requests appear together as a batch: what only restores what the agent already had is approved at once; what it never had, item by item). They expire on ${pending[0].expiresAt.toISOString().slice(0, 10)}.`,
       ...pending.map((item) => `  • ${itemLine(item)} (pedido ${item.id})`),
-      `Avise a pessoa agora, com a lista acima. Não diga que o acesso foi liberado: até ela confirmar na tela, nada disso vale. Quando ela decidir, o gateway avisa nesta conversa: não fique conferindo.`,
+      `Tell the person now, with the list above. Do not say access was granted: none of it applies until they confirm on screen. When they decide, the gateway notifies this conversation: do not poll.`,
     )
   }
-  if (!lines.length) lines.push('Nada mudou: já estava assim.')
+  if (!lines.length) lines.push('Nothing changed: it was already like that.')
   return lines.join('\n')
 }
 

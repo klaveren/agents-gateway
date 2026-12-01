@@ -113,4 +113,15 @@ describe('AccountsService', () => {
       await assert.rejects(service.changeOwnPassword(root.id, 'errada errada', 'outra frase longa', '203.0.113.9'), InvalidUserError)
     await assert.rejects(service.changeOwnPassword(root.id, PASSWORD, 'outra frase longa', '203.0.113.9'), LoginLockedError)
   })
+
+  it('🌐 o idioma de resposta é da conta: escolhe, volta ao padrão com vazio e recusa código desconhecido', () => {
+    const { service } = build()
+    const root = service.setup({ email: 'root@x.test', name: 'Root', password: PASSWORD }, service.setupCode).user
+    assert.strictEqual(service.languageOf(root.id), undefined)
+    assert.strictEqual(service.setLanguage(root.id, 'en').language, 'en')
+    assert.strictEqual(service.languageOf(root.id), 'en')
+    assert.throws(() => service.setLanguage(root.id, 'klingon'), InvalidUserError)
+    assert.strictEqual(service.setLanguage(root.id, null).language, undefined)
+    assert.strictEqual(service.languageOf(root.id), undefined)
+  })
 })

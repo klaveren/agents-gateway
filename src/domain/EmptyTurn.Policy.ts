@@ -21,6 +21,6 @@ function shortReason(reason: string): string {
  * conclusão que o agente não deu.
  */
 export function emptyTurnSummary(failure: ITurnFailure): string {
-  const reason = shortReason(failure.reason) || 'sem motivo informado'
-  return `[gateway] O agente terminou o turno sem resposta. Parou em \`${failure.tool}\`: ${reason}. Próximo passo: peça para ele continuar (ou corrija o que falhou).`
+  const reason = shortReason(failure.reason) || 'no reason given'
+  return `[gateway] The agent ended the turn without a reply. It stopped at \`${failure.tool}\`: ${reason}. Next: ask it to continue (or fix what failed).`
 }

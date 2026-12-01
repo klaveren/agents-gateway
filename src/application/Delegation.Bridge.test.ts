@@ -120,7 +120,7 @@ describe('DelegationService — ponte entre projetos', () => {
     const { service, created } = build({ agents: { maya: { projectId: 'logiccus', adminOnly: true } } })
     const result = await ask(service)
     assert.ok(!result.ok)
-    assert.strictEqual(result.error, 'Maya é só de administradores do projeto logiccus; a pessoa desta conversa não administra esse projeto.')
+    assert.strictEqual(result.error, 'Maya is for administrators of project logiccus only; the person in this conversation does not administer that project.')
     assert.strictEqual(created.length, 0)
   })
 
@@ -129,7 +129,7 @@ describe('DelegationService — ponte entre projetos', () => {
       const { service, created } = build({ agents, admins: ['ana'] })
       const result = await ask(service)
       assert.ok(!result.ok)
-      assert.match(String(result.error), /só de administradores do gateway|does not work in project/)
+      assert.match(String(result.error), /for gateway administrators only|does not work in project/)
       assert.strictEqual(created.length, 0)
     }
   })
@@ -287,7 +287,7 @@ describe('DelegationService — ponte entre projetos', () => {
     assert.ok(result.ok && result.pending)
     await new Promise((resolve) => setTimeout(resolve, 20))
     assert.strictEqual(delivered.length, 1)
-    assert.match(delivered[0], /Resposta de logiccus\/maya[\s\S]*\*\*\*/)
+    assert.match(delivered[0], /Reply from logiccus\/maya[\s\S]*\*\*\*/)
   })
 
   it('o talk sem nada lista só o de outro projeto que passa pelas duas liberações', async () => {

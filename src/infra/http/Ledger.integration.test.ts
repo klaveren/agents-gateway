@@ -154,7 +154,7 @@ describe('ledger do agente (integração: API de admin, ferramentas, prompt)', (
     const part = preview.parts.find((item: { key: string }) => item.key === 'ledger')
     assert.ok(part, 'o preview mostra o ledger como parte')
     assert.strictEqual(part.label, 'Índice do ledger')
-    assert.ok(preview.prompt.includes('## Ledger — o que você já aprendeu'))
+    assert.ok(preview.prompt.includes('## Ledger: what you have already learned'))
     assert.ok(preview.prompt.includes('- build-oom — quando o build estourar memória no CI'))
     assert.ok(!preview.prompt.includes('subir o heap'), 'o conteúdo do contexto não vai no prompt')
     // `?part=`: só o texto daquela parte; parte que não existe é 422 com as que existem.

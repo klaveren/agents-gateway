@@ -91,7 +91,7 @@ describe('Network.Gate', () => {
       assert.strictEqual((await gate.decide(token, host, gatewayPort)).allowed, false, `${host}:${gatewayPort}`)
       assert.strictEqual((await gate.decide(token, host, 80)).allowed, false, `${host}:80`)
     }
-    for (const host of ['::ffff:c0a8:101', '::ffff:a00:1']) assert.match((await gate.decide(token, host, 80)).reason, /rede local/, host)
+    for (const host of ['::ffff:c0a8:101', '::ffff:a00:1']) assert.match((await gate.decide(token, host, 80)).reason, /local network/, host)
     assert.match(await connectThrough(port, `[::ffff:7f00:1]:${gatewayPort}`, token), /^HTTP\/1\.1 403/)
     // loopback por IP literal em outra grafia só com a regra exata, como o `localhost`
     const exact = gate.register(() => ({ allowed: true, reason: 'o mongo', pattern: 'localhost:27017' }))
@@ -114,7 +114,7 @@ describe('Network.Gate', () => {
   it('⛔ a porta do gateway vale também para o IP privado resolvido (a LAN da própria máquina)', async () => {
     const gatewayPort = Number(process.env.PORT) || 3000
     const token = gate.register(() => ({ allowed: true, reason: 'x', pattern: `10.0.0.5:${gatewayPort}` }))
-    assert.match((await gate.decide(token, '10.0.0.5', gatewayPort)).reason, /do próprio gateway/)
+    assert.match((await gate.decide(token, '10.0.0.5', gatewayPort)).reason, /the gateway itself/)
     gate.release(token)
   })
 
@@ -129,7 +129,7 @@ describe('Network.Gate', () => {
     assert.strictEqual((await gate.decide(wildcard, 'localhost', 27017)).allowed, false, 'curinga não abre o loopback')
     const gatewayPort = Number(process.env.PORT) || 3000
     const own = gate.register(() => ({ allowed: true, reason: 'x', pattern: `localhost:${gatewayPort}` }))
-    assert.match((await gate.decide(own, 'localhost', gatewayPort)).reason, /do próprio gateway/)
+    assert.match((await gate.decide(own, 'localhost', gatewayPort)).reason, /the gateway itself/)
     for (const token of [exact, wildcard, own]) gate.release(token)
   })
 
@@ -151,7 +151,7 @@ describe('Network.Gate', () => {
       }
       assert.strictEqual((await gate.decide(wildcard, 'localhost', gatewayPort)).allowed, false, 'curinga não abre')
       assert.strictEqual((await gate.decide(none, 'localhost', gatewayPort)).allowed, false, 'sem regra, não')
-      assert.match((await gate.decide(own, 'localhost', port)).reason, /sempre negado/, 'a porta do portão segue negada ligado')
+      assert.match((await gate.decide(own, 'localhost', port)).reason, /always denied/, 'a porta do portão segue negada ligado')
       assert.strictEqual((await gate.decide(own, '169.254.169.254', 80)).allowed, false, 'metadados seguem negados')
       // ao vivo: desliga e vale no próximo pedido
       setGatewayReach(() => false)

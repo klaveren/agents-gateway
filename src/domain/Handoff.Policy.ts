@@ -39,13 +39,13 @@ export type THandoffKind = 'switch' | 'resume' | 'quota' | 'compact'
 
 const HANDOFF_INTRO: Record<THandoffKind, string> = {
   switch:
-    '[Contexto do sistema: esta conversa começou com outro modelo e continua com você. Abaixo, a transcrição dos turnos anteriores — use-a para manter a continuidade, sem respondê-la de novo. A mensagem nova da pessoa vem depois da transcrição.]',
+    "[System context: this conversation started with another model and continues with you. Below is the transcript of earlier turns: use it for continuity; do not answer it again. The person's new message follows the transcript.]",
   resume:
-    '[Contexto do sistema: esta conversa foi retomada depois de uma pausa — o que você lembrava dela se perdeu. Abaixo, a transcrição dos turnos anteriores — use-a para continuar de onde parou, sem respondê-la de novo. A mensagem nova da pessoa vem depois da transcrição.]',
+    "[System context: this conversation was resumed after a pause; what you remembered of it is lost. Below is the transcript of earlier turns: use it to continue where you left off; do not answer it again. The person's new message follows the transcript.]",
   quota:
-    '[Contexto do sistema: a cota do modelo anterior acabou no meio do turno, e você o continua. Abaixo, a transcrição — o último turno é o que estava em andamento, com o que já foi feito: não repita o que já rodou, continue de onde parou. A mensagem da pessoa vem depois da transcrição.]',
+    "[System context: the previous model ran out of quota mid-turn and you are continuing it. Below is the transcript; the last turn is the one in progress, with what was already done: do not repeat what already ran, continue where it stopped. The person's message follows the transcript.]",
   compact:
-    '[Contexto do sistema: esta conversa ficou longa e o contexto foi compactado — o que você lembrava dela se perdeu. Abaixo, a transcrição dos turnos mais recentes — use-a para continuar de onde parou, sem respondê-la de novo. A mensagem nova da pessoa vem depois da transcrição.]',
+    "[System context: this conversation grew long and the context was compacted; what you remembered of it is lost. Below is the transcript of the most recent turns: use it to continue where you left off; do not answer it again. The person's new message follows the transcript.]",
 }
 
 export function handoffText(turns: readonly ITranscriptTurn[], maxChars = HANDOFF_MAX_CHARS, kind: THandoffKind = 'switch'): string | undefined {
@@ -57,7 +57,7 @@ export function handoffText(turns: readonly ITranscriptTurn[], maxChars = HANDOF
   for (let index = blocks.length - 1; index >= 0; index--) {
     const block = blocks[index]
     if (size + block.length > maxChars) {
-      if (!kept.length) kept.unshift(`${block.slice(0, maxChars)}\n[…turno cortado]`)
+      if (!kept.length) kept.unshift(`${block.slice(0, maxChars)}\n[…turn truncated]`)
       break
     }
     kept.unshift(block)
@@ -65,14 +65,14 @@ export function handoffText(turns: readonly ITranscriptTurn[], maxChars = HANDOF
   }
 
   const omitted = blocks.length - kept.length
-  return [HANDOFF_INTRO[kind], ...(omitted ? [`[${omitted} turno(s) mais antigo(s) omitido(s).]`] : []), ...kept, '[Fim da transcrição. Mensagem nova:]'].join('\n\n')
+  return [HANDOFF_INTRO[kind], ...(omitted ? [`[${omitted} older turn(s) omitted.]`] : []), ...kept, '[End of transcript. New message:]'].join('\n\n')
 }
 
 function turnBlock(turn: ITranscriptTurn, number: number): string {
-  const lines = [`### Turno ${number}${turn.by ? ` (${turn.by})` : ''}`, `Pessoa: ${turn.request.trim() || '(sem texto)'}`]
-  if (turn.files?.length) lines.push(`Arquivos anexados: ${turn.files.join(', ')}`)
-  if (turn.tools?.length) lines.push(`Ferramentas usadas: ${[...new Set(turn.tools)].join(', ')}`)
-  for (const text of turn.interjections ?? []) lines.push(`Pessoa (durante o turno): ${text.trim()}`)
-  lines.push(`Assistente: ${turn.text.trim() || '(sem texto)'}`)
+  const lines = [`### Turn ${number}${turn.by ? ` (${turn.by})` : ''}`, `Person: ${turn.request.trim() || '(no text)'}`]
+  if (turn.files?.length) lines.push(`Attached files: ${turn.files.join(', ')}`)
+  if (turn.tools?.length) lines.push(`Tools used: ${[...new Set(turn.tools)].join(', ')}`)
+  for (const text of turn.interjections ?? []) lines.push(`Person (during the turn): ${text.trim()}`)
+  lines.push(`Assistant: ${turn.text.trim() || '(no text)'}`)
   return lines.join('\n')
 }

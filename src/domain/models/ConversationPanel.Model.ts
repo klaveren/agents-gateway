@@ -1,3 +1,4 @@
+import { gatewayNotice } from '@domain/Gateway.Notice'
 import { applyPlanOp, freshPlanFeedback, IPlan, isPlanOp, normalizePlans, PLAN_STATUS_LABEL, PLAN_TOOL, planMarkdown, planStatusOf, TPlanOp } from './ConversationPlan.Model'
 
 /**
@@ -261,7 +262,7 @@ function finish(panel: IConversationPanel, changed: string, context: { by: strin
 const TURN_NOTE_CAP = 15
 
 const itemLine = (item: IPanelItem) =>
-  `- ${item.id} ${item.title}${item.plan ? ` [${item.plan.id}·${item.plan.step}]` : ''}${item.delegatedTo ? ` (com ${item.delegatedTo.agentId}${item.delegatedTo.sessionId ? `, ${item.delegatedTo.sessionId}` : ''})` : ''}${item.note ? ` — ${item.note}` : ''}`
+  `- ${item.id} ${item.title}${item.plan ? ` [${item.plan.id}·${item.plan.step}]` : ''}${item.delegatedTo ? ` (with ${item.delegatedTo.agentId}${item.delegatedTo.sessionId ? `, ${item.delegatedTo.sessionId}` : ''})` : ''}${item.note ? ` — ${item.note}` : ''}`
 
 /**
  * O que o agente vê no começo de cada turno: a rota (objetivo, planos abertos, em andamento, bloqueado, fila, perguntas
@@ -270,47 +271,49 @@ const itemLine = (item: IPanelItem) =>
  */
 export function panelTurnNote(panel: IConversationPanel | undefined, skippedLastTurn = false): string {
   const reminder = skippedLastTurn
-    ? `[gateway] A mensagem anterior da pessoa não entrou no board da conversa: registre cada pedido dela como um item (${BOARD_TOOL} add, um por pedido) ou o que mudou (update).`
+    ? gatewayNotice(
+        `the person's previous message was not recorded on the conversation board. Record each request as an item (${BOARD_TOOL} add, one per request) or what changed (update).`,
+      )
     : ''
   const plans = panel?.plans ?? []
   if (!panel || (!panel.goal && !panel.items.length && !panel.questions.length && !plans.length)) return reminder
   const fresh = freshAnswers(panel)
   const status = statusOf(panel)
   const open = (wanted: TPanelItemStatus) => panel.items.filter((item) => item.status === wanted)
-  const lines = ['<board da conversa>']
-  if (panel.goal) lines.push(`Objetivo: ${panel.goal}`)
+  const lines = ['<conversation board>']
+  if (panel.goal) lines.push(`Goal: ${panel.goal}`)
   const live = plans.filter((plan) => !['done', 'dropped'].includes(planStatusOf(plan, status)))
-  if (live.length) lines.push('Planos:', ...live.map((plan) => `- ${plan.id} ${plan.title} (${PLAN_STATUS_LABEL[planStatusOf(plan, status)]})`))
+  if (live.length) lines.push('Plans:', ...live.map((plan) => `- ${plan.id} ${plan.title} (${PLAN_STATUS_LABEL[planStatusOf(plan, status)]})`))
   for (const plan of freshPlanFeedback(plans))
     lines.push(
       plan.feedback!.kind === 'approved'
-        ? `A pessoa APROVOU o plano ${plan.id}: os passos estão no board (${plan.steps.map((step) => step.item).join(', ')}). Execute-os.${plan.feedback!.text ? ` Ela disse: ${plan.feedback!.text}` : ''}`
-        : `A pessoa pediu AJUSTES no plano ${plan.id}: ${plan.feedback!.text}. Ajuste (${PLAN_TOOL} update) e envie de novo (submit).`,
+        ? `The person APPROVED plan ${plan.id}: its steps are on the board (${plan.steps.map((step) => step.item).join(', ')}). Execute them.${plan.feedback!.text ? ` They said: ${plan.feedback!.text}` : ''}`
+        : `The person requested CHANGES to plan ${plan.id}: ${plan.feedback!.text}. Adjust it (${PLAN_TOOL} update) and resubmit (submit).`,
     )
   for (const [wanted, label] of [
-    ['doing', 'Em andamento'],
-    ['blocked', 'Bloqueado'],
-    ['queued', 'Na fila'],
+    ['doing', 'In progress'],
+    ['blocked', 'Blocked'],
+    ['queued', 'Queued'],
   ] as const) {
     const items = open(wanted)
     if (!items.length) continue
     lines.push(`${label}:`, ...items.slice(0, TURN_NOTE_CAP).map(itemLine))
     if (items.length > TURN_NOTE_CAP) lines.push(`+${items.length - TURN_NOTE_CAP}: ${BOARD_TOOL} read status=${wanted} limit=${TURN_NOTE_CAP} page=2`)
   }
-  if (fresh.length) lines.push('A pessoa respondeu no board (considere agora):', ...fresh.map((question) => `- ${question.id} ${question.text} → ${question.answer}`))
+  if (fresh.length) lines.push('The person answered on the board (take into account now):', ...fresh.map((question) => `- ${question.id} ${question.text} → ${question.answer}`))
   const asked = panel.questions.filter((question) => !question.answer)
   if (asked.length)
     lines.push(
-      `Perguntas para a pessoa (a que o chat ou o trabalho já respondeu: feche com ${BOARD_TOOL} answer):`,
+      `Questions for the person (close any the chat or the work already answered with ${BOARD_TOOL} answer):`,
       ...asked.slice(0, TURN_NOTE_CAP).map((question) => `- ${question.id} ${question.text}`),
     )
   if (asked.length > TURN_NOTE_CAP) lines.push(`+${asked.length - TURN_NOTE_CAP}: ${BOARD_TOOL} read section=questions limit=${TURN_NOTE_CAP} page=2`)
   const done = open('done').length
-  if (done) lines.push(`(${done} entregue${done > 1 ? 's' : ''}; decisões e histórico: ${BOARD_TOOL} read; planos: ${PLAN_TOOL} read)`)
+  if (done) lines.push(`(${done} delivered; decisions and history: ${BOARD_TOOL} read; plans: ${PLAN_TOOL} read)`)
   lines.push(
-    `Pedido novo na mensagem abaixo: um item por pedido (add) — o que vira plano ou passo de plano (${PLAN_TOOL}) não ganha item: o passo já é o item. Etapas do item em andamento: update_todos.`,
+    `New request in the message below: one item per request (add). Anything that becomes a plan or plan step (${PLAN_TOOL}) gets no item: the step is the item. Sub-steps of an in-progress item: update_todos.`,
   )
-  lines.push('</board da conversa>')
+  lines.push('</conversation board>')
   return [reminder, lines.join('\n')].filter(Boolean).join('\n\n')
 }
 
@@ -341,14 +344,14 @@ export function markAnswersDelivered(panel: IConversationPanel, ids: readonly st
 
 /** O board inteiro em Markdown: a exportação e o que vai junto na compactação. Sem `plans: false`, com os planos. */
 export function panelMarkdown(panel: IConversationPanel, options: { plans?: boolean } = {}): string {
-  const lines = ['# Board da conversa']
-  if (panel.goal) lines.push('', `**Objetivo:** ${panel.goal}`)
+  const lines = ['# Conversation board']
+  if (panel.goal) lines.push('', `**Goal:** ${panel.goal}`)
   for (const [wanted, label] of [
-    ['doing', 'Em andamento'],
-    ['blocked', 'Bloqueado'],
-    ['queued', 'Na fila'],
-    ['done', 'Entregue'],
-    ['dropped', 'Descartado'],
+    ['doing', 'In progress'],
+    ['blocked', 'Blocked'],
+    ['queued', 'Queued'],
+    ['done', 'Done'],
+    ['dropped', 'Dropped'],
   ] as const) {
     const items = panel.items.filter((item) => item.status === wanted)
     if (!items.length) continue
@@ -359,9 +362,9 @@ export function panelMarkdown(panel: IConversationPanel, options: { plans?: bool
       for (const link of item.links ?? []) lines.push(`  - ${link.href ? `[${link.label}](${link.href})` : link.label}`)
     }
   }
-  if (panel.decisions.length) lines.push('', '## Decisões', ...panel.decisions.map((decision) => `- ${decision.id} ${decision.text}${decision.why ? ` — ${decision.why}` : ''}`))
+  if (panel.decisions.length) lines.push('', '## Decisions', ...panel.decisions.map((decision) => `- ${decision.id} ${decision.text}${decision.why ? ` — ${decision.why}` : ''}`))
   if (panel.questions.length)
-    lines.push('', '## Perguntas', ...panel.questions.map((question) => `- ${question.id} ${question.text}${question.answer ? ` → ${question.answer}` : ' (em aberto)'}`))
+    lines.push('', '## Questions', ...panel.questions.map((question) => `- ${question.id} ${question.text}${question.answer ? ` → ${question.answer}` : ' (open)'}`))
   if (options.plans !== false && panel.plans?.length) lines.push('', plansMarkdown(panel))
   return lines.join('\n')
 }
@@ -370,9 +373,9 @@ export function panelMarkdown(panel: IConversationPanel, options: { plans?: bool
 export function plansMarkdown(panel: IConversationPanel, id?: string): string {
   const plans = (panel.plans ?? []).filter((plan) => !id || plan.id === id)
   if (id && !plans.length) throw new Error(`plan not found: ${id}`)
-  if (!plans.length) return 'Nenhum plano nesta conversa ainda.'
+  if (!plans.length) return 'No plans in this conversation yet.'
   const status = statusOf(panel)
-  return [id ? '' : '# Planos', ...plans.map((plan) => planMarkdown(plan, status, id ? 1 : 2))].filter(Boolean).join('\n\n')
+  return [id ? '' : '# Plans', ...plans.map((plan) => planMarkdown(plan, status, id ? 1 : 2))].filter(Boolean).join('\n\n')
 }
 
 /** Lê um board gravado (JSON), tolerante: o que não serve cai. */

@@ -131,8 +131,8 @@ describe('AgentProvider — grupo de modelos: troca quando o modelo falha', () =
     )
     // O provider novo começa do zero (sem o estado nativo do anterior), com a transcrição do que já rodou.
     assert.strictEqual(seen[1].native, undefined)
-    assert.match(seen[1].text, /cota do modelo anterior acabou/)
-    assert.match(seen[1].text, /Assistente: parte de claude/)
+    assert.match(seen[1].text, /previous model ran out of quota/)
+    assert.match(seen[1].text, /Assistant: parte de claude/)
     assert.match(seen[1].text, /rode os testes$/)
 
     const after = provider.describe(session.id)

@@ -109,21 +109,21 @@ export const SYSTEM_RULES: readonly ISystemRule[] = [
       category,
       pattern: secret.pattern,
       decision: 'deny' as const,
-      note: 'segredo',
+      note: 'secret',
       ...(secret.except ? { except: secret.except } : {}),
       ...(secret.envFile && category === 'read' ? { opensWith: 'envFiles' as const } : {}),
     })),
   ),
   ...['rm -rf /', 'rm -rf /*', 'rm -fr /', 'mkfs*', 'mkfs* *', 'shutdown *', 'reboot *', 'halt *', 'poweroff *', 'sudo *', 'doas *', 'chmod -R 777 /', 'dd * of=/dev/*'].map(
-    (pattern) => ({ category: 'terminal' as const, pattern, decision: 'deny' as const, note: 'pode derrubar o servidor' }),
+    (pattern) => ({ category: 'terminal' as const, pattern, decision: 'deny' as const, note: 'can take the server down' }),
   ),
   // `curl … | sh`: o shell lendo da entrada padrão (sem script) executa o que chegar pela rede.
-  ...['sh', 'bash', 'zsh', 'dash'].map((pattern) => ({ category: 'terminal' as const, pattern, decision: 'deny' as const, note: 'shell lendo da entrada' })),
+  ...['sh', 'bash', 'zsh', 'dash'].map((pattern) => ({ category: 'terminal' as const, pattern, decision: 'deny' as const, note: 'shell reading from stdin' })),
 ]
 
 /** 🔐 Arquivo de segredo (`.env`, `.credentials/`, chaves): o que o editor da tela não mostra nem grava. Caminho relativo à pasta. */
 export function isSecretPath(path: string): boolean {
-  return SYSTEM_RULES.some((rule) => rule.category === 'read' && rule.note === 'segredo' && matches(rule, { category: 'read', value: path }))
+  return SYSTEM_RULES.some((rule) => rule.category === 'read' && rule.note === 'secret' && matches(rule, { category: 'read', value: path }))
 }
 
 /** A trava do sistema que o projeto abriu (ver `ISystemRule.opensWith`). */
@@ -144,13 +144,12 @@ export function decide(subject: IPermissionSubject, layers: IPermissionLayers, s
   const floor = [...SYSTEM_RULES, ...system].find(
     (rule) => rule.decision === 'deny' && !opened(rule, layers) && matches(rule, subject) && !(ruled?.allowed && allows.some((allow) => citedBy(rule, allow))),
   )
-  if (floor) return { allowed: false, layer: 'system', rule: floor, reason: `negado pelo sistema (${floor.pattern}${floor.note ? ` — ${floor.note}` : ''})` }
+  if (floor) return { allowed: false, layer: 'system', rule: floor, reason: `denied by the system (${floor.pattern}${floor.note ? ` — ${floor.note}` : ''})` }
   if (ruled) return ruled
-  if (layers.machine && MACHINE_OPEN.includes(subject.category))
-    return { allowed: true, layer: 'default', reason: `permitido: agente de máquina, sem regra de ${CATEGORY_LABEL[subject.category]} que negue` }
+  if (layers.machine && MACHINE_OPEN.includes(subject.category)) return { allowed: true, layer: 'default', reason: `allowed: machine agent, no ${subject.category} rule denies it` }
   if (OPEN_BY_DEFAULT.includes(subject.category) || (subject.category === 'delegate' && gatewayEdition() === 'lite'))
-    return { allowed: true, layer: 'default', reason: `permitido: sem regra, ${CATEGORY_LABEL[subject.category]} do projeto vale para os agentes dele` }
-  return { allowed: false, layer: 'default', reason: `negado: nenhuma regra de ${CATEGORY_LABEL[subject.category]} permite "${subject.value}"` }
+    return { allowed: true, layer: 'default', reason: `allowed: no rule; ${subject.category} is open to the project's agents by default` }
+  return { allowed: false, layer: 'default', reason: `denied: no ${subject.category} rule allows "${subject.value}"` }
 }
 
 /**
@@ -184,8 +183,8 @@ function layered(subject: IPermissionSubject, layers: IPermissionLayers): IPermi
         from = 'project'
       }
     }
-    const where = from === 'agent' ? 'do agente' : 'do projeto'
-    return { allowed: rule.decision === 'allow', layer: from, rule, reason: `${rule.decision === 'allow' ? 'permitido' : 'negado'} pela regra ${where} "${rule.pattern}"` }
+    const where = from === 'agent' ? 'agent' : 'project'
+    return { allowed: rule.decision === 'allow', layer: from, rule, reason: `${rule.decision === 'allow' ? 'allowed' : 'denied'} by the ${where} rule "${rule.pattern}"` }
   }
   return undefined
 }

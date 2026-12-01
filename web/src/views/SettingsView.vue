@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import SaveFooter from '@/components/SaveFooter.vue'
   import GatewayReachSetting from '@/components/GatewayReachSetting.vue'
+  import ReplyLanguageSetting from '@/components/ReplyLanguageSetting.vue'
   import MachineAgentsSetting from '@/components/MachineAgentsSetting.vue'
   import PushSetting from '@/components/PushSetting.vue'
   import SettingsTabs, { type TSettingsTab } from '@/components/SettingsTabs.vue'
@@ -303,6 +304,8 @@
             </label>
           </div>
         </section>
+
+        <ReplyLanguageSetting v-show="tab === 'general'" />
 
         <!-- A lite não tem o classificador nem o construtor. -->
         <template v-if="!lite">

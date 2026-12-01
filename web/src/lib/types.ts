@@ -416,6 +416,8 @@ export interface ISettings {
   machineAgents?: boolean
   /** 🔌 "Agentes alcançam a API deste gateway": a porta HTTP do gateway deixa de ser negada sempre (só com a regra exata). Ausente = não. */
   agentsReachGatewayApi?: boolean
+  /** 🌐 O idioma de resposta padrão do sistema (código; ausente = `pt-BR`). */
+  replyLanguage?: string
   /** Os provedores sem cota agora, e quando voltam (só leitura). */
   benched?: Array<{ provider: string; until: string }>
   updatedAt?: string
@@ -455,6 +457,8 @@ export interface IUser {
   name: string
   role: TUserRole
   disabled: boolean
+  /** O idioma de resposta escolhido pela conta (ausente = o padrão do sistema). */
+  language?: string
   createdAt: string
   updatedAt: string
   updatedBy?: string

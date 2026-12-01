@@ -121,7 +121,7 @@ describe('PersonMessagesService', () => {
     await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'owner', title: 'Apagar a tabela', body: 'Apague a tabela X.' })
     await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'owner', title: 'Trocar o token', body: 'Gere um token.', level: 'attention' })
     const reply = service.reply('u_caio', 'gw_alfa', 'Conseguiu?', 'Caio')
-    assert.match(reply.input, /à sua mensagem "Apagar a tabela"/)
+    assert.match(reply.input, /to your message "Apagar a tabela"/)
     assert.doesNotMatch(reply.input, /Trocar o token/)
   })
 
@@ -131,7 +131,7 @@ describe('PersonMessagesService', () => {
     const reply = service.reply('u_ana', 'gw_alfa', 'Pode, sim', 'Ana')
     const sent = service.thread('u_ana', 'gw_alfa')[0]
     assert.deepStrictEqual(reply, {
-      input: `[Resposta de Ana pela caixa de Mensagens à sua mensagem "Preciso de um OK" (${sent.id})]\n\nPode, sim`,
+      input: `[Reply from Ana via the Messages inbox to your message "Preciso de um OK" (${sent.id})]\n\nPode, sim`,
       agentId: 'zeus',
       conversationId: 'gw_alfa',
     })
@@ -208,7 +208,7 @@ describe('Mensagens: um pedido por vez', () => {
     const reply = service.reply('u_ana', 'gw_alfa', 'Pode', 'Ana', first.id)
     assert.strictEqual(
       reply.input,
-      `[Resposta de Ana pela caixa de Mensagens a "Subir?" (pedido ${first.id})]\nResponda a ESTE pedido com notify usando replyTo: "${first.id}".\n\nPode\n\n[Quando terminar o que esta resposta pede, marque o pedido ${first.id} como resolvido com notify resolve.]`,
+      `[Reply from Ana via the Messages inbox to "Subir?" (request ${first.id})]\nReply to THIS request with notify using replyTo: "${first.id}".\n\nPode\n\n[When you finish what this reply asks, mark request ${first.id} as resolved with notify resolve.]`,
     )
     assert.strictEqual(reply.requestId, first.id)
     const mine = service.thread('u_ana', 'gw_alfa')
@@ -230,7 +230,7 @@ describe('Mensagens: um pedido por vez', () => {
     const { service } = build()
     await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'owner', body: 'x'.repeat(100), level: 'urgent' })
     const [asked] = service.thread('u_caio', 'gw_alfa')
-    assert.ok(service.reply('u_caio', 'gw_alfa', 'ok', 'Caio', asked.id).input.includes(`"${'x'.repeat(60)}" (pedido`))
+    assert.ok(service.reply('u_caio', 'gw_alfa', 'ok', 'Caio', asked.id).input.includes(`"${'x'.repeat(60)}" (request`))
     await request(service, 'Outro')
     service.reply('u_ana', 'gw_alfa', 'solta', 'Ana')
     assert.strictEqual(service.thread('u_ana', 'gw_alfa')[0].status, 'pending')
@@ -384,7 +384,7 @@ describe('Mensagens: cada resposta volta ao pedido certo', () => {
     await request(service, 'Manda o log?')
     const [first] = service.thread('u_ana', 'gw_alfa')
     const reply = service.reply('u_ana', first.id, '', 'Ana', undefined, [{ name: 'log.txt', mimeType: 'text/plain', size: 12 }])
-    assert.match(reply.input, /\(anexos: log\.txt\)/)
+    assert.match(reply.input, /\(attachments: log\.txt\)/)
     const mine = service.thread('u_ana', first.id).at(-1)
     assert.deepStrictEqual([mine?.from, mine?.files], ['person', [{ name: 'log.txt', mimeType: 'text/plain', size: 12 }]])
     assert.deepStrictEqual(service.thread('u_bia', service.thread('u_bia', 'gw_alfa')[0].id).at(-1)?.files?.[0].name, 'log.txt')
@@ -449,7 +449,7 @@ describe('Mensagens: resolver pelo agente e responder e resolver', () => {
     await request(service, 'Subir?')
     const asked = item(service, 'u_ana')
     const reply = service.reply('u_ana', 'gw_alfa', 'Pode', 'Ana', asked.id)
-    assert.ok(reply.input.endsWith(`[Quando terminar o que esta resposta pede, marque o pedido ${asked.id} como resolvido com notify resolve.]`))
+    assert.ok(reply.input.endsWith(`[When you finish what this reply asks, mark request ${asked.id} as resolved with notify resolve.]`))
     // Pedido que ela já deu por resolvido: sem a linha (nada a marcar).
     const closed = service.reply('u_ana', 'gw_alfa', 'Pode, resolvido', 'Ana', asked.id, undefined, true)
     assert.strictEqual(closed.input.includes('marque o pedido'), false)

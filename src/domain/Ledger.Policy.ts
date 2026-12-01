@@ -123,18 +123,18 @@ export function ledgerWarnings(input: ILedgerHealthInput): ILedgerWarning[] {
   for (const context of input.contexts) {
     const trigger = context.trigger.trim()
     if (trigger.length < LEDGER_LIMITS.triggerMin)
-      warnings.push({ code: 'trigger-missing', topic: context.topic, message: `${context.topic}: sem gatilho de verdade — o contexto é inalcançável` })
+      warnings.push({ code: 'trigger-missing', topic: context.topic, message: `${context.topic}: no real trigger — the context is unreachable` })
     else if (trigger.split(/\s+/).length < 4)
-      warnings.push({ code: 'trigger-weak', topic: context.topic, message: `${context.topic}: gatilho fraco (menos de 4 palavras) — diga a situação que dispara` })
+      warnings.push({ code: 'trigger-weak', topic: context.topic, message: `${context.topic}: weak trigger (under 4 words) — state the situation that fires it` })
     const verb = stateVerbOf(trigger)
-    if (verb) warnings.push({ code: 'state-verb', topic: context.topic, message: `${context.topic}: o gatilho tem "${verb}" — estado de missão, não ledger` })
+    if (verb) warnings.push({ code: 'state-verb', topic: context.topic, message: `${context.topic}: the trigger has "${verb}" — mission state, not ledger` })
     if (!counts.get(context.topic) && !context.playbook.trim())
-      warnings.push({ code: 'empty-context', topic: context.topic, message: `${context.topic}: contexto vazio (sem linhas nem playbook)` })
+      warnings.push({ code: 'empty-context', topic: context.topic, message: `${context.topic}: empty context (no lines or playbook)` })
   }
   for (const line of input.lines) {
     const verb = stateVerbOf(`${line.trigger} ${line.learning}`)
     if (verb)
-      warnings.push({ code: 'state-verb', topic: line.topic, lineId: line.id, message: `${line.topic} #${line.id}: "${verb}" — estado de missão (onde parei), não como agir` })
+      warnings.push({ code: 'state-verb', topic: line.topic, lineId: line.id, message: `${line.topic} #${line.id}: "${verb}" — mission state (where I stopped), not how to act` })
   }
   // Por CONTEXTO (o ledger é LSA: cada contexto carrega sozinho), não o ledger inteiro.
   for (const [topic, count] of counts)
@@ -142,18 +142,18 @@ export function ledgerWarnings(input: ILedgerHealthInput): ILedgerWarning[] {
       warnings.push({
         code: 'too-many-lines',
         topic,
-        message: `${topic}: ${count} linhas (meta: < ${LEDGER_LIMITS.healthyLines}) — pode o "fiz", funda duplicatas, tire o defasado`,
+        message: `${topic}: ${count} lines (target: < ${LEDGER_LIMITS.healthyLines}) — prune the "did X" lines, merge duplicates, drop the stale`,
       })
   const topics = input.contexts.map((context) => context.topic).sort()
   for (let i = 0; i < topics.length; i++)
     for (let j = i + 1; j < topics.length; j++)
       if (similarTopics(topics[i], topics[j]))
-        warnings.push({ code: 'similar-topics', topic: topics[i], related: topics[j], message: `temas parecidos: ${topics[i]} e ${topics[j]} — mesmo tema? funda num só` })
+        warnings.push({ code: 'similar-topics', topic: topics[i], related: topics[j], message: `similar topics: ${topics[i]} and ${topics[j]} — same topic? merge into one` })
   return warnings
 }
 
 /** A regra de leitura e escrita (o READ-GATE da spec), igual no prompt e na descrição da ferramenta. */
-export const LEDGER_GATE = `Antes de diagnosticar, operar ou de tarefa recorrente: confira o índice; casou → \`${LEDGER_READ_TOOL}\` do tema. Aprendeu algo durável → \`${LEDGER_WRITE_TOOL}\` na hora.`
+export const LEDGER_GATE = `Before diagnosing, operating or starting a recurring task, check the index; on a match, call \`${LEDGER_READ_TOOL}\` for that topic. When you learn something durable, call \`${LEDGER_WRITE_TOOL}\` immediately.`
 
 /**
  * A seção do system prompt: SÓ o índice do agente (tema → gatilho, nunca o conteúdo) e a regra. `undefined` sem contexto.
@@ -162,7 +162,7 @@ export const LEDGER_GATE = `Antes de diagnosticar, operar ou de tarefa recorrent
  */
 export function ledgerPromptSection(contexts: ReadonlyArray<Pick<ILedgerContext, 'topic' | 'trigger' | 'updatedAt'>>): string | undefined {
   if (!contexts.length) return undefined
-  const head = ['## Ledger — o que você já aprendeu', LEDGER_GATE]
+  const head = ['## Ledger: what you have already learned', LEDGER_GATE]
   const recent = [...contexts].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
   const chosen: typeof recent = []
   let size = head.join('\n').length
@@ -174,7 +174,7 @@ export function ledgerPromptSection(contexts: ReadonlyArray<Pick<ILedgerContext,
   }
   const rest = contexts.length - chosen.length
   const lines = [...chosen].sort((a, b) => a.topic.localeCompare(b.topic)).map((context) => `- ${context.topic} — ${context.trigger}`)
-  return [...head, ...lines, ...(rest ? [`- …${rest} mais: \`${LEDGER_READ_TOOL}\` sem tema.`] : [])].join('\n')
+  return [...head, ...lines, ...(rest ? [`- …${rest} more: \`${LEDGER_READ_TOOL}\` with no topic.`] : [])].join('\n')
 }
 
 /** A linha como a spec a escreve: `[DATA] | TIPO | gatilho | aprendizado | ref`. */

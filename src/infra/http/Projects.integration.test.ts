@@ -494,7 +494,7 @@ describe('Projetos (integração)', () => {
     const elsewhere = (await call(ANA, 'GET', `/agents/${GOOGLE_TEST_AGENT.id}/commands?project=beta`)).body.result as Array<{ id: string }>
     assert.ok(!elsewhere.some((item) => item.id === 'spec:tom'))
     await call(ANA, 'POST', `/sessions/${id}/messages`, { message: '/spec:tom responda oi' })
-    assert.match(received.at(-1)!.text, /# Tom de voz \[spec\]\n\nSeja breve\.\n\n# Pedido\n\nresponda oi$/)
+    assert.match(received.at(-1)!.text, /# Tom de voz \[spec\]\n\nSeja breve\.\n\n# Request\n\nresponda oi$/)
   })
 
   it('⛔ o construtor: só o admin abre; a conversa nasce marcada (a marca do corpo não vale) e fica fora da caixa de entrada', async () => {
@@ -540,12 +540,12 @@ describe('Projetos (integração)', () => {
   it('⛔ o protocolo é do admin: o do core e o complemento por escopo; para o membro, 404', async () => {
     const core = await call(ADMIN, 'GET', '/protocols/skill?project=alfa')
     assert.strictEqual(core.status, 200)
-    assert.match(core.body.result.core.body, /Protocolo de construção de skill/)
+    assert.match(core.body.result.core.body, /Skill building protocol/)
     const saved = await call(ADMIN, 'PUT', '/protocols/skill/addendum', { projectId: 'alfa', body: 'O id começa com alfa-.' })
     assert.deepStrictEqual([saved.status, saved.body.result.addenda.project.body], [200, 'O id começa com alfa-.'])
     assert.strictEqual((await call(ADMIN, 'GET', '/protocols/agente')).status, 422)
     const adr = await call(ADMIN, 'GET', '/protocols/adr')
-    assert.match(adr.body.result.core.body, /Protocolo de construção de ADR/)
+    assert.match(adr.body.result.core.body, /ADR building protocol/)
     const rule = await call(ADMIN, 'PUT', '/protocols/rule/addendum', { projectId: 'alfa', body: 'Rule em português.' })
     assert.strictEqual(rule.body.result.addenda.project.body, 'Rule em português.')
     assert.strictEqual((await call(ANA, 'GET', '/protocols/skill')).status, 404)

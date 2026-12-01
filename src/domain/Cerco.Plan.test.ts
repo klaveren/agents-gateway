@@ -308,7 +308,7 @@ describe('repositório liberado dá a pasta de trabalho', () => {
 describe('aviso de gravação sem permissão', () => {
   it('pasta escondida e sem escrita + comando que grava: avisa; liberada ou sem gravar: nada', () => {
     const hiddenPlan = cercoPlan({}, base)
-    assert.match(hiddenWriteNote(hiddenPlan, '/w/p', 'git checkout -- README.md'), /some ao terminar/)
+    assert.match(hiddenWriteNote(hiddenPlan, '/w/p', 'git checkout -- README.md'), /vanishes when it ends/)
     assert.strictEqual(hiddenWriteNote(hiddenPlan, '/w/p', 'ls -la'), '')
     const open = cercoPlan({}, { ...base, repositories: ['/w/p'] })
     assert.strictEqual(hiddenWriteNote(open, '/w/p', 'touch a'), '')

@@ -36,7 +36,7 @@ describe('ledger_read / ledger_write', () => {
     const { ledger, write } = setup()
     const created = await write.execute(CREATE, turn('theo'))
     assert.strictEqual(created.status, 'success')
-    assert.ok(created.result.startsWith('Gravado: criar em build-oom.'))
+    assert.ok(created.result.startsWith('Saved: criar in build-oom.'))
     assert.deepStrictEqual(ledger.revisions('theo', 'build-oom')[0].by, { kind: 'agent', agentId: 'theo', conversationId: 'conv-theo' })
     assert.deepStrictEqual(ledger.index('ana').contexts, [])
   })
@@ -46,7 +46,7 @@ describe('ledger_read / ledger_write', () => {
     for (const claim of [{ agente: 'ana' }, { agentId: 'ana' }]) {
       const refused = await write.execute({ ...CREATE, ...claim }, turn('theo'))
       assert.strictEqual(refused.status, 'error')
-      assert.ok(refused.result.includes('só escreve no SEU ledger'))
+      assert.ok(refused.result.includes('can only write to YOUR ledger'))
     }
     assert.deepStrictEqual(ledger.index('ana').contexts, [])
     assert.deepStrictEqual(ledger.index('theo').contexts, [])
@@ -76,7 +76,7 @@ describe('ledger_read / ledger_write', () => {
     assert.strictEqual((await as({ tema: 'build-oom', acao: 'linha_apagar', linha: `#${id}` })).status, 'success')
     assert.deepStrictEqual(ledger.context('theo', 'build-oom').lines, [])
     const whole = await read.execute({ tema: 'build-oom' }, turn('theo'))
-    assert.ok(whole.result.includes('Gatilho: quando o build do front estourar memória'))
+    assert.ok(whole.result.includes('Trigger: quando o build do front estourar memória'))
     assert.ok(whole.result.includes('## Playbook\n## Heap'))
     assert.strictEqual((await as({ tema: 'build-oom', acao: 'excluir' })).status, 'success')
     assert.deepStrictEqual(
@@ -114,18 +114,18 @@ describe('ledger_read / ledger_write', () => {
       ],
     })
     assert.strictEqual(broken.status, 'error')
-    assert.match(broken.result, /1 linha\(s\) gravada\(s\) em build-oom; parou na 2ª/)
+    assert.match(broken.result, /1 line\(s\) saved in build-oom; stopped at #2/)
     // Um item que não é objeto é recusado como linha inválida, sem exceção solta.
     const empty = await as({ tema: 'build-oom', acao: 'linha_nova', linhas: [null, 'texto'] })
     assert.strictEqual(empty.status, 'error')
-    assert.match(empty.result, /^Não gravado: /)
+    assert.match(empty.result, /^Not saved: /)
   })
 
   it('a validação volta com os nomes dos argumentos', async () => {
     const { write } = setup()
     const short = await write.execute({ tema: 'x-y', acao: 'criar', gatilho: 'curto' }, turn('theo'))
     assert.strictEqual(short.status, 'error')
-    assert.ok(short.result.startsWith('Não gravado: gatilho: too short'))
+    assert.ok(short.result.startsWith('Not saved: gatilho: too short'))
     await write.execute(CREATE, turn('theo'))
     const line = await write.execute({ tema: 'build-oom', acao: 'linha_nova', tipo: 'OUTRO', situacao: 'a\nb', aprendizado: '' }, turn('theo'))
     assert.ok(line.result.includes('tipo: one of APRENDIZADO, POSTURA, DIFICULDADE'))
@@ -137,14 +137,14 @@ describe('ledger_read / ledger_write', () => {
   it('ledger_read sem argumento: o índice com os avisos de saúde; com busca: as linhas que casam', async () => {
     const { read, write } = setup()
     const empty = await read.execute({}, turn('theo'))
-    assert.ok(empty.result.includes('vazio'))
+    assert.ok(empty.result.includes('empty'))
     await write.execute({ tema: 'deploy', acao: 'criar', gatilho: 'RETOMAR o deploy de produção amanhã' }, turn('theo'))
     await write.execute(CREATE, turn('theo'))
     await write.execute({ tema: 'build-oom', acao: 'linha_nova', tipo: 'regra', situacao: 'compilação no CI', aprendizado: 'subir o heap' }, turn('theo'))
     const index = await read.execute({}, turn('theo'))
-    assert.ok(index.result.includes('- build-oom — quando o build estourar memória no CI (1 linha'))
-    assert.ok(index.result.includes('Saúde:'))
-    assert.ok(index.result.includes('⚠️ deploy: o gatilho tem "retomar"'))
+    assert.ok(index.result.includes('- build-oom — quando o build estourar memória no CI (1 line'))
+    assert.ok(index.result.includes('Health:'))
+    assert.ok(index.result.includes('⚠️ deploy: the trigger has "retomar"'))
     const found = await read.execute({ busca: 'compilacao' }, turn('theo'))
     assert.ok(found.result.includes('- build-oom #'))
     assert.ok(found.result.includes('APRENDIZADO/REGRA | compilação no CI | subir o heap'))
@@ -158,9 +158,9 @@ describe('ledger_read / ledger_write', () => {
 
     const global = await read.execute({ agente: 'theo' }, turn('ana', { conversationProjectId: 'xpto' }))
     assert.strictEqual(global.status, 'success')
-    assert.ok(global.result.startsWith('Ledger de theo (somente leitura)'))
+    assert.ok(global.result.startsWith('Ledger of theo (read-only)'))
     const one = await read.execute({ agente: 'theo', tema: 'build-oom' }, turn('ana'))
-    assert.ok(one.result.includes('(ledger de theo, somente leitura)'))
+    assert.ok(one.result.includes('(ledger of theo, read-only)'))
 
     // Projeto: só na conversa do projeto dele.
     assert.strictEqual((await read.execute({ agente: 'ana' }, turn('theo'))).status, 'error')
