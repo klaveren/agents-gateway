@@ -11,6 +11,8 @@ describe('Ambient.Policy', () => {
     assert.match(section, /\*\*One item per request\.\*\*/)
     assert.match(section, /Never a generic item/)
     assert.match(section, /An item's steps go in `update_todos`/)
+    assert.match(section, /\*\*Item cycle:\*\*.*`doing`.*`done`.*`blocked`/)
+    assert.match(section, /\*\*Plan:\*\*.*`submit`.*`approve`.*`add_steps`.*`close`/)
   })
 
   it('sem projeto nem diretório: o agente e a pasta vazia da conversa', () => {

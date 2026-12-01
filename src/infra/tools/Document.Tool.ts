@@ -17,20 +17,20 @@ export function renderDocumentTool(deliveries: IFileDeliveries, templateOf: (pro
     origin: 'local',
     name: RENDER_DOCUMENT_TOOL,
     description:
-      'Creates a document file and hands it to the person in the chat (a download button), with the project template (header, footer, color). ' +
-      'pdf and docx: write the content in Markdown (headings, lists, tables, bold, links, code). xlsx: sheets with rows (first row is the header; numbers stay numbers; a string starting with "=" is a formula). ' +
-      'pptx: slides with title, text, bullets, table and speaker notes (title + subtitle make a cover slide). Use it instead of writing the file yourself.',
+      'Creates a document file for the person in the chat (download button), with the project template (header, footer, color). ' +
+      'pdf/docx: Markdown content (headings, lists, tables, bold, links, code). xlsx: sheets of rows (first row = header; numbers stay numbers; a string starting with "=" is a formula). ' +
+      'pptx: slides with title, text, bullets, table, notes (title + subtitle = cover slide). Use it instead of writing the file yourself.',
     inputSchema: {
       type: 'object',
       properties: {
-        format: { type: 'string', enum: [...DOCUMENT_FORMATS], description: 'The file type' },
-        name: { type: 'string', description: 'The file name, without extension' },
-        title: { type: 'string', description: 'The document title (pdf/docx heading; pptx cover)' },
+        format: { type: 'string', enum: [...DOCUMENT_FORMATS], description: 'File type' },
+        name: { type: 'string', description: 'File name, no extension' },
+        title: { type: 'string', description: 'Title (pdf/docx heading; pptx cover)' },
         subtitle: { type: 'string', description: 'Below the title' },
-        markdown: { type: 'string', description: 'pdf and docx: the content, in Markdown' },
+        markdown: { type: 'string', description: 'pdf/docx: content in Markdown' },
         sheets: {
           type: 'array',
-          description: 'xlsx: the sheets',
+          description: 'xlsx: sheets',
           items: {
             type: 'object',
             properties: {
@@ -43,7 +43,7 @@ export function renderDocumentTool(deliveries: IFileDeliveries, templateOf: (pro
         },
         slides: {
           type: 'array',
-          description: 'pptx: the slides, in order',
+          description: 'pptx: slides, in order',
           items: {
             type: 'object',
             properties: {

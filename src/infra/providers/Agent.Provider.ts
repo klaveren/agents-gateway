@@ -883,10 +883,8 @@ export class AgentProvider implements IAgentProvider {
       ...(this.guidance?.hasResources?.(agent.id) ? [USE_RESOURCE_TOOL, SEARCH_RESOURCES_TOOL] : []),
       // O ledger: todo agente lê e escreve o PRÓPRIO (o dono é o agente do turno, ver `Ledger.Tools`).
       ...(this.guidance?.hasLedger?.() ? LEDGER_TOOLS : []),
-      // O board e os planos da conversa: todo agente mantém os da conversa em que está. O alias obsoleto só para o agente
-      // cujo prompt ainda o cita (ver `Tool.Deprecations`): ele chama, e a resposta avisa.
+      // O board e os planos da conversa: todo agente mantém os da conversa em que está.
       ...(this.panels ? [BOARD_TOOL, PLAN_TOOL] : []),
-      ...(this.panels && deprecatedCitedIn(agent.systemPrompt).some((tool) => tool.name === LEGACY_BOARD_TOOL) ? [LEGACY_BOARD_TOOL] : []),
       // A entrega de arquivo: guarda no mesmo banco do painel.
       ...(this.panels ? [DELIVER_FILE_TOOL] : []),
       // ⚖️ Desligada no cadastro (`off:<ferramenta>`, ver `Auto.Tools`): não vem.

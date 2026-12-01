@@ -4925,7 +4925,7 @@ export const OPENAPI_DOCUMENT = {
     '/conversations/{id}/panel': {
       get: {
         summary:
-          'The BOARD of a conversation: the goal, items (queued, doing, blocked, done, dropped — with notes, links, the agent doing it and the plan step it runs), decisions, questions, the PLANS (draft, review, changes, approved, doing, done, dropped — body in Markdown and steps) and the timeline. The agent keeps it with the `board` and `plan` tools (`conversation_panel` is a deprecated alias of `board`). `?format=md` returns Markdown. Who can see the conversation',
+          'The BOARD of a conversation: the goal, items (queued, doing, blocked, done, dropped — with notes, links, the agent doing it and the plan step it runs), decisions, questions, the PLANS (draft, review, changes, approved, doing, done, dropped — body in Markdown and steps) and the timeline. The agent keeps it with the `board` and `plan` tools. `?format=md` returns Markdown. Who can see the conversation',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
           { name: 'format', in: 'query', schema: { type: 'string', enum: ['md'] } },

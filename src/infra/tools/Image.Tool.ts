@@ -32,12 +32,12 @@ export function generateImageTool(deliveries: IFileDeliveries, setup: IImageSetu
     origin: 'local',
     name: GENERATE_IMAGE_TOOL,
     description:
-      'Generates an image from a description and hands it to the person in the chat (a download button). Describe the subject, style, colors and composition in detail; text inside images often comes out wrong, so avoid it. Sizes: 1024x1024 (default), 1536x1024 (landscape), 1024x1536 (portrait).',
+      'Generates an image and hands it to the person in the chat (download button). Describe subject, style, colors and composition in detail; avoid text inside images (often wrong). Sizes: 1024x1024 (default), 1536x1024 (landscape), 1024x1536 (portrait).',
     inputSchema: {
       type: 'object',
       properties: {
-        prompt: { type: 'string', description: 'What the image shows, in detail' },
-        name: { type: 'string', description: 'The file name, without extension' },
+        prompt: { type: 'string', description: 'What the image shows, detailed' },
+        name: { type: 'string', description: 'File name, no extension' },
         size: { type: 'string', enum: [...IMAGE_SIZES] },
       },
       required: ['prompt'],

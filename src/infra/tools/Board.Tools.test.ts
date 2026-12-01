@@ -15,17 +15,20 @@ describe('board e plan — as ferramentas da conversa', () => {
   }
   const context = { sessionId: 'gw_1', agentId: 'maya' }
 
-  it('`board` grava; o alias `conversation_panel` faz o mesmo e avisa que é obsoleto', async () => {
+  it('`board` grava; o alias `conversation_panel` saiu; as regras de fluxo estão só no Ambiente', async () => {
     const { tool, panel } = store()
     assert.strictEqual((await tool('board').execute({ op: 'add', title: 'Ledgers' }, context)).status, 'success')
-    const legacy = await tool('conversation_panel').execute({ op: 'add', title: 'Specs' }, context)
-    assert.strictEqual(legacy.status, 'success')
-    assert.match(String(legacy.result), /^\[deprecated\] `conversation_panel` is an alias of `board` and will be removed in 1\.0\.0/)
-    assert.match(tool('conversation_panel').description, /DEPRECATED alias of `board`/)
+    assert.strictEqual(tool('conversation_panel'), undefined)
     assert.deepStrictEqual(
       panel().items.map((item) => item.title),
-      ['Ledgers', 'Specs'],
+      ['Ledgers'],
     )
+    // A descrição diz o que cada op faz e não repete o fluxo (que vive na seção do Ambiente).
+    const { description } = tool('board')
+    for (const op of ['read', 'get', 'set_goal', 'add', 'update', 'move', 'decide', 'ask', 'answer']) assert.ok(description.includes(op), op)
+    assert.doesNotMatch(description, /One item per request|WITHOUT being asked|update_todos/)
+    for (const op of ['create', 'update', 'add_steps', 'submit', 'approve', 'close', 'read']) assert.ok(tool('plan').description.includes(op), op)
+    assert.doesNotMatch(tool('plan').description, /Do NOT also|board add/)
     assert.strictEqual((await tool('board').execute({ op: 'plan_create', title: 't', body: 'b' }, context)).status, 'error', 'plano é do `plan`')
   })
 
@@ -199,6 +202,7 @@ describe('Tool.Deprecations — as ferramentas obsoletas', () => {
 
   it('o prompt que cita uma obsoleta de agente ganha a linha no Ambiente; a do MCP não conta', () => {
     const cited = deprecatedCitedIn('Use conversation_panel e delegate_to_agent; send_message também.')
+    assert.ok(cited.every((tool) => tool.kind === 'removed'))
     assert.deepStrictEqual(
       cited.map((tool) => tool.name),
       ['conversation_panel', 'delegate_to_agent'],

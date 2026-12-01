@@ -139,7 +139,7 @@ export const CAPABILITIES: readonly ICapability[] = [
 ]
 
 /** Ids que saíram do catálogo e ainda podem estar gravados em `allowedTools`: ignorados ao ler e ao salvar (a migração os tira). */
-export const RETIRED_ALLOWED_TOOLS: readonly string[] = ['cap:triggers', 'agent_trigger']
+export const RETIRED_ALLOWED_TOOLS: readonly string[] = ['cap:triggers', 'agent_trigger', 'conversation_panel']
 
 export function isCapability(id: string): boolean {
   return id.startsWith(CAPABILITY_PREFIX)

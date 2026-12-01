@@ -138,14 +138,14 @@ export function processesTool(
     origin: 'local',
     name: PROCESSES_TOOL,
     description:
-      'Lists the processes running inside this project folder that came from agent commands (dev servers, watchers, leftovers of an earlier start.sh), and stops them. Use it where ps or kill are refused in the sandbox. Without stop it only lists; with stop it sends SIGTERM (SIGKILL with force) to the matched processes and their children.',
+      'Lists the agent-command processes (dev servers, watchers, leftovers) running in this project folder, and stops them; use it where ps or kill are refused. Without `stop` it only lists; with `stop` it sends SIGTERM (SIGKILL with `force`) to the matches and their children.',
     inputSchema: {
       type: 'object',
       properties: {
-        match: { type: 'string', description: 'Only processes whose command line contains this text' },
+        match: { type: 'string', description: 'Command line contains this text' },
         pids: { type: 'array', items: { type: 'number' }, description: 'Only these process ids' },
-        stop: { type: 'boolean', description: 'Stop the matched processes (and their children). Needs match or pids.' },
-        force: { type: 'boolean', description: 'With stop: SIGKILL instead of SIGTERM' },
+        stop: { type: 'boolean', description: 'Stop the matches (needs match or pids)' },
+        force: { type: 'boolean', description: 'With stop: SIGKILL' },
       },
       required: [],
       additionalProperties: false,

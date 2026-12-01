@@ -75,15 +75,18 @@ export function savedEcho(value: unknown): unknown {
   return value
 }
 
+/** Texto único do campo `tags` das ferramentas de gravação. */
+const TAGS_HELP = 'Free words to group/filter lists (lowercase-hyphen); absent on update = keep, [] removes all'
+
 /** A fonte no repositório de um item gravado por fora do importador (ver `withImported`). */
 const importedFrom = z
   .object({
-    path: z.string().describe('The source path in the repository, as the importer lists it (a file, or its folder)'),
-    repository: z.string().optional().describe('The repository id, when the same path exists in more than one'),
-    projectId: z.string().optional().describe('The project of the import; absent = the project of the saved item'),
+    path: z.string().describe('Source path in the repository, as the importer lists it (file or folder)'),
+    repository: z.string().optional().describe('Repository id, when the path exists in more than one'),
+    projectId: z.string().optional().describe("Project of the import; absent = the saved item's project"),
   })
   .optional()
-  .describe('You migrated this item from the repository yourself: the importer marks the source as imported (by you), and it leaves the queue.')
+  .describe('You migrated this item from the repository yourself: the importer marks the source as imported (by you) and it leaves the queue.')
 
 /**
  * Gravou e veio de uma fonte do repositório (`importedFrom`): avisa o importador, que marca o item como importado pelo
@@ -187,7 +190,7 @@ const waitSecondsShape = z
   .min(0)
   .optional()
   .describe(
-    `How long to wait for the turn to finish. Default: until it ends, with no limit, when the client streams (SSE) and sends a progressToken (a progress notification every ${TURN_PROGRESS_MS / 1000} s keeps the call alive); ${TURN_WAIT.stream.max} s when it streams without one; ${TURN_WAIT.json.max} s on a plain JSON response. Still running after that: \`status: running\`; follow it with talk (\`conversation\` + \`turn\`).`,
+    `Seconds to wait for the turn. Default: until it ends (SSE with progressToken; progress every ${TURN_PROGRESS_MS / 1000} s); ${TURN_WAIT.stream.max} s (SSE without); ${TURN_WAIT.json.max} s (plain JSON). Past that: \`status: running\`; follow with talk (\`conversation\` + \`turn\`).`,
   )
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -250,19 +253,19 @@ export function registerConversationTools(server: Pick<McpServer, 'registerTool'
     'talk',
     {
       description:
-        'Talk to an agent — one tool for every case. No arguments: the agents you can talk to and your recent conversations. `to` + `message`: open a conversation with that agent and send the first message. `to` alone: just open it (returns the conversation id). `conversation` + `message`: send in one of your conversations. A turn longer than `wait` comes back `status: running` with its `turn`: follow it with `conversation` + `turn`. When opening: `projectId` (for a global agent), `provider`, `model`, `reasoning`, `mode`, and `metadata` (stored with the conversation, e.g. { accountId, userId }, for billing and filtering).',
+        'Talk to an agent. No arguments: lists agents you can talk to and your recent conversations. `to` + `message`: open a conversation and send the first message. `to` alone: open it (returns the conversation id). `conversation` + `message`: send in one of yours. `conversation` + `turn`: follow a running turn. Opening-only fields: `provider`, `model`, `reasoning`, `mode`, `projectId`, `metadata` (stored with the conversation, e.g. { accountId, userId }; for billing and filtering).',
       inputSchema: {
-        to: z.string().optional().describe('The agent id to talk to (to open a conversation).'),
+        to: z.string().optional().describe('Agent id (opens a conversation).'),
         message: z.string().optional(),
-        conversation: z.string().optional().describe('One of your conversations: to continue it, or with `turn` to follow a running turn.'),
-        turn: z.number().int().min(0).optional().describe('The turn that came back `running`: waits for it (see `wait`).'),
+        conversation: z.string().optional().describe('One of your conversations: continue it, or follow `turn`.'),
+        turn: z.number().int().min(0).optional().describe('The turn that came back `running`.'),
         wait: waitSecondsShape,
-        mode: z.enum(['chat', 'agent']).optional().describe('When opening. chat = plain SDK; agent = the provider Agents SDK.'),
-        provider: z.string().optional().describe('When opening: one of the agent providers; default: the first that offers `model`.'),
+        mode: z.enum(['chat', 'agent']).optional().describe('Opening. chat = plain SDK; agent = provider Agents SDK.'),
+        provider: z.string().optional().describe('Opening: an agent provider; default: the first that offers `model`.'),
         model: z.string().optional(),
         reasoning: z.string().optional(),
         metadata: z.record(z.string(), z.unknown()).optional(),
-        projectId: z.string().optional().describe('When opening a global agent: the project the conversation belongs to. A project agent always opens in its own project.'),
+        projectId: z.string().optional().describe('Opening a global agent: the conversation project. A project agent opens in its own.'),
       },
     },
     async ({ to, message, conversation, turn, wait, ...open }, extra) => {
@@ -292,40 +295,32 @@ export function registerConversationTools(server: Pick<McpServer, 'registerTool'
 const agentShape = {
   id: z.string().describe('2–48 lowercase letters, digits or hyphens.'),
   name: z.string(),
-  tags: z.array(z.string()).optional().describe('Free words to group and filter in the lists (normalized to lowercase-hyphen); absent on update = keep, [] removes all'),
-  soul: z.string().optional().describe('Who the agent is: identity, tone, values, way of speaking. The system prompt says what it does.'),
+  tags: z.array(z.string()).optional().describe(TAGS_HELP),
+  soul: z.string().optional().describe('Who the agent is: identity, tone, values, speech. The system prompt says what it does.'),
   providers: z
     .array(
       z.object({
-        provider: z.string().describe('A configured provider id (claude, openai, google, a subscription or a compatible one).'),
-        models: z.array(z.string()).describe('Models ENABLED in that provider catalog; the first is the default.'),
+        provider: z.string().describe('Configured provider id (claude, openai, google, a subscription or compatible one).'),
+        models: z.array(z.string()).describe('Models ENABLED in that provider; the first is the default.'),
         sandbox: z
           .enum(['read-only', 'workspace-write', 'full'])
           .optional()
-          .describe('Codex/Antigravity sandbox; the protocol sandboxLevels say which apply. Absent = read-only. `full` = no sandbox, runs as the gateway process.'),
-        network: z.boolean().optional().describe('Codex: open the network inside the sandbox. Absent = no network.'),
+          .describe('Codex/Antigravity sandbox (protocol sandboxLevels say which apply). Absent = read-only. `full` = no sandbox, runs as the gateway process.'),
+        network: z.boolean().optional().describe('Codex: network inside the sandbox. Absent = none.'),
       }),
     )
-    .describe('Where the agent runs: one or more providers, each with its models. The first is the default; a conversation can switch between them.'),
+    .describe('Where it runs: providers with their models. The first is the default; a conversation can switch.'),
   systemPrompt: z.string(),
   reasoningEfforts: z.array(z.string()).optional(),
   modes: z.array(z.enum(['chat', 'agent'])),
-  allowedTools: z.array(z.string()).default([]).describe('Local names, `sdk:…` natives and `mcp:<server>/<tool>`; see list_tools.'),
-  role: z
-    .enum(['subagent'])
-    .nullable()
-    .optional()
-    .describe('`subagent`: only called by another agent through delegation (`agent:<id>`), never in a direct conversation. `null` makes it a regular agent.'),
-  adminOnly: z.boolean().optional().describe('Only administrators can talk to the agent. Absent or false = open to every account.'),
-  projectId: z
-    .string()
-    .nullable()
-    .optional()
-    .describe('The project the agent belongs to (see list_projects): it only works in that project folder and only its members see it. Absent or null = global (every project).'),
+  allowedTools: z.array(z.string()).default([]).describe('Local names, `sdk:…` natives, `mcp:<server>/<tool>`; see list_tools.'),
+  role: z.enum(['subagent']).nullable().optional().describe('`subagent`: only called by another agent via delegation (`agent:<id>`), never directly. `null` = regular agent.'),
+  adminOnly: z.boolean().optional().describe('Only administrators can talk to it. Absent/false = every account.'),
+  projectId: z.string().nullable().optional().describe('Its project (list_projects): works only in that folder, only members see it. Absent/null = global.'),
 }
 
 /** O alvo das regras de permissão: um agente ou um projeto (a camada de baixo). */
-const permissionTarget = { scope: z.enum(['agent', 'project']), id: z.string().describe('The agent id or the project id.') }
+const permissionTarget = { scope: z.enum(['agent', 'project']), id: z.string().describe('Agent id or project id.') }
 const targetPath = (scope: 'agent' | 'project', id: string) => `/${scope === 'agent' ? 'agents' : 'projects'}/${encodeURIComponent(id)}`
 
 /** ⛔ O aviso vem PRIMEIRO e em texto: é o que o agente repassa à pessoa (pendente ≠ liberado). */
@@ -420,7 +415,7 @@ async function adjustLocalLayer(api: TSelfApi, agentId: string, patch: Record<st
 /** Um campo-lista que agente grava: só a diferença. A lista inteira passa pelo esquema para voltar 400 com a de agora. */
 const listDeltaShape = z
   .union([z.object({ add: z.array(z.string()).optional(), remove: z.array(z.string()).optional() }), z.array(z.string())])
-  .describe('{ "add"?: [...], "remove"?: [...] } — never the whole list')
+  .describe('{ "add"?: [...], "remove"?: [...] } — never whole')
 
 /**
  * ⛔ `set_agent_resources` por delta: lê as listas DESTA máquina, aplica `{ add, remove }`, confere o teto e grava as
@@ -472,9 +467,7 @@ async function changeAgentResources(api: TSelfApi, agentId: string, asked: { ski
 
 const permissionRuleShape = z.object({
   category: z.enum(PERMISSION_CATEGORIES as [TPermissionCategory, ...TPermissionCategory[]]),
-  pattern: z
-    .string()
-    .describe('terminal: words, `*` = any arguments (`git push *`); read/write: a path glob (`src/**`); network: a host (`*.github.com`); the others: a name with `*`.'),
+  pattern: z.string().describe('terminal: words, `*` = any arguments (`git push *`); read/write: path glob (`src/**`); network: host (`*.github.com`); others: a name with `*`.'),
   decision: z.enum(['allow', 'deny']),
   note: z.string().optional(),
 })
@@ -526,7 +519,11 @@ const NO_TOOLS = { registerTool: () => undefined } as unknown as McpServer
  * `SELF_MCP_WRITE=0` desligando — o cliente não vê o que não pode usar. A API, por baixo, recusaria de qualquer jeito.
  * ⛔ Chave de API e senha não passam por aqui: não há ferramenta para elas.
  */
-function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean; gateway?: boolean; write: boolean; agentId?: string; streaming?: boolean; edition?: TEdition }) {
+export function registerTools(
+  full: McpServer,
+  api: TSelfApi,
+  access: { admin: boolean; gateway?: boolean; write: boolean; agentId?: string; streaming?: boolean; edition?: TEdition },
+) {
   // A lite não registra o que ela não tem (ver `LITE_HIDDEN_MCP_TOOLS`): o cliente nem vê.
   const server = access.edition === 'lite' ? withoutLiteHidden(full) : full
   // ⛔ As ferramentas de SISTEMA (providers, modelos, grupos de modelos, pacotes) são só do admin do gateway: `system` as
@@ -547,7 +544,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_agents',
     {
       description:
-        'List the agents: providers, each with its models (with price) and reasoning levels per model, lanes and tools, and `projectId` (absent = global). An agent of a CONNECTED project has no `allowedTools`: `originAllowedTools` (the origin list) and `effectiveAllowedTools` (what runs HERE); never write either back as a whole list. With `projectId`, only that project agents, the ones other projects shared with it (`sharedFrom`: talk only, the owner project edits) and the global ones. Never includes the system prompt. Agents with `role: subagent` are only called by other agents and cannot start a conversation.',
+        'List agents: providers with models (price) and reasoning levels, lanes, tools, `projectId` (absent = global). A CONNECTED project agent has no `allowedTools`: `originAllowedTools` (origin) and `effectiveAllowedTools` (runs HERE); never write either back whole. With `projectId`: that project agents, those shared into it (`sharedFrom`: talk only; the owner edits) and global ones. No system prompt. `role: subagent` agents are only called by other agents; no direct conversation.',
       inputSchema: { projectId: z.string().optional() },
       annotations: { readOnlyHint: true },
     },
@@ -561,7 +558,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'switch_model',
     {
       description:
-        'Switch the provider, model and/or reasoning level of a live conversation, from the next message on. Another provider of the agent receives a transcript of the previous turns (its internal state does not carry over); `reasoning: null` = provider default.',
+        'Switch provider, model and/or reasoning of a live conversation from the next message. A new provider gets a transcript of prior turns (internal state does not carry over). `reasoning: null` = provider default.',
       inputSchema: { sessionId: z.string(), provider: z.string().optional(), model: z.string().optional(), reasoning: z.string().nullable().optional() },
     },
     async ({ sessionId, ...change }) => reply(await api('PATCH', `/sessions/${encodeURIComponent(sessionId)}`, { body: change })),
@@ -571,13 +568,13 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_conversations',
     {
       description:
-        'List conversations. By default yours (`q` then matches the title or id of those). `all: true` is the monitor, for whoever administers: everyone\'s conversations in the projects you administer (those outside any project, if you administer the gateway), paginated (`page`, `pageSize`), and `q` searches title, e-mail and id. An agent only ever sees the conversations of its own project. `projectId` keeps one project; `metadata` filters by stored metadata keys, e.g. { accountId: "xpto" }.',
+        'List conversations; default yours. `all: true` = monitor (administrators): everyone\'s in the projects you administer (outside any project, if you administer the gateway), paginated. An agent sees only its own project. `metadata` filters by stored keys, e.g. { accountId: "xpto" }.',
       inputSchema: {
-        q: z.string().optional().describe('Text search (title, id; with `all`, also the owner e-mail)'),
-        all: z.boolean().optional().describe('The monitor: the conversations of everyone, in what you administer (administrators only)'),
-        page: z.number().int().min(1).optional().describe('With `all`: the page (1-based)'),
+        q: z.string().optional().describe('Search title, id (with `all`, also owner e-mail)'),
+        all: z.boolean().optional().describe("Monitor: everyone's conversations (administrators)"),
+        page: z.number().int().min(1).optional().describe('With `all`: page, 1-based'),
         pageSize: z.number().int().min(1).max(100).optional().describe('With `all`: items per page'),
-        projectId: z.string().optional(),
+        projectId: z.string().optional().describe('Keep one project'),
         metadata: z.record(z.string(), z.string()).optional(),
         limit: z.number().int().min(1).max(100).optional(),
       },
@@ -647,8 +644,8 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_permission_rules',
     {
       description:
-        "The permission rules { category, pattern, decision: allow|deny } of a target — `{ scope: 'agent' | 'project', id }` — and its requests waiting for an administrator (`pending`: decided by a person on the screen, account menu → Notificações). Agent rules decide before the project's; deny wins within a layer; no rule = denied. The project rules are the layer below EVERY agent of the project: read them before asking for a rule an agent may already have from there. Agent of a connected project: `origin` are the rules that came from the origin (read-only), `rules` the ones of this machine. Any agent may read its OWN rules (`scope: 'agent'` without `id`); other agents and projects are for administrators.",
-      inputSchema: { scope: permissionTarget.scope, id: permissionTarget.id.optional().describe("The agent id or the project id. Absent with scope 'agent' = you.") },
+        "Permission rules { category, pattern, decision: allow|deny } of a target, and its `pending` requests (decided by a person on screen, account menu → Notificações). Agent rules decide before the project's; deny wins within a layer; no rule = denied. Project rules are the layer under EVERY agent of the project: read them before asking for a rule. Connected-project agent: `origin` = rules from the origin (read-only), `rules` = this machine's. An agent reads its OWN rules (`scope: 'agent'` without `id`); other targets are for administrators.",
+      inputSchema: { scope: permissionTarget.scope, id: permissionTarget.id.optional().describe("Absent with scope 'agent' = you.") },
       annotations: { readOnlyHint: true },
     },
     async ({ scope, id }) => {
@@ -665,7 +662,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   server.registerTool(
     'usage_by_key',
     {
-      description: 'Usage and estimated cost grouped by the value of a conversation metadata key (e.g. accountId) — the billing view. `filters` restricts by other metadata keys.',
+      description: 'Usage and estimated cost grouped by a conversation metadata key (e.g. accountId): billing view. `filters` restricts by other metadata keys.',
       inputSchema: { key: z.string(), days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional(), filters: z.record(z.string(), z.string()).optional() },
       annotations: { readOnlyHint: true },
     },
@@ -675,8 +672,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   system.registerTool(
     'list_providers',
     {
-      description:
-        'The configured providers that are turned on: protocol, status, whether a key is set (never the key), catalog counts and the agents using each. `includeDisabled: true` lists the ones turned off too.',
+      description: 'Enabled providers: protocol, status, whether a key is set (never the key), catalog counts, agents using each. `includeDisabled: true` adds disabled ones.',
       inputSchema: { includeDisabled: z.boolean().optional() },
       annotations: { readOnlyHint: true },
     },
@@ -688,7 +684,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_errors',
     {
       description:
-        'The ERROR LOG of the conversations: tool calls that failed (with the tool and the message), turns that ended in error, and interrupted turns — newest first, with counts by kind and the tools that fail most. Filter by `days` (default 7, max 90), `agentId`, `tool`, `kind` (tool | turn | aborted). Use it to find what keeps failing and open a ticket for it.',
+        'Conversation ERROR LOG: failed tool calls (tool, message), turns ended in error, interrupted turns; newest first, with counts by kind and top failing tools. `days` default 7, max 90. Use it to find what keeps failing and open a ticket.',
       inputSchema: {
         days: z.number().int().min(1).max(90).optional(),
         agentId: z.string().optional(),
@@ -705,8 +701,8 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_secret_names',
     {
       description:
-        'The SECRET VARIABLES of an agent, skill or command: only names, descriptions and when they changed — never the value. They are in the environment of your commands as `$NAME` (an agent one always; a skill or command one after you load it). Use them in commands, never print them.',
-      inputSchema: { scope: z.enum(['agent', 'resource']).describe('agent, or resource (a skill or command)'), id: z.string().describe('The agent id or the skill/command id.') },
+        "SECRET VARIABLES of an agent, skill or command: names, descriptions, change dates; never the value. In your commands' environment as `$NAME` (agent ones always; skill/command ones after you load it). Use in commands; never print.",
+      inputSchema: { scope: z.enum(['agent', 'resource']).describe('resource = skill or command'), id: z.string().describe('The agent id or the skill/command id.') },
       annotations: { readOnlyHint: true },
     },
     async ({ scope, id }) => reply(await api('GET', `/${scope === 'agent' ? 'agents' : 'resources'}/${encodeURIComponent(id)}/secrets`)),
@@ -716,7 +712,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_model_groups',
     {
       description:
-        'The model groups (fallback): ordered steps (provider + model) and when to switch. An agent points to one (`modelGroup`; absent = the default group, `none` = no switching): a conversation opened without a model starts at the first available step, and when a model fails (quota, rate limit, model unavailable…) the conversation moves to the next step and STAYS there. Without `projectId`: the GATEWAY groups and default (gateway administrators). With `projectId`: the groups and default of that PROJECT (its administrators) plus the gateway groups it inherits (`inherited`); a group id is looked up in the project first, and the project default wins over the gateway one. In a CONNECTED project (`connected: true`) the groups are of THIS machine: from the origin comes only the group NAME of each agent; `missing` lists the names agents ask for that are not configured here, and `unavailable` the steps that do not run here (provider missing or disabled, model disabled). `defaultModel` is the last resort when nothing else runs. Edit them with save_model_group / delete_model_group / set_default_model_group / set_default_model.',
+        "Model groups (fallback): ordered steps (provider + model). An agent points to one (`modelGroup`; absent = default group, `none` = no switching): a conversation opened without a model starts at the first available step; when a model fails (quota, rate limit, unavailable) it moves to the next step and STAYS. No `projectId`: GATEWAY groups and default (gateway administrators). With `projectId`: that PROJECT's groups and default (its administrators) plus inherited gateway groups (`inherited`); ids resolve in the project first and its default wins. CONNECTED project (`connected: true`): groups are of THIS machine; the origin sends only each agent's group NAME; `missing` = names not configured here, `unavailable` = steps that do not run here (provider missing/disabled, model disabled). `defaultModel` = last resort. Edit with save_model_group / delete_model_group / set_default_model_group / set_default_model.",
       inputSchema: { projectId: z.string().trim().min(1).optional().describe('The project; absent = the gateway groups.') },
       annotations: { readOnlyHint: true },
     },
@@ -754,8 +750,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   system.registerTool(
     'list_models',
     {
-      description:
-        "A provider's usable models (enabled and still offered by the provider): price, reasoning support. `includeDisabled: true` lists the whole catalog, to enable one.",
+      description: "A provider's usable models (enabled, still offered): price, reasoning support. `includeDisabled: true` = whole catalog.",
       inputSchema: { providerId: z.string(), includeDisabled: z.boolean().optional() },
       annotations: { readOnlyHint: true },
     },
@@ -769,10 +764,10 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_tools',
     {
       description:
-        'Everything an agent can be given in allowedTools: capabilities (`cap:terminal`, `cap:files.read`, `cap:files.write`, `cap:web.search`, `cap:web.fetch`, `cap:todos`, `cap:watch` — the gateway decides per provider what runs; `runs` says how), other local tools (by name), provider-only SDK extras (`sdk:…`, with risk) and the MCP servers with their tools (`mcp:<server>/<tool>` or `mcp:<server>/*`; a server with `projectId` serves only agents of that project). Without `server`, each MCP server comes with the NAMES of its tools only; `server: "<id>"` returns just that server, with the description of each tool (`q` keeps the tools whose name or description has the text). Prefer capabilities over the old ids (run_bash, sdk:Read…), which are converted on save.',
+        "Everything usable in allowedTools: capabilities (`cap:terminal`, `cap:files.read`, `cap:files.write`, `cap:web.search`, `cap:web.fetch`, `cap:todos`, `cap:watch`; the gateway decides per provider what runs, `runs` says how), other local tools (by name), provider-only SDK extras (`sdk:…`, with risk) and MCP servers with tools (`mcp:<server>/<tool>` or `mcp:<server>/*`; a server with `projectId` serves only that project's agents). Without `server`, MCP tools are names only; `server` returns just that server with tool descriptions. Prefer capabilities over old ids (run_bash, sdk:Read…), converted on save.",
       inputSchema: {
-        server: z.string().optional().describe('One MCP server (its id, or `<project>.<id>`): only it, with the description of each tool'),
-        q: z.string().optional().describe('With `server`: keeps the tools whose name or description has this text'),
+        server: z.string().optional().describe('MCP server id or `<project>.<id>`: only it, with tool descriptions'),
+        q: z.string().optional().describe('With `server`: keep tools whose name or description has this text'),
       },
       annotations: { readOnlyHint: true },
     },
@@ -825,7 +820,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'get_agent',
     {
       description:
-        'One agent in full, system prompt included, and its importIssues (problems recorded when it was imported; fix them, then resolve_import_issue). `fields` returns only those fields (e.g. ["allowedTools","permissions"]). In a CONNECTED project there is no `allowedTools`: `originAllowedTools` is the list of the origin, `effectiveAllowedTools` is what the agent runs with HERE (origin plus `localLayer`, what this machine adds or turns off). Never send either as a whole list to another gateway: changes go as add/remove (patch_agent).',
+        'One agent in full, system prompt included, and its importIssues (recorded at import; fix, then resolve_import_issue). `fields` returns only those (e.g. ["allowedTools","permissions"]). CONNECTED project: no `allowedTools`; `originAllowedTools` = origin list, `effectiveAllowedTools` = what runs HERE (origin plus `localLayer`: what this machine adds or turns off). Never send either whole to another gateway: change by add/remove (patch_agent).',
       inputSchema: { agentId: z.string(), fields: z.array(z.string()).optional() },
       annotations: { readOnlyHint: true },
     },
@@ -853,11 +848,11 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'preview_system_prompt',
     {
       description:
-        'The final system prompt an agent receives in a new conversation (soul, instructions, environment, rules, initial context, indexes, its ledger index). Without `part`: the SUMMARY, characters and ≈tokens in total and per part, without the text. With `part` (a key from the summary): that part in full; `all` = the whole prompt (it can be very large). `projectId`: the conversation project, for a global agent.',
+        'The final system prompt of a new conversation (soul, instructions, environment, rules, initial context, indexes, ledger index). No `part`: SUMMARY (characters, ≈tokens per part; no text). `part` = a summary key: that part in full; `all` = whole prompt (can be very large). `projectId`: conversation project, for a global agent.',
       inputSchema: {
         agentId: z.string(),
         projectId: z.string().optional(),
-        part: z.string().optional().describe('A part key from the summary (soul, instructions, rules, skills, triggers…), or all'),
+        part: z.string().optional().describe('Summary key (soul, instructions, rules, skills, triggers…), or all'),
       },
       annotations: { readOnlyHint: true },
     },
@@ -877,7 +872,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_packages',
     {
       description:
-        'The server tools installed from the Packages tab — conda-forge (micromamba) in `packages`, and the npm registry in `npm.packages` — into a persistent folder on the PATH of every agent Bash, run_bash and local MCP. `explicit` = asked for; the rest came as dependencies.',
+        'Server tools installed from the Packages tab (conda-forge/micromamba in `packages`, npm in `npm.packages`) into a persistent folder on the PATH of every agent Bash, run_bash and local MCP. `explicit` = asked for; the rest are dependencies.',
       annotations: { readOnlyHint: true },
     },
     async () => reply(await api('GET', '/packages')),
@@ -887,7 +882,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'search_packages',
     {
       description:
-        'Search for a server tool by name: conda-forge by default (git, curl, jq, ffmpeg, ripgrep…), or the npm registry with `source: "npm"` (Node CLIs such as mongosh). One hit per package, newest version, exact name first. The first conda search on a fresh server takes ~15s.',
+        'Search server tools by name: conda-forge by default (git, curl, jq, ffmpeg…), npm with `source: "npm"`. One hit per package, newest version, exact name first. First conda search on a fresh server ~15s.',
       inputSchema: { query: z.string().min(2).max(100), source: z.enum(['conda', 'npm']).optional() },
       annotations: { readOnlyHint: true },
     },
@@ -1019,17 +1014,17 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'catalog_history',
     {
       description:
-        "The revision history of one catalog item (spec, ADR, knowledge, rule, agent, skill, command, protocol, project, mcp): every save keeps a revision with its author. action list = the revisions, newest first (and the current one); show = one revision in full; diff = the line diff between two revisions (to defaults to the current state); restore = a NEW revision with the content of an old one (nothing is erased). Restore needs expectedRevision (the latest you saw: refused if someone changed it since) and the person's OK first; a restore that widens an agent's permissions is refused here and only the person can accept it on the screen.",
+        "Revision history of a catalog item (every save keeps a revision with its author). `list` = revisions, newest first, plus current; `show` = one in full; `diff` = line diff between two; `restore` = a NEW revision with an old one's content (nothing erased). Restore needs expectedRevision (refused if changed since) and the person's OK first; one that widens an agent's permissions is refused here: only the person accepts it on screen.",
       inputSchema: {
         action: z.enum(['list', 'show', 'diff', 'restore']),
         kind: z.enum(CATALOG_KINDS as unknown as [TCatalogKind, ...TCatalogKind[]]),
         id: z.string(),
-        projectId: z.string().optional().describe('For an mcp server of a project'),
-        revision: z.number().int().min(1).optional().describe('show and restore: the revision number'),
-        from: z.number().int().min(0).optional().describe('diff: the older revision'),
-        to: z.number().int().min(0).optional().describe('diff: the newer revision; absent = the current state'),
-        expectedRevision: z.number().int().min(0).optional().describe('restore: the latest revision you saw (from list)'),
-        page: z.number().int().min(1).optional().describe('list: the page (newest first)'),
+        projectId: z.string().optional().describe('For a project mcp server'),
+        revision: z.number().int().min(1).optional().describe('show, restore'),
+        from: z.number().int().min(0).optional().describe('diff: older'),
+        to: z.number().int().min(0).optional().describe('diff: newer; absent = current'),
+        expectedRevision: z.number().int().min(0).optional().describe('restore: latest seen (from list)'),
+        page: z.number().int().min(1).optional().describe('list: page'),
       },
     },
     async ({ action, kind, id, projectId, revision, from, to, expectedRevision, page }) => {
@@ -1052,7 +1047,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'get_initial_context',
     {
       description:
-        'The initial context of a project: the specs that go IN FULL into the system prompt of every conversation of that project, next to the rules, in order (with estimated tokens). Specs not listed stay in the index and agents read them with read_doc.',
+        "A project's initial context: the specs that go IN FULL into the system prompt of every conversation of it, next to the rules, in order (with estimated tokens). Unlisted specs stay in the index; agents read them with read_doc.",
       inputSchema: { projectId: z.string() },
       annotations: { readOnlyHint: true },
     },
@@ -1062,8 +1057,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   server.registerTool(
     'get_agent_initial_context',
     {
-      description:
-        "The initial context of an agent: the specs it loads IN FULL on top of its project's initial context (e.g. the architecture specs for a developer agent), in order, with estimated tokens.",
+      description: "An agent's initial context: the specs it loads IN FULL on top of its project's, in order, with estimated tokens.",
       inputSchema: { agentId: z.string() },
       annotations: { readOnlyHint: true },
     },
@@ -1074,9 +1068,9 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'list_resources',
     {
       description:
-        'The skills and commands of one scope: without id, the INDEX (id, kind, description, attached docs, file and trigger counts and body size, never the body); with id, that one in full (body, files, triggers, importIssues). A skill is a way of doing something that an agent loads with use_resource when the subject comes up; a command is a ready request the person fires with /name args (its body uses $ARGUMENTS). Both can carry specs/ADRs (docIds). Agents use all of their scope by default (global ones, plus those of their project); the Resources tab of an agent can restrict that. Absent projectId = the global ones.',
+        "Skills and commands of one scope: without id, the INDEX (id, kind, description, attached docs, file and trigger counts, body size; never the body); with id, that one in full (body, files, triggers, importIssues). A skill is a way of doing something that an agent loads with use_resource when the subject comes up; a command is a ready request fired with /name args (body uses $ARGUMENTS). Both can carry specs/ADRs (docIds). Agents use all of their scope by default (global plus their project's) unless their Resources tab restricts. Absent projectId = the global ones.",
       inputSchema: {
-        id: z.string().optional().describe('One resource in full; absent = the index of the scope'),
+        id: z.string().optional().describe('One in full; absent = the scope index'),
         projectId: z.string().optional(),
         kind: z.enum(['skill', 'command']).optional(),
       },
@@ -1093,7 +1087,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'get_protocol',
     {
       description:
-        'How a skill, command, rule, spec, ADR or knowledge study must be built in this gateway: the core protocol (shipped with the gateway, versioned) and the administrators addenda (global, then the project one), which add to it. Follow both when creating or adjusting one.',
+        "How a skill, command, rule, spec, ADR or knowledge study must be built here: the core protocol (versioned, shipped with the gateway) plus the administrators addenda (global, then the project's). Follow both when creating or adjusting one.",
       inputSchema: { kind: z.enum(['skill', 'command', 'rule', 'spec', 'adr', 'knowledge']), projectId: z.string().optional() },
       annotations: { readOnlyHint: true },
     },
@@ -1103,7 +1097,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   server.registerTool(
     'get_agent_resources',
     {
-      description: 'The skills and commands an agent may use: ids, or ["*"] = every global one plus those of its project (the default, when nothing was set), or [] = none.',
+      description: 'Skills and commands an agent may use: ids, or ["*"] = every global one plus its project\'s (default when unset), or [] = none.',
       inputSchema: { agentId: z.string() },
       annotations: { readOnlyHint: true },
     },
@@ -1116,7 +1110,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_project',
     {
       description:
-        'Create a project, or change the name/description of the one with the same id (the id cannot change). A project gets its own folder; its agents work there and only its members see them. Confirm with the person first.',
+        'Create a project, or change name/description of the one with the same id (the id cannot change). A project gets its own folder; its agents work there and only its members see them. Confirm with the person first.',
       inputSchema: { id: z.string().describe('2–32 lowercase letters, digits or hyphens'), name: z.string(), description: z.string().optional() },
     },
     async ({ id, ...fields }) => {
@@ -1129,7 +1123,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'set_project_members',
     {
       description:
-        'Replace the whole member list of a project (anyone not listed leaves). Each member has a role: admin (manages the project) or member (talks to its agents). A project always keeps at least one admin. Only projects you are a member of are visible, also to gateway administrators. Confirm with the person first.',
+        'Replace the whole member list of a project (anyone not listed leaves). Roles: admin (manages the project) or member (talks to its agents). Always keeps at least one admin. Only projects you are a member of are visible, gateway administrators included. Confirm with the person first.',
       inputSchema: { projectId: z.string(), members: z.array(z.object({ userId: z.string(), role: z.enum(['admin', 'member']) })) },
     },
     async ({ projectId, members }) => reply(await api('PUT', `/projects/${encodeURIComponent(projectId)}/members`, { body: { members } })),
@@ -1139,17 +1133,17 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_hook',
     {
       description:
-        'Create a hook on an agent, or change the one with the same name (the name can\'t change). It runs as YOU, the person in this conversation. The key is NOT returned here on purpose — it would be stored in the conversation. The person gets it in the screen: /agents/<agentId>, tab Hooks, "Trocar chave" generates a NEW key and shows it once (the one generated now is replaced; do not mention its last characters). verify: key (Authorization: Bearer / X-Hook-Key) or hmac (signature of the raw body, GitHub style). session: new (one conversation per call) or continuous (one conversation, calls queued).',
+        'Create a hook on an agent, or change the one with the same name (the name can\'t change). Runs as YOU, the person in this conversation. The key is NOT returned on purpose (it would be stored in the conversation). The person gets it on the screen: /agents/<agentId>, tab Hooks, "Trocar chave" generates a NEW key shown once (it replaces the one generated now; do not mention its last characters). verify: key (Authorization: Bearer / X-Hook-Key) or hmac (signature of the raw body, GitHub style). session: new (one conversation per call) or continuous (one conversation, calls queued).',
       inputSchema: {
         agentId: z.string(),
-        name: z.string().describe('2–48 lowercase letters, digits or hyphens; the end of the URL'),
-        prompt: z.string().describe('What the agent does when the event arrives; the event is appended'),
+        name: z.string().describe('2–48 lowercase letters, digits or hyphens; end of the URL'),
+        prompt: z.string().describe('What the agent does on the event; the event is appended'),
         enabled: z.boolean().optional(),
         verify: z.enum(['key', 'hmac']).optional(),
         signatureHeader: z.string().optional().describe('hmac: default X-Hub-Signature-256'),
         signaturePrefix: z.string().optional().describe('hmac: default sha256='),
         signatureEncoding: z.enum(['hex', 'base64']).optional(),
-        requireTimestamp: z.boolean().optional().describe('hmac: reject calls without X-Timestamp (401); default false'),
+        requireTimestamp: z.boolean().optional().describe('hmac: reject without X-Timestamp (401); default false'),
         session: z.enum(['new', 'continuous']).optional(),
       },
     },
@@ -1170,7 +1164,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   server.registerTool(
     'delete_hook',
     {
-      description: 'Delete a hook and its key: the URL stops answering. Conversations it opened stay. Confirm with the person first.',
+      description: 'Delete a hook and its key (the URL stops answering; conversations it opened stay). Confirm with the person first.',
       inputSchema: { agentId: z.string(), name: z.string() },
     },
     async ({ agentId, name }) => reply(await api('DELETE', `/agents/${encodeURIComponent(agentId)}/hooks/${encodeURIComponent(name)}`)),
@@ -1180,7 +1174,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_schedule',
     {
       description:
-        'Create a schedule on an agent, or change the one with the same name (the name can\'t change). It runs as YOU, the person in this conversation, and spends tokens with nobody watching: confirm the text, the times and the mode with the person first. cron has 5 fields (minute hour day month weekday, e.g. "0 8 * * 1-5" = weekdays at 8:00); at least 5 minutes between runs. prompt is what the agent gets, as typed in the chat — "/command args" and "/skill request" work. session: new (one conversation per run) or continuous (the same conversation; the agent remembers previous runs). It pauses itself after 5 failures in a row.',
+        'Create a schedule on an agent, or change the one with the same name (the name can\'t change). Runs as YOU, the person in this conversation, and spends tokens unattended: confirm text, times and mode with the person first. cron: 5 fields (minute hour day month weekday, e.g. "0 8 * * 1-5" = weekdays 8:00); at least 5 minutes between runs. prompt: what the agent gets, as typed in the chat ("/command args" and "/skill request" work). session: new (one conversation per run) or continuous (same conversation; remembers previous runs). Pauses itself after 5 failures in a row.',
       inputSchema: {
         agentId: z.string(),
         name: z.string().describe('2–48 lowercase letters, digits or hyphens'),
@@ -1202,7 +1196,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   server.registerTool(
     'delete_schedule',
     {
-      description: 'Delete a schedule and its run history. Conversations it opened stay. Confirm with the person first.',
+      description: 'Delete a schedule and its run history (conversations it opened stay). Confirm with the person first.',
       inputSchema: { agentId: z.string(), name: z.string() },
     },
     async ({ agentId, name }) => reply(await api('DELETE', `/agents/${encodeURIComponent(agentId)}/schedules/${encodeURIComponent(name)}`)),
@@ -1212,9 +1206,9 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'install_package',
     {
       description:
-        'Install a package into the persistent server tools folder (survives restarts; no root needed): from conda-forge by default, or from the npm registry with `source: "npm"` (then `version` is required and EXACT, e.g. 2.14.1, and install scripts do not run). Once installed, its commands work right away in every agent Bash, run_bash and local MCP (the folder is on the gateway PATH). One install at a time: a busy error means wait and retry. Confirm with the person before installing.',
+        'Install a package into the persistent server tools folder (survives restarts; no root): from conda-forge by default, or npm with `source: "npm"` (then `version` is required and EXACT, e.g. 2.14.1; install scripts do not run). Its commands work at once in every agent Bash, run_bash and local MCP (the folder is on the gateway PATH). One install at a time: a busy error = wait and retry. Confirm with the person before installing.',
       inputSchema: {
-        name: z.string().describe('Exact name, from search_packages (npm: may be @scope/name)'),
+        name: z.string().describe('Exact name from search_packages (npm: may be @scope/name)'),
         version: z.string().optional().describe('conda: e.g. 2.45 or 2.*, absent = newest; npm: exact, required'),
         source: z.enum(['conda', 'npm']).optional(),
       },
@@ -1225,7 +1219,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   system.registerTool(
     'remove_package',
     {
-      description: 'Uninstall a package from the server tools folder. Agents and local MCPs that call its commands stop finding them. Confirm with the person before removing.',
+      description: 'Uninstall a package from the server tools folder; agents and local MCPs calling its commands stop finding them. Confirm with the person before removing.',
       inputSchema: { name: z.string(), source: z.enum(['conda', 'npm']).optional() },
     },
     async ({ name, source }) => reply(await api('DELETE', `/packages/${encodeURIComponent(name)}`, { query: { ...(source ? { source } : {}) } })),
@@ -1234,7 +1228,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   system.registerTool(
     'set_model_enabled',
     {
-      description: 'Enable or disable a model in a provider catalog (only enabled models can be offered by agents).',
+      description: 'Enable or disable a model in a provider catalog (agents can only offer enabled models).',
       inputSchema: { providerId: z.string(), modelId: z.string(), enabled: z.boolean() },
     },
     async ({ providerId, modelId, enabled }) => reply(await api('PUT', `/providers/${encodeURIComponent(providerId)}/models`, { body: { modelId, enabled } })),
@@ -1244,14 +1238,14 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'set_model_price',
     {
       description:
-        'Set the price of a model in a provider catalog, in USD per 1M tokens (saved as a manual price, which syncs never overwrite). One call per provider + exact modelId as list_models returns it: never merge providers or versions, never use a marketing name. Source: only the official pricing page of the model MAKER (Anthropic, OpenAI, Google); a subscription or reseller provider (claude-sub, codex, antigravity, openrouter) takes the maker API price of the same model. News, blogs and aggregators do not count: without the official page, report the row as unverified and do not set it. Show the person the table (provider, modelId, current, new, official URL) and call this yourself after they confirm; works in a project conversation too, never hand the table to the person to type.',
+        "Set a model's price in a provider catalog, USD per 1M tokens (manual price: syncs never overwrite). One call per provider + exact modelId as list_models returns it: never merge providers or versions, never a marketing name. Source: only the official pricing page of the model MAKER (Anthropic, OpenAI, Google); a subscription/reseller provider (claude-sub, codex, antigravity, openrouter) takes the maker API price of the same model. News, blogs, aggregators do not count: without the official page, report the row as unverified and do not set it. Show the person the table (provider, modelId, current, new, official URL), then call this yourself after they confirm (works in a project conversation too); never hand the table to the person to type.",
       inputSchema: {
         providerId: z.string(),
         modelId: z.string(),
-        input: z.number().min(0).max(10000).describe('USD per 1M fresh input tokens'),
+        input: z.number().min(0).max(10000).describe('USD per 1M input tokens'),
         output: z.number().min(0).max(10000).describe('USD per 1M output tokens'),
-        cacheRead: z.number().min(0).max(10000).optional().describe('USD per 1M cached input tokens read; only when the official page lists it'),
-        cacheWrite: z.number().min(0).max(10000).optional().describe('USD per 1M tokens written to the cache; only when the official page lists it'),
+        cacheRead: z.number().min(0).max(10000).optional().describe('USD per 1M cache-read tokens; only if the official page lists it'),
+        cacheWrite: z.number().min(0).max(10000).optional().describe('USD per 1M cache-write tokens; only if the official page lists it'),
       },
     },
     async ({ providerId, modelId, ...price }) => reply(await api('PUT', `/providers/${encodeURIComponent(providerId)}/models`, { body: { modelId, price } })),
@@ -1261,9 +1255,9 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_model_group',
     {
       description:
-        'Create or replace ONE model group by id (the others stay): ordered `steps` (provider + model, both must be enabled and the provider running; in a project, also released to the project), `switchOn` (failures that move to the next step; absent = quota, rate_limit, model) and `cooldownMinutes`. Without `projectId`: a GATEWAY group (gateway administrators). With `projectId`: a group of that PROJECT (its administrators); the same id as a gateway group overrides it there. Send every field, since an omitted one falls back to its default. Every problem comes back at once.',
+        'Create or replace ONE model group by id (the others stay): ordered `steps` (provider + model, both enabled and the provider running; in a project, also released to it), `switchOn` (failures that move to the next step; absent = quota, rate_limit, model), `cooldownMinutes`. No `projectId`: a GATEWAY group (gateway administrators). With `projectId`: a group of that PROJECT (its administrators); the same id as a gateway group overrides it there. Send every field (omitted ones fall back to defaults). All problems come back at once.',
       inputSchema: {
-        projectId: z.string().trim().min(1).optional().describe('The project; absent = a gateway group.'),
+        projectId: z.string().trim().min(1).optional().describe('Absent = gateway group.'),
         id: z.string().trim().regex(MODEL_GROUP_ID, '2–48 lowercase letters, digits or hyphens'),
         name: z.string().trim().min(1).max(MODEL_GROUP_BOUNDS.name),
         description: z.string().trim().max(MODEL_GROUP_BOUNDS.description).optional(),
@@ -1308,8 +1302,8 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'delete_model_group',
     {
       description:
-        'Delete one model group by id. Without `projectId`: a GATEWAY group (gateway administrators); with `projectId`: a group of that PROJECT (its administrators). Refused while an agent uses it or it is the default group.',
-      inputSchema: { projectId: z.string().trim().min(1).optional().describe('The project; absent = a gateway group.'), id: z.string().trim().min(1) },
+        'Delete one model group by id. No `projectId`: a GATEWAY group (gateway administrators); with it: a group of that PROJECT (its administrators). Refused while an agent uses it or it is the default group.',
+      inputSchema: { projectId: z.string().trim().min(1).optional().describe('Absent = gateway group.'), id: z.string().trim().min(1) },
       annotations: { destructiveHint: true },
     },
     async ({ projectId, id }) => {
@@ -1349,10 +1343,10 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'set_default_model_group',
     {
       description:
-        'Set the DEFAULT model group: the one of every agent that points to none. Without `projectId`: the gateway default (gateway administrators); `groupId` = a gateway group, or `none`/empty/null = no default (a failing model ends the turn). With `projectId`: the default of that PROJECT (its administrators), which wins over the gateway one; `groupId` = a project or gateway group, `none` = no switching in the project, or empty/null = back to the gateway default.',
+        "Set the DEFAULT model group: the one of every agent that points to none. No `projectId`: the gateway default (gateway administrators); `groupId` = a gateway group, or `none`/empty/null = no default (a failing model ends the turn). With `projectId`: that PROJECT's default (its administrators), which wins over the gateway one; `groupId` = a project or gateway group, `none` = no switching in the project, empty/null = back to the gateway default.",
       inputSchema: {
-        projectId: z.string().trim().min(1).optional().describe('The project; absent = the gateway default.'),
-        groupId: z.string().trim().max(48).nullable().describe('A group id, `none`, or empty/null (see the description).'),
+        projectId: z.string().trim().min(1).optional().describe('Absent = gateway default.'),
+        groupId: z.string().trim().max(48).nullable().describe('Group id, `none`, or empty/null.'),
       },
     },
     async ({ projectId, groupId }) => {
@@ -1376,11 +1370,11 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'set_default_model',
     {
       description:
-        'Set the DEFAULT MODEL: the last resort when an agent has no model that runs (none of its own, no step of a group). Without `projectId`: the gateway default (gateway administrators). With `projectId`: the default of that PROJECT (its administrators), which wins over the gateway one. In a CONNECTED project (a read-only copy of another gateway) the models and groups are of THIS machine: the agent uses its group configured here, else the default group, else this default model; without any, its conversations do not open. `provider` + `model` = an enabled model of an enabled provider; both null = no default.',
+        "Set the DEFAULT MODEL: last resort when an agent has no model that runs (none of its own, no group step). No `projectId`: the gateway default (gateway administrators). With it: that PROJECT's default (its administrators), which wins over the gateway one. In a CONNECTED project (read-only copy of another gateway) models and groups are of THIS machine: the agent uses its group configured here, else the default group, else this default model; with none, its conversations do not open. `provider` + `model` = an enabled model of an enabled provider; both null = no default.",
       inputSchema: {
-        projectId: z.string().trim().min(1).optional().describe('The project; absent = the gateway default.'),
-        provider: z.string().trim().min(1).max(100).nullable().describe('The provider id, or null to clear.'),
-        model: z.string().trim().min(1).max(200).nullable().describe('The model id, or null to clear.'),
+        projectId: z.string().trim().min(1).optional().describe('Absent = gateway default.'),
+        provider: z.string().trim().min(1).max(100).nullable().describe('Provider id; null clears.'),
+        model: z.string().trim().min(1).max(200).nullable().describe('Model id; null clears.'),
       },
     },
     async ({ projectId, provider, model }) => {
@@ -1405,7 +1399,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_agent',
     {
       description:
-        'Create an agent, or replace the one with the same id: send every field, since an omitted adminOnly, sandbox or network falls back to its default (open to everyone, read-only, no network). Every problem comes back at once, field by field. Omitting projectId keeps the project of an existing agent (only an explicit null makes it global); from a conversation in a project, a new agent is born in that project. ⛔ Called by an agent, it never widens access by itself: tools, delegation, permissions, exposure (adminOnly/role), sandbox/network, env and model group beyond what the agent already has stay PENDING until an administrator confirms on the screen (the result says what and where; never say it was granted before that), and the rest applies now. A new agent starts with no tools, admin-only, read-only sandbox, and the rest is requested.',
+        "Create an agent, or replace the one with the same id: send every field (omitted adminOnly, sandbox, network fall back to defaults: open to everyone, read-only, no network). All problems come back at once, by field. Omitted projectId keeps an existing agent's project (only explicit null makes it global); from a project conversation a new agent is born in that project. ⛔ Called by an agent, it never widens access: tools, delegation, permissions, exposure (adminOnly/role), sandbox/network, env, model group beyond what the agent has stay PENDING until an administrator confirms on the screen (the result says what and where; never say granted before), the rest applies now. A new agent starts with no tools, admin-only, read-only sandbox.",
       inputSchema: { ...agentShape, importedFrom },
     },
     async ({ importedFrom: source, ...agent }) => {
@@ -1431,7 +1425,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_permission_rules',
     {
       description:
-        "Add/remove permission rules of a target `{ scope: 'agent' | 'project', id }`. WHERE: a rule that serves SEVERAL agents of a project goes ONCE in the project (scope 'project': the layer below every agent of it), never repeated agent by agent; a rule for ONE agent goes in that agent. Exception: a CONNECTED project's own rules come from its origin (409 project_read_only) — there, ask per agent; it is kept on this machine only and the origin never changes. Restrictions (add deny, remove allow) apply now. Widenings (add allow, remove deny) stay PENDING until an administrator confirms on the screen (account menu → Notificações, one by one or all at once); you cannot approve. Tell the person what is pending and where (the result says); never say access was granted before that. When they decide, a gateway notice comes into the conversation that asked (queued into the running turn, or as a new turn): do not poll, and if none came, list_permission_rules shows what is still pending.",
+        "Add/remove permission rules of a target `{ scope: 'agent' | 'project', id }`. WHERE: a rule for SEVERAL agents of a project goes ONCE in the project (scope 'project': the layer below every agent), never per agent; a rule for ONE agent goes in that agent. Exception: a CONNECTED project's own rules come from its origin (409 project_read_only) — ask per agent; kept on this machine only, the origin never changes. Restrictions (add deny, remove allow) apply now. Widenings (add allow, remove deny) stay PENDING until an administrator confirms on the screen (account menu → Notificações); you cannot approve. Tell the person what is pending and where (the result says); never say access was granted before. On their decision a gateway notice arrives in the asking conversation: do not poll; if none came, list_permission_rules shows what is pending.",
       inputSchema: {
         ...permissionTarget,
         add: z.array(permissionRuleShape).optional(),
@@ -1446,19 +1440,17 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'request_secret',
     {
       description:
-        'Ask for a SECRET VARIABLE (a token, a password) by NAME for an agent, skill or command. ⛔ You never send or see the value: an administrator types it on the screen (account menu → Notificações). Tell the person what you asked and where; until then the variable does not exist.',
+        'Ask for a SECRET VARIABLE (token, password) by NAME for an agent, skill or command. ⛔ You never send or see the value: an administrator types it on the screen (account menu → Notificações). Tell the person what you asked and where; until then the variable does not exist.',
       inputSchema: {
         scope: z.enum(['agent', 'skill', 'command']),
         scopeId: z.string().describe('The agent id, or the skill/command id.'),
         project: z
           .string()
           .optional()
-          .describe(
-            'A skill/command SHARED from another project: your own project id. Each project fills its own values (the secret is never shared); absent = the owner project.',
-          ),
+          .describe('Skill/command SHARED from another project: your own project id (each project fills its own values; secrets are never shared). Absent = the owner project.'),
         name: z.string().describe('UPPERCASE_WITH_UNDERSCORES, e.g. GITLAB_TOKEN.'),
-        description: z.string().optional().describe('What it is (shown with the variable).'),
-        reason: z.string().describe('Why it is needed; shown to whoever fills it.'),
+        description: z.string().optional().describe('What it is (shown with it).'),
+        reason: z.string().describe('Why; shown to whoever fills it.'),
       },
     },
     async (body) => reply(await api('POST', '/secret-requests', { body })),
@@ -1467,16 +1459,16 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   server.registerTool(
     'patch_agent',
     {
-      description: `Change only some fields of an agent (same fields and rules as save_agent; null removes). ⛔ LIST FIELDS ONLY AS A CHANGE: \`allowedTools\` and \`modes\` go as \`{ "add": [...], "remove": [...] }\`, never the whole list (a whole list answers 400 delta_required, with the current list of THIS machine in details.current). The difference is computed against the agent stored on the gateway that writes, never against a list you read elsewhere. At most ${AGENT_DELTA_LIMIT} entries per call (add + remove together): above it, 409 too_many_changes with the difference (details.changes: what would leave, what would enter) — do it in parts and confirm with the person between them. \`dryRun: true\` returns { added, removed, applied, pending } and writes nothing: use it before removing anything. Removing applies now; what widens access (tools, delegation, permissions, exposure, sandbox…) stays PENDING until an administrator confirms on the screen (account menu → Notificações, one by one or all at once). Tell the person what is pending and where (the result says); never say it was granted before that. When they decide, a gateway notice comes into the conversation that asked (queued into the running turn, or as a new turn): do not poll, and if none came, list_permission_rules shows what is still pending. An agent of a CONNECTED project (get_agent shows \`originAllowedTools\` and \`effectiveAllowedTools\`; a plain patch answers 409 project_read_only) is read-only here: send only \`{ "localLayer": { "allowedTools"?: { "add"?, "remove"? }, "disabledTools"?: { "add"?, "remove"? }, "providers"?: [...] | null } }\`, compared with effectiveAllowedTools (what runs HERE). Adding to allowedTools (or removing from disabledTools) ASKS to turn on, on THIS machine only, a tool, an MCP (\`mcp:<id>/*\`) or delegation (\`agent:<id>\`): each entry becomes a PENDING request. Removing from allowedTools (or adding to disabledTools) turns it off here, now. \`providers\` changes the models used here (\`null\` = back to the ones of the origin), now. None of it ever changes the origin. Permission rules of such an agent: save_permission_rules with the agent as the target. Sandbox, exposure and the other fields are changed at the origin.`,
+      description: `Change only some fields of an agent (fields and rules of save_agent; null removes). ⛔ LIST FIELDS ONLY AS A CHANGE: \`allowedTools\` and \`modes\` go as \`{ "add": [...], "remove": [...] }\`, never whole (400 delta_required, current list of THIS machine in details.current). The difference is computed against the agent stored on the gateway that writes. At most ${AGENT_DELTA_LIMIT} entries per call (add + remove): above, 409 too_many_changes with details.changes (what would leave/enter) — do it in parts, confirm with the person between them. \`dryRun: true\` returns { added, removed, applied, pending } and writes nothing: use before removing. Removing applies now; what widens access (tools, delegation, permissions, exposure, sandbox…) stays PENDING until an administrator confirms on the screen (account menu → Notificações). Tell the person what is pending and where (the result says); never say granted before. On their decision a gateway notice arrives in the asking conversation: do not poll; if none came, list_permission_rules shows what is pending. An agent of a CONNECTED project (get_agent shows \`originAllowedTools\`, \`effectiveAllowedTools\`; a plain patch answers 409 project_read_only) is read-only here: send only \`{ "localLayer": { "allowedTools"?: { "add"?, "remove"? }, "disabledTools"?: { "add"?, "remove"? }, "providers"?: [...] | null } }\`, compared with effectiveAllowedTools (what runs HERE). Adding to allowedTools (or removing from disabledTools) ASKS to turn on, on THIS machine only, a tool, MCP (\`mcp:<id>/*\`) or delegation (\`agent:<id>\`): each entry is a PENDING request. Removing from allowedTools (or adding to disabledTools) turns it off now. \`providers\` changes the models used here now (\`null\` = the origin's). Never changes the origin. Its permission rules: save_permission_rules with the agent as target. Sandbox, exposure and other fields change at the origin.`,
       inputSchema: {
         agentId: z.string(),
         patch: z
           .record(z.string(), z.unknown())
           .describe(
-            'Field → new value; list fields as a change, e.g. { "allowedTools": { "add": ["cap:web.fetch"], "remove": ["mcp:jira/*"] } }. Connected project: only { "localLayer": { "allowedTools"?: { add, remove }, "disabledTools"?: { add, remove }, "providers"? } }.',
+            'Field → value; list fields as a change: { "allowedTools": { "add": ["cap:web.fetch"], "remove": ["mcp:jira/*"] } }. Connected project: only { "localLayer": … }.',
           ),
         reason: z.string().describe('Why; shown to whoever confirms.'),
-        dryRun: z.boolean().optional().describe('Only simulate: returns { added, removed, applied, pending } and writes nothing.'),
+        dryRun: z.boolean().optional().describe('Simulate only; returns { added, removed, applied, pending }.'),
       },
     },
     async ({ agentId, patch, reason, dryRun }) => {
@@ -1490,19 +1482,19 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_rule',
     {
       description:
-        'Create an environment rule (without id: it goes to the end of its scope as the next Rule N), or change one (with id). It applies to conversations started from now on. Confirm the text with the person before saving.',
+        'Create an environment rule (no id: goes to the end of its scope as the next Rule N), or change one (with id). Applies to conversations started from now on. Confirm the text with the person before saving.',
       inputSchema: {
-        id: z.string().optional().describe('From list_rules; absent = a new rule'),
-        projectId: z.string().nullable().optional().describe('The project it belongs to; null = global (every project). New rule: absent = global'),
+        id: z.string().optional().describe('From list_rules; absent = new'),
+        projectId: z.string().nullable().optional().describe('null = global (every project); new rule: absent = global'),
         title: z.string().optional(),
-        body: z.string().optional().describe('The rule itself, imperative and short'),
+        body: z.string().optional().describe('The rule, imperative and short'),
         enabled: z.boolean().optional(),
-        tags: z.array(z.string()).optional().describe('Free words to group and filter in the lists (normalized to lowercase-hyphen); absent on update = keep, [] removes all'),
+        tags: z.array(z.string()).optional().describe(TAGS_HELP),
         env: z
           .record(z.string(), z.string())
           .optional()
           .describe(
-            'Fixed variables { NAME: value } (plain text, never a secret: a service URL, a region): once the resource is loaded in a conversation they go to the agent terminal. Secrets are set by a person on the screen. Absent on update = keep, {} removes all',
+            'Fixed variables { NAME: value } (plain text, never a secret): go to the agent terminal once loaded in a conversation. Secrets: a person sets them on the screen. Absent on update = keep, {} removes all',
           ),
         importedFrom,
       },
@@ -1519,7 +1511,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'move_rule',
     {
       description:
-        'Move an environment rule one position up or down within its scope (it swaps with its neighbour; at the end of the list it stays). Returns the scope in the new order. Call it once per step to move a rule further. Confirm the new order with the person first.',
+        'Move an environment rule one position up or down within its scope (swaps with its neighbour; at the end it stays). Returns the scope in the new order. One step per call. Confirm the new order with the person first.',
       inputSchema: { id: z.string().describe('From list_rules'), direction: z.enum(['up', 'down']) },
     },
     async ({ id, direction }) => reply(await api('POST', `/rules/${encodeURIComponent(id)}/move`, { body: { direction } })),
@@ -1535,29 +1527,27 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_doc',
     {
       description:
-        'Create or replace a spec, ADR or knowledge study (markdown). The id is a slug (2–64 lowercase letters, digits or hyphens) that agents pass to read_doc; the summary is the one line shown in the conversation index. The status of an ADR goes in `status` (not in the text), and a decision that replaces others lists them in `supersedes`. A relation to another document (a spec citing a spec, an ADR pointing to a spec) is an attachment, never a path in the text: docIds lists the attached documents (global ones or of the same project; a global document attaches only global ones), which go along in full when this one is read; docRefs, which of them go by reference instead (id, title and size; read with read_doc only if needed). Absent on update = keep. Confirm with the person before saving.',
+        "Create or replace a spec, ADR or knowledge study (markdown). id: slug (2–64 lowercase letters, digits or hyphens) that agents pass to read_doc; summary: the one line in the conversation index. An ADR's status goes in `status` (not in the text); a decision that replaces others lists them in `supersedes`. A relation to another document is an attachment, never a path in the text: docIds = attached documents (global or of the same project; a global document attaches only global ones), which go along in full when this one is read; docRefs = which of them go by reference (id, title, size; read_doc only if needed). Absent on update = keep. Confirm with the person before saving.",
       inputSchema: {
         id: z.string(),
         kind: z.enum(['spec', 'adr', 'knowledge']),
-        projectId: z.string().nullable().optional().describe('The project it belongs to; null or absent on a new one = global'),
-        title: z.string().optional().describe('Required on a new one; absent on update = keep'),
-        summary: z.string().optional().describe('Required on a new one; absent on update = keep'),
-        body: z.string().optional().describe('Markdown. Required on a new one; absent on update = keep'),
-        docIds: z.array(z.string()).optional().describe('Other documents attached to this one, in order'),
-        docRefs: z.array(z.string()).optional().describe('Which of docIds go by reference instead of in full'),
-        tags: z.array(z.string()).optional().describe('Free words to group and filter in the lists (normalized to lowercase-hyphen); absent on update = keep, [] removes all'),
+        projectId: z.string().nullable().optional().describe('null or absent on a new one = global'),
+        title: z.string().optional().describe('Required on new; absent on update = keep'),
+        summary: z.string().optional().describe('Required on new; absent on update = keep'),
+        body: z.string().optional().describe('Markdown. Required on new; absent on update = keep'),
+        docIds: z.array(z.string()).optional().describe('Attached documents, in order'),
+        docRefs: z.array(z.string()).optional().describe('Which of docIds go by reference'),
+        tags: z.array(z.string()).optional().describe(TAGS_HELP),
         status: z
           .enum(['proposed', 'accepted', 'superseded', 'archived'])
           .optional()
           .describe(
-            'Absent on a new one = accepted; on update = keep. Superseded and archived leave the conversation index and the initial context (search_docs and read_doc still find them, marked)',
+            'Absent on new = accepted; on update = keep. Superseded and archived leave the conversation index and initial context (search_docs and read_doc still find them, marked)',
           ),
         supersedes: z
           .array(z.string())
           .optional()
-          .describe(
-            'Documents this one replaces (same kind, same scope): saving marks each as superseded, and read_doc of them points here. Absent on update = keep; [] removes all',
-          ),
+          .describe('Documents this one replaces (same kind and scope): each is marked superseded, and read_doc of them points here. Absent on update = keep; [] removes all'),
         importedFrom,
       },
     },
@@ -1576,8 +1566,8 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'set_initial_context',
     {
       description:
-        'Replace the initial context of a project: the specs (only specs; global ones or of that project) that load IN FULL into every new conversation of it, in this order. Send the whole list; an empty list loads none. Everything loaded weighs on every conversation: mention the total tokens. Confirm with the person first.',
-      inputSchema: { projectId: z.string(), docIds: z.array(z.string()).describe('Spec ids from list_docs, in prompt order') },
+        "Replace a project's initial context: the specs (only specs; global or of the project) loaded IN FULL into every new conversation, in this order. Send the whole list; empty = none. It weighs on every conversation: mention the total tokens. Confirm with the person first.",
+      inputSchema: { projectId: z.string(), docIds: z.array(z.string()).describe('Spec ids from list_docs, in order') },
     },
     async ({ projectId, docIds }) => reply(await api('PUT', `/projects/${encodeURIComponent(projectId)}/initial-context`, { body: { docIds } })),
   )
@@ -1586,8 +1576,8 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'set_agent_initial_context',
     {
       description:
-        "Replace the initial context of an agent: the specs (only specs) it loads IN FULL in every new conversation, on top of its project's, in this order. A project agent may use global specs and those of its project; a global agent only global ones. Send the whole list; empty = none. Mention the total tokens and confirm with the person first.",
-      inputSchema: { agentId: z.string(), docIds: z.array(z.string()).describe('Spec ids from list_docs, in prompt order') },
+        "Replace an agent's initial context: the specs (only specs) loaded IN FULL in every new conversation, on top of its project's, in this order. A project agent may use global specs and its project's; a global agent only global ones. Send the whole list; empty = none. Mention the total tokens and confirm with the person first.",
+      inputSchema: { agentId: z.string(), docIds: z.array(z.string()).describe('Spec ids from list_docs, in order') },
     },
     async ({ agentId, docIds }) => reply(await api('PUT', `/agents/${encodeURIComponent(agentId)}/initial-context`, { body: { docIds } })),
   )
@@ -1596,14 +1586,14 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'attach_resource_files',
     {
       description:
-        'Bring files (scripts, templates, data) INTO a skill, command or agent: the GATEWAY copies them on the server from a folder of the project — e.g. `repositories/logiccus/.agents/skills/business-bank-efi/scripts` (the old format) — you only point the path; you never read or write the content. Files land in the resource folder (`projects/<project>/skills/<id>/…`, `…/commands/<id>/…`, `…/agents/<id>/…`), which is READ-ONLY for agents: use_resource lists them with the absolute path, run them from there, cite them in the body by relative path (`scripts/balance.mjs`). Left out, with the reason: node_modules, .git, .env*, .credentials, private keys, binaries, files over 1 MB, and any file where the secret mask finds a secret — secrets are secret variables (request_secret), never files. Adds to the current list (same path replaces); `remove` drops paths or folders. Recorded in the catalog history. Confirm with the person first.',
+        'Bring files (scripts, templates, data) INTO a skill, command or agent: the GATEWAY copies them on the server from a folder of the project (e.g. `repositories/logiccus/.agents/skills/business-bank-efi/scripts`); you only point the path, never read or write the content. They land in the resource folder (`projects/<project>/skills/<id>/…`, `…/commands/<id>/…`, `…/agents/<id>/…`), READ-ONLY for agents: use_resource lists them with the absolute path; run them from there, cite them in the body by relative path (`scripts/balance.mjs`). Left out, with the reason: node_modules, .git, .env*, .credentials, private keys, binaries, files over 1 MB, any file where the secret mask finds a secret (secrets are secret variables: request_secret, never files). Adds to the current list (same path replaces); `remove` drops paths or folders. Recorded in the catalog history. Confirm with the person first.',
       inputSchema: {
-        scope: z.enum(['resource', 'agent']).describe('resource (a skill or command) or agent'),
+        scope: z.enum(['resource', 'agent']).describe('resource = skill or command'),
         id: z.string().describe('The skill/command id, or the agent id.'),
-        from: z.string().describe('A file or folder, relative to the PROJECT folder (e.g. repositories/<repo>/.agents/skills/<id>/scripts).'),
-        to: z.string().optional().describe('Where inside the resource, e.g. scripts (default: the resource root).'),
-        remove: z.array(z.string()).optional().describe('Paths (or folders) to drop from the resource.'),
-        projectId: z.string().optional().describe('Only for a GLOBAL resource: the project whose folder holds `from`.'),
+        from: z.string().describe('File or folder, relative to the PROJECT folder.'),
+        to: z.string().optional().describe('Destination inside the resource, e.g. scripts (default: root).'),
+        remove: z.array(z.string()).optional().describe('Paths or folders to drop.'),
+        projectId: z.string().optional().describe('GLOBAL resource only: the project whose folder holds `from`.'),
       },
     },
     async ({ scope, id, ...body }) => reply(await api('POST', `/${scope === 'agent' ? 'agents' : 'resources'}/${encodeURIComponent(id)}/files/import`, { body })),
@@ -1613,20 +1603,20 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'save_resource',
     {
       description:
-        'Create or replace a skill or a command. The id is a slug (2–48 lowercase letters, digits or hyphens) — the skill name in the index, the /name of the command. The description is the one line the agent reads to know when to use it. A command body is what goes to the agent; $ARGUMENTS takes what the person typed after /name. docIds: specs/ADRs that go along in full (global ones or of the same project); docRefs: which of them go by reference instead (listed with id, title and size, read with read_doc only if needed) — use it for large docs. triggers: the procedure of ONE situation inside the skill or command (never a separate skill): the loaded resource lists only id and when, and the agent loads the body with use_resource (kind trigger, id <resource>/<trigger>) when the situation happens. Absent on update = keep. By default every agent of its scope uses it (unless its Resources tab restricts). Confirm with the person first.',
+        'Create or replace a skill or a command. id: slug (2–48 lowercase letters, digits or hyphens) — the skill name in the index, the /name of the command. description: the one line the agent reads to know when to use it. A command body goes to the agent; $ARGUMENTS takes what the person typed after /name. docIds: specs/ADRs that go along in full (global or of the same project); docRefs: which go by reference (id, title, size; read_doc only if needed) — use for large docs. triggers: the procedure of ONE situation inside the skill or command (never a separate skill): the loaded resource lists only id and when; the agent loads the body with use_resource (kind trigger, id <resource>/<trigger>) when it happens. Absent on update = keep. By default every agent of its scope uses it (unless its Resources tab restricts). Confirm with the person first.',
       inputSchema: {
         id: z.string(),
         kind: z.enum(['skill', 'command']),
-        projectId: z.string().nullable().optional().describe('The project; null or absent on a new one = global'),
-        description: z.string().optional().describe('Required on a new one; absent on update = keep'),
-        body: z.string().optional().describe('Skill: markdown. Command: the request, with $ARGUMENTS. Required on a new one; absent on update = keep'),
+        projectId: z.string().nullable().optional().describe('null or absent on a new one = global'),
+        description: z.string().optional().describe('Required on new; absent on update = keep'),
+        body: z.string().optional().describe('Skill: markdown. Command: the request, with $ARGUMENTS. Required on new; absent on update = keep'),
         docIds: z.array(z.string()).optional(),
-        docRefs: z.array(z.string()).optional().describe('Which of docIds go by reference instead of in full'),
+        docRefs: z.array(z.string()).optional().describe('Which of docIds go by reference'),
         triggers: z
-          .array(z.object({ id: z.string().describe('Slug, unique in the resource'), when: z.string().describe('One line: the situation that fires it'), body: z.string() }))
+          .array(z.object({ id: z.string().describe('Slug, unique in the resource'), when: z.string().describe('One line: the firing situation'), body: z.string() }))
           .optional()
           .describe('Absent on update = keep; [] removes all'),
-        tags: z.array(z.string()).optional().describe('Free words to group and filter in the lists (normalized to lowercase-hyphen); absent on update = keep, [] removes all'),
+        tags: z.array(z.string()).optional().describe(TAGS_HELP),
         importedFrom,
       },
     },
@@ -1651,7 +1641,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'share_agent',
     {
       description:
-        'Share an agent with other projects, whose members then TALK to it (the owner project keeps editing it; the conversation there runs in the receiving project, and the agent secrets stay out: each project sets its own values). Replaces the WHOLE list of projects; [] stops sharing. The person must administer the owner project and each project added. Not available to an agent conversation. Confirm with the person first.',
+        'Share an agent with other projects, whose members then TALK to it (the owner keeps editing; the conversation runs in the receiving project; secrets stay out, each project sets its own). Replaces the WHOLE list of projects; [] stops sharing. The person must administer the owner project and each project added. Not available to an agent conversation. Confirm with the person first.',
       inputSchema: { id: z.string().describe('From list_agents'), projects: z.array(z.string()).describe('Project ids; the full list, [] = none') },
     },
     async ({ id, projects }) => reply(await api('PUT', `/agents/${encodeURIComponent(id)}/shares`, { body: { projects } })),
@@ -1661,7 +1651,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'share_resource',
     {
       description:
-        'Share a skill or a command with other projects, which then use it read-only (the owner project keeps editing it, and its secrets stay out: each project sets its own values). Replaces the WHOLE list of projects; [] stops sharing. The person must administer the owner project and each project added. Not available to an agent conversation. Confirm with the person first.',
+        'Share a skill or command with other projects, which use it read-only (the owner keeps editing; secrets stay out, each project sets its own). Replaces the WHOLE list of projects; [] stops sharing. The person must administer the owner project and each project added. Not available to an agent conversation. Confirm with the person first.',
       inputSchema: { id: z.string().describe('From list_resources'), projects: z.array(z.string()).describe('Project ids; the full list, [] = none') },
     },
     async ({ id, projects }) => reply(await api('PUT', `/resources/${encodeURIComponent(id)}/shares`, { body: { projects } })),
@@ -1670,12 +1660,12 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
   server.registerTool(
     'set_agent_resources',
     {
-      description: `Change which skills and commands an agent may use, ONLY as a change: \`skills\` and \`commands\` go as \`{ "add": [...], "remove": [...] }\` (ids; "*" = every global one plus those of its project). A whole list answers 400 delta_required with the current lists in details.current. The difference is computed against this gateway; at most ${AGENT_DELTA_LIMIT} entries per call (add + remove together), above it 409 too_many_changes with the difference: do it in parts. While the agent has "*", removing one id is refused: a person picks the list on the screen. \`dryRun: true\` returns { added, removed } and writes nothing. It applies to conversations started from now on. Confirm with the person first.`,
+      description: `Change which skills and commands an agent may use, ONLY as a change: \`skills\` and \`commands\` go as \`{ "add": [...], "remove": [...] }\` (ids; "*" = every global one plus its project's). A whole list answers 400 delta_required with the current lists in details.current. The difference is computed against this gateway; at most ${AGENT_DELTA_LIMIT} entries per call (add + remove): above, 409 too_many_changes with the difference — do it in parts. While the agent has "*", removing one id is refused: a person picks the list on the screen. \`dryRun: true\` returns { added, removed } and writes nothing. Applies to conversations started from now on. Confirm with the person first.`,
       inputSchema: {
         agentId: z.string(),
         skills: listDeltaShape.optional(),
         commands: listDeltaShape.optional(),
-        dryRun: z.boolean().optional().describe('Only simulate: returns { added, removed } and writes nothing.'),
+        dryRun: z.boolean().optional().describe('Simulate only; returns { added, removed }.'),
       },
     },
     async ({ agentId, dryRun, ...asked }) => changeAgentResources(api, agentId, asked, dryRun === true),
@@ -1685,11 +1675,11 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'resolve_import_issue',
     {
       description:
-        'Mark an import issue as resolved: it leaves the importIssues of the doc (spec, ADR, knowledge), skill, command or agent. Fix the cause first (attach the right document, adjust the text, release the skill). A PENDING issue (link-pending, skill-missing, command-missing, delegate-missing, mcp-missing) would come back by itself when a later import writes the target: resolving it DISCARDS it, and what it held back (the link, the agent rule) is forgotten — confirm with the person first. `target` picks one issue; absent = every issue with that code. Recorded in the catalog history.',
+        'Mark an import issue as resolved: it leaves the importIssues of the doc (spec, ADR, knowledge), skill, command or agent. Fix the cause first (attach the right document, adjust the text, release the skill). A PENDING issue (link-pending, skill-missing, command-missing, delegate-missing, mcp-missing) would return by itself when a later import writes the target: resolving DISCARDS it, and what it held back (the link, the agent rule) is forgotten — confirm with the person first. `target` picks one issue; absent = every issue with that code. Recorded in the catalog history.',
       inputSchema: {
-        kind: z.enum(['doc', 'resource', 'agent']).describe('doc = spec, ADR or knowledge; resource = skill or command'),
+        kind: z.enum(['doc', 'resource', 'agent']).describe('doc = spec, ADR, knowledge; resource = skill, command'),
         id: z.string(),
-        code: z.string().describe('The issue code, e.g. link-not-document, link-pending, skill-missing, delegate-missing'),
+        code: z.string().describe('Issue code, e.g. link-pending, skill-missing'),
         target: z.string().optional(),
       },
     },
@@ -1703,7 +1693,7 @@ function registerTools(full: McpServer, api: TSelfApi, access: { admin: boolean;
     'share_doc',
     {
       description:
-        'Share a spec or a knowledge study with other projects, which then read it (the owner project keeps editing it). ADRs are not shared. Replaces the WHOLE list of projects; [] stops sharing. The person must administer the owner project and each project added. Not available to an agent conversation. Confirm with the person first.',
+        'Share a spec or knowledge study with other projects, which read it (the owner keeps editing). ADRs are not shared. Replaces the WHOLE list of projects; [] stops sharing. The person must administer the owner project and each project added. Not available to an agent conversation. Confirm with the person first.',
       inputSchema: { id: z.string().describe('From list_docs'), projects: z.array(z.string()).describe('Project ids; the full list, [] = none') },
     },
     async ({ id, projects }) => reply(await api('PUT', `/docs/${encodeURIComponent(id)}/shares`, { body: { projects } })),

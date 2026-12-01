@@ -1,16 +1,6 @@
 import { BOARD_SECTIONS, boardEntryMarkdown, boardListMarkdown, planListMarkdown, touchedLine } from '@domain/models/BoardRead.Model'
-import {
-  applyPanelOp,
-  BOARD_TOOL,
-  IConversationPanel,
-  LEGACY_BOARD_TOOL,
-  PANEL_ITEM_STATUSES,
-  plansMarkdown,
-  TPanelItemStatus,
-  TPanelOp,
-} from '@domain/models/ConversationPanel.Model'
+import { applyPanelOp, BOARD_TOOL, IConversationPanel, PANEL_ITEM_STATUSES, plansMarkdown, TPanelItemStatus, TPanelOp } from '@domain/models/ConversationPanel.Model'
 import { PLAN_TOOL } from '@domain/models/ConversationPlan.Model'
-import { aliasWarning, deprecatedTool } from '@domain/Tool.Deprecations'
 import { printsSecret } from '@domain/models/ResourceSecret.Model'
 import { terminalEnv } from '@domain/Agent.Identity'
 import type { IPermissionAsker, IPermissionChecker } from '@application/Permissions.Service'
@@ -681,12 +671,12 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     {
       origin: 'local',
       name: 'search_web',
-      description: 'Searches the internet for up-to-date information. Each result has a title, the URL of the source (cite it, or open it) and a snippet.',
+      description: 'Searches the web. Each result: title, source URL (cite or open it), snippet.',
       inputSchema: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'The search query' },
-          limit: { type: 'number', description: 'How many results to return (default 5, max 10)' },
+          query: { type: 'string', description: 'Query' },
+          limit: { type: 'number', description: 'Results (default 5, max 10)' },
         },
         required: ['query'],
         additionalProperties: false,
@@ -707,12 +697,12 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       origin: 'local',
       name: 'run_bash',
       description:
-        'Executes a bash command in the working folder. Long outputs keep the start and the end (where errors are); the full log is readable with bash_logs. For long jobs (builds, test suites) pass timeoutSeconds; for servers and watchers use bash_start.',
+        'Runs a bash command in the working folder. Long output keeps the start and end; the full log is in bash_logs. Long jobs: pass timeoutSeconds. Servers and watchers: bash_start.',
       inputSchema: {
         type: 'object',
         properties: {
-          command: { type: 'string', description: 'The bash command to run' },
-          timeoutSeconds: { type: 'number', description: 'Optional time limit for this command (up to the agent limit)' },
+          command: { type: 'string', description: 'The command' },
+          timeoutSeconds: { type: 'number', description: 'Time limit (up to the agent limit)' },
         },
         required: ['command'],
         additionalProperties: false,
@@ -743,7 +733,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     ...(deps.drafts ? [proposeDraftTool(deps.drafts)] : []),
     ...(deps.imports ? makeImportTools(deps.imports, deps.repositoryBrowse) : []),
     ...(deps.todos?.saveTodos ? [updateTodosTool(deps.todos)] : []),
-    ...(deps.panels ? [boardTool(deps.panels), boardTool(deps.panels, LEGACY_BOARD_TOOL), planTool(deps.panels)] : []),
+    ...(deps.panels ? [boardTool(deps.panels), planTool(deps.panels)] : []),
     ...(deps.deliveries ? [deliverFileTool(fileDeps, deps.deliveries, (sessionId) => workspaceFor(undefined, sessionId))] : []),
     ...(deps.deliveries ? [renderDocumentTool(deps.deliveries, deps.documentTemplate)] : []),
     ...(deps.deliveries && deps.images ? [generateImageTool(deps.deliveries, deps.images)] : []),
@@ -996,18 +986,17 @@ function updateTodosTool(store: ITodoStore): ILocalTool {
   return {
     origin: 'local',
     name: UPDATE_TODOS_TOOL,
-    description:
-      'Keeps the task list of this conversation, which the person sees next to the chat: the STEPS of the panel item you are working on (the request itself lives in board). When an item has 2 or more steps, write its steps at the start, keep exactly one in_progress, and mark each done as soon as it is finished (send the whole list every time). Short steps, a few words each; no prose. Skip it for one-step items.',
+    description: 'The steps of the board item you are working on, shown beside the chat. Send the whole list every call; skip it for one-step items.',
     inputSchema: {
       type: 'object',
       properties: {
         items: {
           type: 'array',
-          description: 'The whole list, in order.',
+          description: 'The whole list, in order',
           items: {
             type: 'object',
             properties: {
-              title: { type: 'string', description: 'The task, short and concrete.' },
+              title: { type: 'string', description: 'Short, concrete' },
               status: { type: 'string', enum: ['pending', 'in_progress', 'done', 'cancelled'] },
             },
             required: ['title', 'status'],
@@ -1037,18 +1026,13 @@ function updateTodosTool(store: ITodoStore): ILocalTool {
  * `board`: o BOARD DA CONVERSA (ver `ConversationPanel.Model`) — o agente registra o que a pessoa pede, o andamento, o que
  * entregou (com os links), as decisões e as perguntas. Cada chamada é UMA operação: `read` lista (uma linha por entrada, filtrada e
  * paginada), `get` traz uma entrada inteira, e a gravação devolve só a linha do que mudou. Quem grava é o agente do turno.
- *
- * ⚠️ Com `name = conversation_panel`, o ALIAS OBSOLETO (ver `Tool.Deprecations`): os mesmos argumentos, e a resposta avisa.
  */
-function boardTool(panels: NonNullable<ILocalToolDeps['panels']>, name: string = BOARD_TOOL): ILocalTool {
-  const deprecated = name === BOARD_TOOL ? undefined : deprecatedTool(name)
-  const warn = (text: string) => (deprecated ? `${aliasWarning(deprecated)}\n\n${text}` : text)
+function boardTool(panels: NonNullable<ILocalToolDeps['panels']>): ILocalTool {
   return {
     origin: 'local',
-    name,
-    description: deprecated
-      ? `DEPRECATED alias of \`${BOARD_TOOL}\` (removed in ${deprecated.removeIn}): same arguments — call \`${BOARD_TOOL}\` instead.`
-      : 'The BOARD of this conversation, which the person sees next to the chat: the goal, what is being done, the queue, what was delivered (with links), decisions and questions for the person. Keep it up to date WITHOUT being asked: split the person message into its distinct requests and `add` ONE item per request (a short title of what was asked; never one generic item bundling several) — except a request that becomes a plan or a plan step (`plan`): the step is already the item; the steps of an item go in update_todos, not here; when you start it → `update` status doing; when it is delivered → `update` status done with `note` (what was delivered) and `links` (PR, file, conversation); blocked → status blocked with the reason; the person changed course → `set_goal`; something was agreed → `decide`; you need the person → `ask`. Delegated to another agent → `delegatedTo`. Items of an approved plan (`plan`) show their plan step; run them like any item. `read` lists the board, one line per entry (id, status, title; no detail, note or links), with totals per status; filter by `status` (one or several) or `q` (part of the title), page with `limit` (default 30, max 100) and `page`, and `section` switches to decisions or questions. `get` with `id` returns ONE entry in full (item, decision or question). Writes answer with the changed entry only. Its summary comes at the start of every turn — follow it, do not drift.',
+    name: BOARD_TOOL,
+    description:
+      'The conversation board, shown beside the chat. One op per call. `read`: one line per entry (id, status, title) plus totals per status; filter by `status` (one or several) or `q`; `section` picks decisions or questions; page with `limit`/`page`. `get` + `id`: one entry in full. Writes: `set_goal`, `add`/`update`/`move` (items), `decide`, `ask`, `answer`; they return only the changed entry.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1091,11 +1075,10 @@ function boardTool(panels: NonNullable<ILocalToolDeps['panels']>, name: string =
       additionalProperties: false,
     },
     execute: async (args, context) => {
-      if (!context?.sessionId) return { status: 'error', result: `${name} only works inside a conversation.` }
+      if (!context?.sessionId) return { status: 'error', result: `${BOARD_TOOL} only works inside a conversation.` }
       // ⛔ As operações de plano são do `plan`: aqui, só as do board.
       if (typeof args.op === 'string' && args.op.startsWith('plan_')) return { status: 'error', result: `Plans are kept with \`${PLAN_TOOL}\`.` }
-      const result = await runBoardOp(panels, context, args)
-      return { ...result, result: warn(result.result) }
+      return runBoardOp(panels, context, args)
     },
   }
 }
@@ -1137,7 +1120,7 @@ function planTool(panels: NonNullable<ILocalToolDeps['panels']>): ILocalTool {
     origin: 'local',
     name: PLAN_TOOL,
     description:
-      'The PLANS of this conversation, which the person sees in the board next to the chat. When the person asks for a plan, a strategy or a design to approve: `create` it (title; body in Markdown — context, approach, risks, what is out of scope; steps), then `submit` it for approval. The person approves or asks for changes in the board; the decision comes at the start of the next turn. Changes asked → `update` and `submit` again. Approved → each step is a board item (p…): run them with `board`; the plan follows its items (in progress, done). The person asks for more that belongs to an approved plan → `add_steps` (each new step becomes a board item at once, linked to the plan; say why in `note`); a new subject → a new plan. Do NOT also `board add` an item for the planning request itself ("draft the plan", "add X to the plan"): the plan and its steps are the record. The person approved in the chat instead → `approve` with `note` quoting her. Work finished or abandoned outside the items → `close`. `read` without `id` lists the plans, one line each (id, title, status, steps done), paged with `limit` and `page`; `read` with `id` returns that whole plan. Writes answer with the line of the plan touched. Several plans per conversation are fine: one per planning request.',
+      'The conversation plans, shown in the board. One op per call. `create` (title, Markdown `body`, `steps`), `update`, `submit` (for approval), `add_steps` (only the new steps; `note` = why), `approve` (`note` quotes the person), `close` (`status` done/dropped; `note` = why). `read` without `id`: one line per plan (id, title, status, steps done; `limit`/`page`); with `id`: the whole plan. Writes return the plan line.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1212,33 +1195,33 @@ function proposeDraftTool(drafts: IDraftChecker): ILocalTool {
     origin: 'local',
     name: PROPOSE_DRAFT_TOOL,
     description:
-      'Hands the draft to the person, who reviews it next to the conversation. Nothing is saved by this tool. It checks the draft with the same rules as saving and returns the problems field by field: fix them and call it again. Fields by kind — rule: title, body; spec/adr/knowledge: id, title, summary, body, docIds, docRefs; skill/command: id, description, body, docIds, docRefs; agent: agent (the record exactly as save_agent takes it), initialContext, resources.',
+      'Hands the draft to the person to review beside the conversation; saves nothing. Checks it with the save rules and returns problems per field: fix and call again. Fields by kind — rule: title, body; spec/adr/knowledge: id, title, summary, body, docIds, docRefs; skill/command: id, description, body, docIds, docRefs; agent: agent (the record exactly as save_agent takes it), initialContext, resources.',
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'spec/adr/skill/command: slug of lowercase letters, digits or hyphens. An existing id of the same kind means adjusting it.' },
-        title: { type: 'string', description: 'rule/spec/adr: the short title.' },
-        summary: { type: 'string', description: 'spec/adr: one line — what shows in the conversation index.' },
-        description: { type: 'string', description: 'skill/command: one concrete line — what it does and when to use it.' },
-        body: { type: 'string', description: 'The body, following the protocol (markdown; a rule is one or two imperative sentences).' },
+        id: { type: 'string', description: 'spec/adr/skill/command: slug (lowercase, digits, hyphens). Existing id of the same kind = adjusting it' },
+        title: { type: 'string', description: 'rule/spec/adr: short title' },
+        summary: { type: 'string', description: 'spec/adr: one line shown in the conversation index' },
+        description: { type: 'string', description: 'skill/command: one concrete line: what it does and when to use it' },
+        body: { type: 'string', description: 'Body per the protocol (markdown; a rule = one or two imperative sentences)' },
         docIds: {
           type: 'array',
           items: { type: 'string' },
-          description: 'skill/command/spec/adr/knowledge: other documents to attach (ids from the document index) — how a document relates to another, never a path in the text.',
+          description: 'skill/command/spec/adr/knowledge: documents to attach (ids from the document index); never a path in the text',
         },
         docRefs: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Which of docIds go by reference (listed with id, title and size; read with read_doc only if needed) instead of in full. For large docs.',
+          description: 'docIds to attach by reference (id, title, size; read_doc if needed) instead of in full, for large docs',
         },
-        global: { type: 'boolean', description: 'true = global (all projects). Default: the project of the conversation.' },
+        global: { type: 'boolean', description: 'true = global (all projects); default: the conversation project' },
         agent: {
           type: 'object',
           description:
             'agent: the record exactly as save_agent takes it (id, name, soul, systemPrompt, providers, modes, reasoningEfforts, allowedTools, role, adminOnly, projectId).',
         },
-        initialContext: { type: 'array', items: { type: 'string' }, description: 'agent: spec ids it loads in full, in order (set_agent_initial_context).' },
-        resources: { type: 'object', description: 'agent: { skills, commands } — ids, ["*"] = all, [] = none (set_agent_resources). Absent = the default (all).' },
+        initialContext: { type: 'array', items: { type: 'string' }, description: 'agent: spec ids loaded in full, in order (set_agent_initial_context)' },
+        resources: { type: 'object', description: 'agent: { skills, commands } — ids, ["*"] = all, [] = none (set_agent_resources); absent = all' },
       },
       required: [],
       additionalProperties: false,
@@ -1307,7 +1290,7 @@ function useResourceTool(resources: IResourceLoader, permissions?: IPermissionCh
     origin: 'local',
     name: USE_RESOURCE_TOOL,
     description:
-      'Loads, by kind and id, a resource listed in your instructions: a skill (a way of doing something), a command or a trigger (an action you run on demand: one of yours, or one of a loaded skill or command, id `<skill>/<trigger>`). Load it before doing what it covers, and follow it.',
+      'Loads a resource listed in your instructions, by kind and id: skill, command, or trigger (an on-demand action of yours or of a loaded skill/command, id `<skill>/<trigger>`). Load before doing what it covers, and follow it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1342,12 +1325,12 @@ function searchResourcesTool(resources: IResourceLoader): ILocalTool {
   return {
     origin: 'local',
     name: SEARCH_RESOURCES_TOOL,
-    description: 'Finds the skills, commands and triggers you can load, by words in their id and description. Then load one with use_resource.',
+    description: 'Finds loadable skills, commands and triggers by words in id and description; load with use_resource.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Words to look for (every word must appear)' },
-        kind: { type: 'string', enum: [...USABLE_KINDS], description: 'Only this kind (optional)' },
+        query: { type: 'string', description: 'Every word must appear' },
+        kind: { type: 'string', enum: [...USABLE_KINDS], description: 'Only this kind' },
       },
       required: ['query'],
       additionalProperties: false,
@@ -1372,11 +1355,11 @@ function searchDocsTool(docs: IDocReader): ILocalTool {
     origin: 'local',
     name: SEARCH_DOCS_TOOL,
     description:
-      'Searches the reference documents (specs, ADRs and knowledge studies) by subject — in the title, the summary and the full text — and returns the best matches with the excerpt that matched. Then read one in full with read_doc.',
+      'Searches reference documents (specs, ADRs, knowledge) by title, summary and full text; returns the best matches with the matching excerpt. Read one in full with read_doc.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Words about the subject, in any order (accents optional)' },
+        query: { type: 'string', description: 'Words, any order (accents optional)' },
         kind: { type: 'string', description: 'Optional: only spec, adr or knowledge' },
       },
       required: ['query'],
@@ -1413,10 +1396,10 @@ function readDocTool(docs: IDocReader, permissions?: IPermissionChecker): ILocal
   return {
     origin: 'local',
     name: READ_DOC_TOOL,
-    description: 'Reads the full markdown of a spec or ADR listed under "Reference documents" in your instructions, by its id.',
+    description: 'Reads a spec or ADR listed under "Reference documents" in your instructions, in full, by id.',
     inputSchema: {
       type: 'object',
-      properties: { id: { type: 'string', description: 'The document id, as listed' } },
+      properties: { id: { type: 'string', description: 'Document id, as listed' } },
       required: ['id'],
       additionalProperties: false,
     },
@@ -1503,13 +1486,13 @@ function sshSignTool(sign: (projectId: string, id: string, namespace: string, da
   return {
     origin: 'local',
     name: 'ssh_sign',
-    description: 'Signs data with an SSH key of this project (Project → Accounts) without exposing it. Returns the signature in the `ssh-keygen -Y sign` format.',
+    description: 'Signs data with a project SSH key (Project → Accounts) without exposing it. Returns the `ssh-keygen -Y sign` signature.',
     inputSchema: {
       type: 'object',
       properties: {
-        account: { type: 'string', description: 'The id of the SSH key account' },
-        namespace: { type: 'string', description: 'The signature namespace (e.g. "git", "file", or the one the verifier expects)' },
-        data: { type: 'string', description: 'The exact text to sign' },
+        account: { type: 'string', description: 'SSH key account id' },
+        namespace: { type: 'string', description: 'Signature namespace ("git", "file", or what the verifier expects)' },
+        data: { type: 'string', description: 'Exact text to sign' },
       },
       required: ['account', 'namespace', 'data'],
       additionalProperties: false,
@@ -1559,7 +1542,7 @@ function backgroundTools(
     {
       origin: 'local',
       name: 'bash_start',
-      description: 'Starts a long-running command in the background (a dev server, a watcher, a long test run), with the same rules and sandbox as run_bash. Returns an id.',
+      description: 'Starts a long command in the background (server, watcher, long test run) under the run_bash rules and sandbox. Returns an id.',
       inputSchema: {
         type: 'object',
         properties: { command: { type: 'string', description: 'The bash command' }, name: { type: 'string', description: 'A short label' } },
@@ -1577,13 +1560,13 @@ function backgroundTools(
     {
       origin: 'local',
       name: 'bash_logs',
-      description: 'Reads the output of a background process (bash_start) or the full log of a long run_bash output, by id. Use tail for the last lines and grep to filter.',
+      description: 'Reads, by id, the output of a bash_start process or the full log of a long run_bash. `tail`: last lines; `grep`: filter.',
       inputSchema: {
         type: 'object',
         properties: {
           id: { type: 'string' },
-          tail: { type: 'number', description: 'How many last lines (default 200, max 2000)' },
-          grep: { type: 'string', description: 'Only the lines containing this text' },
+          tail: { type: 'number', description: 'Last lines (default 200, max 2000)' },
+          grep: { type: 'string', description: 'Only lines containing this text' },
         },
         required: ['id'],
         additionalProperties: false,
