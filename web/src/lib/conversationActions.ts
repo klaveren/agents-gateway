@@ -9,6 +9,8 @@ export const CONVERSATION_ACTIONS = {
   rename: { label: 'Renomear', icon: 'pencil' },
   copyId: { label: 'Copiar ID', done: 'ID copiado', icon: 'copy' },
   cancelTimers: { label: 'Cancelar despertadores', icon: 'clock' },
+  share: { label: 'Compartilhar', undo: 'Descompartilhar' },
+  compact: { label: 'Compactar', scheduled: 'Agendada' },
   archive: { label: 'Arquivar', undo: 'Desarquivar', icon: 'archive' },
   remove: {
     label: 'Apagar',

@@ -5,6 +5,7 @@ import ProjectSettings from '@/components/ProjectSettings.vue'
 import { useConnectionsStore } from '@/stores/connections'
 import Icon from '@/components/Icon.vue'
 import ListEmpty from '@/components/list/ListEmpty.vue'
+import ListLoading from '@/components/list/ListLoading.vue'
 import ListPane from '@/components/list/ListPane.vue'
 import ListRow from '@/components/list/ListRow.vue'
 import { countLabel, filterList, sortByName } from '@/lib/listFilter'
@@ -120,7 +121,8 @@ async function connectProject() {
         <template #notices>
           <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
         </template>
-        <ListEmpty v-if="!projects.list.length && !loadError" text="Nenhum projeto ainda." />
+        <ListLoading v-if="!projects.loaded && !loadError" />
+        <ListEmpty v-else-if="!projects.list.length && !loadError" text="Nenhum projeto ainda." />
         <ListRow v-for="project in shownProjects" :key="project.id" :row-id="project.id" :to="`/projects/${project.id}`" :title="project.name" :active="project.id === id">
           <template #avatar>
             <span

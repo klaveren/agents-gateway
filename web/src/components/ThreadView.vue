@@ -675,7 +675,7 @@
             v-else-if="canRename"
             type="button"
             class="block max-w-full cursor-text truncate text-left font-medium hover:text-emerald-300"
-            title="Renomear"
+            :title="ACTIONS.rename.label"
             data-test="thread-title"
             @click="startRename"
           >
@@ -857,7 +857,7 @@
                   @click="fromMenu(compactNow)"
                 >
                   <Icon name="compress" class="h-4 w-4" />
-                  {{ thread.session?.compactNext ? 'Agendada' : 'Compactar' }}
+                  {{ thread.session?.compactNext ? ACTIONS.compact.scheduled : ACTIONS.compact.label }}
                 </button>
                 <button
                   v-if="!embedded"
@@ -866,7 +866,7 @@
                   @click="fromMenu(toggleShare)"
                 >
                   <Icon name="share" class="h-4 w-4" :class="header.shared ? 'text-emerald-400' : 'text-zinc-400'" />
-                  {{ header.shared ? 'Descompartilhar' : 'Compartilhar' }}
+                  {{ header.shared ? ACTIONS.share.undo : ACTIONS.share.label }}
                 </button>
                 <button
                   v-if="canRename"
