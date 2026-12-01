@@ -48,7 +48,7 @@ check(allow("GET", "/v1/permission-requests"), "lista de pedidos")
 check(allow("GET", "/v1/messages?archived=1"), "mensagens com consulta")
 check(allow("PUT", "/v1/messages/a/b/status"), "status")
 check(allow("PUT", "/v1/messages/a/archive"), "archive")
-check(allow("GET", "/v1/usage/by/model/gpt%2D4?days=7"), "uso por")
+check(allow("GET", "/v1/usage/by/model/gpt-4.1?days=7"), "uso por")
 check(allow("GET", "/v1/errors?days=7&kind=tool"), "erros")
 check(!allow("POST", "/v1/sessions"), "POST /v1/sessions recusado")
 check(!allow("PUT", "/v1/agents/x"), "PUT /v1/agents/x recusado")
@@ -60,6 +60,35 @@ check(!allow("POST", "/v1/permission-requests/x/approve?a=1"), "consulta em escr
 check(!allow("POST", "/v1/permission-requests/../sessions/approve"), "traversal")
 check(!allow("GET", "/v1/projects/"), "barra final")
 check(!allow("GET", "//evil/v1/projects"), "caminho duplo")
+
+// R3: ids
+check(allow("GET", "/v1/messages/a.b-c_d"), "id com ponto interno")
+for bad in ["%2e%2e", "%2E%2E", "%2f", "%2F", "%5c", "%5C", "%25", "%252e"] {
+  check(!allow("GET", "/v1/messages/\(bad)"), "id com \(bad) recusado")
+  check(!allow("POST", "/v1/permission-requests/x\(bad)/approve"), "id com \(bad) no approve recusado")
+}
+check(!allow("GET", "/v1/messages/.hidden"), "id começando em ponto")
+check(!allow("GET", "/v1/messages/a."), "id terminando em ponto")
+check(!allow("GET", "/v1/messages/a b"), "id com espaço")
+
+// R1: corpo por rota
+let approve = BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/approve", body: ["note": "ok", "confirm": ["a"], "value": "segredo", "x": 1])
+check(approve.ok && (approve.body as? [String: String]) == ["note": "ok"], "approve só leva note")
+let reject = BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/reject", body: ["confirm": ["a"], "value": "s"])
+check(reject.ok && reject.body?.isEmpty == true, "reject sem note vira {}")
+let reply = BridgePolicy.filteredBody(method: "POST", path: "/v1/messages/m/reply", body: ["message": "oi", "replyTo": "r", "files": [["name": "a"]], "agentId": "z"])
+check(reply.ok && (reply.body as? [String: String]) == ["message": "oi", "replyTo": "r"], "reply só leva message e replyTo")
+check(!BridgePolicy.filteredBody(method: "POST", path: "/v1/messages/m/reply", body: ["message": ["x"]]).ok, "reply com message não-texto recusado")
+check(!BridgePolicy.filteredBody(method: "POST", path: "/v1/messages/m/reply", body: "texto").ok, "corpo que não é objeto recusado")
+let archive = BridgePolicy.filteredBody(method: "PUT", path: "/v1/messages/m/archive", body: ["archived": true, "x": 1])
+check(archive.ok && archive.body?["archived"] as? Bool == true && archive.body?.count == 1, "archive só leva archived")
+check(!BridgePolicy.filteredBody(method: "PUT", path: "/v1/messages/m/archive", body: ["archived": "sim"]).ok, "archived não-booleano recusado")
+let status = BridgePolicy.filteredBody(method: "PUT", path: "/v1/messages/a/b/status", body: ["status": "resolved", "x": 1])
+check(status.ok && (status.body as? [String: String]) == ["status": "resolved"], "status só leva status")
+let read = BridgePolicy.filteredBody(method: "POST", path: "/v1/messages/m/read", body: ["x": 1])
+check(read.ok && read.body?.isEmpty == true, "read não leva campos")
+check(!BridgePolicy.filteredBody(method: "POST", path: "/v1/sessions", body: [:]).ok, "rota fora da lista sem corpo")
+check(BridgePolicy.filteredBody(method: "GET", path: "/v1/messages", body: ["x": 1]).body == nil, "GET sem corpo")
 
 if failures == 0 { print("ok") }
 exit(failures == 0 ? 0 : 1)

@@ -287,12 +287,15 @@ export class ProjectsController {
   /**
    * `PUT /projects/:id/inbound-talk { entries: [{ fromProject, fromAgent, toAgent }] }` — 🌉 a lista INTEIRA de quem pode chamar
    * agentes deste projeto (ver `IProject.inboundTalk`); vazia = ninguém. Um agente exato de um projeto exato por entrada: curinga
-   * e lista são recusados (422). Só o admin do projeto (ou do gateway), por tela ou token; a rota é auditada. Desta máquina.
+   * e lista são recusados (422). ⛔ Só o admin do projeto, só na TELA (nem token nem agente); a rota é auditada. Desta máquina.
    */
   async setInboundTalk(req: Request, res: Response): Promise<void> {
     await this.respond(res, async () => {
       const id = req.params.id as string
       const by = await requireProjectAdmin(this.deps.proof, id, 'setProjectInboundTalk')
+      // ⛔ Liberar quem chama os agentes do projeto amplia acesso: só na TELA (nem token nem agente), como os `.env` e os agentes de máquina.
+      if (!(viaSessionCookie(res) && !viaAccessToken(res)))
+        throw new HttpError(403, 'forbidden', 'Só quem administra o projeto, entrando pela tela, libera quem chama os agentes dele.')
       return this.toDto(this.deps.projects.setInboundTalk(id, parseBody(inboundTalkSchema, req.body).entries, by), 'admin')
     })
   }

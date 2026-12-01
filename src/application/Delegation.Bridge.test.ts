@@ -124,6 +124,16 @@ describe('DelegationService — ponte entre projetos', () => {
     assert.strictEqual(created.length, 0)
   })
 
+  it('⛔ agente adminOnly GLOBAL (sem projeto) ou de outro projeto: a ponte o recusa, mesmo para o admin do destino', async () => {
+    for (const agents of [{ maya: { adminOnly: true } }, { maya: { projectId: 'outro', adminOnly: true } }]) {
+      const { service, created } = build({ agents, admins: ['ana'] })
+      const result = await ask(service)
+      assert.ok(!result.ok)
+      assert.match(String(result.error), /só de administradores do gateway|does not work in project/)
+      assert.strictEqual(created.length, 0)
+    }
+  })
+
   it('agente comum: o admin do destino abre sem mudar nada além da marca', async () => {
     const { service, created } = build({ admins: ['ana'] })
     assert.ok((await ask(service)).ok)

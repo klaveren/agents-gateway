@@ -206,7 +206,9 @@ export class AgentProvider implements IAgentProvider {
       !!input.adminAccess ||
       (!!input.delegated && !!input.parentSessionId && this.adminSessions.has(input.parentSessionId) && this.adminSessions.get(input.parentSessionId) === scope)
     // ⛔ Só admin quando QUEM CRIOU o agente marcou — nunca inferido do provider ou das ferramentas.
-    if (agent.adminOnly && !admin && !input.bridgeAdmin) throw new AgentAdminOnlyError(agent.id)
+    // 🌉 `bridgeAdmin` (a ponte entre projetos) só vale para o agente do PRÓPRIO projeto da conversa: o `adminOnly` global fica fechado.
+    const bridgeAdmin = !!input.bridgeAdmin && !!agent.projectId && agent.projectId === projectOf(input.metadata)
+    if (agent.adminOnly && !admin && !bridgeAdmin) throw new AgentAdminOnlyError(agent.id)
     // ⛔ Subagente: só pela delegação. Aqui, e não na tela, porque é por aqui que todo caminho passa.
     if (agent.role === 'subagent' && !input.delegated) throw new SubagentOnlyError(agent.id)
 

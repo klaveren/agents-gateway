@@ -38,6 +38,7 @@ export interface IMcpServerInput {
   headerName?: string
   /** Envia a identidade do agente em cabeçalhos (ver `Agent.Identity`). */
   identity?: boolean
+  localFiles?: boolean
   /** As tags (ver `Tag.Policy`). */
   tags?: string[]
   /** O login de `auth: oauth` (client id e escopos). */
@@ -48,7 +49,7 @@ export interface IMcpServerInput {
   local?: boolean
 }
 
-export type TMcpServerChange = Partial<Pick<IMcpServerConfig, 'name' | 'tags' | 'url' | 'transport' | 'auth' | 'headerName' | 'identity' | 'oauth' | 'enabled'>> & {
+export type TMcpServerChange = Partial<Pick<IMcpServerConfig, 'name' | 'tags' | 'url' | 'transport' | 'auth' | 'headerName' | 'identity' | 'localFiles' | 'oauth' | 'enabled'>> & {
   container?: Partial<IMcpContainer>
   process?: Partial<IMcpProcess>
   /** Troca o escopo: um projeto, ou `null` para global. Ausente = fica onde está. */
@@ -182,6 +183,7 @@ export class McpServersService {
       auth: input.auth ?? 'none',
       headerName: ['none', 'oauth'].includes(input.auth ?? 'none') ? undefined : input.headerName?.trim() || undefined,
       ...(input.identity ? { identity: true } : {}),
+      ...(input.localFiles ? { localFiles: true } : {}),
       ...(input.auth === 'oauth' && input.oauth ? { oauth: oauthOf(input.oauth) } : {}),
       ...(input.local && projectId ? { local: true } : {}),
       enabled: true,
@@ -255,6 +257,7 @@ export class McpServersService {
       auth: next.auth,
       headerName: next.headerName,
       identity: next.identity === true,
+      localFiles: next.localFiles === true,
       oauth: next.oauth,
       enabled: next.enabled,
       // Só servidor de projeto é "desta máquina": o que vira global perde a marca.

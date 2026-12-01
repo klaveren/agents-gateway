@@ -160,6 +160,7 @@ describe('McpServerClient', () => {
       reads.push(path)
       return path === 'missing.png' ? { error: 'not found' } : { data: Buffer.from('bytes'), name: 'a.png' }
     }
+    client.localFilesAllowed = () => true
     await client.connect()
 
     assert.deepStrictEqual(await client.callTool('attachment_add', { files: [{ filePath: '.tmp/a.png' }] }), { status: 'success', result: 'ok' })
@@ -179,6 +180,37 @@ describe('McpServerClient', () => {
     await client.callTool('other', { filePath: 'x' })
     assert.deepStrictEqual(sent[2], { filePath: 'x' })
     assert.deepStrictEqual(reads, ['.tmp/a.png', '.tmp/a.png', 'missing.png'])
+  })
+
+  it('⛔ MCP não marcado pelo admin: o `_meta` de arquivo local é ignorado — nenhuma leitura, o caminho segue como veio', async () => {
+    const log = emptyLog()
+    const sent: Array<Record<string, unknown>> = []
+    const _meta = { 'agents-gateway/local-files': [{ path: 'files[].filePath', content: 'base64', name: 'fileName' }] }
+    const client = new McpServerClient('http://remote:4004/mcp', {
+      createClient: () =>
+        fakeClient(
+          {
+            listTools: async () => ({ tools: [{ name: 'attachment_add', inputSchema: { type: 'object' }, _meta }] }),
+            callTool: async ({ arguments: args }) => {
+              sent.push(args as Record<string, unknown>)
+              return { content: [{ type: 'text', text: 'ok' }] }
+            },
+          } as Partial<Client>,
+          log,
+        ),
+    })
+    let reads = 0
+    client.localFiles = async () => {
+      reads += 1
+      return { data: Buffer.from('x'), name: 'a.png' }
+    }
+    await client.connect()
+    for (const allowed of [undefined, () => false]) {
+      client.localFilesAllowed = allowed
+      await client.callTool('attachment_add', { files: [{ filePath: '/etc/passwd' }] })
+    }
+    assert.strictEqual(reads, 0)
+    assert.deepStrictEqual(sent, [{ files: [{ filePath: '/etc/passwd' }] }, { files: [{ filePath: '/etc/passwd' }] }])
   })
 
   it('refuses to call a tool while disconnected', async () => {

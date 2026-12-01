@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { api } from '@/lib/api'
-import { type IPermissionRequest, requestsKey } from '@/lib/permissionRequests'
+import { api, ApiError } from '@/lib/api'
+import { type IPermissionRequest, needsOwnScreen, requestsKey } from '@/lib/permissionRequests'
 import { keyedResource } from '@/lib/resource'
 import {
   currentServer,
@@ -136,12 +136,10 @@ export const usePermissionRequestsStore = defineStore('permissionRequests', () =
   async function approve(id: string, confirm: string[], value?: string): Promise<{ request: IPermissionRequest; permissions?: IPermissionRule[] }> {
     const origin = splitRemoteKey(id)
     if (origin.serverId) {
-      const result = await remoteWrite<{ request: IPermissionRequest; permissions?: IPermissionRule[] }>(
-        origin.serverId,
-        'POST',
-        `/permission-requests/${encodeURIComponent(origin.id)}/approve`,
-        value === undefined ? { confirm } : { confirm, value },
-      )
+      // ⛔ A ponte só leva `{note?}`: ampliação e segredo se aprovam na tela do servidor de origem.
+      const entry = remote.value[origin.serverId]?.items.find((item) => item.id === id)
+      if (confirm.length || value !== undefined || (entry && needsOwnScreen(entry))) throw new ApiError(0, 'own_screen', 'Abra no servidor de origem para aprovar.')
+      const result = await remoteWrite<{ request: IPermissionRequest; permissions?: IPermissionRule[] }>(origin.serverId, 'POST', `/permission-requests/${encodeURIComponent(origin.id)}/approve`, {})
       putRemote(origin.serverId, result.request)
       return result
     }

@@ -4,9 +4,12 @@
 // MODELO DE CONFIANÇA
 // • "Nossa" é só a ORIGEM EXATA (esquema + host + porta) do servidor deste Mac (`home`) ou de um servidor salvo. Outra porta
 //   em localhost/127.0.0.1 NÃO é nossa: abre no navegador, sem cookie de sessão nem ponte.
-// • A página de qualquer servidor nosso pode ler/agir nos OUTROS só pelas rotas da lista abaixo (o que a agregação de
+// • A página DESTE MAC (e só ela, ver abaixo) pode ler/agir nos OUTROS só pelas rotas da lista abaixo (o que a agregação de
 //   Notificações, Mensagens e do seletor de relatórios usa). Todo o resto (sessões, agentes, segredos, regras…) é recusado
 //   pela ponte, mesmo com login: um servidor comprometido não vira controle remoto dos demais.
+// • ⛔ Falar com OUTRO servidor (ler ou escrever) é só da tela DESTE MAC (`home`): a página de um servidor salvo não ganha nada
+//   de outro. E a escrita leva só o corpo mínimo de cada rota (`filteredBody`): ampliação e valor secreto nunca passam pela
+//   ponte — se aprovam na tela do servidor de origem.
 // • Só as rotas da lista recebem Origin/Referer/X-CSRF forjados (o que faz o destino tratar o pedido como "na tela").
 import Foundation
 
@@ -55,7 +58,8 @@ enum BridgePolicy {
 
   // MARK: rotas
 
-  private static let id = #"[A-Za-z0-9._~%-]+"#
+  /// Id: letras, dígitos, `_` e `-`, com `.` só ENTRE segmentos (nunca `..`, nunca no começo/fim). Nada de `%` (nem `%2e`, `%2f`, `%5c`, `%25`).
+  private static let id = #"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*"#
 
   /// (métodos, padrão do caminho sem consulta). Tudo sob `/v1/`.
   private static let routes: [(methods: Set<String>, pattern: String)] = [
@@ -87,12 +91,41 @@ enum BridgePolicy {
   /// O pedido a OUTRO servidor está na lista? `path` com a consulta (`?…`) só em GET.
   static func routeAllowed(method: String, path: String) -> Bool {
     let method = method.uppercased()
-    guard path.hasPrefix("/v1/"), !path.hasPrefix("//"), !path.contains(".."), !path.contains("\\"),
+    let bareLower = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0].lowercased()
+    guard path.hasPrefix("/v1/"), !path.hasPrefix("//"), !path.contains(".."), !path.contains("\\"), !bareLower.contains("%"),
           path.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7f }) else { return false }
     let parts = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
     let bare = String(parts[0])
     if parts.count > 1 && method != "GET" { return false }
     if bare.hasSuffix("/") { return false }
     return routes.contains { $0.methods.contains(method) && bare.range(of: "^\($0.pattern)$", options: .regularExpression) != nil }
+  }
+
+  /// Os campos que cada rota de ESCRITA aceita (o resto é descartado). `nil` = a rota não leva corpo.
+  private static let bodyFields: [(pattern: String, fields: [String: String])] = [
+    ("/v1/permission-requests/\(id)/approve", ["note": "string"]),
+    ("/v1/permission-requests/\(id)/reject", ["note": "string"]),
+    ("/v1/messages/\(id)/read", [:]),
+    ("/v1/messages/\(id)/reply", ["message": "string", "replyTo": "string"]),
+    ("/v1/messages/\(id)/archive", ["archived": "bool"]),
+    ("/v1/messages/\(id)/\(id)/status", ["status": "string"]),
+  ]
+
+  /// O corpo que segue ao outro servidor: só os campos da rota, com o tipo certo. `nil` = corpo inválido (recusa). GET: sem corpo.
+  static func filteredBody(method: String, path: String, body: Any?) -> (ok: Bool, body: [String: Any]?) {
+    if method.uppercased() == "GET" { return (true, nil) }
+    guard let route = bodyFields.first(where: { path.range(of: "^\($0.pattern)$", options: .regularExpression) != nil }) else { return (false, nil) }
+    if body == nil || body is NSNull { return (true, route.fields.isEmpty ? nil : [:]) }
+    guard let input = body as? [String: Any] else { return (false, nil) }
+    var output: [String: Any] = [:]
+    for (key, kind) in route.fields {
+      guard let value = input[key], !(value is NSNull) else { continue }
+      switch kind {
+      case "string": guard let text = value as? String, text.utf8.count <= 20_000 else { return (false, nil) }; output[key] = text
+      case "bool": guard let flag = value as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return (false, nil) }; output[key] = flag.boolValue
+      default: return (false, nil)
+      }
+    }
+    return (true, output)
   }
 }

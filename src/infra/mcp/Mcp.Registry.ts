@@ -236,6 +236,7 @@ export class McpRegistry {
     }
 
     client.localFiles = this.localFiles
+    client.localFilesAllowed = () => this.servers.get(mcpServerKey(config))?.localFiles === true
     const entry: IInstance = {
       client,
       sessionId,
@@ -547,6 +548,7 @@ export class McpRegistry {
       config.auth,
       config.headerName ?? '',
       config.identity ? 'identity' : '',
+      config.localFiles ? 'local-files' : '',
       config.oauth?.clientId ?? '',
       config.oauth?.scopes ?? '',
     ].join('\u0000')
@@ -567,6 +569,7 @@ export class McpRegistry {
       onChange: (change) => this.changed(key, change),
     })
     client.localFiles = this.localFiles
+    client.localFilesAllowed = () => this.servers.get(key)?.localFiles === true
     this.clients.set(slot, { fingerprint, client })
     return client
   }

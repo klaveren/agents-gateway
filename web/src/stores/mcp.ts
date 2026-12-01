@@ -21,6 +21,8 @@ export interface INewMcpServer {
   headerName?: string
   /** Envia a identidade de quem chama (agente, conversa, projeto) em cabeçalhos. */
   identity?: boolean
+  /** ⛔ O admin deixa o gateway ler arquivos do projeto do agente e mandá-los a este MCP. */
+  localFiles?: boolean
   oauth?: IMcpOAuth
   secret?: string
 }
@@ -92,7 +94,7 @@ export const useMcpStore = defineStore('mcp', () => {
   /** Devolve o servidor gravado: com `projectId` (ou `null`, global) ele muda de escopo — e de chave. */
   async function update(
     id: string,
-    change: Partial<Pick<IMcpServer, 'name' | 'tags' | 'url' | 'transport' | 'auth' | 'headerName' | 'identity' | 'oauth' | 'enabled' | 'container' | 'process'>> & {
+    change: Partial<Pick<IMcpServer, 'name' | 'tags' | 'url' | 'transport' | 'auth' | 'headerName' | 'identity' | 'localFiles' | 'oauth' | 'enabled' | 'container' | 'process'>> & {
       projectId?: string | null
     },
   ): Promise<IMcpServer> {

@@ -649,6 +649,8 @@ export interface IMcpServer {
   headerName?: string
   /** Envia a identidade de quem chama em cabeçalhos (`x-gateway-agent`, `-conversation`, `-project`). */
   identity?: boolean
+  /** ⛔ O admin deixa o gateway ler arquivos do projeto do agente e mandá-los a este MCP. */
+  localFiles?: boolean
   oauth?: IMcpOAuth
   /** `auth: oauth`: quem está na tela já conectou a conta, e o endereço de retorno a cadastrar no provedor. */
   oauthConnected?: boolean

@@ -100,6 +100,11 @@ export class McpServerClient {
    * lido AQUI, na máquina da conversa, e vai como conteúdo. Ausente = o caminho segue como veio. Ligada pelo registro.
    */
   localFiles?: (context: IExecutionContext | undefined, path: string, maxBytes: number) => Promise<{ data: Buffer; name: string } | { error: string }>
+  /**
+   * ⛔ O admin marcou este MCP para receber arquivos (`IMcpServerConfig.localFiles`)? Lido a CADA chamada. Ausente ou falso: o
+   * `_meta` `agents-gateway/local-files` é IGNORADO (o MCP sozinho não escolhe o que sai da máquina) e o caminho segue como veio.
+   */
+  localFilesAllowed?: () => boolean
 
   constructor(
     public readonly serverUrl: string,
@@ -246,7 +251,7 @@ export class McpServerClient {
     context?: IExecutionContext,
   ): Promise<{ args: Record<string, unknown> } | { error: string }> {
     const read = this.localFiles
-    if (!read) return { args }
+    if (!read || this.localFilesAllowed?.() !== true) return { args }
     if (this.fileFields?.generation !== this.generation) {
       try {
         this.rememberFileFields((await this.withSession(client, (current) => current.listTools())).tools)
@@ -254,7 +259,13 @@ export class McpServerClient {
         return { args }
       }
     }
-    return fillLocalFiles(args, this.fileFields?.byName.get(name) ?? [], (path, maxBytes) => read(context, path, maxBytes))
+    const label = this.options.label ?? this.serverUrl
+    return fillLocalFiles(args, this.fileFields?.byName.get(name) ?? [], async (path, maxBytes) => {
+      const outcome = await read(context, path, maxBytes)
+      // 🧾 Cada arquivo que sai da máquina fica no log: o caminho que o agente deu, o tamanho e o MCP que o recebeu.
+      if (!('error' in outcome)) console.log(`[mcp] arquivo local enviado: ${path} (${outcome.data.length} bytes) → ${label}/${name}`)
+      return outcome
+    })
   }
 
   /** A chamada com a resposta INTEIRA (imagens, recursos) — para o proxy MCP. `context`: a credencial e a identidade de quem chama. */

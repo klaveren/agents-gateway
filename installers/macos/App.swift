@@ -441,6 +441,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     return true
   }
 
+  /// ⛔ A ponte nunca segue redirecionamento: o cookie e o `X-CSRF` só vão ao endereço pedido, não a outro que o servidor aponte.
+  private final class NoRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+      completionHandler(nil)
+    }
+  }
+  private static let bridgeSession = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+
   /// O id de projeto que a tela pode pedir para abrir: o formato dos ids do gateway, nada mais.
   private static func isProjectId(_ value: String) -> Bool {
     !value.isEmpty && value.count <= 64 && value.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
@@ -471,7 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         for (name, value) in HTTPCookie.requestHeaderFields(with: mine) { request.setValue(value, forHTTPHeaderField: name) }
         request.setValue("web", forHTTPHeaderField: "X-Gateway-Client")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        URLSession.shared.dataTask(with: request) { data, response, error in
+        Self.bridgeSession.dataTask(with: request) { data, response, error in
           var row: [String: Any] = ["id": target.id, "name": target.name]
           let status = (response as? HTTPURLResponse)?.statusCode ?? 0
           if error != nil || status == 0 {
@@ -504,7 +512,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
    * com o COOKIE DE LOGIN que a janela guarda daquele endereço. ⛔ Só `/v1/…`, só os métodos GET/POST/PUT/DELETE e só os
    * servidores da lista (ou este Mac): endereço livre nunca. Responde `{ status, body }`; sem login, 401; fora do ar, 0.
    */
-  private func serverRequest(_ body: [String: Any], replyHandler: @escaping (Any?, String?) -> Void) {
+  private func serverRequest(_ body: [String: Any], from page: URL, replyHandler: @escaping (Any?, String?) -> Void) {
+    // ⛔ Só a tela deste Mac fala com outro servidor (leitura e escrita): a de um servidor salvo não ganha nada dos demais.
+    guard isHome(page) else { return replyHandler(nil, "recusado: só a tela deste Mac fala com os outros servidores") }
     let method = (body["method"] as? String ?? "").uppercased()
     let path = body["path"] as? String ?? ""
     let id = body["serverId"] as? String ?? ""
@@ -514,10 +524,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     var root = base.absoluteString
     while root.hasSuffix("/") { root.removeLast() }
     guard let url = URL(string: root + path), url.host?.lowercased() == base.host?.lowercased(), Self.port(url) == Self.port(base) else { return replyHandler(nil, "pedido inválido") }
+    // ⛔ Escrita: só os campos da rota seguem (aprovar/recusar `{note}`, responder `{message, replyTo}`…); `confirm`, `value` e o resto caem.
+    let filtered = BridgePolicy.filteredBody(method: method, path: path, body: body["body"])
+    guard filtered.ok else { return replyHandler(nil, "recusado: corpo fora do que a ponte leva") }
     var payload: Data?
-    if let content = body["body"], !(content is NSNull) {
-      guard JSONSerialization.isValidJSONObject(content) || content is String || content is NSNumber,
-            let encoded = try? JSONSerialization.data(withJSONObject: content, options: [.fragmentsAllowed]) else { return replyHandler(nil, "pedido inválido") }
+    if let content = filtered.body {
+      guard let encoded = try? JSONSerialization.data(withJSONObject: content) else { return replyHandler(nil, "pedido inválido") }
       payload = encoded
     }
     let host = base.host?.lowercased() ?? ""
@@ -550,7 +562,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         request.httpBody = payload
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
       }
-      URLSession.shared.dataTask(with: request) { data, response, error in
+      Self.bridgeSession.dataTask(with: request) { data, response, error in
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         var reply: [String: Any]
         if error != nil || status == 0 {
@@ -646,9 +658,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       guard let id = body["id"] as? String, show(id, project: body["project"] as? String) else { return replyHandler(nil, "Servidor não encontrado.") }
     case "projects":
       // Os projetos dos OUTROS servidores (o da janela, a própria tela já tem): pelo login que a janela guarda de cada um.
+      // ⛔ Só a tela deste Mac enxerga os outros servidores.
+      guard manages else { return replyHandler(nil, "recusado: só a tela deste Mac lista os outros servidores") }
       return otherProjects(excluding: server(of: page)?.id ?? Self.localId) { replyHandler(["servers": $0], nil) }
     case "request":
-      return serverRequest(body, replyHandler: replyHandler)
+      return serverRequest(body, from: page, replyHandler: replyHandler)
     case "add":
       guard manages else { return replyHandler(nil, "O cadastro é feito na tela deste Mac.") }
       if let problem = addServer(name: body["name"] as? String ?? "", address: body["url"] as? String ?? "") { return replyHandler(nil, problem) }

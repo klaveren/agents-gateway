@@ -151,6 +151,7 @@ interface IMcpBody {
   url?: string
   auth?: TMcpAuth
   identity?: boolean
+  localFiles?: boolean
   enabled?: boolean
   projectId?: string
   container?: Partial<IMcpContainer>
@@ -314,6 +315,7 @@ function mcpWidenings(out: Collector, before: IMcpBody | undefined, after: IMcpB
   if (after.process?.scope === 'shared' && was.process?.scope !== 'shared')
     out.add('mcp-reach', 'process.scope~shared', 'um processo só para todas as conversas (estado compartilhado)')
 
+  if (after.localFiles && !was.localFiles) out.add('mcp-reach', 'localFiles+', 'passa a receber arquivos do projeto do agente (o gateway os lê e envia)')
   if (after.identity && !was.identity) out.add('identity', 'identity+', 'passa a receber a identidade de quem chama (agente, conversa, projeto)')
 
   // Escopo: global serve a todo agente. O novo parte "de projeto": nascer global é ampliação.
