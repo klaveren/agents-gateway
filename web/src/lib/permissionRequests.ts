@@ -67,9 +67,9 @@ const CATEGORY: Record<IPermissionRule['category'], string> = {
   repository: 'repositório',
 }
 
-/** "Acrescentar: permitir terminal `npm test`" — a regra como a pessoa lê. */
+/** "Adicionar: permitir terminal `npm test`" — a regra como a pessoa lê. */
 export function ruleLine(rule: IPermissionRule, op: 'add' | 'remove'): string {
-  return `${op === 'add' ? 'Acrescentar' : 'Remover'}: ${rule.decision === 'allow' ? 'permitir' : 'negar'} ${CATEGORY[rule.category] ?? rule.category} "${rule.pattern}"`
+  return `${op === 'add' ? 'Adicionar' : 'Remover'}: ${rule.decision === 'allow' ? 'permitir' : 'negar'} ${CATEGORY[rule.category] ?? rule.category} "${rule.pattern}"`
 }
 
 /** "allowedTools → ["read_doc","cap:terminal"]" — o campo do patch como a pessoa lê. */

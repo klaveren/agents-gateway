@@ -10,6 +10,7 @@
   import MessageThreadRow from '@/components/MessageThreadRow.vue'
   import { api } from '@/lib/api'
   import { disablePush, enablePush, pushState, type TPushState } from '@/lib/push'
+  import { CONVERSATION_ACTIONS as ACTIONS } from '@/lib/conversationActions'
   import { shortTime, fullTime } from '@/lib/format'
   import { renderMarkdown } from '@/lib/markdown'
   import type { ITurn } from '@/lib/types'
@@ -380,7 +381,7 @@
     </template>
 
     <template #actions>
-      <button v-if="id" type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? 'Desarquivar' : 'Arquivar'" data-test="message-archive-mobile" @click="archive">
+      <button v-if="id" type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label" data-test="message-archive-mobile" @click="archive">
         <Icon name="archive" class="h-4 w-4" />
       </button>
     </template>
@@ -396,7 +397,7 @@
           <span v-if="current?.pending" class="shrink-0 rounded-full bg-amber-500/20 px-2 text-xs font-semibold text-amber-300" data-test="thread-pending-count">
             {{ current.pending }} {{ current.pending === 1 ? 'pendente' : 'pendentes' }}
           </span>
-          <button type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? 'Desarquivar' : 'Arquivar'" @click="archive">
+          <button type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label" @click="archive">
             <Icon name="archive" class="h-4 w-4" />
           </button>
         </header>

@@ -2,9 +2,9 @@
 
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  --color-claude: #d97757;
-  --color-openai: #10a37f;
-  --color-google: #4285f4;
+  --color-claude: #b4532f;
+  --color-openai: #0b7a5e;
+  --color-google: #2f6fe0;
   /*
    * ✅ O VERDE DE SUCESSO (salvo, conectado, entregue, preenchida): fixo, os valores do esmeralda do Tailwind. ⚖️ O
    * `emerald-*` é o DESTAQUE do tema e segue a cor do projeto (ver `projectColors.ts`); o sucesso não muda com ela.

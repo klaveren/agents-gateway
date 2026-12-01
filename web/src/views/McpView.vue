@@ -9,6 +9,7 @@ import { computed, onMounted, ref, watch } from 'vue'
   import HistoryTabs from '@/components/HistoryTabs.vue'
   import Icon from '@/components/Icon.vue'
   import ListEmpty from '@/components/list/ListEmpty.vue'
+  import ListLoading from '@/components/list/ListLoading.vue'
   import ListPane from '@/components/list/ListPane.vue'
   import ListRow from '@/components/list/ListRow.vue'
   import TagChips from '@/components/TagChips.vue'
@@ -489,7 +490,8 @@ import { computed, onMounted, ref, watch } from 'vue'
           </p>
           <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
         </template>
-        <ListEmpty v-if="!mcp.list.length && !loadError" text="Nenhum MCP ainda." />
+        <ListLoading v-if="!mcp.loaded && !loadError" />
+        <ListEmpty v-else-if="!mcp.list.length && !loadError" text="Nenhum MCP ainda." />
         <ListEmpty v-else-if="inScope.length && !listed.length" text="Nenhum MCP com essa busca." />
         <ListRow
           v-for="server in listed"

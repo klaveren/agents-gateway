@@ -197,7 +197,7 @@ export const KIND_LABEL: Readonly<Record<TCatalogKind, string>> = {
   agent: 'Agente',
   skill: 'Skill',
   command: 'Command',
-  rule: 'Rule',
+  rule: 'Regra',
   spec: 'Spec',
   adr: 'ADR',
   knowledge: 'Conhecimento',

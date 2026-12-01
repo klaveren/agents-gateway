@@ -159,6 +159,11 @@ async function create() {
   }
 }
 
+/** O campo da senha nasce com o foco: o diálogo abre pronto para digitar. */
+function focusField(element: unknown) {
+  if (element instanceof HTMLInputElement) element.focus()
+}
+
 async function doReset() {
   if (!resetting.value) return
   resetError.value = undefined
@@ -297,19 +302,12 @@ async function doReset() {
       />
       <ConfirmDialog :open="!!pending" tone="neutral" :title="pending?.title ?? ''" :message="pending?.message" :action="pending?.action" :busy="applying" @confirm="apply" @cancel="pending = undefined" />
 
-      <Teleport to="body">
-        <div v-if="resetting" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" @click.self="resetting = undefined">
-          <form class="w-full max-w-sm rounded-2xl border border-zinc-800 bg-zinc-900 p-5" @submit.prevent="doReset">
-            <h2 class="font-semibold">Nova senha para {{ resetting.name }}</h2>
-            <input v-model="resetPassword" type="password" required autocomplete="new-password" class="input mt-3 w-full" placeholder="Pelo menos 10 caracteres" />
-            <p v-if="resetError" class="mt-2 text-xs text-rose-300">{{ resetError }}</p>
-            <div class="mt-4 flex justify-end gap-2">
-              <button type="button" class="btn btn-ghost" @click="resetting = undefined">Cancelar</button>
-              <button type="submit" class="btn btn-primary">Redefinir</button>
-            </div>
-          </form>
-        </div>
-      </Teleport>
+      <ConfirmDialog :open="!!resetting" tone="neutral" :title="`Redefinir a senha de ${resetting?.name ?? ''}?`" action="Redefinir" @confirm="doReset" @cancel="resetting = undefined">
+        <form class="mt-3" @submit.prevent="doReset">
+          <input :ref="focusField" v-model="resetPassword" type="password" required autocomplete="new-password" aria-label="Nova senha" class="input w-full" placeholder="Pelo menos 10 caracteres" />
+          <p v-if="resetError" class="mt-2 text-xs text-rose-300" role="alert">{{ resetError }}</p>
+        </form>
+      </ConfirmDialog>
     </template>
   </MasterDetail>
 </template>

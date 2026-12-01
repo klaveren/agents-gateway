@@ -127,7 +127,7 @@ async function save(): Promise<void> {
           <thead class="bg-zinc-900/60 text-zinc-400">
             <tr>
               <th class="px-2 py-1.5 font-medium">Variável</th>
-              <th class="px-2 py-1.5 font-medium">Status</th>
+              <th class="px-2 py-1.5 font-medium">Situação</th>
               <th class="w-2/5 px-2 py-1.5 font-medium">Valor</th>
             </tr>
           </thead>

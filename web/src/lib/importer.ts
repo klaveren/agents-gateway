@@ -95,13 +95,13 @@ export const KIND_ORDER: readonly TInventoryKind[] = ['agent', 'trigger', 'skill
 
 export const KIND_LABEL: Record<TInventoryKind, string> = {
   agent: 'Agente',
-  trigger: 'Trigger',
+  trigger: 'Gatilho',
   skill: 'Skill',
   command: 'Command',
-  rule: 'Rule',
+  rule: 'Regra',
   spec: 'Spec',
   adr: 'ADR',
-  knowledge: 'Knowledge',
+  knowledge: 'Conhecimento',
   mcp: 'MCP',
   config: 'Configuração',
   unknown: 'Desconhecido',
