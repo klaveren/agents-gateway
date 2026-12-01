@@ -496,6 +496,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
   }
 
+  /**
+   * 🔁 PEDIDO A UM SERVIDOR (a tela de outro servidor responde por um pedido de permissão ou mensagem): o app faz a chamada
+   * com o COOKIE DE LOGIN que a janela guarda daquele endereço. ⛔ Só `/v1/…`, só os métodos GET/POST/PUT/DELETE e só os
+   * servidores da lista (ou este Mac): endereço livre nunca. Responde `{ status, body }`; sem login, 401; fora do ar, 0.
+   */
+  private func serverRequest(_ body: [String: Any], replyHandler: @escaping (Any?, String?) -> Void) {
+    let method = (body["method"] as? String ?? "").uppercased()
+    let path = body["path"] as? String ?? ""
+    let id = body["serverId"] as? String ?? ""
+    guard ["GET", "POST", "PUT", "DELETE"].contains(method), path.hasPrefix("/v1/"), !path.hasPrefix("//"), !path.contains(".."),
+          !path.contains("\\"), path.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7f }) else { return replyHandler(nil, "pedido inválido") }
+    guard let base = id == Self.localId ? (stopped ? nil : home) : servers.first(where: { $0.id == id })?.url else { return replyHandler(nil, "Servidor não encontrado.") }
+    var root = base.absoluteString
+    while root.hasSuffix("/") { root.removeLast() }
+    guard let url = URL(string: root + path), url.host?.lowercased() == base.host?.lowercased(), Self.port(url) == Self.port(base) else { return replyHandler(nil, "pedido inválido") }
+    var payload: Data?
+    if let content = body["body"], !(content is NSNull) {
+      guard JSONSerialization.isValidJSONObject(content) || content is String || content is NSNumber,
+            let encoded = try? JSONSerialization.data(withJSONObject: content, options: [.fragmentsAllowed]) else { return replyHandler(nil, "pedido inválido") }
+      payload = encoded
+    }
+    let host = base.host?.lowercased() ?? ""
+    web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+      let mine = cookies.filter { $0.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == host }
+      guard !mine.isEmpty else { return DispatchQueue.main.async { replyHandler(["status": 401, "body": ["error": "login"]], nil) } }
+      var request = URLRequest(url: url, timeoutInterval: 15)
+      request.httpMethod = method
+      request.httpShouldHandleCookies = false
+      for (name, value) in HTTPCookie.requestHeaderFields(with: mine) { request.setValue(value, forHTTPHeaderField: name) }
+      request.setValue("web", forHTTPHeaderField: "X-Gateway-Client")
+      request.setValue("application/json", forHTTPHeaderField: "Accept")
+      if let payload, method != "GET" {
+        request.httpBody = payload
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      }
+      URLSession.shared.dataTask(with: request) { data, response, error in
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        var reply: [String: Any]
+        if error != nil || status == 0 {
+          reply = ["status": 0, "body": ["error": "offline"]]
+        } else {
+          let parsed = data.flatMap { $0.isEmpty ? nil : (try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed])) }
+          reply = ["status": status, "body": parsed ?? (data.flatMap { String(data: $0, encoding: .utf8) } ?? NSNull())]
+        }
+        DispatchQueue.main.async { replyHandler(reply, nil) }
+      }.resume()
+    }
+  }
+
   @objc private func chooseServer(_ sender: NSMenuItem) {
     if let id = sender.representedObject as? String { show(id) }
   }
@@ -578,6 +627,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     case "projects":
       // Os projetos dos OUTROS servidores (o da janela, a própria tela já tem): pelo login que a janela guarda de cada um.
       return otherProjects(excluding: server(of: page)?.id ?? Self.localId) { replyHandler(["servers": $0], nil) }
+    case "request":
+      return serverRequest(body, replyHandler: replyHandler)
     case "add":
       guard manages else { return replyHandler(nil, "O cadastro é feito na tela deste Mac.") }
       if let problem = addServer(name: body["name"] as? String ?? "", address: body["url"] as? String ?? "") { return replyHandler(nil, problem) }
@@ -799,6 +850,8 @@ struct VoiceHooks {
   let speak: (VoiceItem) -> Void
   let record: (VoiceItem) -> Void
   let enabled: () -> Bool
+  /// 📡 Evento do servidor que a tela pode querer (`message.created`, `catalog.changed`): serverId, nome, tipo, dados.
+  let event: (String, String, String, Any) -> Void
 }
 
 /**
@@ -946,6 +999,11 @@ final class VoiceListener: NSObject, URLSessionDataDelegate {
       if line.hasPrefix("event:") { event = line.dropFirst(6).trimmingCharacters(in: .whitespacesAndNewlines) }
       if line.hasPrefix("data:") { payload += line.dropFirst(5).trimmingCharacters(in: .whitespacesAndNewlines) }
     }
+    // 📡 A tela recebe também os eventos de aviso e de pedido de permissão, de qualquer servidor (a voz segue só em `message.created`).
+    if event == "message.created" || event == "catalog.changed" {
+      let data = (try? JSONSerialization.jsonObject(with: Data(payload.utf8), options: [.fragmentsAllowed])) ?? [String: Any]()
+      hooks.event(id, name, event, data)
+    }
     guard event == "message.created", let json = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any],
           let conversation = json["conversationId"] as? String else { return }
     if let count = json["unread"] as? Int { unread = count; hooks.changed() }
@@ -1066,7 +1124,8 @@ extension AppDelegate {
         self.voiceRecent.removeAll { $0.serverId == item.serverId && $0.messageId == item.messageId }
         self.voiceRecent = Array(([item] + self.voiceRecent).prefix(8))
       },
-      enabled: { [weak self] in self?.voiceOn ?? false })
+      enabled: { [weak self] in self?.voiceOn ?? false },
+      event: { [weak self] serverId, serverName, type, data in self?.forwardEvent(serverId: serverId, serverName: serverName, type: type, data: data) })
     web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
       DispatchQueue.main.async {
         var next: [String: VoiceListener] = [:]
@@ -1087,6 +1146,15 @@ extension AppDelegate {
         self.updateVoiceIcon()
       }
     }
+  }
+
+  /// 📡 Repassa o evento à tela: `window.__gatewayServerEvent?.({ serverId, serverName, type, data, current })`.
+  /// `current` diz se é o servidor da janela (a tela já tem o fluxo próprio dele).
+  fileprivate func forwardEvent(serverId: String, serverName: String, type: String, data: Any) {
+    guard web != nil, JSONSerialization.isValidJSONObject(["data": data]) else { return }
+    let payload: [String: Any] = ["serverId": serverId, "serverName": serverName, "type": type, "data": data, "current": serverId == current]
+    guard let json = try? JSONSerialization.data(withJSONObject: payload), let text = String(data: json, encoding: .utf8) else { return }
+    web.evaluateJavaScript("window.__gatewayServerEvent?.(\(text))", completionHandler: nil)
   }
 
   fileprivate func updateVoiceIcon() {

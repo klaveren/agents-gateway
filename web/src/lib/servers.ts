@@ -106,6 +106,52 @@ export function bridgeReason(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** Se a ponte do app existe (falso no navegador comum). */
+export function bridgeAvailable(): boolean {
+  return bridge() !== undefined
+}
+
+/**
+ * 🔁 Pedido a QUALQUER servidor da lista (ou "local"), feito pelo app com o login que a janela guarda de lá.
+ * `path` começa em `/v1/`. Resposta: `{ status, body }`; sem login `401 { error: 'login' }`, fora do ar `0 { error: 'offline' }`.
+ * Fora do app rejeita com erro (não há ponte).
+ */
+export async function serverRequest<T = unknown>(serverId: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<{ status: number; body: T }> {
+  const native = bridge()
+  if (!native) throw new Error('Fora do app do Mac.')
+  const reply = (await native.postMessage({ op: 'request', serverId, method, path, ...(body === undefined ? {} : { body }) })) as { status?: unknown; body?: unknown } | undefined
+  return { status: typeof reply?.status === 'number' ? reply.status : 0, body: reply?.body as T }
+}
+
+/** Evento de um servidor, repassado pelo app (`message.created`, `catalog.changed`). `current`: é o servidor da janela. */
+export interface IServerEvent {
+  serverId: string
+  serverName: string
+  type: string
+  data: unknown
+  current: boolean
+}
+
+const eventListeners = new Set<(event: IServerEvent) => void>()
+
+/** Ouve os eventos de todos os servidores; devolve a função que para de ouvir. Fora do app nunca dispara. */
+export function onServerEvent(listener: (event: IServerEvent) => void): () => void {
+  eventListeners.add(listener)
+  const host = globalThis as { __gatewayServerEvent?: (event: IServerEvent) => void }
+  host.__gatewayServerEvent ??= (event) => {
+    for (const each of [...eventListeners]) {
+      try {
+        each(event)
+      } catch {
+        // Um ouvinte com defeito não derruba os outros.
+      }
+    }
+  }
+  return () => {
+    eventListeners.delete(listener)
+  }
+}
+
 /** Só para os testes: volta ao estado de antes da primeira leitura. */
 export function forgetServers(): void {
   list.value = undefined
