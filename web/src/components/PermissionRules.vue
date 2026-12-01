@@ -38,7 +38,7 @@
   <div class="flex flex-col gap-3">
     <section v-for="section in byCategory" :key="section.category" class="rounded-xl border border-zinc-800">
       <header class="flex items-baseline gap-2 border-b border-zinc-800 px-3 py-2">
-        <h3 class="text-sm font-medium text-zinc-200">{{ section.label }}</h3>
+        <h3 class="section-title">{{ section.label }}</h3>
         <span class="text-xs text-zinc-500">{{ section.rules.length || 'nenhuma regra' }}</span>
         <button v-if="!readonly" type="button" class="btn btn-ghost btn-sm ml-auto" @click="add(section.category)">Adicionar regra</button>
       </header>

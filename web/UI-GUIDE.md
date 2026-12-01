@@ -73,3 +73,20 @@ Toda lista lateral (conversas, mensagens, agentes, projetos…) usa os component
 - As ações da linha vão como dados (`IRowAction`: `id`, `label`, `icon`, `tone`, `handler`, `visible`, `swipe`). A primeira com `swipe` é a do "deslizar até o fim".
 - Só oferece ação que o servidor suporta (Mensagens não tem Apagar: só Arquivar).
 - Rótulos de ações de conversa vêm de `lib/conversationActions.ts`.
+
+## Componentes base
+
+Peças que se repetiam copiadas em cada tela. **Nada de cópia à mão**: se o desenho não serve, muda-se o componente (e todas as telas ganham).
+
+| Peça                                           | Use quando                                                                                                                                                                                                                                           |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/ui/TabBar.vue`                     | Toda barra de guias. `v-model` + `items` (`id`, `label`, `count?`, `alert?`, `unsaved?`). Faz `tablist`/`tab`/`aria-selected`, setas e Home/End, e no celular rola de lado com a borda esmaecida. `variant="segmented"` para trocar entre 2–3 opções |
+| `components/ui/SearchField.vue`                | Todo campo de busca ou filtro (a cápsula da `ListPane`). `label` vira o `aria-label`; `data-test` vai para o `<input>`. Exceção: o campo de dentro de um editor de código (`RepositoryFiles`) e o do menu `/` do `Composer` têm desenho próprio      |
+| `components/ui/InlineRows.vue`                 | A tabela embutida numa tela (linhas separadas, um respiro só). `empty="Nenhum(a) X ainda."` e `loading` trazem `ListEmpty`/`ListLoading`. Cada filha é um `<li>`                                                                                     |
+| `.badge` + `badge-neutral/ok/warn/danger/info` | O estado ou a etiqueta de um item (mínimo 11px). `.badge-count` é o número ao lado de um rótulo (guia, menu). Contador de não lidas fica sólido: `badge bg-emerald-500 text-zinc-950`                                                                |
+| `.section-title` / `.section-sub`              | O título de um bloco da tela (`<h2>`/`<h3>`) e a linha de explicação sob ele                                                                                                                                                                         |
+| `.card` / `.card-title`                        | A caixa de um assunto (`rounded-xl`, `p-4`, filhos em coluna com `gap-3`) e o título dela                                                                                                                                                            |
+
+- Guia nova = item novo no `items` do `TabBar`; `testPrefix` define o `data-test` (`<prefixo><id>`).
+- Selo novo = `class="badge badge-<tom>"`. Nunca `text-[10px]` nem `rounded-full px-1.5` à mão.
+- Busca nova = `<SearchField v-model="…" placeholder="Buscar X…" />`.

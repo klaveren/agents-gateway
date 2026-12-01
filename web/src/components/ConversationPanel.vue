@@ -263,7 +263,7 @@
       >
         Planos
         <span v-if="plans.length" class="text-zinc-500">· {{ plans.length }}</span>
-        <span v-if="waiting" class="ml-1 rounded-full bg-amber-500/20 px-1.5 text-xs text-amber-200" data-test="plans-waiting">{{ waiting }}</span>
+        <span v-if="waiting" class="badge badge-warn ml-1" data-test="plans-waiting">{{ waiting }}</span>
       </button>
     </nav>
 

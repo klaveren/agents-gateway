@@ -162,7 +162,7 @@
     </ul>
 
     <section class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3" data-test="secret-add">
-      <h3 class="text-sm font-medium text-zinc-200">Adicionar variável</h3>
+      <h3 class="section-title">Adicionar variável</h3>
       <label class="field">
         Nome
         <input v-model="draft.name" class="input font-mono" placeholder="GITLAB_TOKEN" autocomplete="off" data-test="secret-add-name" @keydown.enter.prevent />

@@ -156,7 +156,7 @@ const describeLoad = (failure: unknown) => (failure === undefined ? undefined : 
             <p class="mt-0.5 text-sm whitespace-pre-line text-zinc-400">{{ rule.body }}</p>
             <TagChips :tags="rule.tags" />
           </div>
-          <span class="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400">global</span>
+          <span class="badge badge-neutral">global</span>
         </div>
       </li>
       <li v-for="rule in visibleRules" :key="rule.id" class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3" :class="rule.enabled ? '' : 'opacity-60'">

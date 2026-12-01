@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { TAttachMode } from '@/lib/guidance'
-import SharedBadge from './SharedBadge.vue'
+  import SearchField from '@/components/ui/SearchField.vue'
+  import { computed, ref } from 'vue'
+  import type { TAttachMode } from '@/lib/guidance'
+  import SharedBadge from './SharedBadge.vue'
 
 /**
  * OS DOCUMENTOS ANEXADOS de um doc, de uma skill ou de um command: em cima os escolhidos (como vão junto, e o peso
@@ -67,7 +68,7 @@ const tokens = (value?: number) => `≈ ${(value ?? 0).toLocaleString('pt-BR')} 
     <section class="flex flex-col gap-1.5 rounded-xl border border-zinc-800 p-3">
       <div class="flex flex-wrap items-center gap-2">
         <p class="text-sm font-medium text-zinc-200">Todos ({{ attachable.length - chosen.length }})</p>
-        <input v-model="query" type="search" class="input ml-auto w-full max-w-64 py-1 text-sm" placeholder="Buscar por título ou ID" aria-label="Buscar documento" data-test="attached-search" />
+        <SearchField v-model="query" class="ml-auto w-full max-w-64" placeholder="Buscar por título ou ID" label="Buscar documento" data-test="attached-search" />
       </div>
       <p v-if="!attachable.length" class="text-xs text-zinc-500">{{ emptyText }}</p>
       <p v-else-if="!rest.length" class="text-xs text-zinc-500">Nada {{ query ? 'com essa busca' : 'mais a anexar' }}.</p>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import { computed } from 'vue'
-  import Icon from '@/components/Icon.vue'
+  import SearchField from '@/components/ui/SearchField.vue'
   import { tagCounts } from '@/lib/listFilter'
 
   /**
@@ -15,10 +15,7 @@
 
 <template>
   <div class="px-3 pb-2">
-    <label class="flex items-center gap-2 rounded-full bg-zinc-800/80 px-3 py-2 text-sm focus-within:ring-1 focus-within:ring-emerald-500/60">
-      <Icon name="search" class="h-4 w-4 text-zinc-500" />
-      <input v-model="query" type="search" :placeholder="placeholder" :aria-label="placeholder" class="w-full bg-transparent outline-none placeholder:text-zinc-500" />
-    </label>
+    <SearchField v-model="query" :placeholder="placeholder" />
     <div v-if="tags.length || tag" class="mt-2 flex gap-1.5 overflow-x-auto">
       <button v-for="item in tags" :key="item.tag" type="button" class="chip shrink-0" :class="{ on: tag === item.tag }" @click="tag = tag === item.tag ? '' : item.tag">
         {{ item.tag }} <span class="text-zinc-500">{{ item.count }}</span>

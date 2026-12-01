@@ -170,7 +170,7 @@
       <RouterLink to="/" class="grid h-9 w-9 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800 lg:hidden" title="Voltar">
         <Icon name="back" class="h-5 w-5" />
       </RouterLink>
-      <h2 class="font-medium">Nova conversa</h2>
+      <h2 class="card-title">Nova conversa</h2>
     </header>
 
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-5">
@@ -181,7 +181,7 @@
           </p>
           <AgentSelect v-if="listed.length" :options="listed" :value="draft?.agentId" @pick="pick" />
 
-          <div v-if="agent && draft" class="grid gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4 sm:grid-cols-2">
+          <div v-if="agent && draft" class="grid gap-3 card sm:grid-cols-2">
             <div class="sm:col-span-2">
               <span class="mb-1.5 block text-xs font-medium text-zinc-400">Modo</span>
               <div class="flex flex-wrap gap-1.5">

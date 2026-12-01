@@ -255,8 +255,8 @@
       <template v-if="auth.isAdmin && settings.current">
         <SettingsTabs v-model="tab" :items="tabs" />
 
-        <section v-show="tab === 'general'" class="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <h2 class="font-medium">Operação do gateway</h2>
+        <section v-show="tab === 'general'" class="card gap-4">
+          <h2 class="card-title">Operação do gateway</h2>
           <div class="flex flex-col gap-2">
             <span class="text-sm text-zinc-300">Quem pode abrir conversa</span>
             <label
@@ -299,8 +299,8 @@
 
         <!-- A lite não tem o classificador nem o construtor. -->
         <template v-if="!lite">
-          <section v-show="tab === 'models'" class="flex flex-col gap-4 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 class="font-medium">Modelos de apoio</h2>
+          <section v-show="tab === 'models'" class="card gap-4">
+            <h2 class="card-title">Modelos de apoio</h2>
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="flex min-w-0 flex-col gap-1 text-sm text-zinc-300">
                 Modelo de classificação
@@ -413,8 +413,8 @@
               </label>
             </div>
           </section>
-          <section v-show="tab === 'models'" class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-            <h2 class="font-medium">Fallback</h2>
+          <section v-show="tab === 'models'" class="card">
+            <h2 class="card-title">Fallback</h2>
             <p class="text-xs text-zinc-400">
               A sequência dos agentes que não escolheram uma: a conversa começa no primeiro modelo disponível dela e, se o modelo falha (cota, limite de uso…), segue no próximo e
               fica nele.
@@ -438,8 +438,8 @@
           </section>
         </template>
 
-        <section v-if="settings.current.limitBounds" v-show="tab === 'limits'" class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <h2 class="font-medium">Limites</h2>
+        <section v-if="settings.current.limitBounds" v-show="tab === 'limits'" class="card">
+          <h2 class="card-title">Limites</h2>
           <p class="text-xs text-zinc-400">Em branco, vale o padrão (número cinza).</p>
           <div class="grid gap-3 sm:grid-cols-2">
             <label v-for="limit in LIMITS" :key="limit.name" class="flex min-w-0 flex-col gap-1 text-sm text-zinc-300">
@@ -464,8 +464,8 @@
         <MachineAgentsSetting v-show="tab === 'machine'" />
         <GatewayReachSetting v-show="tab === 'machine'" />
         <PushSetting v-show="tab === 'notices'" />
-        <section v-if="!lite && settings.current.deployment" v-show="tab === 'deployment'" class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <h2 class="font-medium">Implantação</h2>
+        <section v-if="!lite && settings.current.deployment" v-show="tab === 'deployment'" class="card">
+          <h2 class="card-title">Implantação</h2>
           <p class="text-xs text-zinc-400">
             Só leitura. Para mudar, edite o
             <code>.env</code>
@@ -503,7 +503,7 @@
         </template>
       </template>
 
-      <p v-if="!auth.isAdmin" class="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 text-sm text-zinc-400">
+      <p v-if="!auth.isAdmin" class="card text-sm text-zinc-400">
         A configuração do sistema é só de quem administra.
         <RouterLink v-if="auth.user" to="/profile" class="text-emerald-300 underline">Ver meu perfil</RouterLink>
         <RouterLink v-else-if="auth.localAccounts" :to="{ path: '/login', query: { next: '/settings' } }" class="text-emerald-300 underline">Entrar</RouterLink>

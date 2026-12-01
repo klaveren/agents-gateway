@@ -2,6 +2,7 @@
   import { computed } from 'vue'
   import { tagCounts } from '@/lib/listFilter'
   import Icon from '../Icon.vue'
+  import SearchField from '../ui/SearchField.vue'
 
   /**
    * 🗂️ O cabeçalho e o corpo de toda lista lateral (conversas, mensagens, agentes…): título, busca, tags, filtros e ações com
@@ -57,18 +58,7 @@
     <slot name="notices" />
 
     <div v-if="searchable || $slots.actions" class="flex items-center gap-1.5 px-4 pb-2">
-      <label v-if="searchable" class="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-zinc-800/80 px-3 text-sm focus-within:ring-1 focus-within:ring-emerald-500/60">
-        <Icon name="search" class="h-4 w-4 shrink-0 text-zinc-500" />
-        <input
-          v-model="search"
-          type="search"
-          :data-testid="searchTestid ?? 'list-search'"
-          :placeholder="searchPlaceholder"
-          :aria-label="searchPlaceholder"
-          class="w-full bg-transparent outline-none placeholder:text-zinc-500"
-          @keydown.enter.prevent="$emit('enter')"
-        />
-      </label>
+      <SearchField v-if="searchable" v-model="search" class="flex-1" :data-testid="searchTestid ?? 'list-search'" :placeholder="searchPlaceholder" @enter="$emit('enter')" />
       <slot name="actions" />
     </div>
 

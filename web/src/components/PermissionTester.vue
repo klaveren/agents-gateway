@@ -57,7 +57,7 @@ async function run() {
 
 <template>
   <div class="flex flex-col gap-2 rounded-xl border border-zinc-800 p-3">
-    <h3 class="text-sm font-medium text-zinc-200">Testar{{ agentId ? ' com este agente' : '' }}</h3>
+    <h3 class="section-title">Testar{{ agentId ? ' com este agente' : '' }}</h3>
     <div class="flex flex-wrap gap-2">
       <select :value="category" class="input w-44 cursor-not-allowed text-sm text-zinc-400" aria-label="Categoria" title="A categoria é a da guia aberta" disabled data-test="tester-category">
         <option v-for="section in PERMISSION_SECTIONS" :key="section.category" :value="section.category">{{ section.label }}</option>

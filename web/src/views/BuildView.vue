@@ -313,7 +313,7 @@ function describe(failure: unknown): string {
           class="flex shrink-0 flex-col gap-3 border-t border-zinc-800/80 p-4 @3xl:w-[22rem] @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l"
           data-test="import-aside"
         >
-          <h2 class="text-sm font-semibold text-zinc-200">Importação</h2>
+          <h2 class="section-title">Importação</h2>
           <p class="text-xs text-zinc-400">
             O construtor em modo importação lê as fontes pelo servidor e propõe só operações: o texto não muda. Ele não grava nada no catálogo. Revise o rascunho aqui; gravar é no
             passo Gravar da migração (<RouterLink to="/import" class="text-emerald-400 underline underline-offset-2">Importador → Migrações</RouterLink>).
@@ -325,7 +325,7 @@ function describe(failure: unknown): string {
           </ul>
         </aside>
         <aside v-else-if="selected" class="flex shrink-0 flex-col gap-3 border-t border-zinc-800/80 p-4 @3xl:w-[22rem] @3xl:overflow-y-auto @3xl:border-t-0 @3xl:border-l">
-          <h2 class="text-sm font-semibold text-zinc-200">Rascunho</h2>
+          <h2 class="section-title">Rascunho</h2>
           <p v-if="!draft" class="text-xs text-zinc-500">Ainda nenhum. Quando o construtor fechar {{ info.article }}, o rascunho aparece aqui.</p>
           <template v-else>
             <div>
@@ -357,7 +357,7 @@ function describe(failure: unknown): string {
               <div v-if="agentTools.length">
                 <dt class="text-zinc-500">Ferramentas</dt>
                 <dd class="mt-0.5 flex flex-wrap gap-1">
-                  <span v-for="tool in agentTools" :key="tool" class="rounded-full bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">{{ tool }}</span>
+                  <span v-for="tool in agentTools" :key="tool" class="badge badge-neutral font-mono">{{ tool }}</span>
                 </dd>
               </div>
               <div v-if="draft.initialContext.length">
@@ -369,13 +369,14 @@ function describe(failure: unknown): string {
                 <dd class="text-zinc-300">{{ agentResources }}</dd>
               </div>
               <div class="flex flex-wrap gap-1">
-                <span v-if="draft.agent?.adminOnly" class="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300">só admin</span>
-                <span v-if="draft.agent?.role === 'subagent'" class="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-300">subagente</span>
+                <span v-if="draft.agent?.adminOnly" class="badge badge-neutral">só admin</span>
+                <span v-if="draft.agent?.role === 'subagent'" class="badge badge-neutral">subagente</span>
               </div>
             </dl>
             <div v-if="draft.docIds.length" class="flex flex-wrap gap-1">
-              <span v-for="docId in draft.docIds" :key="docId" class="rounded-full bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
-                {{ docId }}<template v-if="draft.docRefs.includes(docId)"> · ref</template>
+              <span v-for="docId in draft.docIds" :key="docId" class="badge badge-neutral font-mono">
+                {{ docId }}
+                <template v-if="draft.docRefs.includes(docId)">· ref</template>
               </span>
             </div>
             <div class="flex gap-1 text-xs">
@@ -420,7 +421,7 @@ function describe(failure: unknown): string {
           <section class="rounded-xl border border-zinc-800">
             <header class="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-4 py-2.5">
               <h2 class="font-semibold">{{ protocol.core.title }}</h2>
-              <span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] text-emerald-300">do sistema · v{{ protocol.core.version }}</span>
+              <span class="badge badge-ok">do sistema · v{{ protocol.core.version }}</span>
             </header>
             <p class="border-b border-zinc-800 px-4 py-2 text-xs text-zinc-500">Padrão do sistema, não editável. Para acrescentar regras, use o complemento abaixo.</p>
             <!-- eslint-disable-next-line vue/no-v-html -- renderMarkdown escapa antes de marcar -->

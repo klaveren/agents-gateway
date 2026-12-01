@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import InlineRows from '@/components/ui/InlineRows.vue'
+import ListEmpty from '@/components/list/ListEmpty.vue'
 import ConnectedReadOnly from '@/components/ConnectedReadOnly.vue'
 import { useConnectionsStore } from '@/stores/connections'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -151,32 +153,19 @@ watch([decisionAgent, section], () => {
           <strong class="font-medium">Sem regra, negado.</strong> Dentro de cada lista, Negar vence Permitir. A regra do agente vale antes da do projeto, e as do sistema
           (segredos e comandos que derrubam o servidor) valem sempre.
         </div>
-        <PermissionCategoryTabs v-model="section" :rules="rules" :active="tab === 'edit'" @pick="tab = 'edit'">
-          <!-- As regras do sistema valem para todas as categorias: têm a guia delas. -->
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="tab === 'system'"
-            data-test="tab-system"
-            class="flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-            :class="tab === 'system' ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-            @click="tab = 'system'"
-          >
-            Sistema
-            <span v-if="system.length" class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400">{{ system.length }}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="tab === 'history'"
-            data-test="tab-history"
-            class="shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-            :class="tab === 'history' ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-            @click="tab = 'history'"
-          >
-            Histórico
-          </button>
-        </PermissionCategoryTabs>
+        <PermissionCategoryTabs
+          v-model="section"
+          :rules="rules"
+          :active="tab === 'edit'"
+          :extra="[
+            // As regras do sistema valem para todas as categorias: têm a guia delas.
+            { id: 'system', label: 'Sistema', count: system.length },
+            { id: 'history', label: 'Histórico' },
+          ]"
+          :extra-active="tab === 'edit' ? '' : tab"
+          @pick="tab = 'edit'"
+          @pick-extra="tab = $event as 'system' | 'history'"
+        />
         <HistoryPanel v-if="tab === 'history'" kind="project-permissions" :id="project.id" @restored="restored" />
         <section v-else-if="tab === 'system'" class="flex flex-col gap-2" data-test="system-rules">
           <p class="text-xs text-zinc-500">Regras do sistema: valem sempre, antes das do agente e das do projeto. Não se editam — a leitura dos .env é a única que o projeto pode abrir, agente por agente.</p>
@@ -184,13 +173,13 @@ watch([decisionAgent, section], () => {
             A leitura dos .env se abre, agente por agente, em
             <RouterLink to="/project" class="text-emerald-400 underline underline-offset-2">Projeto → Configurações → Arquivos .env</RouterLink>.
           </p>
-          <ul class="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-xs">
-            <li v-for="(rule, index) in systemPage.items.value" :key="index" class="flex items-baseline gap-3 px-3 py-1.5">
+          <InlineRows class="text-xs">
+            <li v-for="(rule, index) in systemPage.items.value" :key="index" class="flex items-baseline gap-3">
               <span class="w-28 shrink-0 text-zinc-500">{{ label(rule.category) }}</span>
               <code class="min-w-0 flex-1 truncate text-zinc-200" :title="rule.pattern">{{ rule.pattern }}</code>
               <span class="shrink-0 text-zinc-500">{{ rule.note }}</span>
             </li>
-          </ul>
+          </InlineRows>
           <ListPager v-model="systemPage.page.value" :pages="systemPage.pages.value" :total="systemPage.total.value" :size="systemPage.size" />
         </section>
         <template v-else>
@@ -208,23 +197,23 @@ watch([decisionAgent, section], () => {
 
           <section class="flex flex-col gap-2">
             <div class="flex items-center gap-2">
-              <h2 class="text-sm font-medium text-zinc-200">Últimas decisões · {{ label(section) }}</h2>
+              <h2 class="section-title">Últimas decisões · {{ label(section) }}</h2>
               <select v-model="decisionAgent" class="input ml-auto w-48 text-sm" aria-label="Agente">
                 <option value="">Todos os agentes</option>
                 <option v-for="agent in agents.list" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
               </select>
               <button type="button" class="btn btn-ghost btn-sm" @click="loadDecisions">Atualizar</button>
             </div>
-            <ul v-if="decisions.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-xs">
-              <li v-for="(entry, index) in decisionPage.items.value" :key="index" class="flex items-baseline gap-3 px-3 py-1.5" data-test="decision">
+            <InlineRows v-if="decisions.length" class="text-xs">
+              <li v-for="(entry, index) in decisionPage.items.value" :key="index" class="flex items-baseline gap-3" data-test="decision">
                 <span class="w-32 shrink-0 text-zinc-500">{{ fullTime(entry.at) }}</span>
                 <span class="w-12 shrink-0" :class="entry.allowed ? 'text-success-300' : 'text-rose-300'">{{ entry.allowed ? 'permitiu' : 'negou' }}</span>
                 <span class="w-24 shrink-0 truncate text-zinc-400">{{ agents.byId.get(entry.agentId ?? '')?.name ?? entry.agentId ?? '—' }}</span>
                 <code class="min-w-0 flex-1 truncate text-zinc-200" :title="entry.subject">{{ entry.subject }}</code>
                 <span class="shrink-0 text-zinc-500">{{ entry.pattern ? `"${entry.pattern}"` : '' }} · {{ LAYER_LABEL[entry.layer] }}</span>
               </li>
-            </ul>
-            <p v-else class="text-xs text-zinc-500" data-test="no-decisions">Nenhuma decisão de {{ label(section) }} registrada ainda.</p>
+            </InlineRows>
+            <ListEmpty v-else :text="`Nenhuma decisão de ${label(section)} registrada ainda.`" />
             <ListPager v-model="decisionPage.page.value" :pages="decisionPage.pages.value" :total="decisionPage.total.value" :size="decisionPage.size" />
           </section>
           <SaveFooter v-if="!connectedOrigin" label="Salvar permissões" :busy="busy" :disabled="!dirty" :pending="dirty" @save="save" />

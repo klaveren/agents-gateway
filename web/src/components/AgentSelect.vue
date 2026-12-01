@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import SearchField from '@/components/ui/SearchField.vue'
   import { computed, nextTick, ref, watch } from 'vue'
   import { usePopover } from '@/lib/popover'
   import type { IAgent } from '@/lib/types'
@@ -15,7 +16,7 @@
 
   const { open, root } = usePopover()
   const query = ref('')
-  const search = ref<HTMLInputElement>()
+  const search = ref<{ focus: () => void }>()
 
   const sorted = computed(() => [...props.options].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })))
   const shown = computed(() => {
@@ -74,15 +75,7 @@
 
     <div v-if="open" class="absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 shadow-xl shadow-black/40">
       <div class="border-b border-zinc-800 p-2">
-        <input
-          ref="search"
-          v-model="query"
-          type="search"
-          class="h-9 w-full rounded-lg bg-zinc-950 px-3 text-sm text-zinc-100 outline-none placeholder:text-zinc-500 focus:ring-1 focus:ring-emerald-500/60"
-          placeholder="Buscar agente…"
-          aria-label="Buscar agente"
-          @keydown.enter.prevent="pickFirst"
-        />
+        <SearchField ref="search" v-model="query" placeholder="Buscar agente…" label="Buscar agente" @enter="pickFirst" />
       </div>
       <ul role="listbox" class="max-h-80 overflow-y-auto p-1.5" data-test="agent-select-list">
         <li v-for="option in shown" :key="option.id">

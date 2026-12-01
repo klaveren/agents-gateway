@@ -80,10 +80,10 @@
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5" data-test="push-setting">
+  <section class="card" data-test="push-setting">
     <div class="flex flex-wrap items-center gap-2">
-      <h2 class="font-medium">Aviso no celular (Web Push)</h2>
-      <span v-if="config" class="rounded-full bg-zinc-800 px-2 py-0.5 text-xs text-zinc-300" data-test="push-devices">
+      <h2 class="card-title">Aviso no celular (Web Push)</h2>
+      <span v-if="config" class="badge badge-neutral" data-test="push-devices">
         {{ config.devices === 1 ? '1 aparelho recebe' : `${config.devices} aparelhos recebem` }}
       </span>
     </div>

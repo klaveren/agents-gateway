@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import ConnectedReadOnly from './ConnectedReadOnly.vue'
-import { useConnectionsStore } from '@/stores/connections'
-import { computed, ref } from 'vue'
-import InitialContextEditor from './InitialContextEditor.vue'
-import SaveFooter from './SaveFooter.vue'
-import RulesEditor from './RulesEditor.vue'
-import ProjectVariables from './ProjectVariables.vue'
+  import TabBar from '@/components/ui/TabBar.vue'
+  import ConnectedReadOnly from './ConnectedReadOnly.vue'
+  import { useConnectionsStore } from '@/stores/connections'
+  import { computed, ref } from 'vue'
+  import InitialContextEditor from './InitialContextEditor.vue'
+  import SaveFooter from './SaveFooter.vue'
+  import RulesEditor from './RulesEditor.vue'
+  import ProjectVariables from './ProjectVariables.vue'
 
 /**
  * O AMBIENTE do projeto: tudo o que TODA conversa dele recebe antes de qualquer coisa do agente — as rules (as globais,
@@ -44,10 +45,12 @@ const tabs: { id: TTab; label: string }[] = [
   { id: 'variaveis', label: 'Variáveis' },
 ]
 
-const rulesWeight = ref(0)
-const specsWeight = ref(0)
-const total = computed(() => rulesWeight.value + specsWeight.value)
-const format = (value: number) => value.toLocaleString('pt-BR')
+  const tabItems = computed(() => tabs.map((item) => ({ ...item, unsaved: item.id === 'contexto' && !!editor.value?.dirty })))
+
+  const rulesWeight = ref(0)
+  const specsWeight = ref(0)
+  const total = computed(() => rulesWeight.value + specsWeight.value)
+  const format = (value: number) => value.toLocaleString('pt-BR')
 </script>
 
 <template>
@@ -67,21 +70,7 @@ const format = (value: number) => value.toLocaleString('pt-BR')
       </div>
     </div>
 
-    <nav class="flex gap-1 border-b border-zinc-800" role="tablist">
-      <button
-        v-for="item in tabs"
-        :key="item.id"
-        type="button"
-        role="tab"
-        :aria-selected="tab === item.id"
-        class="shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-        :class="tab === item.id ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-        @click="tab = item.id"
-      >
-        {{ item.label }}
-        <span v-if="item.id === 'contexto' && editor?.dirty" class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-amber-400" title="Mudança não salva" />
-      </button>
-    </nav>
+    <TabBar v-model="tab" :items="tabItems" />
 
     <div v-show="tab === 'regras'" class="flex flex-col gap-2" role="tabpanel">
       <div class="flex items-baseline gap-2">

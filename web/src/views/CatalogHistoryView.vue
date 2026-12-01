@@ -196,10 +196,8 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
             <span v-else class="font-mono text-zinc-100">{{ revision.itemId }}</span>
             <span class="text-zinc-300">{{ OP_LABEL[revision.op] ?? revision.op }}</span>
             <span class="font-mono text-xs text-zinc-500">rev {{ revision.revision }}</span>
-            <span v-for="label in sharingLabels(revision.sharing, projectNameOf)" :key="label" class="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-300" data-test="sharing-label">{{ label }}</span>
-            <span v-if="revision.widenings?.length" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300" :title="revision.widenings.join('\n')">
-              ampliação aceita ({{ revision.widenings.length }})
-            </span>
+            <span v-for="label in sharingLabels(revision.sharing, projectNameOf)" :key="label" class="badge badge-info" data-test="sharing-label">{{ label }}</span>
+            <span v-if="revision.widenings?.length" class="badge badge-warn" :title="revision.widenings.join('\n')">ampliação aceita ({{ revision.widenings.length }})</span>
             <span class="ml-auto text-xs text-zinc-500">{{ fullTime(revision.at) }}</span>
           </span>
           <span class="text-xs text-zinc-400">
@@ -210,7 +208,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
       <ListPager v-if="data" v-model="revisionPager" :pages="pages" :total="data.total" :size="data.pageSize" />
 
       <section class="flex flex-col gap-2">
-        <h2 class="text-sm font-medium text-zinc-200">Lotes</h2>
+        <h2 class="section-title">Lotes</h2>
         <p class="text-xs text-zinc-500">
           Os lotes (importação, reversão) do escopo, com o estado de cada um. Reverter grava um lote novo: cada item volta ao estado de antes, e o histórico guarda tudo.
         </p>
@@ -226,14 +224,11 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
             <span class="min-w-0 flex-1">
               <span class="flex flex-wrap items-center gap-2">
                 <code class="truncate text-zinc-200" :title="batch.id">{{ batch.id }}</code>
-                <span
-                  class="rounded-full px-2 py-0.5 text-[10px]"
-                  :class="batch.status === 'applied' ? 'bg-success-500/15 text-success-300' : batch.status === 'partial' ? 'bg-rose-500/15 text-rose-300' : 'bg-zinc-700/50 text-zinc-300'"
-                  data-test="batch-status"
-                  >{{ BATCH_STATUS_LABEL[batch.status] ?? batch.status }}</span
-                >
+                <span class="badge" :class="batch.status === 'applied' ? 'badge-ok' : batch.status === 'partial' ? 'badge-danger' : 'badge-neutral'" data-test="batch-status">
+                  {{ BATCH_STATUS_LABEL[batch.status] ?? batch.status }}
+                </span>
                 <span class="text-xs text-zinc-400">{{ BATCH_KIND_LABEL[batch.kind] ?? batch.kind }}</span>
-                <span v-if="batch.widenings.length" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300" :title="batch.widenings.map((item) => item.key).join('\n')">
+                <span v-if="batch.widenings.length" class="badge badge-warn" :title="batch.widenings.map((item) => item.key).join('\n')">
                   {{ batch.widenings.length }} ampliação(ões) aceita(s)
                 </span>
               </span>

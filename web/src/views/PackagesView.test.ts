@@ -75,7 +75,7 @@ describe('PackagesView — npm', () => {
 
   it('npm: busca com source=npm, lista os instalados em seção própria e mostra a nota', async () => {
     const host = await mount()
-    await click(host.querySelector('[data-source="npm"]'))
+    await click(host.querySelector('[data-test="source-npm"]'))
     await search(host, 'mongosh')
     expect(api).toHaveBeenCalledWith('/packages/search?q=mongosh&source=npm')
     expect(host.textContent).toContain('Instalados (npm)')
@@ -85,7 +85,7 @@ describe('PackagesView — npm', () => {
 
   it('npm: Instalar abre a versão preenchida e envia { source, name, version }', async () => {
     const host = await mount()
-    await click(host.querySelector('[data-source="npm"]'))
+    await click(host.querySelector('[data-test="source-npm"]'))
     await search(host, 'mongosh')
     await click([...host.querySelectorAll('li button')].find((b) => b.textContent?.trim() === 'Instalar'))
     const field = host.querySelector<HTMLInputElement>('[data-test="npm-version"]')!
@@ -100,7 +100,7 @@ describe('PackagesView — npm', () => {
 
   it('npm: versão inválida bloqueia a confirmação', async () => {
     const host = await mount()
-    await click(host.querySelector('[data-source="npm"]'))
+    await click(host.querySelector('[data-test="source-npm"]'))
     await search(host, 'mongosh')
     await click([...host.querySelectorAll('li button')].find((b) => b.textContent?.trim() === 'Instalar'))
     const field = host.querySelector<HTMLInputElement>('[data-test="npm-version"]')!
@@ -115,7 +115,7 @@ describe('PackagesView — npm', () => {
 
   it('npm: desinstalar manda ?source=npm com o nome escopado codificado', async () => {
     const host = await mount()
-    await click(host.querySelector('[data-source="npm"]'))
+    await click(host.querySelector('[data-test="source-npm"]'))
     await click([...host.querySelectorAll('[data-test="npm-installed"] button')].find((b) => b.textContent?.trim() === 'Desinstalar'))
     await click([...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Desinstalar').at(-1))
     expect(api).toHaveBeenCalledWith('/packages/%40scope%2Fcli?source=npm', { method: 'DELETE' })
@@ -123,7 +123,7 @@ describe('PackagesView — npm', () => {
 
   it('npm indisponível: aviso no lugar da busca', async () => {
     const host = await mount(false)
-    await click(host.querySelector('[data-source="npm"]'))
+    await click(host.querySelector('[data-test="source-npm"]'))
     expect(host.querySelector('[data-test="npm-missing"]')).not.toBeNull()
     expect(host.querySelector('label input')).toBeNull()
   })

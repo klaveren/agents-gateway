@@ -97,7 +97,7 @@ async function save() {
 
     <div v-for="section in SECTIONS" :key="section.kind" class="flex flex-col gap-2 rounded-xl border border-zinc-800 p-3">
       <div class="flex flex-wrap items-center gap-2">
-        <h3 class="text-sm font-medium text-zinc-200">{{ section.title }}</h3>
+        <h3 class="section-title">{{ section.title }}</h3>
         <span class="text-xs text-zinc-500">{{ section.hint }}</span>
         <label class="ml-auto flex items-center gap-1.5 text-xs text-zinc-300">
           <input type="checkbox" class="accent-emerald-500" :checked="all(section.field)" @change="toggleAll(section.field)" />
@@ -112,7 +112,7 @@ async function save() {
         <RouterLink :to="`${section.base}/${resource.id}`" class="font-mono hover:underline">{{ section.kind === 'command' ? '/' : '' }}{{ resource.id }}</RouterLink>
         <span class="min-w-0 truncate text-xs text-zinc-500">{{ resource.description }}</span>
         <SharedBadge v-if="resource.sharedFrom" :from="resource.sharedFrom" class="ml-auto" />
-        <span v-else class="ml-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px]" :class="resource.projectId ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'">{{ resource.projectId ? 'projeto' : 'global' }}</span>
+        <span v-else class="ml-auto shrink-0 badge" :class="resource.projectId ? 'badge-ok' : 'badge-neutral'">{{ resource.projectId ? 'projeto' : 'global' }}</span>
       </label>
     </div>
 

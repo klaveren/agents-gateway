@@ -1,18 +1,22 @@
 <script setup lang="ts">
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import SaveFooter from '@/components/SaveFooter.vue'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { ApiError } from '@/lib/api'
-import { useResource } from '@/composables/useResource'
-import ListPager from '@/components/ListPager.vue'
-import { usePaged } from '@/composables/usePaged'
-import { useAccountsStore } from '@/stores/accounts'
-import { useAuthStore } from '@/stores/auth'
-import { usePermissionsStore } from '@/stores/permissions'
-import { useProjectsStore } from '@/stores/projects'
-import { type IProjectRepository, useRepositoriesStore } from '@/stores/repositories'
-import { useSettingsStore } from '@/stores/settings'
+  import InlineRows from '@/components/ui/InlineRows.vue'
+  import ListEmpty from '@/components/list/ListEmpty.vue'
+  import ListLoading from '@/components/list/ListLoading.vue'
+  import TabBar from '@/components/ui/TabBar.vue'
+  import ConfirmDialog from '@/components/ConfirmDialog.vue'
+  import SaveFooter from '@/components/SaveFooter.vue'
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { useRoute } from 'vue-router'
+  import { ApiError } from '@/lib/api'
+  import { useResource } from '@/composables/useResource'
+  import ListPager from '@/components/ListPager.vue'
+  import { usePaged } from '@/composables/usePaged'
+  import { useAccountsStore } from '@/stores/accounts'
+  import { useAuthStore } from '@/stores/auth'
+  import { usePermissionsStore } from '@/stores/permissions'
+  import { useProjectsStore } from '@/stores/projects'
+  import { type IProjectRepository, useRepositoriesStore } from '@/stores/repositories'
+  import { useSettingsStore } from '@/stores/settings'
 
 /**
  * Os REPOSITÓRIOS do projeto em uso (só quem o administra): cada um é uma pasta com git em `repositories/`, onde as
@@ -241,21 +245,7 @@ watch(
         <button v-if="tab === 'repositories' && project && !adding" type="button" class="btn btn-primary btn-sm" data-test="new-repository" @click="startNew">Novo repositório</button>
       </header>
 
-      <nav v-if="tabs.length > 1" class="no-scrollbar flex gap-1 overflow-x-auto overscroll-x-contain border-b border-zinc-800" role="tablist">
-        <button
-          v-for="item in tabs"
-          :key="item.id"
-          type="button"
-          role="tab"
-          :aria-selected="tab === item.id"
-          :data-test="`tab-${item.id}`"
-          class="shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-          :class="tab === item.id ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-          @click="chosen = item.id"
-        >
-          {{ item.label }}
-        </button>
-      </nav>
+      <TabBar v-if="tabs.length > 1" :model-value="tab ?? ''" :items="tabs" @update:model-value="chosen = $event" />
 
       <template v-if="tab === 'repositories'">
         <p v-if="!project" class="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-sm text-zinc-500">Escolha um projeto no seletor do topo.</p>
@@ -309,8 +299,8 @@ watch(
             </div>
           </form>
 
-          <ul v-if="repositories.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800" data-test="repository-list">
-            <li v-for="item in repositoryPage.items.value" :key="item.name" class="flex flex-col gap-1.5 px-3 py-2.5" :data-test="`repository-${item.name}`">
+          <InlineRows v-if="repositories.length" data-test="repository-list">
+            <li v-for="item in repositoryPage.items.value" :key="item.name" class="flex flex-col gap-1.5" :data-test="`repository-${item.name}`">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-mono font-medium text-zinc-100">{{ item.name }}</span>
                 <span v-if="item.cloning" class="rounded-full border border-amber-500/40 px-2 text-[11px] text-amber-200">clonando…</span>
@@ -342,11 +332,9 @@ watch(
                 {{ item.worktrees.length ? `${item.worktrees.length} ${item.worktrees.length === 1 ? 'worktree' : 'worktrees'}: ${item.worktrees.map((worktree) => worktree.name).join(', ')}` : 'sem worktrees' }}
               </p>
             </li>
-          </ul>
-          <p v-else-if="listed.loading.value" class="text-xs text-zinc-500">Lendo…</p>
-          <p v-else-if="!adding && !error" class="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-sm text-zinc-500">
-            Este projeto ainda não tem repositório. Clone um ou crie um git local em “Novo repositório”.
-          </p>
+          </InlineRows>
+          <ListLoading v-else-if="listed.loading.value" />
+          <ListEmpty v-else-if="!adding && !error" text="Este projeto ainda não tem repositório. Clone um ou crie um git local em “Novo repositório”." />
           <ListPager v-model="repositoryPage.page.value" :pages="repositoryPage.pages.value" :total="repositoryPage.total.value" :size="repositoryPage.size" />
         </template>
       </template>

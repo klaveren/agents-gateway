@@ -213,8 +213,8 @@
         >
           <template #title-extra>
             <span
-              class="max-w-[50%] shrink-0 truncate rounded-full px-1.5 text-[10px]"
-              :class="scopeOf(provider).project ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'"
+              class="max-w-[50%] shrink-0 truncate badge"
+              :class="scopeOf(provider).project ? 'badge-ok' : 'badge-neutral'"
               :title="scopeOf(provider).project ? `Do projeto ${scopeOf(provider).label}: só ele vê e usa` : 'Do gateway: vale para todos os projetos'"
               data-test="provider-scope"
             >
@@ -294,7 +294,7 @@
           <div class="min-w-0">
             <h2 class="text-lg font-semibold">
               {{ selected.name }}
-              <span class="ml-1 rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] font-normal text-zinc-400">{{ billingOf(selected) }}</span>
+              <span class="badge badge-neutral ml-1 font-normal">{{ billingOf(selected) }}</span>
             </h2>
             <p class="text-xs break-all" :class="selected.credential.configured || selected.subscription ? 'text-zinc-400' : 'text-amber-300'">
               {{ sourceLabel(selected) }}

@@ -302,12 +302,7 @@
               data-testid="list-row-classification"
             />
             <span v-if="running" class="h-2 w-2 shrink-0 animate-pulse rounded-full bg-sky-400" title="Rodando agora" data-testid="list-row-running" />
-            <span
-              v-if="unread && unreadCount"
-              class="shrink-0 rounded-full bg-emerald-500 px-1.5 text-[10px] font-semibold text-zinc-950"
-              title="Nova atividade"
-              data-testid="list-row-unread"
-            >
+            <span v-if="unread && unreadCount" class="badge bg-emerald-500 font-semibold text-zinc-950" title="Nova atividade" data-testid="list-row-unread">
               {{ unreadCount }}
             </span>
             <span v-else-if="unread" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400" title="Nova atividade" data-testid="list-row-unread" />

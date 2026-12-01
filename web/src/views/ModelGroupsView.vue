@@ -212,7 +212,7 @@
         <ListEmpty v-if="!loadError && settings.current && !groups.length" text="Nenhuma sequência ainda. Sem sequência, o agente não troca de modelo quando um falha." />
         <ListRow v-for="group in listedGroups" :key="group.id" :row-id="group.id" :to="`/model-groups/${group.id}`" :title="group.name" :active="group.id === id">
           <template #title-extra>
-            <span v-if="group.id === defaultId" class="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] text-emerald-300">padrão</span>
+            <span v-if="group.id === defaultId" class="badge badge-ok">padrão</span>
           </template>
           <template #preview>
             <code>{{ group.id }}</code>
@@ -247,7 +247,7 @@
           </div>
 
           <div class="flex flex-col gap-2">
-            <h3 class="text-sm font-medium text-zinc-200">Passos</h3>
+            <h3 class="section-title">Passos</h3>
             <p class="text-xs text-zinc-500">
               A ordem de uso. A conversa começa no primeiro modelo disponível; quando ele falha, passa para o próximo, e assim por diante. Só aparecem modelos ativados.
             </p>

@@ -146,9 +146,15 @@ body {
   display: none;
 }
 
-/* Há mais à direita: a borda esmaece. */
+/* Há mais à direita (e/ou à esquerda): a borda esmaece, para ninguém achar que a barra acabou. */
 .fade-right {
   mask-image: linear-gradient(to right, black calc(100% - 3rem), transparent);
+}
+.fade-left {
+  mask-image: linear-gradient(to left, black calc(100% - 3rem), transparent);
+}
+.fade-x {
+  mask-image: linear-gradient(to right, transparent, black 3rem, black calc(100% - 3rem), transparent);
 }
 
 /*
@@ -194,6 +200,47 @@ select:not([multiple]) {
   }
   .chip.on {
     @apply border-emerald-500/60 bg-emerald-500/15 text-emerald-200;
+  }
+}
+
+/*
+ * OS SELOS: `.badge` + um tom (neutral, ok, warn, danger, info) — o estado ou a etiqueta de um item; nunca 10px (mínimo 11).
+ * `.badge-count` é o número ao lado de um rótulo (guia, menu).
+ * Os TÍTULOS: `.section-title` (o bloco de uma tela) com `.section-sub` (a linha de explicação); `.card-title` dentro de `.card`.
+ */
+@layer components {
+  .badge {
+    @apply inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] leading-4 font-medium whitespace-nowrap;
+  }
+  .badge-neutral {
+    @apply bg-zinc-800 text-zinc-300;
+  }
+  .badge-ok {
+    @apply bg-success-500/15 text-success-300;
+  }
+  .badge-warn {
+    @apply bg-amber-500/15 text-amber-300;
+  }
+  .badge-danger {
+    @apply bg-rose-500/15 text-rose-300;
+  }
+  .badge-info {
+    @apply bg-sky-500/15 text-sky-300;
+  }
+  .badge-count {
+    @apply inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-zinc-800 px-1.5 text-[11px] leading-4 font-normal text-zinc-400 tabular-nums;
+  }
+  .section-title {
+    @apply text-sm font-medium text-zinc-200;
+  }
+  .section-sub {
+    @apply text-xs text-zinc-500;
+  }
+  .card {
+    @apply flex flex-col gap-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4;
+  }
+  .card-title {
+    @apply text-sm font-medium text-zinc-300;
   }
 }
 

@@ -83,7 +83,7 @@
       {{ snippet(thread.last.body) }}
     </template>
     <template #trailing>
-      <span v-if="thread.pending" class="shrink-0 rounded-full bg-amber-500/20 px-1.5 text-[10px] font-semibold text-amber-300" data-test="thread-pending">
+      <span v-if="thread.pending" class="badge badge-warn font-semibold" data-test="thread-pending">
         {{ thread.pending }} {{ thread.pending === 1 ? 'pendente' : 'pendentes' }}
       </span>
     </template>

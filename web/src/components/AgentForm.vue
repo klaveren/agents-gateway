@@ -1,9 +1,11 @@
 <script setup lang="ts">
+  import SearchField from '@/components/ui/SearchField.vue'
+  import TabBar from '@/components/ui/TabBar.vue'
   import ConnectedReadOnly from './ConnectedReadOnly.vue'
   import { useConnectionsStore } from '@/stores/connections'
   import { usePermissionsStore } from '@/stores/permissions'
   import { lite, LITE_HIDDEN_AGENT_TABS, LITE_HIDDEN_PERMISSIONS, LITE_HIDDEN_TOOLS } from '@/lib/edition'
-  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { computed, onMounted, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
   import { api, ApiError } from '@/lib/api'
   import ImportIssues from '@/components/ImportIssues.vue'
@@ -202,11 +204,11 @@
     'server-exec': 'escreve e executa',
   }
   const RISK_CLASS: Record<string, string> = {
-    hosted: 'bg-zinc-800 text-zinc-300',
-    session: 'bg-zinc-800 text-zinc-300',
-    'server-network': 'bg-amber-500/15 text-amber-300',
-    'server-read': 'bg-amber-500/15 text-amber-300',
-    'server-exec': 'bg-rose-500/15 text-rose-300',
+    hosted: 'badge-neutral',
+    session: 'badge-neutral',
+    'server-network': 'badge-warn',
+    'server-read': 'badge-warn',
+    'server-exec': 'badge-danger',
   }
 
   type TSelected = (typeof selected.value)[number]
@@ -677,24 +679,6 @@
   /** A categoria aberta na guia Permissões: uma guia por categoria, como nas permissões do projeto. */
   const permissionSection = ref<TPermissionCategory>('terminal')
 
-  /** Sobram guias à direita (a barra rola de lado): a borda esmaece, para ninguém achar que acabaram. */
-  const tabBar = ref<HTMLElement>()
-  const moreTabs = ref(false)
-  const measureTabs = () => {
-    const bar = tabBar.value
-    moreTabs.value = !!bar && bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 4
-  }
-  const tabObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measureTabs)
-  watch(tabBar, (bar, old) => {
-    if (old) tabObserver?.unobserve(old)
-    if (bar) tabObserver?.observe(bar)
-    measureTabs()
-  })
-  onBeforeUnmount(() => tabObserver?.disconnect())
-  // A guia escolhida (inclusive a que veio no link) fica à vista.
-  watch([tab, tabBar], () => void nextTick(() => tabBar.value?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })), {
-    immediate: true,
-  })
   const TAB_FIELDS: Record<TTab, string[]> = {
     agente: ['id', 'name', 'role', 'adminOnly', 'projectId', 'tags'],
     personalidade: ['soul'],
@@ -722,6 +706,8 @@
   /** Os provedores com nível de acesso (guia Permissões) e os com extras (guia Ferramentas → Do provedor). */
   const accessSections = computed(() => sdkSections.value.filter((section) => section.levels.length))
   const toolSections = computed(() => sdkSections.value.filter((section) => section.tools.length))
+  /** As guias da barra do topo, com o ponto de "não salvo" nas que mudaram. */
+  const tabItems = computed(() => tabs.value.map((item) => ({ ...item, unsaved: unsavedTabs.value.includes(item.id) })))
   const toolTabs = computed(() => [
     { id: 'gateway' as const, label: 'Do gateway' },
     ...(toolSections.value.length ? [{ id: 'provedor' as const, label: 'Do provedor' }] : []),
@@ -1213,24 +1199,7 @@
     @invalid.capture="tab = ($event.target as HTMLElement).dataset.tab === 'instrucoes' ? 'instrucoes' : 'agente'"
   >
     <!-- Uma linha só: com muitas guias, rola de lado (quebrar em duas linhas desalinhava o sublinhado). -->
-    <nav ref="tabBar" class="no-scrollbar flex gap-1 overflow-x-auto border-b border-zinc-800" :class="{ 'fade-right': moreTabs }" role="tablist" @scroll.passive="measureTabs">
-      <button
-        v-for="item in tabs"
-        :key="item.id"
-        type="button"
-        role="tab"
-        :data-test="`agent-tab-${item.id}`"
-        :aria-selected="tab === item.id"
-        class="flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-        :class="tab === item.id ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-        @click="tab = item.id"
-      >
-        {{ item.label }}
-        <span v-if="item.count" class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400">{{ item.count }}</span>
-        <span v-if="item.alert" class="h-1.5 w-1.5 rounded-full bg-rose-400" :title="item.alert" />
-        <span v-else-if="unsavedTabs.includes(item.id)" class="h-1.5 w-1.5 rounded-full bg-amber-400" title="Mudança não salva" />
-      </button>
-    </nav>
+    <TabBar v-model="tab" :items="tabItems" test-prefix="agent-tab-" />
     <ConnectedReadOnly v-if="connectedOrigin" :origin="connectedOrigin" :layer="layerMode" />
     <p v-else-if="sharedFrom" class="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-200" data-test="shared-readonly">
       Compartilhado por {{ scopeLabel(sharedFrom, projects.list) }}: só leitura aqui; a manutenção é lá.
@@ -1366,24 +1335,15 @@
       <fieldset v-show="tab === 'modelos'" class="flex flex-col gap-3">
         <AgentGroupAlert v-if="!creating && agent?.projectId && agent?.modelGroup" :project-id="agent.projectId" :group="agent.modelGroup" />
         <!-- A lite não tem troca automática de modelo: sobra só "Do agente", e as guias somem. -->
-        <nav v-if="!lite" class="no-scrollbar flex gap-1 overflow-x-auto border-b border-zinc-800" role="tablist">
-          <button
-            v-for="item in [
-              { id: 'agente', label: 'Do agente' },
-              { id: 'grupo', label: 'Troca automática' },
-            ] as const"
-            :key="item.id"
-            type="button"
-            role="tab"
-            :aria-selected="modelsTab === item.id"
-            :data-test="`models-tab-${item.id}`"
-            class="shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-            :class="modelsTab === item.id ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-            @click="modelsTab = item.id"
-          >
-            {{ item.label }}
-          </button>
-        </nav>
+        <TabBar
+          v-if="!lite"
+          v-model="modelsTab"
+          :items="[
+            { id: 'agente', label: 'Do agente' },
+            { id: 'grupo', label: 'Troca automática' },
+          ]"
+          test-prefix="models-tab-"
+        />
         <div v-show="modelsTab === 'agente'" class="flex flex-col gap-3" role="tabpanel">
           <!-- 🔌 Os modelos da origem podem nem existir aqui: a escolha local SUBSTITUI a dela, só nesta máquina. -->
           <section v-if="layerMode && local" class="tool-card" data-test="layer-models">
@@ -1453,11 +1413,11 @@
                   </template>
                   . Para manter, ative-os no menu Modelos.
                 </p>
-                <input v-if="manyModels" v-model="modelSearch" type="search" placeholder="Buscar modelo…" class="input text-sm" />
+                <SearchField v-if="manyModels" v-model="modelSearch" placeholder="Buscar modelo…" />
                 <div v-for="(target, index) in form.providers" :key="target.provider" class="flex flex-col gap-1.5">
                   <div class="flex items-center gap-2 text-xs font-normal">
                     <span class="font-medium text-zinc-200">{{ protocols.providerName(target.provider) }}</span>
-                    <span v-if="index === 0" class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">provedor padrão</span>
+                    <span v-if="index === 0" class="badge badge-ok">provedor padrão</span>
                     <button v-else type="button" class="text-zinc-400 hover:text-zinc-100" @click="makeDefaultProvider(target.provider)">tornar padrão</button>
                   </div>
                   <p v-if="catalogs[target.provider] === undefined" class="text-xs font-normal text-zinc-500">Carregando…</p>
@@ -1473,7 +1433,7 @@
                         <span class="block truncate font-mono text-[13px]">{{ model.modelId }}</span>
                         <span v-if="model.price" class="text-xs text-zinc-500">${{ model.price.input }} / ${{ model.price.output }} por 1M</span>
                       </span>
-                      <span v-if="target.models[0] === model.modelId" class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">padrão</span>
+                      <span v-if="target.models[0] === model.modelId" class="badge badge-ok">padrão</span>
                       <button
                         v-else-if="target.models.includes(model.modelId)"
                         type="button"
@@ -1545,21 +1505,7 @@
       </fieldset>
       <!-- Três guias: as ferramentas do gateway, os extras que só um provedor tem e as configurações do terminal. -->
       <fieldset v-show="tab === 'ferramentas'" class="flex flex-col gap-3">
-        <nav class="no-scrollbar flex gap-1 overflow-x-auto border-b border-zinc-800" role="tablist">
-          <button
-            v-for="item in toolTabs"
-            :key="item.id"
-            type="button"
-            role="tab"
-            :aria-selected="toolsTab === item.id"
-            :data-test="`tools-tab-${item.id}`"
-            class="shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-            :class="toolsTab === item.id ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-            @click="toolsTab = item.id"
-          >
-            {{ item.label }}
-          </button>
-        </nav>
+        <TabBar v-model="toolsTab" :items="toolTabs" test-prefix="tools-tab-" />
         <!-- Um bloco por assunto, no desenho das permissões: o título, quantas estão marcadas e o que o bloco quer dizer. -->
         <p v-if="layerMode" class="hint" data-test="layer-hint">{{ W.hint }}</p>
         <div v-if="originOffIn('tool').length" class="flex flex-wrap items-center gap-1.5" data-test="origin-off-tool">
@@ -1660,7 +1606,7 @@
                 title="Clique para remover do agente"
                 @click="toggle(form.allowedTools, entry)"
               >
-                <span class="mr-1 rounded-full bg-amber-500/20 px-1.5 text-[10px] text-amber-200">indisponível</span>
+                <span class="badge badge-warn mr-1">indisponível</span>
                 {{ entry }} ✕
               </button>
             </div>
@@ -1695,7 +1641,7 @@
                     <span class="block text-xs text-zinc-500">{{ tool.description }}</span>
                     <span v-if="nativeBlock(tool, section.entry)" class="block text-xs text-zinc-500">{{ nativeBlock(tool, section.entry) }}</span>
                   </span>
-                  <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px]" :class="RISK_CLASS[tool.risk]">{{ RISK_LABEL[tool.risk] }}</span>
+                  <span class="shrink-0 badge" :class="RISK_CLASS[tool.risk]">{{ RISK_LABEL[tool.risk] }}</span>
                 </li>
               </ul>
             </div>
@@ -1709,7 +1655,7 @@
           <p v-if="layerMode" class="hint">{{ W.fixed }}</p>
           <fieldset :disabled="layerMode" class="contents">
             <div class="flex flex-col gap-2">
-              <h3 class="text-sm font-medium text-zinc-200">Terminal</h3>
+              <h3 class="section-title">Terminal</h3>
               <p class="text-xs text-zinc-500">
                 Para quem builda e roda teste: quanto um comando pode levar e quanto da saída volta ao modelo (o começo e o fim; o resto fica no log). Vazio = o padrão do sistema.
               </p>
@@ -1739,7 +1685,7 @@
               </div>
             </div>
             <div class="flex flex-col gap-2">
-              <h3 class="text-sm font-medium text-zinc-200">Diagnóstico depois de editar</h3>
+              <h3 class="section-title">Diagnóstico depois de editar</h3>
               <p class="text-xs text-zinc-500">
                 Depois de cada edição de arquivo, o gateway roda o que o pacote já tem em node_modules/.bin, no mesmo cerco do terminal e sem rede, e o resultado volta ao modelo
                 junto da ferramenta.
@@ -1769,7 +1715,7 @@
               </label>
             </div>
             <div class="flex flex-col gap-2" data-test="agent-browser">
-              <h3 class="text-sm font-medium text-zinc-200">Navegador</h3>
+              <h3 class="section-title">Navegador</h3>
               <p class="text-xs text-zinc-500">
                 Ligado, o login feito no navegador (pelo agente ou por você, na tela da conversa) fica guardado e vale nas próximas conversas deste agente, um por projeto. Os
                 cookies guardados valem como login. Desligado, cada conversa abre um navegador limpo.
@@ -1936,14 +1882,12 @@
                 </label>
               </div>
               <div v-if="!form.allowedTools.includes(mcpRef(server.id, '*')) && mcpChips(server).length" class="mt-2 flex items-center gap-2">
-                <input
+                <SearchField
                   v-model="mcpFilter[server.key]"
-                  type="search"
-                  class="input w-full max-w-72 py-1 text-xs"
+                  class="w-full max-w-72"
                   placeholder="Filtrar ferramentas"
-                  :aria-label="`Filtrar ferramentas de ${server.name}`"
+                  :label="`Filtrar ferramentas de ${server.name}`"
                   data-test="mcp-filter"
-                  @keydown.enter.prevent
                 />
                 <span v-if="mcpFilter[server.key]?.trim()" class="text-[11px] text-zinc-500" data-test="mcp-filter-count">
                   {{ mcpShown(server).length }} de {{ mcpChips(server).length }}
@@ -1980,7 +1924,7 @@
       <fieldset v-show="tab === 'sdk'" class="flex flex-col gap-4">
         <PermissionRequests v-if="agent && !creating" :agent-id="agent.id" @approved="permissionsApproved" />
         <div class="flex flex-col gap-2">
-          <h3 class="text-sm font-medium text-zinc-200">Permissões deste agente</h3>
+          <h3 class="section-title">Permissões deste agente</h3>
           <p class="text-xs text-zinc-500">
             Valem antes das do projeto: liberam o que o projeto fechou, ou fecham mais. Sem regra no agente nem no projeto, negado. As do sistema valem sempre.
           </p>
@@ -2000,22 +1944,11 @@
             :rules="shownRules"
             :exclude="lite ? ['delegate', ...LITE_HIDDEN_PERMISSIONS] : ['delegate']"
             :active="permissionPane === 'rules'"
+            :extra="accessSections.length ? [{ id: 'access', label: 'Nível de acesso' }] : []"
+            :extra-active="permissionPane === 'access' ? 'access' : ''"
             @pick="permissionPane = 'rules'"
-          >
-            <!-- O nível de acesso dos CLIs por assinatura (o sandbox deles): só quando algum provedor do agente o tem. -->
-            <button
-              v-if="accessSections.length"
-              type="button"
-              role="tab"
-              :aria-selected="permissionPane === 'access'"
-              data-test="tab-access"
-              class="shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-              :class="permissionPane === 'access' ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-              @click="permissionPane = 'access'"
-            >
-              Nível de acesso
-            </button>
-          </PermissionCategoryTabs>
+            @pick-extra="permissionPane = 'access'"
+          />
           <template v-if="permissionPane === 'rules'">
             <template v-if="originRules.some((rule) => rule.category === permissionSection)">
               <h4 class="text-xs font-medium text-sky-300">{{ W.Origin }} · a negação de lá vale sempre</h4>

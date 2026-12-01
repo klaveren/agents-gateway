@@ -136,7 +136,7 @@
 
 <template>
   <div class="flex flex-col gap-3">
-    <section class="card">
+    <section class="group-card">
       <header>
         <h3>Qual sequência</h3>
         <span class="count">vai com o Salvar do agente</span>
@@ -155,7 +155,7 @@
       </div>
     </section>
 
-    <section v-if="effective && auth.isAdmin" class="card" data-test="group-models">
+    <section v-if="effective && auth.isAdmin" class="group-card" data-test="group-models">
       <header>
         <h3>Modelos da sequência {{ effective.name }}</h3>
         <span class="count">
@@ -213,16 +213,16 @@
 <style scoped>
   @reference '../style.css';
 
-  .card {
+  .group-card {
     @apply rounded-xl border border-zinc-800;
   }
-  .card > header {
+  .group-card > header {
     @apply flex items-baseline gap-2 border-b border-zinc-800 px-3 py-2;
   }
-  .card h3 {
+  .group-card h3 {
     @apply text-sm font-medium text-zinc-200;
   }
-  .card .count,
+  .group-card .count,
   .hint {
     @apply text-xs text-zinc-500;
   }

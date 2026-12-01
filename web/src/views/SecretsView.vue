@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import InlineRows from '@/components/ui/InlineRows.vue'
   import ConfirmDialog from '@/components/ConfirmDialog.vue'
   import SaveFooter from '@/components/SaveFooter.vue'
 import { computed, ref, watch } from 'vue'
@@ -142,17 +143,16 @@ import { computed, ref, watch } from 'vue'
       <p v-if="notice" class="text-sm text-success-300">{{ notice }}</p>
 
       <section class="flex flex-col gap-2">
-        <h2 class="text-sm font-medium text-zinc-200">Valores a mascarar</h2>
-        <ul v-if="values.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-sm">
-          <li v-for="value in valuePage.items.value" :key="value.id" class="flex items-center gap-3 px-3 py-2">
+        <h2 class="section-title">Valores a mascarar</h2>
+        <InlineRows :empty="values.length ? undefined : 'Nenhum valor ainda. As contas dos projetos e as chaves dos provedores já entram sozinhas.'" class="text-sm">
+          <li v-for="value in valuePage.items.value" :key="value.id" class="flex items-center gap-3">
             <span class="font-medium text-zinc-100">{{ value.label }}</span>
             <code class="text-xs text-zinc-500">{{ value.id }}</code>
             <span v-if="value.last4" class="text-xs text-zinc-500">…{{ value.last4 }}</span>
             <span class="ml-auto text-xs text-zinc-500">{{ value.updatedBy }} · {{ fullTime(value.updatedAt) }}</span>
             <button class="btn btn-danger btn-sm" @click="removing = value">Apagar</button>
           </li>
-        </ul>
-        <p v-else class="text-xs text-zinc-500">Nenhum valor ainda. As contas dos projetos e as chaves dos provedores já entram sozinhas.</p>
+        </InlineRows>
         <ListPager v-model="valuePage.page.value" :pages="valuePage.pages.value" :total="valuePage.total.value" :size="valuePage.size" />
         <form class="grid gap-2 sm:grid-cols-[8rem_10rem_1fr_auto]" @submit.prevent="addValue">
           <input v-model="draft.id" class="input font-mono" placeholder="ID" required />
@@ -182,7 +182,7 @@ import { computed, ref, watch } from 'vue'
       </section>
 
       <section class="flex flex-col gap-2">
-        <h2 class="text-sm font-medium text-zinc-200">Testar</h2>
+        <h2 class="section-title">Testar</h2>
         <textarea v-model="sample" class="input font-mono text-xs" rows="4" placeholder="Cole uma saída de comando, um .env, um JSON…" />
         <div><button class="btn btn-sm" :disabled="!sample.trim()" @click="test">Ver como sai</button></div>
         <pre v-if="masked !== undefined" class="max-h-60 overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs whitespace-pre-wrap text-zinc-200">{{
@@ -191,16 +191,15 @@ import { computed, ref, watch } from 'vue'
       </section>
 
       <section class="flex flex-col gap-2">
-        <h2 class="text-sm font-medium text-zinc-200">Últimos acertos</h2>
-        <ul v-if="hits.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800 text-xs">
-          <li v-for="(hit, index) in hitPage.items.value" :key="index" class="flex gap-3 px-3 py-1.5">
+        <h2 class="section-title">Últimos acertos</h2>
+        <InlineRows :empty="hits.length ? undefined : 'Nada mascarado desde que o gateway subiu.'" class="text-xs">
+          <li v-for="(hit, index) in hitPage.items.value" :key="index" class="flex gap-3">
             <span class="w-32 shrink-0 text-zinc-500">{{ fullTime(hit.at) }}</span>
             <span class="w-28 shrink-0 text-zinc-400">{{ LAYER[hit.layer] }}</span>
             <span class="min-w-0 flex-1 truncate text-zinc-200">{{ hit.label }}</span>
             <span class="shrink-0 text-zinc-500">{{ hit.length }} caracteres</span>
           </li>
-        </ul>
-        <p v-else class="text-xs text-zinc-500">Nada mascarado desde que o gateway subiu.</p>
+        </InlineRows>
         <ListPager v-model="hitPage.page.value" :pages="hitPage.pages.value" :total="hitPage.total.value" :size="hitPage.size" />
       </section>
       <!-- Um salvar só por tela: os nomes. Os valores mascarados gravam na hora (Adicionar). -->

@@ -123,7 +123,7 @@ describe('PermissionsView — a guia manda no teste e nas últimas decisões', (
     test(host, 'tab-read')!.click()
     await flush()
     expect(test(host, 'pager')).toBeNull()
-    expect(test(host, 'no-decisions')!.textContent).toContain('Ler arquivos')
+    expect(host.querySelector('[data-testid="list-empty"]')!.textContent).toContain('Ler arquivos')
   })
 })
 

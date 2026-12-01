@@ -111,7 +111,7 @@ function describe(failure: unknown): string {
           <span class="flex items-center gap-2">
             <RouterLink :to="`/specs/${doc.id}`" class="truncate text-sm font-medium hover:underline">{{ doc.title }}</RouterLink>
             <SharedBadge v-if="doc.sharedFrom" :from="doc.sharedFrom" />
-            <span v-else class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px]" :class="doc.projectId ? 'bg-emerald-500/15 text-emerald-300' : 'bg-zinc-800 text-zinc-400'">{{ doc.projectId ? 'projeto' : 'global' }}</span>
+            <span v-else class="shrink-0 badge" :class="doc.projectId ? 'badge-ok' : 'badge-neutral'">{{ doc.projectId ? 'projeto' : 'global' }}</span>
           </span>
           <span class="block truncate text-xs text-zinc-500">{{ doc.summary || doc.id }}</span>
         </span>

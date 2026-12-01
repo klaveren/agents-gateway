@@ -9,7 +9,7 @@
 
 <template>
   <span v-if="shown.length" class="mt-1 flex max-w-full items-center gap-1 overflow-hidden" :title="tags?.join(', ')">
-    <span v-for="tag in shown" :key="tag" class="max-w-24 truncate rounded-full bg-zinc-800/70 px-1.5 py-px text-[10px] text-zinc-400">{{ tag }}</span>
+    <span v-for="tag in shown" :key="tag" class="badge badge-neutral max-w-24 truncate">{{ tag }}</span>
     <span v-if="more" class="shrink-0 text-[10px] text-zinc-500">+{{ more }}</span>
   </span>
 </template>
