@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addServer, forgetServers, loadServers, serverList, switchServer } from './servers'
+import { addServer, bridgeAvailable, forgetServers, loadServers, onServerEvent, serverList, serverRequest, switchServer } from './servers'
 
 type TWindow = { webkit?: unknown }
 const LIST = {
@@ -59,5 +59,30 @@ describe('servers — a ponte do app do Mac', () => {
     install(async () => ({ servers: 'x' }))
     await loadServers()
     expect(serverList.value).toBeUndefined()
+  })
+})
+
+describe('servers — pedidos e eventos de qualquer servidor', () => {
+  it('no navegador a ponte não existe: bridgeAvailable é falso e o pedido rejeita', async () => {
+    expect(bridgeAvailable()).toBe(false)
+    await expect(serverRequest('s4', 'GET', '/v1/permission-requests')).rejects.toThrow()
+  })
+
+  it('manda o op request e devolve status e corpo', async () => {
+    const post = install(async () => ({ status: 200, body: { result: [] } }))
+    expect(bridgeAvailable()).toBe(true)
+    const reply = await serverRequest('s4', 'POST', '/v1/x', { a: 1 })
+    expect(post).toHaveBeenCalledWith({ op: 'request', serverId: 's4', method: 'POST', path: '/v1/x', body: { a: 1 } })
+    expect(reply).toEqual({ status: 200, body: { result: [] } })
+  })
+
+  it('onServerEvent recebe o que o app empurra e para ao cancelar', () => {
+    const seen: string[] = []
+    const off = onServerEvent((event) => seen.push(event.type))
+    const push = (globalThis as { __gatewayServerEvent?: (e: unknown) => void }).__gatewayServerEvent!
+    push({ serverId: 's4', serverName: 'S', type: 'catalog.changed', data: {}, current: false })
+    off()
+    push({ serverId: 's4', serverName: 'S', type: 'message.created', data: {}, current: false })
+    expect(seen).toEqual(['catalog.changed'])
   })
 })
