@@ -3,7 +3,7 @@
   import { useRouter } from 'vue-router'
   import { useResource } from '@/composables/useResource'
   import { initials } from '@/lib/format'
-  import { useAboveBar, usePopover } from '@/lib/popover'
+  import { useBelowTrigger, usePopover } from '@/lib/popover'
   import { loadServers, serverList } from '@/lib/servers'
   import { useAuthStore } from '@/stores/auth'
   import { usePermissionRequestsStore } from '@/stores/permissionRequests'
@@ -23,7 +23,7 @@
   const router = useRouter()
   const speech = useSpeechStore()
   const { open, root } = usePopover()
-  const above = useAboveBar(open, root)
+  const below = useBelowTrigger(open, root)
 
   // ⛔ Só quem administra projeto lê os pedidos (a rota recusa o resto). ⚖️ A lista de todos (`''`) é a mesma do selo da lista de agentes e
   // anda sozinha com o `catalog.changed`: o número aqui não precisa de tela aberta nem de releitura.
@@ -93,9 +93,9 @@
     <div
       v-if="open"
       role="menu"
-      class="z-50 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
-      :class="placement === 'side' ? 'absolute w-60 bottom-0 left-full ml-3' : 'fixed inset-x-2'"
-      :style="placement === 'up' && above ? { bottom: `${above}px` } : undefined"
+      class="z-50 rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
+      :class="placement === 'side' ? 'absolute w-60 bottom-0 left-full ml-3 overflow-hidden' : 'fixed inset-x-2 overflow-y-auto overscroll-contain'"
+      :style="placement === 'up' ? below : undefined"
     >
       <div class="border-b border-zinc-800 px-3 py-2.5">
         <div class="truncate font-medium text-zinc-100">{{ auth.user.name }}</div>

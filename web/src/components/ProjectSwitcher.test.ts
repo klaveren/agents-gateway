@@ -33,7 +33,7 @@ function install(reply: { current: string; manage: boolean }) {
   return post
 }
 
-async function mount() {
+async function mount(placement: 'side' | 'up' = 'side') {
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().user = { name: 'Ana Souza', email: 'ana@x.test' } as never
@@ -43,7 +43,7 @@ async function mount() {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)', component: { render: () => null } }] })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp({ render: () => h(ProjectSwitcher, { placement: 'side' }) })
+  app = createApp({ render: () => h(ProjectSwitcher, { placement }) })
   app.use(pinia).use(router).mount(host)
   await flush()
   return host
@@ -177,5 +177,16 @@ describe('ProjectSwitcher — o servidor, no app do Mac', () => {
     const menu = await openMenu(host)
     expect(servers(host)).toHaveLength(2)
     expect(menu!.textContent).not.toContain('Projeto')
+  })
+})
+
+describe('ProjectSwitcher — na folha "Mais" do celular', () => {
+  it('abre PARA BAIXO do botão (top + altura máxima com rolagem), nunca preso ao fundo', async () => {
+    const host = await mount('up')
+    const menu = await openMenu(host)
+    expect(menu?.style.top).toMatch(/px$/)
+    expect(menu?.style.maxHeight).toMatch(/px$/)
+    expect(menu?.style.bottom).toBe('')
+    expect(menu?.className).toContain('overflow-y-auto')
   })
 })

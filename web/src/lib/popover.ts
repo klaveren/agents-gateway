@@ -32,14 +32,18 @@ export function usePopover(): { open: Ref<boolean>; root: Ref<HTMLElement | unde
 }
 
 /**
- * ⚖️ O menu que abre da BARRA DO CELULAR ocupa a largura da tela (`fixed inset-x-2`), logo acima da barra: preso ao
- * botão, ele saía da tela pelo lado. Devolve a distância do fundo da tela até o topo do botão, medida ao abrir.
+ * ⚖️ O menu que abre da faixa de abas da folha "Mais" (celular) ocupa a largura da tela (`fixed inset-x-2`) e abre PARA
+ * BAIXO, logo abaixo do botão: preso ao fundo, a lista de projetos crescia para cima e saía da tela pelo topo, sob a barra
+ * de status. Devolve o estilo de posição (topo e altura máxima, com rolagem), medido ao abrir.
  */
-export function useAboveBar(open: Ref<boolean>, root: Ref<HTMLElement | undefined>): Ref<number | undefined> {
-  const above = ref<number>()
+export function useBelowTrigger(open: Ref<boolean>, root: Ref<HTMLElement | undefined>): Ref<{ top: string; maxHeight: string } | undefined> {
+  const style = ref<{ top: string; maxHeight: string }>()
   watch(open, (isOpen) => {
     const rect = root.value?.getBoundingClientRect()
-    if (isOpen && rect) above.value = window.innerHeight - rect.top + 8
+    if (!isOpen || !rect) return
+    const top = rect.bottom + 4
+    // O que cabe até o fim da tela, deixando a folga do indicador de início.
+    style.value = { top: `${top}px`, maxHeight: `${Math.max(160, window.innerHeight - top - 12)}px` }
   })
-  return above
+  return style
 }
