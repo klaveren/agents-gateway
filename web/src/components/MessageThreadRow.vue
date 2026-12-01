@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { computed } from 'vue'
+  import { CONVERSATION_ACTIONS as ACTIONS } from '@/lib/conversationActions'
   import { shortTime } from '@/lib/format'
   import { useProjectsStore } from '@/stores/projects'
   import type { IPersonThread } from '@/stores/messages'
@@ -31,7 +32,7 @@
     return project ? `${server.name} · ${project}` : server.name
   })
 
-  const archiveLabel = computed(() => (props.archived ? 'Desarquivar' : 'Arquivar'))
+  const archiveLabel = computed(() => (props.archived ? ACTIONS.archive.undo : ACTIONS.archive.label))
   const id = computed(() => props.thread.id)
   const snippet = (text: string) => text.replace(/\s+/g, ' ').slice(0, 140)
   /** O pedido do item já foi dado por resolvido (nada em aberto); sem `open` (origem antiga), vale o `pending`. */

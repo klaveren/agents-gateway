@@ -189,7 +189,7 @@ const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024)
       </label>
       <textarea v-model="editing.text" class="input min-h-64 font-mono text-xs" spellcheck="false" data-test="editor-text" />
       <div class="flex gap-2">
-        <button type="submit" class="btn btn-secondary btn-sm" :disabled="busy" data-test="editor-keep">Guardar no rascunho</button>
+        <button type="submit" class="btn btn-secondary btn-sm" :disabled="busy" data-test="editor-keep">Salvar no rascunho</button>
         <button type="button" class="btn btn-ghost btn-sm" @click="editing = undefined">Cancelar</button>
       </div>
     </form>

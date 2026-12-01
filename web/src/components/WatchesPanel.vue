@@ -73,7 +73,7 @@
         <Icon :name="iconOf(watch)" class="h-3.5 w-3.5 shrink-0 text-zinc-500" :aria-label="kindOf(watch)" />
         <span class="max-w-[50%] shrink-0 truncate text-[13px] font-medium text-zinc-200" :title="watch.command">{{ watch.label }}</span>
         <span class="min-w-0 flex-1 truncate text-xs text-zinc-500">{{ detail(watch) }}</span>
-        <button type="button" class="shrink-0 rounded-md px-2 py-0.5 text-xs text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100" @click="asking = watch">Cancelar</button>
+        <button type="button" class="btn btn-ghost btn-sm shrink-0" @click="asking = watch">Desligar</button>
       </li>
     </ul>
     <ConfirmDialog
