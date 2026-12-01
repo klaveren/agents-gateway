@@ -65,6 +65,19 @@ export function usd(value: number | undefined): string {
   return value < 0.01 ? `<$0.01` : `$${value.toFixed(2)}`
 }
 
+/**
+ * 💲 O custo curto, para caber no cartão (no celular o valor inteiro estourava): de mil para cima em K, de um milhão em M,
+ * com duas casas CORTADAS (nunca arredonda para cima: o cartão não promete mais do que foi gasto). Abaixo de mil, como `usd`.
+ * O valor exato vai no `title` (ver `UsageTiles`).
+ */
+export function usdCompact(value: number | undefined): string {
+  if (value === undefined) return ''
+  const short = (amount: number, unit: string) => `$${(Math.floor(amount * 100) / 100).toFixed(2)}${unit}`
+  if (value >= 1_000_000) return short(value / 1_000_000, 'M')
+  if (value >= 1_000) return short(value / 1_000, 'K')
+  return usd(value)
+}
+
 export function initials(name: string): string {
   const words = name
     .replace(/\(.*?\)/g, '')

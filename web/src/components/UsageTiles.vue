@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tokens, usd } from '@/lib/format'
+import { tokens, usd, usdCompact } from '@/lib/format'
 import type { IUsageFigure } from '@/lib/types'
 
 /**
@@ -8,13 +8,16 @@ import type { IUsageFigure } from '@/lib/types'
  */
 defineProps<{ figure: IUsageFigure; showCost: boolean }>()
 
-const cost = (item: IUsageFigure) => (item.costUsd === undefined ? '—' : `${item.costIsFloor ? '≥ ' : ''}${usd(item.costUsd)}`)
+const floor = (item: IUsageFigure) => (item.costIsFloor ? '≥ ' : '')
+const cost = (item: IUsageFigure) => (item.costUsd === undefined ? '—' : `${floor(item)}${usdCompact(item.costUsd)}`)
+/** O valor exato, no `title` do cartão (o cartão mostra o curto: `$4.71K`). */
+const exactCost = (item: IUsageFigure) => (item.costUsd === undefined ? undefined : `${floor(item)}${usd(item.costUsd)}`)
 </script>
 
 <template>
   <div class="flex flex-col gap-1">
     <div class="flex flex-wrap gap-2">
-      <div v-if="showCost" class="tile wide"><span class="tile-label">Custo estimado</span><span class="tile-value">{{ cost(figure) }}</span></div>
+      <div v-if="showCost" class="tile wide" :title="exactCost(figure)" data-test="usage-cost"><span class="tile-label">Custo estimado</span><span class="tile-value">{{ cost(figure) }}</span></div>
       <div class="tile"><span class="tile-label">Tokens</span><span class="tile-value">{{ tokens(figure.usage.totalTokens) }}</span></div>
       <slot />
       <div class="tile"><span class="tile-label">Conversas</span><span class="tile-value">{{ figure.conversations }}</span></div>
