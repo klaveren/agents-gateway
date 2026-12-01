@@ -241,7 +241,7 @@ describe('AgentLedger (guia Memória)', () => {
     app?.unmount()
     const again = await mount()
     await click(again.querySelector('[data-test="ledger-contexts"] button'))
-    await click(button(again, 'Excluir contexto'))
+    await click(button(again, 'Apagar contexto'))
     await click(button(document.body.querySelector('[role="alertdialog"]')!, 'Apagar'))
     expect(vi.mocked(api)).toHaveBeenCalledWith('/agents/theo/ledger/contexts/build-oom', { method: 'DELETE' })
     expect(again.querySelector('[data-test="ledger-context"]')).toBeNull()

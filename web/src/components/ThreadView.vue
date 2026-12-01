@@ -31,6 +31,7 @@
   import WatchesPanel from './WatchesPanel.vue'
   import TurnBubbles from './TurnBubbles.vue'
   import { copyText } from '@/lib/clipboard'
+  import { CONVERSATION_ACTIONS as ACTIONS, cancelTimers as cancelConversationTimers } from '@/lib/conversationActions'
 
   /**
    * `embedded`: dentro de outra tela (a guia Construir) — sem voltar, compartilhar nem "comece uma nova"; apagar avisa quem
@@ -558,7 +559,15 @@
     menuOpen.value = false
     void action()
   }
-  /** Copia o id da conversa; o item diz "Copiado" por um instante e o menu fecha. */
+  /** ⏰ Há vigia armada nesta conversa (o selo da lista): o menu oferece cancelar os despertadores. */
+  const hasWatches = computed(() => !!(header.value?.id && conversations.activity[header.value.id]?.watches))
+  async function cancelTimersNow() {
+    const id = header.value?.id ?? thread.sessionId
+    if (!id) return
+    await cancelConversationTimers(id).catch(() => undefined)
+    void conversations.refreshActivity()
+  }
+  /** Copia o id da conversa; o item diz "ID copiado" por um instante e o menu fecha. */
   const idCopied = ref(false)
   async function copySessionId() {
     const id = header.value?.id ?? thread.sessionId
@@ -860,6 +869,16 @@
                   {{ header.shared ? 'Descompartilhar' : 'Compartilhar' }}
                 </button>
                 <button
+                  v-if="canRename"
+                  role="menuitem"
+                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                  data-test="thread-menu-rename"
+                  @click="fromMenu(startRename)"
+                >
+                  <Icon :name="ACTIONS.rename.icon" class="h-4 w-4 text-zinc-400" />
+                  {{ ACTIONS.rename.label }}
+                </button>
+                <button
                   role="menuitem"
                   class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                   title="Copiar o id da conversa"
@@ -867,25 +886,36 @@
                   @click="copySessionId"
                 >
                   <Icon name="copy" class="h-4 w-4" :class="idCopied ? 'text-emerald-400' : 'text-zinc-400'" />
-                  {{ idCopied ? 'Copiado' : 'Copiar ID' }}
+                  {{ idCopied ? ACTIONS.copyId.done : ACTIONS.copyId.label }}
+                </button>
+                <button
+                  v-if="hasWatches"
+                  role="menuitem"
+                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                  data-test="thread-menu-cancel-timers"
+                  @click="fromMenu(cancelTimersNow)"
+                >
+                  <Icon :name="ACTIONS.cancelTimers.icon" class="h-4 w-4 text-sky-300" />
+                  {{ ACTIONS.cancelTimers.label }}
                 </button>
                 <div role="separator" class="my-1 border-t border-zinc-800" />
-                <button
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800 hover:text-rose-300"
-                  @click="fromMenu(() => (confirming = true))"
-                >
-                  <Icon name="trash" class="h-4 w-4 text-zinc-400" />
-                  Apagar
-                </button>
                 <button
                   role="menuitem"
                   class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                   data-test="thread-menu-archive"
                   @click="fromMenu(archiveConversation)"
                 >
-                  <Icon name="archive" class="h-4 w-4 text-zinc-400" />
-                  Arquivar
+                  <Icon :name="ACTIONS.archive.icon" class="h-4 w-4 text-emerald-400" />
+                  {{ ACTIONS.archive.label }}
+                </button>
+                <button
+                  role="menuitem"
+                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-rose-300 hover:bg-zinc-800"
+                  data-test="thread-menu-delete"
+                  @click="fromMenu(() => (confirming = true))"
+                >
+                  <Icon :name="ACTIONS.remove.icon" class="h-4 w-4" />
+                  {{ ACTIONS.remove.label }}
                 </button>
               </div>
             </div>
@@ -955,8 +985,10 @@
 
       <ConfirmDialog
         :open="confirming"
-        title="Apagar o histórico desta conversa?"
-        :message="deleteError ?? 'Some da lista para todo mundo e não dá para desfazer.'"
+        :title="ACTIONS.remove.confirmTitle"
+        :message="deleteError ?? ACTIONS.remove.confirmMessage"
+        :action="ACTIONS.remove.label"
+        :busy-label="ACTIONS.remove.busy"
         :busy="deleting"
         @confirm="remove"
         @cancel="confirming = false"

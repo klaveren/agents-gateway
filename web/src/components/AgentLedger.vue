@@ -1,199 +1,216 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { ApiError } from '@/lib/api'
-import { shortTime, fullTime } from '@/lib/format'
-import {
-  ACTION_LABEL,
-  authorLabel,
-  contextKey,
-  filterContexts,
-  type ILedgerLine,
-  LEDGER_LINE_TYPES,
-  lineText,
-  snapshotText,
-  type TLedgerLineInput,
-  WARNING_BADGE,
-} from '@/lib/ledger'
-import { renderMarkdown } from '@/lib/markdown'
-import { useResource } from '@/composables/useResource'
-import { useLedgerStore } from '@/stores/ledger'
-import ConfirmDialog from './ConfirmDialog.vue'
-import ListPager from './ListPager.vue'
-import { usePaged } from '@/composables/usePaged'
+  import { computed, ref, watch } from 'vue'
+  import { ApiError } from '@/lib/api'
+  import { shortTime, fullTime } from '@/lib/format'
+  import {
+    ACTION_LABEL,
+    authorLabel,
+    contextKey,
+    filterContexts,
+    type ILedgerLine,
+    LEDGER_LINE_TYPES,
+    lineText,
+    snapshotText,
+    type TLedgerLineInput,
+    WARNING_BADGE,
+  } from '@/lib/ledger'
+  import { renderMarkdown } from '@/lib/markdown'
+  import { useResource } from '@/composables/useResource'
+  import { useLedgerStore } from '@/stores/ledger'
+  import ConfirmDialog from './ConfirmDialog.vue'
+  import ListPager from './ListPager.vue'
+  import { usePaged } from '@/composables/usePaged'
 
-/**
- * A guia MEMÓRIA de um agente: o ledger dele — o que aprendeu de COMO AGIR, por tema (gatilho, linhas, playbook). O
- * agente escreve o próprio pela ferramenta `ledger_write`; aqui quem administra lê, corrige e exporta, e cada mudança
- * vira revisão com o admin como autor. ⚠️ Mora DENTRO do formulário do agente: nada aqui é `<form>` nem submete com
- * Enter, e quem valida é o servidor (a mesma regra da ferramenta).
- */
-const props = defineProps<{ agentId: string }>()
-const store = useLedgerStore()
+  /**
+   * A guia MEMÓRIA de um agente: o ledger dele — o que aprendeu de COMO AGIR, por tema (gatilho, linhas, playbook). O
+   * agente escreve o próprio pela ferramenta `ledger_write`; aqui quem administra lê, corrige e exporta, e cada mudança
+   * vira revisão com o admin como autor. ⚠️ Mora DENTRO do formulário do agente: nada aqui é `<form>` nem submete com
+   * Enter, e quem valida é o servidor (a mesma regra da ferramenta).
+   */
+  const props = defineProps<{ agentId: string }>()
+  const store = useLedgerStore()
 
-const { data: index, error: loadError, refresh } = useResource(store.indexes, () => props.agentId)
-const contexts = computed(() => index.value?.contexts ?? [])
-const ledgerWarnings = computed(() => (index.value?.warnings ?? []).filter((warning) => !warning.topic || warning.code === 'similar-topics'))
+  const { data: index, error: loadError, refresh } = useResource(store.indexes, () => props.agentId)
+  const contexts = computed(() => index.value?.contexts ?? [])
+  const ledgerWarnings = computed(() => (index.value?.warnings ?? []).filter((warning) => !warning.topic || warning.code === 'similar-topics'))
 
-const filter = ref('')
-const shown = computed(() => filterContexts(contexts.value, filter.value))
-const contextPage = usePaged(shown)
+  const filter = ref('')
+  const shown = computed(() => filterContexts(contexts.value, filter.value))
+  const contextPage = usePaged(shown)
 
-/** O contexto aberto: `''` = um novo; `undefined` = nenhum. */
-const open = ref<string>()
-const editing = computed(() => open.value !== undefined)
-const creating = computed(() => open.value === '')
-const { data: context } = useResource(store.contexts, () => (open.value ? contextKey(props.agentId, open.value) : undefined))
+  /** O contexto aberto: `''` = um novo; `undefined` = nenhum. */
+  const open = ref<string>()
+  const editing = computed(() => open.value !== undefined)
+  const creating = computed(() => open.value === '')
+  const { data: context } = useResource(store.contexts, () => (open.value ? contextKey(props.agentId, open.value) : undefined))
 
-const history = ref(false)
-const { data: revisions } = useResource(store.revisions, () => (open.value && history.value ? contextKey(props.agentId, open.value) : undefined))
-const linePage = usePaged(
-  computed(() => context.value?.lines ?? []),
-  { by: (line) => line.id },
-)
-const revisionPage = usePaged(computed(() => revisions.value ?? []))
+  const history = ref(false)
+  const { data: revisions } = useResource(store.revisions, () => (open.value && history.value ? contextKey(props.agentId, open.value) : undefined))
+  const linePage = usePaged(
+    computed(() => context.value?.lines ?? []),
+    { by: (line) => line.id },
+  )
+  const revisionPage = usePaged(computed(() => revisions.value ?? []))
 
-const draft = ref({ topic: '', trigger: '', playbook: '' })
-const preview = ref(false)
-const lineDraft = ref<TLedgerLineInput>(blankLine())
-/** A linha em edição (o id) e o rascunho dela. */
-const editingLine = ref<number>()
-const editDraft = ref<TLedgerLineInput>(blankLine())
+  const draft = ref({ topic: '', trigger: '', playbook: '' })
+  const preview = ref(false)
+  const lineDraft = ref<TLedgerLineInput>(blankLine())
+  /** A linha em edição (o id) e o rascunho dela. */
+  const editingLine = ref<number>()
+  const editDraft = ref<TLedgerLineInput>(blankLine())
 
-const busy = ref(false)
-const error = ref<string>()
-const issues = ref<Record<string, string[]>>({})
-const notice = ref<string>()
-const confirm = ref<{ kind: 'context' } | { kind: 'line'; line: ILedgerLine }>()
+  const busy = ref(false)
+  const error = ref<string>()
+  const issues = ref<Record<string, string[]>>({})
+  const notice = ref<string>()
+  const confirm = ref<{ kind: 'context' } | { kind: 'line'; line: ILedgerLine }>()
 
-/** A busca nas linhas (no servidor); `undefined` = nenhuma feita. */
-const found = ref<{ query: string; lines: Array<ILedgerLine & { topic: string }> }>()
-const foundPage = usePaged(computed(() => found.value?.lines ?? []))
+  /** A busca nas linhas (no servidor); `undefined` = nenhuma feita. */
+  const found = ref<{ query: string; lines: Array<ILedgerLine & { topic: string }> }>()
+  const foundPage = usePaged(computed(() => found.value?.lines ?? []))
 
-function blankLine(): TLedgerLineInput {
-  return { type: 'APRENDIZADO', trigger: '', learning: '', ref: '' }
-}
-
-watch(
-  () => props.agentId,
-  () => {
-    open.value = undefined
-    found.value = undefined
-  },
-)
-// O contexto aberto chegou (ou mudou por uma gravação): o rascunho segue o que está gravado.
-watch(context, (current) => {
-  if (current && !creating.value) draft.value = { topic: current.topic, trigger: current.trigger, playbook: current.playbook }
-})
-
-function describe(failure: unknown): string {
-  if (failure instanceof ApiError && failure.status === 422) {
-    const items = Array.isArray(failure.details) ? (failure.details as Array<{ field?: string; message?: string }>) : []
-    return items.map((item) => (item.field ? `${FIELD[item.field] ?? item.field}: ${item.message}` : item.message)).join('; ') || failure.message
+  function blankLine(): TLedgerLineInput {
+    return { type: 'APRENDIZADO', trigger: '', learning: '', ref: '' }
   }
-  return failure instanceof Error ? failure.message : String(failure)
-}
-const FIELD: Record<string, string> = { topic: 'tema', trigger: 'gatilho', playbook: 'playbook', type: 'tipo', lineTrigger: 'situação', learning: 'aprendizado', ref: 'ref', date: 'data' }
 
-async function run(work: () => Promise<unknown>) {
-  busy.value = true
-  error.value = undefined
-  issues.value = {}
-  notice.value = undefined
-  try {
-    await work()
-  } catch (failure) {
-    if (failure instanceof ApiError && failure.status === 422) issues.value = failure.fieldIssues
-    error.value = describe(failure)
-  } finally {
-    busy.value = false
-  }
-}
-
-function openContext(topic: string) {
-  error.value = undefined
-  issues.value = {}
-  notice.value = undefined
-  editingLine.value = undefined
-  history.value = false
-  preview.value = false
-  lineDraft.value = blankLine()
-  if (open.value === topic) return (open.value = undefined)
-  open.value = topic
-  draft.value = topic ? { ...draft.value, topic } : { topic: '', trigger: '', playbook: '' }
-}
-
-const create = () =>
-  run(async () => {
-    const result = await store.create(props.agentId, { topic: draft.value.topic, trigger: draft.value.trigger, ...(draft.value.playbook.trim() ? { playbook: draft.value.playbook } : {}) })
-    open.value = result.topic
-  })
-
-const saveContext = () =>
-  run(async () => {
-    if (!context.value) return
-    const change = {
-      ...(draft.value.trigger !== context.value.trigger ? { trigger: draft.value.trigger } : {}),
-      ...(draft.value.playbook !== context.value.playbook ? { playbook: draft.value.playbook } : {}),
-    }
-    if (!Object.keys(change).length) return (notice.value = 'Nada mudou.')
-    await store.update(props.agentId, context.value.topic, change)
-    notice.value = 'Salvo.'
-  })
-const contextChanged = computed(() => !!context.value && (draft.value.trigger !== context.value.trigger || draft.value.playbook !== context.value.playbook))
-
-const addLine = () =>
-  run(async () => {
-    if (!context.value) return
-    const { ref: reference, date, ...line } = lineDraft.value
-    await store.addLine(props.agentId, context.value.topic, { ...line, ...(reference?.trim() ? { ref: reference } : {}), ...(date?.trim() ? { date } : {}) })
-    lineDraft.value = blankLine()
-  })
-
-function editLine(line: ILedgerLine) {
-  editingLine.value = line.id
-  editDraft.value = { type: line.type, trigger: line.trigger, learning: line.learning, ref: line.ref, date: line.date }
-}
-
-const saveLine = () =>
-  run(async () => {
-    if (!context.value || editingLine.value === undefined) return
-    await store.updateLine(props.agentId, context.value.topic, editingLine.value, editDraft.value)
-    editingLine.value = undefined
-  })
-
-async function confirmed() {
-  const target = confirm.value
-  confirm.value = undefined
-  if (!target || !context.value) return
-  const topic = context.value.topic
-  await run(async () => {
-    if (target.kind === 'line') await store.removeLine(props.agentId, topic, target.line.id)
-    else {
-      await store.remove(props.agentId, topic)
+  watch(
+    () => props.agentId,
+    () => {
       open.value = undefined
+      found.value = undefined
+    },
+  )
+  // O contexto aberto chegou (ou mudou por uma gravação): o rascunho segue o que está gravado.
+  watch(context, (current) => {
+    if (current && !creating.value) draft.value = { topic: current.topic, trigger: current.trigger, playbook: current.playbook }
+  })
+
+  function describe(failure: unknown): string {
+    if (failure instanceof ApiError && failure.status === 422) {
+      const items = Array.isArray(failure.details) ? (failure.details as Array<{ field?: string; message?: string }>) : []
+      return items.map((item) => (item.field ? `${FIELD[item.field] ?? item.field}: ${item.message}` : item.message)).join('; ') || failure.message
     }
-  })
-}
+    return failure instanceof Error ? failure.message : String(failure)
+  }
+  const FIELD: Record<string, string> = {
+    topic: 'tema',
+    trigger: 'gatilho',
+    playbook: 'playbook',
+    type: 'tipo',
+    lineTrigger: 'situação',
+    learning: 'aprendizado',
+    ref: 'ref',
+    date: 'data',
+  }
 
-const searchLines = () =>
-  run(async () => {
-    const query = filter.value.trim()
-    if (!query) return (found.value = undefined)
-    found.value = { query, lines: (await store.search(props.agentId, query)).lines }
-  })
+  async function run(work: () => Promise<unknown>) {
+    busy.value = true
+    error.value = undefined
+    issues.value = {}
+    notice.value = undefined
+    try {
+      await work()
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 422) issues.value = failure.fieldIssues
+      error.value = describe(failure)
+    } finally {
+      busy.value = false
+    }
+  }
 
-const exportLedger = () => run(() => store.download(props.agentId))
+  function openContext(topic: string) {
+    error.value = undefined
+    issues.value = {}
+    notice.value = undefined
+    editingLine.value = undefined
+    history.value = false
+    preview.value = false
+    lineDraft.value = blankLine()
+    if (open.value === topic) return (open.value = undefined)
+    open.value = topic
+    draft.value = topic ? { ...draft.value, topic } : { topic: '', trigger: '', playbook: '' }
+  }
 
-const typeLabel = (type: string) => LEDGER_LINE_TYPES.find((item) => item.id === type)?.label ?? type
-const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning) => warning.lineId === line.id)?.message
+  const create = () =>
+    run(async () => {
+      const result = await store.create(props.agentId, {
+        topic: draft.value.topic,
+        trigger: draft.value.trigger,
+        ...(draft.value.playbook.trim() ? { playbook: draft.value.playbook } : {}),
+      })
+      open.value = result.topic
+    })
+
+  const saveContext = () =>
+    run(async () => {
+      if (!context.value) return
+      const change = {
+        ...(draft.value.trigger !== context.value.trigger ? { trigger: draft.value.trigger } : {}),
+        ...(draft.value.playbook !== context.value.playbook ? { playbook: draft.value.playbook } : {}),
+      }
+      if (!Object.keys(change).length) return (notice.value = 'Nada mudou.')
+      await store.update(props.agentId, context.value.topic, change)
+      notice.value = 'Salvo.'
+    })
+  const contextChanged = computed(() => !!context.value && (draft.value.trigger !== context.value.trigger || draft.value.playbook !== context.value.playbook))
+
+  const addLine = () =>
+    run(async () => {
+      if (!context.value) return
+      const { ref: reference, date, ...line } = lineDraft.value
+      await store.addLine(props.agentId, context.value.topic, { ...line, ...(reference?.trim() ? { ref: reference } : {}), ...(date?.trim() ? { date } : {}) })
+      lineDraft.value = blankLine()
+    })
+
+  function editLine(line: ILedgerLine) {
+    editingLine.value = line.id
+    editDraft.value = { type: line.type, trigger: line.trigger, learning: line.learning, ref: line.ref, date: line.date }
+  }
+
+  const saveLine = () =>
+    run(async () => {
+      if (!context.value || editingLine.value === undefined) return
+      await store.updateLine(props.agentId, context.value.topic, editingLine.value, editDraft.value)
+      editingLine.value = undefined
+    })
+
+  async function confirmed() {
+    const target = confirm.value
+    confirm.value = undefined
+    if (!target || !context.value) return
+    const topic = context.value.topic
+    await run(async () => {
+      if (target.kind === 'line') await store.removeLine(props.agentId, topic, target.line.id)
+      else {
+        await store.remove(props.agentId, topic)
+        open.value = undefined
+      }
+    })
+  }
+
+  const searchLines = () =>
+    run(async () => {
+      const query = filter.value.trim()
+      if (!query) return (found.value = undefined)
+      found.value = { query, lines: (await store.search(props.agentId, query)).lines }
+    })
+
+  const exportLedger = () => run(() => store.download(props.agentId))
+
+  const typeLabel = (type: string) => LEDGER_LINE_TYPES.find((item) => item.id === type)?.label ?? type
+  const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning) => warning.lineId === line.id)?.message
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
     <p class="text-xs text-zinc-500">
-      O que o agente aprendeu de <strong class="font-medium text-zinc-300">como agir</strong>, por tema. O índice (tema → gatilho) vai no prompt de toda conversa; o
-      contexto inteiro ele carrega com <code>ledger_read</code> quando o gatilho casa, e escreve o próprio com <code>ledger_write</code>. Suas mudanças ficam no
-      histórico com o seu nome.
+      O que o agente aprendeu de
+      <strong class="font-medium text-zinc-300">como agir</strong>
+      , por tema. O índice (tema → gatilho) vai no prompt de toda conversa; o contexto inteiro ele carrega com
+      <code>ledger_read</code>
+      quando o gatilho casa, e escreve o próprio com
+      <code>ledger_write</code>
+      . Suas mudanças ficam no histórico com o seu nome.
     </p>
     <p v-if="loadError" class="text-sm text-rose-300">{{ describe(loadError) }}</p>
 
@@ -209,9 +226,7 @@ const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="refresh">Atualizar</button>
       <button type="button" class="btn btn-secondary" :disabled="busy || !contexts.length" data-test="ledger-export" @click="exportLedger">Exportar</button>
     </div>
-    <p v-if="index" class="text-xs text-zinc-500">
-      {{ index.contexts.length }} contexto(s), {{ index.lineCount }} linha(s) — a meta é ficar abaixo de ~40 linhas, só aprendizado.
-    </p>
+    <p v-if="index" class="text-xs text-zinc-500">{{ index.contexts.length }} contexto(s), {{ index.lineCount }} linha(s) — a meta é ficar abaixo de ~40 linhas, só aprendizado.</p>
 
     <ul v-if="ledgerWarnings.length" class="flex flex-col gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200" data-test="ledger-warnings">
       <li v-for="warning in ledgerWarnings" :key="warning.message">⚠️ {{ warning.message }}</li>
@@ -244,7 +259,9 @@ const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning
             </span>
             <span class="block truncate text-xs text-zinc-400">{{ item.trigger }}</span>
             <span class="block truncate text-xs text-zinc-500">
-              {{ item.lineCount }} linha(s)<template v-if="item.hasPlaybook"> · playbook</template> · alterado {{ shortTime(item.updatedAt) }} por {{ authorLabel(item.updatedBy) }}
+              {{ item.lineCount }} linha(s)
+              <template v-if="item.hasPlaybook">· playbook</template>
+              · alterado {{ shortTime(item.updatedAt) }} por {{ authorLabel(item.updatedBy) }}
             </span>
           </span>
           <span
@@ -259,7 +276,11 @@ const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning
           <span class="text-xs text-zinc-500">{{ open === item.topic ? '▴' : '▾' }}</span>
         </button>
       </li>
-      <li v-if="index && !contexts.length" class="px-3 py-3 text-xs text-zinc-500">Nenhum contexto ainda: o agente cria os dele com <code>ledger_write</code>.</li>
+      <li v-if="index && !contexts.length" class="px-3 py-3 text-xs text-zinc-500">
+        Nenhum contexto ainda: o agente cria os dele com
+        <code>ledger_write</code>
+        .
+      </li>
       <li v-else-if="index && !shown.length" class="px-3 py-3 text-xs text-zinc-500">Nenhum contexto com "{{ filter }}".</li>
     </ul>
     <ListPager v-model="contextPage.page.value" :pages="contextPage.pages.value" :total="contextPage.total.value" :size="contextPage.size" />
@@ -294,7 +315,7 @@ const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning
         <button v-if="creating" type="button" class="btn btn-primary" :disabled="busy" data-test="ledger-create" @click="create">Criar contexto</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !contextChanged" data-test="ledger-save" @click="saveContext">Salvar gatilho e playbook</button>
         <button type="button" class="btn btn-secondary" @click="open = undefined">Fechar</button>
-        <button v-if="!creating && context" type="button" class="btn btn-danger ml-auto" :disabled="busy" @click="confirm = { kind: 'context' }">Excluir contexto</button>
+        <button v-if="!creating && context" type="button" class="btn btn-danger ml-auto" :disabled="busy" @click="confirm = { kind: 'context' }">Apagar contexto</button>
       </div>
 
       <template v-if="!creating && context">
@@ -342,10 +363,16 @@ const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning
           <input v-model="lineDraft.learning" class="input text-sm" placeholder="aprendizado em uma frase" data-test="ledger-line-learning" @keydown.enter.prevent />
           <span />
           <input v-model="lineDraft.ref" class="input text-sm" placeholder="ação/ref (opcional)" @keydown.enter.prevent />
-          <small v-for="m in [...(issues.type ?? []), ...(issues.lineTrigger ?? []), ...(issues.learning ?? []), ...(issues.ref ?? []), ...(issues.date ?? [])]" :key="m" class="error sm:col-span-2">
+          <small
+            v-for="m in [...(issues.type ?? []), ...(issues.lineTrigger ?? []), ...(issues.learning ?? []), ...(issues.ref ?? []), ...(issues.date ?? [])]"
+            :key="m"
+            class="error sm:col-span-2"
+          >
             {{ m }}
           </small>
-          <button type="button" class="btn btn-secondary self-start sm:col-span-2 sm:justify-self-start" :disabled="busy" data-test="ledger-line-add" @click="addLine">+ Acrescentar linha</button>
+          <button type="button" class="btn btn-secondary self-start sm:col-span-2 sm:justify-self-start" :disabled="busy" data-test="ledger-line-add" @click="addLine">
+            + Acrescentar linha
+          </button>
         </div>
 
         <button type="button" class="self-start text-xs underline hover:text-zinc-200" data-test="ledger-history-toggle" @click="history = !history">
@@ -354,8 +381,10 @@ const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning
         <ol v-if="history" class="flex flex-col gap-2" data-test="ledger-history">
           <li v-for="revision in revisionPage.items.value" :key="revision.id" class="rounded-lg border border-zinc-800 px-3 py-2 text-xs">
             <p class="text-zinc-300">
-              <strong class="font-medium">{{ authorLabel(revision.by) }}</strong> {{ ACTION_LABEL[revision.action] }}<template v-if="revision.lineId"> #{{ revision.lineId }}</template>
-              <span class="text-zinc-500"> · {{ fullTime(revision.at) }}</span>
+              <strong class="font-medium">{{ authorLabel(revision.by) }}</strong>
+              {{ ACTION_LABEL[revision.action] }}
+              <template v-if="revision.lineId">#{{ revision.lineId }}</template>
+              <span class="text-zinc-500">· {{ fullTime(revision.at) }}</span>
             </p>
             <pre v-if="revision.before" class="mt-1 whitespace-pre-wrap text-rose-300/80">− {{ snapshotText(revision.before) }}</pre>
             <pre v-if="revision.after" class="mt-1 whitespace-pre-wrap text-success-300/80">+ {{ snapshotText(revision.after) }}</pre>
@@ -371,8 +400,12 @@ const lineWarning = (line: ILedgerLine) => context.value?.warnings.find((warning
 
     <ConfirmDialog
       :open="!!confirm"
-      :title="confirm?.kind === 'line' ? `Apagar a linha #${confirm.line.id}?` : `Excluir o contexto ${open}?`"
-      :message="confirm?.kind === 'line' ? 'A linha sai do ledger; o histórico guarda o texto.' : 'O contexto sai com todas as linhas e some do índice do prompt. O histórico guarda o que saiu.'"
+      :title="confirm?.kind === 'line' ? `Apagar a linha #${confirm.line.id}?` : `Apagar o contexto ${open}?`"
+      :message="
+        confirm?.kind === 'line'
+          ? 'A linha sai do ledger; o histórico guarda o texto.'
+          : 'O contexto sai com todas as linhas e some do índice do prompt. O histórico guarda o que saiu.'
+      "
       :busy="busy"
       @confirm="confirmed"
       @cancel="confirm = undefined"
