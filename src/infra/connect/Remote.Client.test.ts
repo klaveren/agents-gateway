@@ -81,6 +81,7 @@ describe('RemoteClient — o que a origem responde não manda aqui', () => {
     await remote.archiveMessage('m_1', false)
     await remote.setMessageStatus('m_1', 'm_2', 'resolved')
     await remote.replyMessage('c 1', 'oi', 'm_2')
+    await remote.replyMessage('c 1', 'feito', 'm_2', true)
     assert.deepStrictEqual(
       calls.map((call) => [call.init.method, call.url.replace('http://origem.test:3100/v1/connect/logiccus', ''), call.init.body]),
       [
@@ -90,6 +91,7 @@ describe('RemoteClient — o que a origem responde não manda aqui', () => {
         ['PUT', '/messages/m_1/archive', '{"archived":false}'],
         ['PUT', '/messages/m_1/m_2/status', '{"status":"resolved"}'],
         ['POST', '/messages/c%201/reply', '{"message":"oi","replyTo":"m_2"}'],
+        ['POST', '/messages/c%201/reply', '{"message":"feito","replyTo":"m_2","resolve":true}'],
       ],
     )
   })

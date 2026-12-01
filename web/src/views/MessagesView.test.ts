@@ -324,6 +324,44 @@ describe('Mensagens', () => {
       expect(host.querySelector('[data-test="thread-pending"]')).toBeNull()
     })
 
+    it('✅ Responder e resolver manda resolve: true na mesma rota; o botão some quando o pedido já está resolvido', async () => {
+      const { host, calls } = await mount('m1', [{ ...item, open: 1 }], [], served)
+      const box = host.querySelector<HTMLTextAreaElement>('[data-test="message-reply"]')!
+      const button = host.querySelector<HTMLButtonElement>('[data-test="message-reply-resolve"]')!
+      expect(button.disabled).toBe(true)
+      box.value = 'Feito, pode fechar.'
+      box.dispatchEvent(new Event('input'))
+      await nextTick()
+      button.click()
+      await flush()
+      expect(calls.find((call) => call.path === '/messages/m1/reply')?.init).toMatchObject({ method: 'POST', body: { message: 'Feito, pode fechar.', resolve: true } })
+    })
+
+    it('✅ o selo verde "Resolvido" diz quem resolveu e quando; a linha mostra o estado resolvido', async () => {
+      const done = { ...pending, status: 'resolved', resolvedBy: 'agent', resolvedAt: '2026-11-19T12:00:00Z' }
+      const { host } = await mount('m1', [{ ...item, pending: 0, open: 0 }], [], { ...served, '/messages/m1': { messages: [done, person] } })
+      const badge = host.querySelector('[data-test="message-status-resolved"]')!
+      expect(badge.className).toContain('badge-ok')
+      expect(badge.textContent).toContain('Resolvido · pelo agente')
+      expect(host.querySelector('[data-test="thread-resolved"]')).not.toBeNull()
+      expect(host.querySelector('[data-test="message-reply-resolve"]')).toBeNull()
+    })
+
+    it('🔎 o filtro Pendentes / Resolvidos / Todos separa os pedidos resolvidos dos em aberto', async () => {
+      const open = { ...item, id: 'm2', requestId: 'm2', title: 'Em aberto', open: 1, last: { ...agentMessage, id: 'm2' } }
+      const closed = { ...item, id: 'm3', requestId: 'm3', title: 'Fechado', pending: 0, open: 0, last: { ...agentMessage, id: 'm3' } }
+      const { host } = await mount(undefined, [open, closed])
+      const rows = () => [...host.querySelectorAll('[data-testid=list-row-link]')].map((row) => row.getAttribute('href'))
+      expect(rows()).toEqual(['/messages/m2', '/messages/m3'])
+      host.querySelector<HTMLButtonElement>('[data-test="filter-resolved"]')!.click()
+      await nextTick()
+      expect(rows()).toEqual(['/messages/m3'])
+      host.querySelector<HTMLButtonElement>('[data-test="filter-open"]')!.click()
+      await nextTick()
+      expect(rows()).toEqual(['/messages/m2'])
+      expect(host.querySelector('[data-test="filter-resolved"]')?.textContent).toContain('1')
+    })
+
     it('o item da conversa mostra só os avisos (o pedido fica no item dele)', async () => {
       const { host } = await mount('s1', [thread, item], [pending, info])
       const cards = [...host.querySelectorAll('[data-test="message-agent"]')]

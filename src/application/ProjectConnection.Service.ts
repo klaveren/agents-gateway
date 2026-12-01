@@ -631,8 +631,8 @@ export class ProjectConnectionService {
     return this.remoteCall(projectId, (client) => client.setMessageStatus(key, messageId, status))
   }
 
-  replyRemoteMessage(projectId: string, key: string, message: string, replyTo?: string): Promise<{ queued: boolean }> {
-    return this.remoteCall(projectId, (client) => client.replyMessage(key, message, replyTo))
+  replyRemoteMessage(projectId: string, key: string, message: string, replyTo?: string, resolve?: boolean): Promise<{ queued: boolean }> {
+    return this.remoteCall(projectId, (client) => client.replyMessage(key, message, replyTo, resolve))
   }
 
   /** Uma ação nas mensagens da origem: fora do ar ou token que não vale vira erro claro; a recusa dela (404, 422) passa como é. */

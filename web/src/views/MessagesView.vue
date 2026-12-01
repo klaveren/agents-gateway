@@ -61,10 +61,15 @@
   const STATUS = {
     pending: { label: 'Pendente', css: 'badge-warn' },
     answered: { label: 'Respondido', css: 'badge-ok' },
-    resolved: { label: 'Resolvido', css: 'badge-neutral' },
+    resolved: { label: 'Resolvido', css: 'badge-ok' },
   } as const
-  const statusLabel = (message: IPersonMessage) =>
-    message.status === 'answered' && message.answeredAt ? `Respondido ${shortTime(message.answeredAt)}` : STATUS[message.status ?? 'pending'].label
+  const statusLabel = (message: IPersonMessage) => {
+    if (message.status === 'resolved') {
+      const by = message.resolvedBy === 'agent' ? ' · pelo agente' : message.resolvedBy === 'person' ? ' · por você' : ''
+      return `Resolvido${by}${message.resolvedAt ? ` ${shortTime(message.resolvedAt)}` : ''}`
+    }
+    return message.status === 'answered' && message.answeredAt ? `Respondido ${shortTime(message.answeredAt)}` : STATUS[message.status ?? 'pending'].label
+  }
   /** O nome do pedido: o título ou o começo do texto. */
   const requestLabel = (message: IPersonMessage) => (message.title || message.body.replace(/\s+/g, ' ').trim()).slice(0, 60)
   const replyTarget = ref<string>()
@@ -92,12 +97,27 @@
 
   const agentName = (id: string) => agents.byId.get(id)?.name ?? id
   const agentProvider = (id: string) => agents.byId.get(id)?.providers?.[0]?.id ?? ''
-  const shown = computed(() => {
+  // 🔎 Pendentes / Resolvidos / Todos: resolvido é o pedido sem nada em aberto (aviso e pedido aberto são "pendentes").
+  const FILTERS = [
+    { id: 'open', label: 'Pendentes' },
+    { id: 'resolved', label: 'Resolvidos' },
+    { id: 'all', label: 'Todos' },
+  ] as const
+  const filter = ref<(typeof FILTERS)[number]['id']>('all')
+  const isDone = (thread: IPersonThread) => !!thread.requestId && thread.open === 0
+  const searched = computed(() => {
     const term = search.value.trim().toLowerCase()
     return term ? messages.threads.filter((thread) => `${agentName(thread.agentId)} ${thread.title ?? ''} ${thread.last.body}`.toLowerCase().includes(term)) : messages.threads
   })
+  const filterCount = (id: (typeof FILTERS)[number]['id']) =>
+    id === 'all' ? searched.value.length : searched.value.filter((thread) => isDone(thread) === (id === 'resolved')).length
+  const shown = computed(() => (filter.value === 'all' ? searched.value : searched.value.filter((thread) => isDone(thread) === (filter.value === 'resolved'))))
   /** O item aberto (`id` da rota): um pedido ou os avisos de uma conversa. */
-  const current = computed<IPersonThread | undefined>(() => messages.threads.find((thread) => thread.id === props.id))
+  const listed = computed(() => messages.threads.find((thread) => thread.id === props.id))
+  // O item resolvido sai da caixa (vai às arquivadas) com ele aberto: o cabeçalho segue com o último estado conhecido.
+  const lastKnown = ref<IPersonThread>()
+  watch(listed, (thread) => thread && (lastKnown.value = thread), { immediate: true })
+  const current = computed<IPersonThread | undefined>(() => listed.value ?? (lastKnown.value?.id === props.id ? lastKnown.value : undefined))
   /** A conversa de origem do item aberto (o contexto e o link). */
   const conversationId = computed(() => current.value?.conversationId ?? (messages.open?.key === props.id ? messages.open?.conversationId : undefined))
   /** 🔌 O item é de um projeto conectado: a conversa mora na origem (sem o contexto daqui; o link abre lá). */
@@ -223,7 +243,7 @@
    * ⚖️ Otimista: a resposta entra no fio NA HORA, a caixa limpa e libera. Falhou, a bolha fica marcada com o erro e o texto
    * volta para a caixa (se a pessoa não digitou outra coisa por cima); noutro item, volta para o rascunho do item dela.
    */
-  function send() {
+  function send(resolve = false) {
     const text = draft.value.trim()
     const key = props.id
     const sentFiles = attachments.files.value
@@ -234,7 +254,7 @@
     attachments.files.value = []
     replyTarget.value = undefined
     void nextTick(() => document.querySelector('[data-test="message-end"]')?.scrollIntoView?.({ block: 'end' }))
-    messages.reply(key, text, target, sentFiles).catch(() => {
+    messages.reply(key, text, target, sentFiles, resolve).catch(() => {
       if (props.id !== key) {
         if (!readDraft(`message:${key}`).trim()) writeDraft(`message:${key}`, text)
         return
@@ -249,7 +269,7 @@
   function onKey(event: KeyboardEvent) {
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
-      void send()
+      void send(false)
     }
   }
 
@@ -288,6 +308,9 @@
       archivingResolved.value = false
     }
   }
+
+  /** "Responder e resolver": há um pedido ainda em aberto a que a resposta vai (o escolhido, ou o do item de pedido). */
+  const canResolveWithReply = computed(() => (targetMessage.value ? targetMessage.value.status !== 'resolved' : !!current.value?.requestId && (current.value.open ?? 1) > 0))
 
   const snippet = (text: string) => text.replace(/\s+/g, ' ').slice(0, 140)
 </script>
@@ -362,9 +385,31 @@
             </template>
           </ListMenu>
         </template>
+        <template #filters>
+          <span class="contents" role="group" aria-label="Estado" data-test="messages-filter">
+            <button
+              v-for="item in FILTERS"
+              :key="item.id"
+              type="button"
+              class="chip shrink-0"
+              :class="{ on: filter === item.id }"
+              :data-test="`filter-${item.id}`"
+              @click="filter = item.id"
+            >
+              {{ item.label }}
+              <span class="text-zinc-500">{{ filterCount(item.id) }}</span>
+            </button>
+          </span>
+        </template>
         <ListEmpty
           v-if="messages.loaded && !shown.length"
-          :text="messages.archived ? 'Nenhuma mensagem arquivada.' : 'Nenhuma mensagem. Quando um agente precisar de você, ela aparece aqui.'"
+          :text="
+            searched.length
+              ? 'Nenhuma mensagem com esse filtro.'
+              : messages.archived
+                ? 'Nenhuma mensagem arquivada.'
+                : 'Nenhuma mensagem. Quando um agente precisar de você, ela aparece aqui.'
+          "
         />
         <MessageThreadRow
           v-for="thread in shown"
@@ -562,7 +607,7 @@
           class="border-t border-zinc-800/80 bg-zinc-900/60 px-4 py-3"
           :class="dragging ? 'bg-emerald-500/10 outline-2 -outline-offset-2 outline-emerald-500/60 outline-dashed' : ''"
           data-test="message-reply-form"
-          @submit.prevent="send"
+          @submit.prevent="send(false)"
           @dragover="attachments.onDragOver"
           @dragleave="attachments.onDragLeave"
           @drop="attachments.onDrop"
@@ -611,6 +656,17 @@
               @keydown="onKey"
               @paste="attachments.onPaste"
             />
+            <button
+              v-if="canResolveWithReply"
+              type="button"
+              class="btn btn-ghost btn-sm shrink-0"
+              :disabled="!draft.trim() && !replyFiles.length"
+              title="Envia a resposta e dá o pedido por resolvido"
+              data-test="message-reply-resolve"
+              @click="send(true)"
+            >
+              Responder e resolver
+            </button>
             <IconButton
               size="lg"
               type="submit"

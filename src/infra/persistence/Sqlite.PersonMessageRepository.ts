@@ -50,6 +50,8 @@ export class SqlitePersonMessageRepository implements IPersonMessageRepository {
       ['answered_at', 'TEXT'],
       ['reply_to', 'TEXT'],
       ['files', 'TEXT'],
+      ['resolved_by', 'TEXT'],
+      ['resolved_at', 'TEXT'],
     ] as const) {
       if (!columns.has(name)) this.db.exec(`ALTER TABLE person_messages ADD COLUMN ${name} ${type}`)
     }
@@ -168,13 +170,21 @@ export class SqlitePersonMessageRepository implements IPersonMessageRepository {
     return Number(row.total ?? 0)
   }
 
-  setStatus(recipientId: string, conversationId: string, messageId: string, status: TPersonMessageStatus, at: Date): number {
+  setStatus(recipientId: string, conversationId: string, messageId: string, status: TPersonMessageStatus, at: Date, by: 'agent' | 'person' = 'person'): number {
+    const resolved = status === 'resolved'
     return Number(
       this.db
         .prepare(
-          `UPDATE person_messages SET status = ?, answered_at = ${status === 'resolved' ? 'answered_at' : '?'} WHERE id = ? AND recipient_id = ? AND conversation_id = ? AND sender = 'agent' AND status IS NOT NULL`,
+          `UPDATE person_messages SET status = ?, answered_at = ${resolved ? 'answered_at' : '?'}, resolved_by = ?, resolved_at = ? WHERE id = ? AND recipient_id = ? AND conversation_id = ? AND sender = 'agent' AND status IS NOT NULL`,
         )
-        .run(...(status === 'resolved' ? [status] : [status, status === 'answered' ? at.toISOString() : null]), messageId, recipientId, conversationId).changes,
+        .run(
+          ...(resolved ? [status] : [status, status === 'answered' ? at.toISOString() : null]),
+          resolved ? by : null,
+          resolved ? at.toISOString() : null,
+          messageId,
+          recipientId,
+          conversationId,
+        ).changes,
     )
   }
 
@@ -202,6 +212,8 @@ function toMessage(row: TRow): IPersonMessage {
     ...(date(row.archived_at) ? { archivedAt: date(row.archived_at) } : {}),
     ...(row.status === 'pending' || row.status === 'answered' || row.status === 'resolved' ? { status: row.status } : {}),
     ...(date(row.answered_at) ? { answeredAt: date(row.answered_at) } : {}),
+    ...(row.resolved_by === 'agent' || row.resolved_by === 'person' ? { resolvedBy: row.resolved_by } : {}),
+    ...(date(row.resolved_at) ? { resolvedAt: date(row.resolved_at) } : {}),
     ...(typeof row.reply_to === 'string' ? { replyTo: row.reply_to } : {}),
     ...filesOf(row.files),
   }

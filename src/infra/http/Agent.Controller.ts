@@ -106,7 +106,7 @@ import { HttpError, toHttpFailure } from './Http.Error'
 import { fail, ok } from './Http.Response'
 import { administers, adminView, IAdminView, isConnectedProject, requireAnyAdmin, requireProjectAdmin, requireProjectsAdmin } from './Project.Access'
 import { normalizeShares, reaches, sharedInto } from '@domain/Share.Policy'
-import { parseBody, replyToOf } from './Request.Parser'
+import { parseBody, replyToOf, resolveOf } from './Request.Parser'
 import {
   agentBodySchema,
   browserClearSchema,
@@ -2758,7 +2758,7 @@ export class AgentController {
   }
 
   /**
-   * `POST /messages/:conversationId/reply { message, replyTo? }` — 💬 a pessoa responde pela caixa: a resposta entra na conversa de
+   * `POST /messages/:conversationId/reply { message, replyTo?, resolve? }` (`resolve: true` = "Responder e resolver": o pedido vai a resolvido pela pessoa) — 💬 a pessoa responde pela caixa: a resposta entra na conversa de
    * origem como mensagem dela (mesmo na conversa de OUTRA pessoa — quem recebeu o fio foi chamado pelo agente) e o turno
    * roda no servidor; o que o agente responder volta para o fio. Turno rodando: a resposta entra na fila dele.
    */
@@ -2772,17 +2772,18 @@ export class AgentController {
         // 📎 Os anexos com as mesmas regras do `POST /sessions/:id/messages` (quantos, o tamanho, o formato).
         const { message: text, files } = parseBody(replyMessageSchema, req.body ?? {})
         const replyTo = replyToOf(req.body)
+        const resolve = resolveOf(req.body)
         // 🔌 Item da origem: a resposta vai para lá, e é lá que ela entra na conversa.
         const remote = await this.remoteItemOf(service, recipientId, email, key)
         if (remote) {
           if (!text.trim()) throw new HttpError(422, 'validation_error', 'message is required')
           if (files?.length)
             throw new HttpError(422, 'validation_error', 'attachments do not reach a connected project yet', [{ field: 'files', message: 'not supported for a connected project' }])
-          return this.remote(() => this.usecases.connections!.replyRemoteMessage(remote.projectId, key, text, replyTo))
+          return this.remote(() => this.usecases.connections!.replyRemoteMessage(remote.projectId, key, text, replyTo, resolve))
         }
         const resolved = await this.requireCaller()
         const authorName = (resolved.identity as { name?: string } | undefined)?.name || resolved.identity?.email || 'a pessoa'
-        return this.replyAs({ recipientId, key, text, replyTo, authorName, files })
+        return this.replyAs({ recipientId, key, text, replyTo, authorName, files, resolve })
       },
       { status: 202, message: 'Reply sent to the conversation' },
     )
@@ -2792,7 +2793,15 @@ export class AgentController {
    * 💬 O núcleo da resposta pela caixa (a rota daqui e a `/connect/:projectId/messages/:key/reply` da origem): confere o item da
    * pessoa, grava a resposta no fio, RETOMA a conversa se ela saiu da memória e roda o turno (ou entra na fila dele).
    */
-  async replyAs(input: { recipientId: string; key: string; text: string; replyTo?: string; authorName: string; files?: IFileAttachment[] }): Promise<{ queued: boolean }> {
+  async replyAs(input: {
+    recipientId: string
+    key: string
+    text: string
+    replyTo?: string
+    authorName: string
+    files?: IFileAttachment[]
+    resolve?: boolean
+  }): Promise<{ queued: boolean }> {
     const service = this.usecases.personMessages
     if (!service) throw new HttpError(404, 'not_found', 'Not found')
     const { recipientId, key: conversationId, text, replyTo } = input
@@ -2816,6 +2825,7 @@ export class AgentController {
         input.authorName,
         replyTo,
         files?.map((file) => ({ name: file.name, mimeType: file.mimeType, size: base64Bytes(file.data) })),
+        input.resolve === true,
       )
     } catch (error: unknown) {
       if (error instanceof PersonMessageError && error.field) throw new HttpError(422, 'validation_error', error.message, [{ field: error.field, message: error.message }])

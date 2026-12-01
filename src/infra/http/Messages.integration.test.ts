@@ -128,6 +128,18 @@ describe('Mensagens (integração)', () => {
     assert.strictEqual(sent.status, 202, JSON.stringify(sent.body))
   })
 
+  it('✅ responder e resolver: a resposta entra, o pedido fica resolvido pela pessoa e o item vai às arquivadas; resolve inválido, 422', async () => {
+    await makePersonMessages().send({ sessionId: 'gw_do_atlas', agentId: 'atlas', to: 'owner', title: 'Fechar já?', body: 'Fecho o release?', level: 'attention' })
+    const item = (await call('/messages', { token: member })).body.result.threads.find((thread: { title?: string }) => thread.title === 'Fechar já?')
+    assert.strictEqual((await call(`/messages/${item.id}/reply`, { method: 'POST', token: member, body: { message: 'x', resolve: 'sim' } })).status, 422)
+    const sent = await call(`/messages/${item.id}/reply`, { method: 'POST', token: member, body: { message: 'Fecha', resolve: true } })
+    assert.strictEqual(sent.status, 202, JSON.stringify(sent.body))
+    const request = (await call(`/messages/${item.id}`, { token: member })).body.result.messages.find((message: { id: string }) => message.id === item.id)
+    assert.deepStrictEqual([request.status, request.resolvedBy], ['resolved', 'person'])
+    const archived = (await call('/messages?archived=1', { token: member })).body.result.threads
+    assert.ok(archived.some((thread: { id: string }) => thread.id === item.id))
+  })
+
   it('📎 responder com anexos: as regras da mensagem da conversa (quantos, o formato) e a bolha da pessoa com os nomes', async () => {
     await makePersonMessages().send({ sessionId: 'gw_do_atlas', agentId: 'atlas', to: 'owner', title: 'Manda o print?', body: 'Manda o print?', level: 'attention' })
     const item = (await call('/messages', { token: member })).body.result.threads.find((thread: { title?: string }) => thread.title === 'Manda o print?')

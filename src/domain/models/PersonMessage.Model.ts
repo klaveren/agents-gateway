@@ -50,6 +50,9 @@ export interface IPersonMessage {
   status?: TPersonMessageStatus
   /** Quando o pedido foi respondido. */
   answeredAt?: Date
+  /** Quem deu o pedido por resolvido (o agente, que terminou o que foi pedido, ou a pessoa) e quando. */
+  resolvedBy?: 'agent' | 'person'
+  resolvedAt?: Date
   /** Na resposta da pessoa: o id do pedido a que ela responde. */
   replyTo?: string
   /** 📎 Na resposta da pessoa: os anexos que foram com ela para a conversa (só o nome, o tipo e o tamanho; o conteúdo vai ao turno). */

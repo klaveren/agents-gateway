@@ -9,7 +9,7 @@ import { CALLER_HEADER } from './Security.Middleware'
 import { HttpError, toHttpFailure } from './Http.Error'
 import { fail, ok } from './Http.Response'
 import { SseStream } from './Sse.Stream'
-import { parseBody, replyToOf } from './Request.Parser'
+import { parseBody, replyToOf, resolveOf } from './Request.Parser'
 import { z } from 'zod'
 
 /** Quem está conectado: a conta dona do token e o projeto dele. */
@@ -31,7 +31,7 @@ export interface IConnectControllerDeps {
   /** 💬 As mensagens da conta da conexão, só as do projeto dela (ausente: as rotas de mensagens respondem 404). */
   messages?: PersonMessagesService
   /** A resposta pela caixa, a mesma da rota normal (`AgentController.replyAs`). */
-  reply?: (input: { recipientId: string; key: string; text: string; replyTo?: string; authorName: string }) => Promise<{ queued: boolean }>
+  reply?: (input: { recipientId: string; key: string; text: string; replyTo?: string; authorName: string; resolve?: boolean }) => Promise<{ queued: boolean }>
   /** O nome da conta (para assinar a resposta); sem ele, o e-mail. */
   accountName?: (userId: string) => string | undefined
 }
@@ -295,6 +295,7 @@ export class ConnectController {
           key: String(req.params.key),
           text: String((req.body as { message?: unknown } | undefined)?.message ?? ''),
           replyTo: replyToOf(req.body),
+          resolve: resolveOf(req.body),
           authorName: this.deps.accountName?.(connection.userId) || connection.email,
         })
       },

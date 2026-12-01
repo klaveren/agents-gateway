@@ -185,6 +185,7 @@ export class PersonMessagesService {
     authorName: string,
     replyTo?: string,
     files?: IPersonMessageFile[],
+    resolve = false,
   ): { input: string; agentId: string; conversationId: string; requestId?: string } {
     const body = text?.trim() ?? ''
     if (!body && !files?.length) throw new PersonMessageError('message is required')
@@ -197,6 +198,8 @@ export class PersonMessagesService {
     const target = this.requestOf(mine, replyTo ?? found.requestId)
     // ⚖️ Sem pedido, a resposta é ao que a pessoa VIA: a última do agente NESTE item (o da conversa), nunca a última da
     // conversa inteira — essa podia ser um pedido de outro item, e o agente respondia sobre outro assunto.
+    // ✅ "Responder e resolver" só vale com um pedido: sem ele, não há o que resolver.
+    if (resolve && !target) throw new PersonMessageError('resolve needs a request to answer (replyTo or a request item)', 'resolve')
     const asked = target ?? [...mine].reverse().find((message) => message.from === 'agent' && messageKeyOf(message) === key)
     const at = this.now()
     for (const recipient of this.deps.repository.recipientsOf(conversationId)) {
@@ -217,7 +220,11 @@ export class PersonMessagesService {
       })
       this.announce(recipient, conversationId)
     }
-    if (target) {
+    if (target && resolve) {
+      this.deps.repository.setStatus(recipientId, conversationId, target.id, 'resolved', at, 'person')
+      this.archiveIfResolved(recipientId, target.id)
+      this.announce(recipientId, conversationId)
+    } else if (target) {
       this.deps.repository.setStatus(recipientId, conversationId, target.id, 'answered', at)
       this.announce(recipientId, conversationId)
     }
@@ -227,8 +234,10 @@ export class PersonMessagesService {
     // gateway preenche com o texto final do turno (ver `ReplyMirror`).
     const how = target ? `\nResponda a ESTE pedido com ${NOTIFY_TOOL} usando replyTo: "${target.id}".` : ''
     const attached = files?.length ? `\n(anexos: ${files.map((file) => file.name).join(', ')})` : ''
+    // ✅ Pedido ainda não resolvido: o agente sabe que, ao terminar o que a resposta pede, ele mesmo o fecha.
+    const closing = target && !resolve ? `\n\n[Quando terminar o que esta resposta pede, marque o pedido ${target.id} como resolvido com ${NOTIFY_TOOL} resolve.]` : ''
     return {
-      input: `[Resposta de ${authorName} pela caixa de Mensagens${label}]${how}${attached}\n\n${body}`.trimEnd(),
+      input: `[Resposta de ${authorName} pela caixa de Mensagens${label}]${how}${attached}\n\n${body}${closing}`.trimEnd(),
       agentId: mine[0].agentId,
       conversationId,
       ...(target ? { requestId: target.id } : {}),
@@ -337,8 +346,59 @@ export class PersonMessagesService {
     const message = this.deps.repository.thread(recipientId, conversationId).find((candidate) => candidate.id === messageId)
     if (!message) throw new PersonMessageError('no such message')
     if (message.from !== 'agent' || !message.status) throw new PersonMessageError('only requests (attention or urgent messages) have a status', 'status')
-    this.deps.repository.setStatus(recipientId, conversationId, messageId, status, this.now())
+    this.deps.repository.setStatus(recipientId, conversationId, messageId, status, this.now(), 'person')
+    // Resolvido sai da caixa (todos os pedidos do item); reaberto, o item volta a ela.
+    if (status === 'resolved') this.archiveIfResolved(recipientId, messageId)
+    else this.deps.repository.setArchived(recipientId, messageId, false, this.now())
     this.announce(recipientId, conversationId)
+  }
+
+  /**
+   * ✅ O AGENTE dá o pedido DELE por resolvido (`notify` com `resolve`), depois de fazer o que a resposta pedia. ⛔ Só pedido
+   * do próprio agente nesta conversa: o de outro agente e a mensagem da pessoa não existem para ele. Vale para a cópia de
+   * cada destinatário (o pedido saiu para todos), com a mesma notícia da tela. `note` (opcional) entra no item como resposta.
+   */
+  resolveByAgent(input: { sessionId: string; agentId: string; messageId: string; note?: string }): { resolved: boolean; id: string } {
+    const request = this.requestAcross(input.sessionId, input.messageId)
+    if (request.agentId !== input.agentId) throw new PersonMessageError(`${input.messageId} is not a request of yours`, 'resolve')
+    const copies = this.copiesOf(request)
+    if (copies.every((copy) => copy.status === 'resolved')) return { resolved: false, id: request.id }
+    const note = input.note?.trim()
+    if (note) this.mirror(input.sessionId, input.agentId, note, 'info', request.id)
+    const at = this.now()
+    for (const copy of copies) {
+      if (copy.status === 'resolved') continue
+      this.deps.repository.setStatus(copy.recipientId, copy.conversationId, copy.id, 'resolved', at, 'agent')
+      this.archiveIfResolved(copy.recipientId, copy.id)
+      this.announce(copy.recipientId, copy.conversationId)
+    }
+    return { resolved: true, id: request.id }
+  }
+
+  /** O mesmo pedido na cópia de cada destinatário (a dele e as dos outros, achadas por hora, texto e nível). */
+  private copiesOf(request: IPersonMessage): IPersonMessage[] {
+    const copies: IPersonMessage[] = [request]
+    for (const recipient of this.deps.repository.recipientsOf(request.conversationId)) {
+      if (recipient === request.recipientId) continue
+      const same = this.deps.repository
+        .thread(recipient, request.conversationId)
+        .find(
+          (message) =>
+            message.from === 'agent' &&
+            !!message.status &&
+            message.createdAt.getTime() === request.createdAt.getTime() &&
+            message.body === request.body &&
+            message.level === request.level,
+        )
+      if (same) copies.push(same)
+    }
+    return copies
+  }
+
+  /** 🗂️ Todos os pedidos do item resolvidos: ele sai da caixa para as arquivadas (Desarquivar o devolve; mensagem nova o reabre). */
+  private archiveIfResolved(recipientId: string, key: string): void {
+    const requests = this.deps.repository.item(recipientId, key).filter((message) => message.from === 'agent' && !!message.status)
+    if (requests.length && requests.every((message) => message.status === 'resolved')) this.deps.repository.setArchived(recipientId, key, true, this.now())
   }
 
   /** Lê um item (o id de um pedido ou de uma conversa: aí, os avisos dela). */

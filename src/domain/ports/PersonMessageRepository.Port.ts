@@ -15,8 +15,8 @@ export interface IPersonMessageRepository {
   unread(recipientId: string): number
   /** Quantos pedidos pendentes a pessoa tem (os fios arquivados não contam). */
   pending(recipientId: string): number
-  /** Muda o estado de um pedido da pessoa; devolve quantos foram alterados (0 = não há tal pedido). */
-  setStatus(recipientId: string, conversationId: string, messageId: string, status: TPersonMessageStatus, at: Date): number
+  /** Muda o estado de um pedido da pessoa (`by`: quem o deu por resolvido); devolve quantos foram alterados (0 = não há tal pedido). */
+  setStatus(recipientId: string, conversationId: string, messageId: string, status: TPersonMessageStatus, at: Date, by?: 'agent' | 'person'): number
   /** Os destinatários de um fio (a resposta de um vai para a conversa; os outros veem no fio deles). */
   recipientsOf(conversationId: string): string[]
 }
