@@ -128,7 +128,7 @@
       >
         <Icon name="bell" class="h-4 w-4 text-zinc-400" />
         Notificações
-        <span v-if="pending" class="ml-auto rounded-full bg-amber-500 px-1.5 text-[10px] leading-4 font-semibold text-zinc-950" data-test="notifications-pill">{{ pending }}</span>
+        <span v-if="pending" class="badge ml-auto bg-amber-500 font-semibold text-zinc-950" data-test="notifications-pill">{{ pending }}</span>
       </RouterLink>
       <button
         v-if="speech.blocked"

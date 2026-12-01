@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import DocStatusBadge from '@/components/DocStatusBadge.vue'
-import type { TDocStatus } from '@/lib/types'
+  import SearchField from '@/components/ui/SearchField.vue'
+  import { computed, ref } from 'vue'
+  import DocStatusBadge from '@/components/DocStatusBadge.vue'
+  import type { TDocStatus } from '@/lib/types'
 
 /**
  * OS DOCUMENTOS QUE ESTE SUBSTITUI: em cima os escolhidos, embaixo os que dá para escolher (do mesmo tipo e do escopo),
@@ -36,7 +37,7 @@ const rest = computed(() => {
     <details v-if="options.length" class="rounded-lg border border-zinc-800 p-2">
       <summary class="cursor-pointer text-xs text-zinc-400">Escolher ({{ rest.length }})</summary>
       <div class="mt-2 flex flex-col gap-1.5">
-        <input v-model="query" type="search" class="input py-1 text-sm" placeholder="Buscar por título ou ID" aria-label="Buscar documento a substituir" />
+        <SearchField v-model="query" placeholder="Buscar por título ou ID" label="Buscar documento a substituir" />
         <p v-if="!rest.length" class="text-xs text-zinc-500">Nada {{ query ? 'com essa busca' : 'mais a escolher' }}.</p>
         <label v-for="doc in rest" :key="doc.id" class="flex min-w-0 items-center gap-2 text-sm" data-test="supersedes-option">
           <input type="checkbox" class="accent-emerald-500" :checked="false" @change="emit('toggle', doc.id)" />

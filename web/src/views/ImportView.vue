@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TabBar from '@/components/ui/TabBar.vue'
 import SaveFooter from '@/components/SaveFooter.vue'
 import { useAgentsStore } from '@/stores/agents'
 import { computed, inject, onMounted, ref, shallowRef, watch } from 'vue'
@@ -624,10 +625,10 @@ watch(() => projects.current, reset)
                 <code v-if="entry.head" class="text-zinc-500" :title="entry.head">{{ entry.head.slice(0, 12) }}</code>
                 <span class="text-zinc-500">por {{ entry.by }}</span>
                 <span class="text-zinc-500">{{ entry.items }} itens</span>
-                <span v-for="count in countByState(entry.byState)" :key="count.state" class="rounded-full bg-zinc-800 px-2 text-[11px]" :class="count.state === 'stale' ? 'text-amber-200' : 'text-zinc-300'">
+                <span v-for="count in countByState(entry.byState)" :key="count.state" class="badge badge-neutral" :class="count.state === 'stale' ? 'text-amber-200' : 'text-zinc-300'">
                   {{ STATE_LABEL[count.state] }} {{ count.count }}
                 </span>
-                <span v-if="entry.gone" class="rounded-full bg-amber-500/15 px-2 text-[11px] text-amber-200" :title="GONE_HINT">{{ entry.gone }} {{ GONE_LABEL }}</span>
+                <span v-if="entry.gone" class="badge badge-warn" :title="GONE_HINT">{{ entry.gone }} {{ GONE_LABEL }}</span>
               </button>
               <details v-if="entry.analyses?.length" class="px-3 pb-1.5 text-xs text-zinc-400" data-test="analyses">
                 <summary class="cursor-pointer text-zinc-500">{{ entry.analyses.length }} análise(s)</summary>
@@ -672,14 +673,15 @@ watch(() => projects.current, reset)
         />
 
         <template v-if="scan">
-          <nav class="no-scrollbar flex gap-1 overflow-x-auto border-b border-zinc-800" role="tablist" data-test="areas">
-            <button type="button" role="tab" class="area-tab" :aria-selected="area === 'inventory'" :class="area === 'inventory' ? 'on' : ''" data-test="area-inventory" @click="area = 'inventory'">
-              Inventário
-            </button>
-            <button type="button" role="tab" class="area-tab" :aria-selected="area === 'batches'" :class="area === 'batches' ? 'on' : ''" data-test="area-batches" @click="area = 'batches'">
-              Migrações <span class="text-zinc-500">{{ batches.length }}</span>
-            </button>
-          </nav>
+          <TabBar
+            v-model="area"
+            data-test="areas"
+            test-prefix="area-"
+            :items="[
+              { id: 'inventory', label: 'Inventário' },
+              { id: 'batches', label: 'Migrações', count: batches.length },
+            ]"
+          />
 
           <template v-if="area === 'inventory'">
             <section class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3" data-test="summary">
@@ -828,10 +830,10 @@ watch(() => projects.current, reset)
                         @click="selectedKey = item.key"
                       >
                         <span class="flex flex-wrap items-center gap-2">
-                          <span v-if="isGone(item.key)" class="rounded-full bg-amber-500/15 px-2 text-[11px] text-amber-200" :title="GONE_HINT" data-test="gone-badge">{{ GONE_LABEL }}</span>
+                          <span v-if="isGone(item.key)" class="badge badge-warn" :title="GONE_HINT" data-test="gone-badge">{{ GONE_LABEL }}</span>
                           <span
                             v-if="importedLabel(item.key)"
-                            class="rounded-full bg-sky-500/15 px-2 text-[11px] text-sky-200"
+                            class="badge badge-info"
                             title="Gravado no catálogo por um agente, fora do importador"
                             data-test="imported-badge"
                             >{{ importedLabel(item.key) }}</span
@@ -849,9 +851,9 @@ watch(() => projects.current, reset)
                           }}</span>
                           <span class="min-w-0 font-mono text-sm break-all text-zinc-100">{{ item.candidateId }}</span>
                           <span v-if="item.catalog && item.catalog !== 'new'" class="rounded-full border px-2 text-[11px]" :class="item.catalog === 'other-project' ? 'border-rose-500/50 text-rose-200' : 'border-zinc-700 text-zinc-400'">{{ CATALOG_LABEL[item.catalog] }}</span>
-                          <span v-if="noteBadges(item).untranslatable" class="rounded-full bg-amber-500/15 px-2 text-[11px] text-amber-200">não traduz</span>
-                          <span v-if="noteBadges(item).broken" class="rounded-full bg-rose-500/15 px-2 text-[11px] text-rose-200">ref. quebrada</span>
-                          <span v-else-if="noteBadges(item).attention" class="rounded-full bg-zinc-800 px-2 text-[11px] text-amber-200">{{ noteBadges(item).attention }} alerta(s)</span>
+                          <span v-if="noteBadges(item).untranslatable" class="badge badge-warn">não traduz</span>
+                          <span v-if="noteBadges(item).broken" class="badge badge-danger">ref. quebrada</span>
+                          <span v-else-if="noteBadges(item).attention" class="badge badge-neutral">{{ noteBadges(item).attention }} alerta(s)</span>
                         </span>
                         <span class="truncate text-xs text-zinc-500">
                           {{ item.sources[0]?.path ?? item.key }}<template v-if="item.sources.length > 1"> +{{ item.sources.length - 1 }}</template> · ≈{{ tokens(itemTokens(item)) }} tokens
@@ -1083,12 +1085,6 @@ watch(() => projects.current, reset)
 <style scoped>
 @reference '../style.css';
 
-.area-tab {
-  @apply shrink-0 border-b-2 border-transparent px-3 py-2 text-sm whitespace-nowrap text-zinc-400 hover:text-zinc-200;
-}
-.area-tab.on {
-  @apply border-emerald-500 text-zinc-100;
-}
 .step {
   @apply flex items-center gap-1.5 rounded-full border border-zinc-800 px-3 py-1 text-xs text-zinc-400 hover:text-zinc-200;
 }

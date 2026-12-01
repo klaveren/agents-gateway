@@ -230,7 +230,7 @@ watch(creating, (value) => {
             </template>
             <template #preview>{{ providersLine(agent) }}</template>
             <template v-if="agent.unavailable || pendingCount(openRequests, { agentId: agent.id }) || agent.importIssueCount || agent.tags?.length" #badges>
-              <span v-if="agent.unavailable" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300" :title="`Indisponível agora: ${agent.unavailable.label}`">
+              <span v-if="agent.unavailable" class="badge badge-warn" :title="`Indisponível agora: ${agent.unavailable.label}`">
                 {{ agent.unavailable.label }}
               </span>
               <PermissionRequestsBadge :count="pendingCount(openRequests, { agentId: agent.id })" />
@@ -257,7 +257,7 @@ watch(creating, (value) => {
             <h2 class="truncate text-lg font-semibold">{{ detail.name }}</h2>
             <p class="truncate font-mono text-xs text-zinc-500">{{ detail.id }}</p>
           </div>
-          <span v-if="agents.byId.get(detail.id)?.unavailable" class="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300">{{ agents.byId.get(detail.id)?.unavailable?.label }}</span>
+          <span v-if="agents.byId.get(detail.id)?.unavailable" class="badge badge-warn">{{ agents.byId.get(detail.id)?.unavailable?.label }}</span>
           <RouterLink v-if="detail.role !== 'subagent'" :to="{ path: '/new', query: { agent: detail.id } }" class="btn btn-secondary ml-auto">Conversar</RouterLink>
         </div>
         <p v-if="draftNote" class="mx-auto mb-4 max-w-3xl text-sm text-success-300">{{ draftNote }}</p>

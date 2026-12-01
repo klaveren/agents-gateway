@@ -216,7 +216,7 @@ async function doReset() {
               {{ initials(user.name) }}
             </span>
           </template>
-          <template #title-extra><span v-if="user.id === auth.user?.id" class="shrink-0 rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400">você</span></template>
+          <template #title-extra><span v-if="user.id === auth.user?.id" class="badge badge-neutral">você</span></template>
           <template #preview>{{ user.role === 'admin' ? 'administrador' : 'membro' }}{{ user.disabled ? ' · desativada' : '' }} · {{ user.email }}</template>
         </ListRow>
       </ListPane>
@@ -257,8 +257,8 @@ async function doReset() {
           <div class="min-w-0">
             <h2 class="flex flex-wrap items-center gap-2 text-lg font-semibold">
               <span class="truncate">{{ selected.name }}</span>
-              <span v-if="selected.id === auth.user?.id" class="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] font-normal text-zinc-400">você</span>
-              <span v-if="selected.disabled" class="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-normal text-rose-300">desativada</span>
+              <span v-if="selected.id === auth.user?.id" class="badge badge-neutral font-normal">você</span>
+              <span v-if="selected.disabled" class="badge badge-danger font-normal">desativada</span>
             </h2>
             <p class="text-xs break-words text-zinc-500">{{ selected.email }} · {{ selected.lastLoginAt ? `último acesso ${fullTime(selected.lastLoginAt)}` : 'nunca entrou' }}</p>
           </div>

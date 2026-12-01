@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import ListPager from '@/components/ListPager.vue'
-import { usePaged } from '@/composables/usePaged'
-import { useResource } from '@/composables/useResource'
-import { describeCron, RUN_STATUS } from '@/lib/cron'
-import { fullTime } from '@/lib/format'
-import { useAgentsStore } from '@/stores/agents'
-import { useProjectsStore } from '@/stores/projects'
-import { useSchedulesStore } from '@/stores/schedules'
+  import InlineRows from '@/components/ui/InlineRows.vue'
+  import ListEmpty from '@/components/list/ListEmpty.vue'
+  import ListLoading from '@/components/list/ListLoading.vue'
+  import { computed, onMounted } from 'vue'
+  import ListPager from '@/components/ListPager.vue'
+  import { usePaged } from '@/composables/usePaged'
+  import { useResource } from '@/composables/useResource'
+  import { describeCron, RUN_STATUS } from '@/lib/cron'
+  import { fullTime } from '@/lib/format'
+  import { useAgentsStore } from '@/stores/agents'
+  import { useProjectsStore } from '@/stores/projects'
+  import { useSchedulesStore } from '@/stores/schedules'
 
 /**
  * A VISÃO GERAL dos agendamentos do projeto em uso (só admin): os dos agentes do projeto e os dos globais que rodam
@@ -54,7 +57,7 @@ const agentName = (id: string) => agents.byId.get(id)?.name ?? id
       </header>
       <p v-if="error" class="text-sm text-rose-300">{{ error }}</p>
 
-      <ul v-if="list.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
+      <InlineRows v-if="list.length">
         <li v-for="schedule in schedulePage.items.value" :key="`${schedule.agentId}/${schedule.name}`">
           <RouterLink :to="`/agents/${schedule.agentId}#agendamentos`" class="flex items-center gap-3 px-3 py-2.5 hover:bg-zinc-800/40">
             <span class="h-2 w-2 shrink-0 rounded-full" :class="schedule.enabled ? 'bg-success-400' : schedule.pausedReason ? 'bg-rose-400' : 'bg-zinc-600'" />
@@ -74,10 +77,9 @@ const agentName = (id: string) => agents.byId.get(id)?.name ?? id
             </span>
           </RouterLink>
         </li>
-      </ul>
-      <p v-else-if="!loading && !error" class="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-sm text-zinc-500">
-        Nenhum agendamento{{ project ? ' neste projeto' : '' }}. Crie um na guia Agendamentos de um agente.
-      </p>
+      </InlineRows>
+      <ListLoading v-else-if="loading" />
+      <ListEmpty v-else-if="!error" :text="`Nenhum agendamento${project ? ' neste projeto' : ''}. Crie um na guia Agendamentos de um agente.`" />
       <ListPager v-model="schedulePage.page.value" :pages="schedulePage.pages.value" :total="schedulePage.total.value" :size="schedulePage.size" />
     </section>
   </div>

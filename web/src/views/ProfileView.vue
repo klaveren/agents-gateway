@@ -86,14 +86,14 @@ async function changePassword() {
     <div class="mx-auto flex max-w-2xl flex-col gap-6">
       <h1 class="text-xl font-semibold">Perfil</h1>
 
-      <p v-if="!auth.user" class="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5 text-sm text-zinc-400">
+      <p v-if="!auth.user" class="card text-sm text-zinc-400">
         Entre para ver a sua conta.
         <RouterLink v-if="auth.localAccounts" :to="{ path: '/login', query: { next: '/profile' } }" class="text-emerald-300 underline">Entrar</RouterLink>
       </p>
 
       <template v-else>
-        <section class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <h2 class="font-medium">Minha conta</h2>
+        <section class="card">
+          <h2 class="card-title">Minha conta</h2>
           <dl class="grid gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
             <div class="min-w-0"><dt class="text-xs text-zinc-500">Nome</dt><dd class="truncate text-zinc-200">{{ auth.user.name }}</dd></div>
             <div class="min-w-0"><dt class="text-xs text-zinc-500">E-mail</dt><dd class="truncate text-zinc-200">{{ auth.user.email }}</dd></div>
@@ -101,8 +101,8 @@ async function changePassword() {
           </dl>
         </section>
 
-        <section v-if="speech.voice" class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5" data-test="voice-section">
-          <h2 class="font-medium">Voz</h2>
+        <section v-if="speech.voice" class="card" data-test="voice-section">
+          <h2 class="card-title">Voz</h2>
           <p v-if="!speech.voice.engine.available" class="text-sm text-zinc-500" data-test="voice-unavailable">A voz ainda não foi configurada pelo administrador (Ajustes → Voz).</p>
           <label class="flex items-center gap-2 text-sm text-zinc-300">
             <input
@@ -172,8 +172,8 @@ async function changePassword() {
           </div>
         </section>
 
-        <section class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-          <h2 class="font-medium">Senha</h2>
+        <section class="card">
+          <h2 class="card-title">Senha</h2>
           <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="changePassword">
             <label class="flex min-w-0 flex-col gap-1 text-sm text-zinc-300">
               Senha atual

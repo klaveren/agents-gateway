@@ -205,7 +205,7 @@ const RUN_LABEL: Record<NonNullable<IImportBatchRun['run']>['state'], string> = 
         {{ entry.label }} ({{ entry.keys.length }})
         <span v-if="entry.working" class="ml-1 animate-pulse text-sky-300">●</span>
         <span v-if="entry.failed" class="ml-1 text-rose-300">erro</span>
-        <span v-if="entry.review" class="ml-1 rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-200">{{ entry.review }}</span>
+        <span v-if="entry.review" class="badge badge-warn ml-1">{{ entry.review }}</span>
       </button>
     </nav>
 

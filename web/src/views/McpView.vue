@@ -728,7 +728,7 @@ import { computed, onMounted, ref, watch } from 'vue'
             <McpProcessFields v-model="processDraft" />
             <div v-if="selected.process?.package" class="flex flex-col gap-2 rounded-xl border border-zinc-800 p-3">
               <div class="flex flex-wrap items-center gap-2">
-                <h3 class="text-sm font-medium text-zinc-200">Instalação</h3>
+                <h3 class="section-title">Instalação</h3>
                 <span class="text-xs" :class="!selected.install?.installed || selected.install.stale ? 'text-amber-300' : 'text-zinc-400'">
                   <template v-if="!selected.install?.installed">não instalado</template>
                   <template v-else-if="selected.install.stale">instalado v{{ selected.install.version }} — o pacote mudou, reinstale</template>

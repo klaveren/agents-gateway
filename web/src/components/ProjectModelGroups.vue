@@ -128,7 +128,7 @@
 
 <template>
   <section class="flex flex-col gap-3" data-test="project-model-groups">
-    <h3 class="text-sm font-medium text-zinc-200">
+    <h3 class="section-title">
       Fallback do projeto
       <span class="text-xs font-normal text-zinc-500">(administrador do projeto)</span>
     </h3>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import TabBar from '@/components/ui/TabBar.vue'
   import { computed, onMounted, ref } from 'vue'
   import ConfirmDialog from '@/components/ConfirmDialog.vue'
   import ListPager from '@/components/ListPager.vue'
@@ -243,28 +244,18 @@
 
       <p v-for="server in store.serverStates" :key="server.id" class="text-xs text-amber-300" data-test="server-state">
         {{ server.name }}: {{ server.state === 'login' ? 'entrar para ver os pedidos deste servidor' : 'fora do ar' }}
-        <span class="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px]">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
+        <span class="badge badge-warn">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
       </p>
 
-      <div v-if="expired.length" class="flex gap-1 border-b border-zinc-800" role="tablist">
-        <button
-          v-for="option in [
-            { id: 'pending' as const, label: 'Pendentes', total: pending.length },
-            { id: 'expired' as const, label: 'Vencidos', total: expired.length },
-          ]"
-          :key="option.id"
-          type="button"
-          role="tab"
-          :aria-selected="showing === option.id"
-          :data-test="`tab-${option.id}`"
-          class="flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-          :class="showing === option.id ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-          @click="tab = option.id"
-        >
-          {{ option.label }}
-          <span class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400">{{ option.total }}</span>
-        </button>
-      </div>
+      <TabBar
+        v-if="expired.length"
+        :model-value="showing"
+        :items="[
+          { id: 'pending', label: 'Pendentes', count: pending.length },
+          { id: 'expired', label: 'Vencidos', count: expired.length },
+        ]"
+        @update:model-value="tab = $event"
+      />
 
       <p v-if="outcome" class="rounded-xl border border-zinc-800 px-3 py-2 text-sm" :class="outcome.failed ? 'text-amber-300' : 'text-success-300'" data-test="bulk-outcome">
         {{ count(outcome.done, ...DONE[outcome.verb]) }}.
@@ -305,7 +296,7 @@
                   </template>
                   <template v-else>Pedido pela conta {{ batch.head.requestedBy.by }}</template>
                 </h2>
-                <span class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400" data-test="batch-count">{{ count(batch.items.length, 'item', 'itens') }}</span>
+                <span class="badge badge-neutral" data-test="batch-count">{{ count(batch.items.length, 'item', 'itens') }}</span>
                 <span class="flex-1" />
                 <span class="text-[11px] text-zinc-500">{{ when(batch.createdAt) }}</span>
               </div>
@@ -365,7 +356,7 @@
 
               <article class="flex flex-col gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-3 py-2.5" :data-request="request.id" data-test="request-item">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="rounded-full bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-300" data-test="request-kind">{{ kindLabel(request) }}</span>
+                  <span class="badge badge-neutral" data-test="request-kind">{{ kindLabel(request) }}</span>
                   <span
                     class="rounded-full px-2 py-0.5 text-[11px]"
                     :class="isRestoration(request) ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'"
@@ -374,8 +365,10 @@
                   >
                     {{ originLabel(request) }}
                   </span>
-                  <span v-if="serverLabel(request)" class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-300" data-test="request-server">{{ serverLabel(request) }}</span>
-                  <span v-if="request.kind === 'agent-local'" class="rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] text-sky-300" data-test="request-local">só nesta máquina</span>
+                  <span v-if="serverLabel(request)" class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[11px] text-indigo-300" data-test="request-server">
+                    {{ serverLabel(request) }}
+                  </span>
+                  <span v-if="request.kind === 'agent-local'" class="badge badge-info" data-test="request-local">só nesta máquina</span>
                   <span class="flex-1" />
                   <span class="text-[11px] text-zinc-500">vence em {{ day(request.expiresAt) }}</span>
                 </div>

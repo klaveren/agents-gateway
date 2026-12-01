@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import SearchField from '@/components/ui/SearchField.vue'
   import { computed, ref } from 'vue'
   import { useResource } from '@/composables/useResource'
   import { ApiError } from '@/lib/api'
@@ -170,12 +171,7 @@
     </form>
 
     <div v-if="models.length" class="flex flex-wrap items-center gap-2">
-      <input
-        v-model="search"
-        type="search"
-        placeholder="Buscar modelo…"
-        class="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 h-9 text-sm outline-none focus:border-emerald-500/60"
-      />
+      <SearchField v-model="search" class="flex-1" placeholder="Buscar modelo…" />
       <label class="flex items-center gap-1.5 text-xs text-zinc-400">
         <input v-model="onlyEnabled" type="checkbox" class="accent-emerald-500" />
         só ativados
@@ -224,7 +220,7 @@
             </span>
             <span
               v-if="model.image?.output"
-              class="shrink-0 rounded-full bg-sky-500/15 px-1.5 text-[10px] whitespace-nowrap text-sky-300"
+              class="badge badge-info"
               data-test="model-image"
               :title="model.image.source === 'heuristic' ? 'Estimado pelo nome do modelo' : 'Informado pelo provedor'"
             >
@@ -238,7 +234,7 @@
             >
               gera voz (estimado)
             </span>
-            <span v-if="!model.available" class="shrink-0 rounded-full bg-zinc-800 px-1.5 text-[10px] whitespace-nowrap text-zinc-400">sumiu da lista</span>
+            <span v-if="!model.available" class="badge badge-neutral">sumiu da lista</span>
           </div>
         </div>
 
@@ -248,11 +244,7 @@
             <span class="text-zinc-500">por 1M</span>
           </span>
           <span v-else class="text-zinc-500">sem preço</span>
-          <span
-            v-if="model.priceSource"
-            class="rounded-full px-1.5 text-[10px]"
-            :class="model.priceSource === 'manual' ? 'bg-sky-500/15 text-sky-300' : 'bg-zinc-800 text-zinc-400'"
-          >
+          <span v-if="model.priceSource" class="badge" :class="model.priceSource === 'manual' ? 'bg-sky-500/15 text-sky-300' : 'bg-zinc-800 text-zinc-400'">
             {{ SOURCE[model.priceSource] }}
           </span>
           <button type="button" class="btn btn-ghost btn-sm" @click="edit(model)">Editar</button>

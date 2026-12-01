@@ -339,7 +339,7 @@ const partLabel = (part?: string) => (part === 'record' ? ' (registro)' : part =
           <li v-for="one in missing" :key="`${one.target}/${one.id}`" class="flex flex-wrap items-center gap-2" data-test="missing-ref">
             <code class="text-zinc-200">{{ one.id }}</code>
             <template v-if="one.item">
-              <span class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-300" data-test="missing-kind">{{ KIND_LABEL[one.item.kind] }} · {{ STATE_LABEL[one.item.state] }}</span>
+              <span class="badge badge-neutral" data-test="missing-kind">{{ KIND_LABEL[one.item.kind] }} · {{ STATE_LABEL[one.item.state] }}</span>
               <span class="min-w-0 truncate text-zinc-500" :title="one.item.path">{{ one.item.path }}</span>
               <span class="flex-1" />
               <button type="button" class="btn btn-ghost btn-sm" data-test="missing-view" @click="emit('select', one.item.key)">Ver no inventário</button>

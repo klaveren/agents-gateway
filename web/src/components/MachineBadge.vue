@@ -9,12 +9,7 @@
 </script>
 
 <template>
-  <span
-    v-if="on"
-    class="shrink-0 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-200"
-    title="Agente de máquina: roda fora do cerco do projeto, com o que o usuário do gateway pode nesta máquina"
-    data-test="machine-badge"
-  >
+  <span v-if="on" class="badge badge-warn" title="Agente de máquina: roda fora do cerco do projeto, com o que o usuário do gateway pode nesta máquina" data-test="machine-badge">
     de máquina
   </span>
 </template>

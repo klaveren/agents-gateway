@@ -73,7 +73,7 @@
 <template>
   <div v-if="connection" class="flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-3 text-sm" data-test="project-connection">
     <div class="flex flex-wrap items-center gap-2">
-      <span class="rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-200">Conectado · só leitura</span>
+      <span class="badge badge-info">Conectado · só leitura</span>
       <span class="truncate text-xs text-zinc-400">
         origem
         <code class="text-zinc-200">{{ originLabel(connection.url) }}</code>

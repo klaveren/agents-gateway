@@ -793,7 +793,7 @@
                 >
                   <Icon name="git" class="h-4 w-4 text-zinc-400" />
                   Alterações
-                  <span v-if="changesCount" class="ml-auto rounded-full bg-emerald-500/20 px-1.5 text-[10px] leading-4 text-emerald-300">{{ changesCount }}</span>
+                  <span v-if="changesCount" class="badge badge-ok ml-auto leading-4">{{ changesCount }}</span>
                   <kbd class="pl-2 font-sans text-[10px] text-zinc-500" :class="{ 'ml-auto': !changesCount }">⌃⇧G</kbd>
                 </button>
                 <button
@@ -805,7 +805,7 @@
                 >
                   <Icon name="doc" class="h-4 w-4 text-zinc-400" />
                   Arquivos
-                  <span class="ml-auto rounded-full bg-emerald-500/20 px-1.5 text-[10px] leading-4 text-emerald-300" data-test="deliveries-count">{{ deliveredCount }}</span>
+                  <span class="badge badge-ok ml-auto leading-4" data-test="deliveries-count">{{ deliveredCount }}</span>
                 </button>
                 <button
                   role="menuitem"
@@ -816,7 +816,7 @@
                 >
                   <Icon name="panel" class="h-4 w-4 text-zinc-400" />
                   Board
-                  <span v-if="panelCount" class="ml-auto rounded-full bg-emerald-500/20 px-1.5 text-[10px] leading-4 text-emerald-300">{{ panelCount }}</span>
+                  <span v-if="panelCount" class="badge badge-ok ml-auto leading-4">{{ panelCount }}</span>
                 </button>
                 <button
                   v-if="thread.sessionId"

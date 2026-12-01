@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import SearchField from '@/components/ui/SearchField.vue'
   import { computed, ref, watch } from 'vue'
   import { ApiError } from '@/lib/api'
   import { shortTime, fullTime } from '@/lib/format'
@@ -215,12 +216,13 @@
     <p v-if="loadError" class="text-sm text-rose-300">{{ describe(loadError) }}</p>
 
     <div class="flex flex-wrap items-center gap-2">
-      <input
+      <SearchField
         v-model="filter"
-        class="input min-w-0 flex-1 text-sm"
+        class="flex-1"
         placeholder="Filtrar por tema ou gatilho (Enter busca também nas linhas)"
+        label="Filtrar por tema ou gatilho"
         data-test="ledger-filter"
-        @keydown.enter.prevent="searchLines"
+        @enter="searchLines"
       />
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="searchLines">Buscar nas linhas</button>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="refresh">Atualizar</button>
@@ -264,13 +266,7 @@
               · alterado {{ shortTime(item.updatedAt) }} por {{ authorLabel(item.updatedBy) }}
             </span>
           </span>
-          <span
-            v-for="warning in item.warnings"
-            :key="warning.message"
-            class="inline-block shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-300"
-            :title="warning.message"
-            data-test="ledger-badge"
-          >
+          <span v-for="warning in item.warnings" :key="warning.message" class="badge badge-warn" :title="warning.message" data-test="ledger-badge">
             {{ WARNING_BADGE[warning.code] }}
           </span>
           <span class="text-xs text-zinc-500">{{ open === item.topic ? '▴' : '▾' }}</span>
@@ -287,7 +283,7 @@
     <button v-if="!creating" type="button" class="btn btn-secondary self-start" @click="openContext('')">Novo contexto</button>
 
     <div v-if="editing" class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3" data-test="ledger-context">
-      <h3 class="text-sm font-medium text-zinc-200">{{ creating ? 'Novo contexto' : `Contexto ${open}` }}</h3>
+      <h3 class="section-title">{{ creating ? 'Novo contexto' : `Contexto ${open}` }}</h3>
 
       <label v-if="creating" class="field">
         Tema

@@ -173,7 +173,7 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
     <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openSchedule('')">Novo agendamento</button>
 
     <div v-if="editing" class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3">
-      <h3 class="text-sm font-medium text-zinc-200">{{ selected ? `Agendamento ${selected.name}` : 'Novo agendamento' }}</h3>
+      <h3 class="section-title">{{ selected ? `Agendamento ${selected.name}` : 'Novo agendamento' }}</h3>
       <p v-if="selected?.pausedReason" class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{{ selected.pausedReason }} Ligue de novo para voltar a rodar.</p>
       <label v-if="!selected" class="field">
         Nome

@@ -154,10 +154,10 @@
   const tabLabel = computed(() => SLASH_TABS.find((item) => item.kind === shownTab.value)?.label.toLowerCase() ?? '')
   const KIND_STYLE: Record<TSlashKind, string> = {
     skill: 'bg-violet-500/15 text-violet-300',
-    command: 'bg-zinc-800 text-zinc-400',
-    spec: 'bg-sky-500/15 text-sky-300',
-    adr: 'bg-amber-500/15 text-amber-300',
-    knowledge: 'bg-emerald-500/15 text-emerald-300',
+    command: 'badge-neutral',
+    spec: 'badge-info',
+    adr: 'badge-warn',
+    knowledge: 'badge-ok',
   }
 
   function moveTab(step: number) {
@@ -305,7 +305,7 @@
               @mouseenter="highlighted = index"
             >
               <code class="shrink-0 text-emerald-300">/{{ command.id }}</code>
-              <span class="shrink-0 rounded-full px-1.5 text-[10px]" :class="KIND_STYLE[command.kind ?? 'command']">{{ kindLabel(command.kind) }}</span>
+              <span class="shrink-0 badge" :class="KIND_STYLE[command.kind ?? 'command']">{{ kindLabel(command.kind) }}</span>
               <span class="min-w-0 truncate text-xs text-zinc-400">{{ command.description }}</span>
             </button>
           </li>

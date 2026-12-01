@@ -102,7 +102,7 @@ function onReclassify(event: Event) {
         <span class="text-xs text-zinc-500">No trabalho:</span>
         <span class="rounded-full px-2 text-[11px]" :class="state === 'stale' ? 'bg-amber-500/15 text-amber-200' : 'bg-zinc-800 text-zinc-200'" :title="STATE_HINT[state]">{{ STATE_LABEL[state] }}</span>
         <span v-if="status?.staleFrom" class="text-xs text-amber-100/80">era {{ STATE_LABEL[status.staleFrom] }}</span>
-        <span v-if="status?.goneAt" class="rounded-full bg-amber-500/15 px-2 text-[11px] text-amber-200" :title="GONE_HINT" data-test="gone-badge">{{ GONE_LABEL }}</span>
+        <span v-if="status?.goneAt" class="badge badge-warn" :title="GONE_HINT" data-test="gone-badge">{{ GONE_LABEL }}</span>
         <span class="flex-1" />
         <button v-if="canExclude" type="button" class="btn btn-secondary btn-sm" :disabled="busy" data-test="exclude" @click="emit('state', 'skipped')">Remover do lote</button>
         <button v-if="canInclude" type="button" class="btn btn-secondary btn-sm" :disabled="busy" data-test="include" @click="emit('state', 'pending')">Adicionar ao lote</button>
@@ -134,10 +134,11 @@ function onReclassify(event: Event) {
       <h3 class="text-xs font-medium text-zinc-500">Notas</h3>
       <ul class="flex flex-col gap-1">
         <li v-for="note in others" :key="note.code + note.text" class="flex gap-2">
-          <span class="mt-0.5 shrink-0 rounded-full px-1.5 text-[10px]" :class="note.level === 'attention' ? 'bg-amber-500/15 text-amber-200' : 'bg-zinc-800 text-zinc-400'">{{
-            note.level === 'attention' ? 'alerta' : 'info'
-          }}</span>
-          <span class="min-w-0 break-words text-zinc-300"><code class="text-xs text-zinc-500">{{ note.code }}</code> {{ note.text }}</span>
+          <span class="mt-0.5 shrink-0 badge" :class="note.level === 'attention' ? 'badge-warn' : 'badge-neutral'">{{ note.level === 'attention' ? 'alerta' : 'info' }}</span>
+          <span class="min-w-0 break-words text-zinc-300">
+            <code class="text-xs text-zinc-500">{{ note.code }}</code>
+            {{ note.text }}
+          </span>
         </li>
       </ul>
     </section>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import TabBar from '@/components/ui/TabBar.vue'
   import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
   import { useRouter } from 'vue-router'
   import { useResource } from '@/composables/useResource'
@@ -176,23 +177,7 @@
       <button v-if="system && selected.id !== projects.current" type="button" class="btn btn-secondary ml-auto" @click="projects.select(selected.id)">Usar este projeto</button>
     </div>
 
-    <nav class="flex gap-1 overflow-x-auto border-b border-zinc-800" role="tablist">
-      <button
-        v-for="item in tabs"
-        :key="item.id"
-        type="button"
-        role="tab"
-        :aria-selected="tab === item.id"
-        :data-test="`project-tab-${item.id}`"
-        class="flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2 text-sm whitespace-nowrap"
-        :class="tab === item.id ? 'border-emerald-500 text-zinc-100' : 'border-transparent text-zinc-400 hover:text-zinc-200'"
-        @click="tab = item.id"
-      >
-        {{ item.label }}
-        <span v-if="item.count" class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400">{{ item.count }}</span>
-        <span v-if="item.unsaved" class="h-1.5 w-1.5 rounded-full bg-amber-400" title="Mudança não salva" />
-      </button>
-    </nav>
+    <TabBar v-model="tab" :items="tabs" test-prefix="project-tab-" />
 
     <div v-show="tab === 'projeto'" class="flex flex-col gap-4" role="tabpanel">
       <ProjectConnectionCard v-if="connected" :project-id="selected.id" />

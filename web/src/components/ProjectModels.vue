@@ -182,7 +182,7 @@
 
     <template v-else>
       <section v-if="gatewayAdmin" class="flex flex-col gap-2" data-test="project-models-gateway">
-        <h3 class="text-sm font-medium text-zinc-200">
+        <h3 class="section-title">
           O que o projeto recebe
           <span class="text-xs font-normal text-zinc-500">(administrador do gateway)</span>
         </h3>
@@ -209,7 +209,7 @@
       </section>
 
       <section v-if="projectAdmin || gatewayAdmin" class="flex flex-col gap-3" data-test="project-models-roles">
-        <h3 class="text-sm font-medium text-zinc-200">
+        <h3 class="section-title">
           O que cada papel usa
           <span class="text-xs font-normal text-zinc-500">(administrador do projeto)</span>
         </h3>
@@ -255,7 +255,7 @@
       </section>
 
       <section v-if="projectAdmin || gatewayAdmin" class="flex flex-col gap-2" data-test="project-caps">
-        <h3 class="text-sm font-medium text-zinc-200">
+        <h3 class="section-title">
           Teto do mês
           <span class="text-xs font-normal text-zinc-500">(todas as conversas do projeto, com qualquer chave)</span>
         </h3>

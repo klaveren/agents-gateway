@@ -190,12 +190,12 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
             <span class="flex flex-wrap items-center gap-2">
               <span class="font-mono text-xs text-zinc-500">rev {{ revision.revision }}</span>
               <span class="font-medium text-zinc-100">{{ OP_LABEL[revision.op] ?? revision.op }}</span>
-              <span v-if="revision.widenings?.length" class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] text-amber-300" :title="revision.widenings.join('\n')" data-test="widening-badge">
+              <span v-if="revision.widenings?.length" class="badge badge-warn" :title="revision.widenings.join('\n')" data-test="widening-badge">
                 ampliação aceita ({{ revision.widenings.length }})
               </span>
-              <span v-for="label in sharingLabels(revision.sharing, projectNameOf)" :key="label" class="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] text-sky-300" data-test="sharing-label">{{ label }}</span>
-              <span v-if="revision.batchId" class="rounded-full bg-zinc-800 px-2 py-0.5 text-[10px] text-zinc-400" :title="`Lote ${revision.batchId}`">lote</span>
-              <span v-if="revision.revision === latest" class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">última</span>
+              <span v-for="label in sharingLabels(revision.sharing, projectNameOf)" :key="label" class="badge badge-info" data-test="sharing-label">{{ label }}</span>
+              <span v-if="revision.batchId" class="badge badge-neutral" :title="`Lote ${revision.batchId}`">lote</span>
+              <span v-if="revision.revision === latest" class="badge badge-ok">última</span>
               <span class="ml-auto text-xs text-zinc-500">{{ fullTime(revision.at) }}</span>
             </span>
             <span class="text-xs text-zinc-400">{{ revision.by }} · {{ SOURCE_LABEL[revision.source] ?? revision.source }}<template v-if="revision.note"> · {{ revision.note }}</template></span>
@@ -206,7 +206,7 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
 
       <section v-if="chosen" class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <h3 class="text-sm font-medium text-zinc-200">Revisão {{ chosen.revision }}</h3>
+          <h3 class="section-title">Revisão {{ chosen.revision }}</h3>
           <div class="flex gap-1 text-xs" role="group" aria-label="Comparar com">
             <button type="button" class="btn btn-sm" :class="compare === 'previous' ? 'btn-secondary' : 'btn-ghost'" data-test="compare-previous" @click="compare = 'previous'">Contra a anterior</button>
             <button type="button" class="btn btn-sm" :class="compare === 'current' ? 'btn-secondary' : 'btn-ghost'" data-test="compare-current" @click="compare = 'current'">Contra o atual</button>

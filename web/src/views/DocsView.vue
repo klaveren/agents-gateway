@@ -445,7 +445,7 @@ function onInvalid(event: Event) {
           :class="{ 'opacity-60': isInactive(docStatusOf(doc)) }"
         >
           <template #title-extra>
-            <span v-if="scope !== GLOBAL_SCOPE && !doc.projectId" class="shrink-0 rounded-full bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">global</span>
+            <span v-if="scope !== GLOBAL_SCOPE && !doc.projectId" class="badge badge-neutral">global</span>
             <SharedBadge :from="doc.sharedFrom" />
             <DocStatusBadge :status="doc.status" />
           </template>
@@ -454,9 +454,7 @@ function onInvalid(event: Event) {
             <template v-if="doc.summary">· {{ doc.summary }}</template>
           </template>
           <template v-if="loadedLabel(doc) || doc.tags?.length || doc.importIssues?.length" #badges>
-            <span v-if="loadedLabel(doc)" class="inline-block max-w-full truncate rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
-              usada em {{ loadedLabel(doc) }}
-            </span>
+            <span v-if="loadedLabel(doc)" class="badge badge-ok max-w-full truncate">usada em {{ loadedLabel(doc) }}</span>
             <TagChips :tags="doc.tags" />
             <ImportIssuesBadge :count="doc.importIssues?.length" />
           </template>

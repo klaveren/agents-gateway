@@ -189,7 +189,7 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
     <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openHook('')">Novo hook</button>
 
     <div v-if="editing" class="flex flex-col gap-3 rounded-xl border border-zinc-800 p-3">
-      <h3 class="text-sm font-medium text-zinc-200">{{ selected ? `Hook ${selected.name}` : 'Novo hook' }}</h3>
+      <h3 class="section-title">{{ selected ? `Hook ${selected.name}` : 'Novo hook' }}</h3>
       <div v-if="selected" class="flex items-center gap-2">
         <code class="min-w-0 flex-1 truncate rounded bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-300">POST {{ urlOf(selected) }}</code>
         <button type="button" class="btn btn-secondary btn-sm" @click="copy('url', urlOf(selected))">{{ copied === 'url' ? 'Copiado' : 'Copiar' }}</button>

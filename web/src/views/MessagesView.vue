@@ -58,9 +58,9 @@
 
   // 📌 Cada pedido (attention/urgent) tem o seu estado e a sua resposta.
   const STATUS = {
-    pending: { label: 'Pendente', css: 'bg-amber-500/20 text-amber-300' },
-    answered: { label: 'Respondido', css: 'bg-emerald-500/20 text-emerald-300' },
-    resolved: { label: 'Resolvido', css: 'bg-zinc-700/60 text-zinc-300' },
+    pending: { label: 'Pendente', css: 'badge-warn' },
+    answered: { label: 'Respondido', css: 'badge-ok' },
+    resolved: { label: 'Resolvido', css: 'badge-neutral' },
   } as const
   const statusLabel = (message: IPersonMessage) =>
     message.status === 'answered' && message.answeredAt ? `Respondido ${shortTime(message.answeredAt)}` : STATUS[message.status ?? 'pending'].label
@@ -302,12 +302,12 @@
         data-test="messages-list"
       >
         <template #title-extra>
-          <span v-if="messages.totalUnread" class="rounded-full bg-emerald-500 px-1.5 text-xs font-semibold text-zinc-950">{{ messages.totalUnread }}</span>
+          <span v-if="messages.totalUnread" class="badge bg-emerald-500 font-semibold text-zinc-950">{{ messages.totalUnread }}</span>
         </template>
         <template #notices>
           <p v-for="server in messages.serverStates" :key="server.id" class="px-4 pb-1 text-xs text-amber-300" data-test="server-state">
             {{ server.name }}
-            <span class="rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px]">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
+            <span class="badge badge-warn">{{ server.state === 'login' ? 'entrar' : 'fora do ar' }}</span>
           </p>
           <div class="flex items-center gap-2 px-4 pb-2 text-xs" data-test="push">
             <template v-if="push === 'on'">
@@ -342,7 +342,7 @@
                   <span class="block">Arquivar resolvidas</span>
                   <span class="block truncate text-xs text-zinc-500">Pedidos resolvidos e avisos já lidos</span>
                 </span>
-                <span class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400" data-test="resolved-count">{{ resolvedThreads.length }}</span>
+                <span class="badge badge-neutral" data-test="resolved-count">{{ resolvedThreads.length }}</span>
               </button>
               <button
                 type="button"
@@ -394,7 +394,7 @@
             <span class="block truncate font-medium">{{ current?.title || (current ? agentName(current.agentId) : '') }}</span>
             <span v-if="current" class="block truncate text-xs text-zinc-500">{{ agentName(current.agentId) }}{{ current.projectId ? ` · ${current.projectId}` : '' }}</span>
           </span>
-          <span v-if="current?.pending" class="shrink-0 rounded-full bg-amber-500/20 px-2 text-xs font-semibold text-amber-300" data-test="thread-pending-count">
+          <span v-if="current?.pending" class="badge badge-warn font-semibold" data-test="thread-pending-count">
             {{ current.pending }} {{ current.pending === 1 ? 'pendente' : 'pendentes' }}
           </span>
           <button type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label" @click="archive">
@@ -455,19 +455,10 @@
             <template v-for="message in shownFio" :key="message.id">
               <div v-if="message.from === 'agent'" class="flex max-w-[90%] flex-col gap-1 self-start" :data-message-id="message.id" data-test="message-agent">
                 <div class="flex items-center gap-1.5">
-                  <span
-                    v-if="LEVEL[message.level]"
-                    class="rounded-full px-2 text-[10px] font-semibold"
-                    :class="message.level === 'urgent' ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'"
-                  >
+                  <span v-if="LEVEL[message.level]" class="badge" :class="message.level === 'urgent' ? 'badge-danger' : 'badge-warn'">
                     {{ LEVEL[message.level] }}
                   </span>
-                  <span
-                    v-if="message.status"
-                    class="rounded-full px-2 text-[10px] font-semibold"
-                    :class="STATUS[message.status].css"
-                    :data-test="`message-status-${message.status}`"
-                  >
+                  <span v-if="message.status" class="badge" :class="STATUS[message.status].css" :data-test="`message-status-${message.status}`">
                     {{ statusLabel(message) }}
                   </span>
                 </div>

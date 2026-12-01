@@ -56,7 +56,7 @@
 </script>
 
 <template>
-  <section v-if="rows.length" class="flex flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4" aria-label="Teto de uso do mês">
+  <section v-if="rows.length" class="card" aria-label="Teto de uso do mês">
     <h2 class="text-sm font-medium text-zinc-300">Teto de uso do mês</h2>
     <div v-for="row in rows" :key="row.label" class="flex flex-col gap-1">
       <div class="flex items-baseline justify-between gap-3 text-xs">

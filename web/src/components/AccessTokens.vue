@@ -87,8 +87,8 @@ async function revoke() {
 </script>
 
 <template>
-  <section id="tokens" class="flex scroll-mt-4 flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5">
-    <h2 class="font-medium">Tokens de acesso</h2>
+  <section id="tokens" class="card scroll-mt-4">
+    <h2 class="card-title">Tokens de acesso</h2>
     <p class="text-xs text-zinc-400">
       Para o Claude Code, scripts e integrações. O token de acesso age como a sua conta. O de conexão só deixa outro gateway (o da sua máquina) usar o
       catálogo de um projeto. Revogue quando não usar mais.
@@ -145,7 +145,7 @@ async function revoke() {
           <div class="flex items-center gap-2">
             <span class="truncate text-sm font-medium">{{ token.name }}</span>
             <code class="shrink-0 text-[11px] text-zinc-500">{{ token.prefix }}…</code>
-            <span v-if="token.projectId" class="shrink-0 rounded-full bg-sky-500/15 px-1.5 text-[10px] text-sky-200">conexão · {{ token.projectId }}</span>
+            <span v-if="token.projectId" class="badge badge-info">conexão · {{ token.projectId }}</span>
           </div>
           <div class="text-xs text-zinc-500">
             criado {{ fullTime(token.createdAt) }} ·

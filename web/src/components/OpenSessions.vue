@@ -55,9 +55,9 @@
 </script>
 
 <template>
-  <section id="sessions" ref="root" class="flex scroll-mt-4 flex-col gap-3 rounded-2xl border border-zinc-800 bg-zinc-900/50 p-5" data-test="open-sessions">
+  <section id="sessions" ref="root" class="card scroll-mt-4" data-test="open-sessions">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="font-medium">Sessões abertas</h2>
+      <h2 class="card-title">Sessões abertas</h2>
       <button v-if="others.length" class="btn btn-danger btn-sm" data-test="end-other-sessions" @click="endingOthers = true">Encerrar as outras</button>
     </div>
     <p class="text-xs text-zinc-400">Onde a sua conta está conectada. Encerre a de um aparelho que você não usa mais ou não reconhece.</p>
@@ -68,7 +68,7 @@
         <div class="min-w-0 flex-1 basis-48">
           <div class="flex items-center gap-2">
             <span class="truncate text-sm font-medium">{{ session.device }}</span>
-            <span v-if="session.current" class="shrink-0 rounded-full bg-emerald-500/15 px-1.5 text-[10px] text-emerald-200">esta</span>
+            <span v-if="session.current" class="badge badge-ok">esta</span>
           </div>
           <div class="text-xs text-zinc-500" :title="`Entrou ${fullTime(session.createdAt)} · vale até ${fullTime(session.expiresAt)}`">
             {{ session.current ? 'em uso agora' : `usada ${ago(session.lastUsedAt)}` }} ·

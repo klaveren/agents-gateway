@@ -1,13 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import Icon from '@/components/Icon.vue'
-import ListPager from '@/components/ListPager.vue'
-import { usePaged } from '@/composables/usePaged'
-import { ApiError } from '@/lib/api'
-import type { IPackageHit, TPackageSource } from '@/lib/types'
-import { useAuthStore } from '@/stores/auth'
-import { usePackagesStore } from '@/stores/packages'
+  import InlineRows from '@/components/ui/InlineRows.vue'
+  import ListEmpty from '@/components/list/ListEmpty.vue'
+  import SearchField from '@/components/ui/SearchField.vue'
+  import TabBar from '@/components/ui/TabBar.vue'
+  import { computed, onMounted, ref, watch } from 'vue'
+  import ConfirmDialog from '@/components/ConfirmDialog.vue'
+  import Icon from '@/components/Icon.vue'
+  import ListPager from '@/components/ListPager.vue'
+  import { usePaged } from '@/composables/usePaged'
+  import { ApiError } from '@/lib/api'
+  import type { IPackageHit, TPackageSource } from '@/lib/types'
+  import { useAuthStore } from '@/stores/auth'
+  import { usePackagesStore } from '@/stores/packages'
 
 /**
  * A guia Pacotes: ferramentas do servidor (git, curl, jq…) do conda-forge, instaladas pelo micromamba numa
@@ -143,21 +147,17 @@ async function confirmRemove() {
       </p>
       <p v-if="loadError" class="text-sm text-rose-300">{{ loadError }}</p>
 
-      <div v-if="packages.state" role="tablist" aria-label="Fonte dos pacotes" class="inline-flex self-start rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-sm">
-        <button
-          v-for="option in [{ id: 'conda', label: 'conda-forge' }, { id: 'npm', label: 'npm' }] as const"
-          :key="option.id"
-          type="button"
-          role="tab"
-          :aria-selected="source === option.id"
-          :data-source="option.id"
-          class="rounded-md px-3 py-1 transition-colors"
-          :class="source === option.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'"
-          @click="source = option.id"
-        >
-          {{ option.label }}
-        </button>
-      </div>
+      <TabBar
+        v-if="packages.state"
+        v-model="source"
+        variant="segmented"
+        aria-label="Fonte dos pacotes"
+        test-prefix="source-"
+        :items="[
+          { id: 'conda', label: 'conda-forge' },
+          { id: 'npm', label: 'npm' },
+        ]"
+      />
 
       <div v-if="packages.state && source === 'conda' && !packages.state.available" class="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
         O gerenciador de pacotes (micromamba) não está instalado neste servidor. Instale-o (no Mac: <code>brew install micromamba</code>) e reinicie.
@@ -170,15 +170,18 @@ async function confirmRemove() {
         <p v-if="source === 'npm'" class="text-xs text-zinc-500">
           Do registro npm. A versão é exata e os scripts de instalação não rodam; se o pacote precisar deles, a instalação avisa.
         </p>
-        <label class="flex h-9 items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-950 px-3 focus-within:border-emerald-500/60">
-          <Icon name="search" class="h-4 w-4 shrink-0 text-zinc-500" />
-          <input v-model="query" class="min-w-0 flex-1 bg-transparent text-sm text-zinc-100 outline-none" :placeholder="source === 'npm' ? 'Buscar pacote npm: mongosh, @scope/cli…' : 'Buscar pacote: git, curl, jq, ffmpeg…'" autocomplete="off" spellcheck="false" />
-          <span v-if="searching" class="text-xs text-zinc-500">buscando…</span>
-        </label>
+        <SearchField
+          v-model="query"
+          :placeholder="source === 'npm' ? 'Buscar pacote npm: mongosh, @scope/cli…' : 'Buscar pacote: git, curl, jq, ffmpeg…'"
+          autocomplete="off"
+          spellcheck="false"
+        >
+          <span v-if="searching" class="shrink-0 text-xs text-zinc-500">buscando…</span>
+        </SearchField>
         <p v-if="searchError" class="text-sm text-rose-300">{{ searchError }}</p>
 
-        <ul v-if="hits.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
-          <li v-for="hit in hitPage.items.value" :key="hit.name" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+        <InlineRows v-if="hits.length">
+          <li v-for="hit in hitPage.items.value" :key="hit.name" class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div class="min-w-0 flex-1">
               <div class="truncate font-mono text-[13px] text-zinc-200">{{ hit.name }}</div>
               <div class="text-xs text-zinc-500">{{ hit.version }}<template v-if="hit.license"> · {{ hit.license }}</template></div>
@@ -208,8 +211,8 @@ async function confirmRemove() {
               <p class="text-xs" :class="versionValid ? 'text-zinc-500' : 'text-rose-300'">Versão exata, como 2.14.1 (ou 2.14.1-beta.1). Sem ^, ~ nem “latest”.</p>
             </form>
           </li>
-        </ul>
-        <p v-else-if="query.trim().length >= 2 && !searching && !searchError" class="text-xs text-zinc-500">Nenhum pacote com esse nome.</p>
+        </InlineRows>
+        <ListEmpty v-else-if="query.trim().length >= 2 && !searching && !searchError" text="Nenhum pacote com esse nome." />
         <ListPager v-model="hitPage.page.value" :pages="hitPage.pages.value" :total="hitPage.total.value" :size="hitPage.size" />
 
         <div v-if="result" class="flex flex-col gap-2">
@@ -220,9 +223,12 @@ async function confirmRemove() {
         </div>
 
         <div v-if="source === 'npm'" data-test="npm-installed" class="border-t border-zinc-800/80 pt-4">
-          <h2 class="mb-2 text-sm font-medium text-zinc-200">Instalados (npm) <span class="text-xs font-normal text-zinc-500">{{ npmInstalled.length }}</span></h2>
-          <ul v-if="npmInstalled.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
-            <li v-for="entry in npmPage.items.value" :key="entry.name" class="flex items-center gap-3 px-3 py-2">
+          <h2 class="mb-2 text-sm font-medium text-zinc-200">
+            Instalados (npm)
+            <span class="text-xs font-normal text-zinc-500">{{ npmInstalled.length }}</span>
+          </h2>
+          <InlineRows :empty="npmInstalled.length ? undefined : 'Nenhum pacote npm ainda — busque acima.'">
+            <li v-for="entry in npmPage.items.value" :key="entry.name" class="flex items-center gap-3">
               <div class="min-w-0 flex-1">
                 <div class="truncate font-mono text-[13px] text-zinc-200">{{ entry.name }}</div>
                 <div class="text-xs text-zinc-500">{{ entry.version }}</div>
@@ -231,15 +237,17 @@ async function confirmRemove() {
                 {{ working === entry.name ? 'Removendo…' : 'Desinstalar' }}
               </button>
             </li>
-          </ul>
-          <p v-else class="text-xs text-zinc-500">Nenhum pacote npm ainda — busque acima.</p>
+          </InlineRows>
           <ListPager v-model="npmPage.page.value" :pages="npmPage.pages.value" :total="npmPage.total.value" :size="npmPage.size" />
         </div>
 
         <div v-else class="border-t border-zinc-800/80 pt-4">
-          <h2 class="mb-2 text-sm font-medium text-zinc-200">Instalados <span class="text-xs font-normal text-zinc-500">{{ requested.length }}</span></h2>
-          <ul v-if="requested.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
-            <li v-for="entry in requestedPage.items.value" :key="entry.name" class="flex items-center gap-3 px-3 py-2">
+          <h2 class="mb-2 text-sm font-medium text-zinc-200">
+            Instalados
+            <span class="text-xs font-normal text-zinc-500">{{ requested.length }}</span>
+          </h2>
+          <InlineRows :empty="requested.length ? undefined : 'Nenhum pacote ainda — busque acima.'">
+            <li v-for="entry in requestedPage.items.value" :key="entry.name" class="flex items-center gap-3">
               <div class="min-w-0 flex-1">
                 <div class="truncate font-mono text-[13px] text-zinc-200">{{ entry.name }}</div>
                 <div class="text-xs text-zinc-500">{{ entry.version }}</div>
@@ -248,8 +256,7 @@ async function confirmRemove() {
                 {{ working === entry.name ? 'Removendo…' : 'Desinstalar' }}
               </button>
             </li>
-          </ul>
-          <p v-else class="text-xs text-zinc-500">Nenhum pacote ainda — busque acima.</p>
+          </InlineRows>
           <ListPager v-model="requestedPage.page.value" :pages="requestedPage.pages.value" :total="requestedPage.total.value" :size="requestedPage.size" />
           <button v-if="dependencies.length" type="button" class="mt-2 text-xs text-zinc-500 hover:text-zinc-300" @click="showDeps = !showDeps">
             {{ showDeps ? 'esconder' : 'mostrar' }} {{ dependencies.length }} dependência(s)

@@ -21,7 +21,7 @@
 <template>
   <div class="flex flex-col gap-4">
     <div class="flex flex-col gap-1">
-      <h3 class="text-sm font-medium text-zinc-200">{{ title }}</h3>
+      <h3 class="section-title">{{ title }}</h3>
       <p class="text-xs text-zinc-500">{{ intro }}</p>
     </div>
     <div v-for="(trigger, index) in triggers" :key="index" class="flex flex-col gap-2 rounded-xl border border-zinc-800 px-3 py-3">

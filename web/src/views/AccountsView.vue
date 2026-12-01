@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import SaveFooter from '@/components/SaveFooter.vue'
-import { computed, onMounted, ref, watch } from 'vue'
-import { ApiError } from '@/lib/api'
-import { fullTime } from '@/lib/format'
-import type { IPermissionRule } from '@/lib/types'
-import { useResource } from '@/composables/useResource'
-import ListPager from '@/components/ListPager.vue'
-import { usePaged } from '@/composables/usePaged'
-import { type IProjectAccount, type TAccountKind, useAccountsStore } from '@/stores/accounts'
-import { usePermissionsStore } from '@/stores/permissions'
-import { useProjectsStore } from '@/stores/projects'
+  import InlineRows from '@/components/ui/InlineRows.vue'
+  import ListEmpty from '@/components/list/ListEmpty.vue'
+  import ConfirmDialog from '@/components/ConfirmDialog.vue'
+  import SaveFooter from '@/components/SaveFooter.vue'
+  import { computed, onMounted, ref, watch } from 'vue'
+  import { ApiError } from '@/lib/api'
+  import { fullTime } from '@/lib/format'
+  import type { IPermissionRule } from '@/lib/types'
+  import { useResource } from '@/composables/useResource'
+  import ListPager from '@/components/ListPager.vue'
+  import { usePaged } from '@/composables/usePaged'
+  import { type IProjectAccount, type TAccountKind, useAccountsStore } from '@/stores/accounts'
+  import { usePermissionsStore } from '@/stores/permissions'
+  import { useProjectsStore } from '@/stores/projects'
 
 /**
  * As CONTAS do projeto em uso (só admin): as credenciais que o terminal dos agentes dele recebe — o GitHub da empresa,
@@ -358,8 +360,8 @@ watch(
           </SaveFooter>
         </form>
 
-        <ul v-if="accounts.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
-          <li v-for="account in accountPage.items.value" :key="account.id" class="flex flex-col gap-1.5 px-3 py-2.5">
+        <InlineRows v-if="accounts.length">
+          <li v-for="account in accountPage.items.value" :key="account.id" class="flex flex-col gap-1.5">
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-medium text-zinc-100">{{ account.label }}</span>
               <code class="text-xs text-zinc-500">{{ account.id }}</code>
@@ -398,8 +400,8 @@ watch(
               <button type="button" class="btn btn-ghost btn-sm" @click="addRules(account)">Adicionar às Permissões do projeto</button>
             </p>
           </li>
-        </ul>
-        <p v-else-if="editing === null" class="text-xs text-zinc-500">Nenhuma conta ainda.</p>
+        </InlineRows>
+        <ListEmpty v-else-if="editing === null" text="Nenhuma conta ainda." />
         <ListPager v-model="accountPage.page.value" :pages="accountPage.pages.value" :total="accountPage.total.value" :size="accountPage.size" />
       </template>
     </section>

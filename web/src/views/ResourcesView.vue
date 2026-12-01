@@ -427,7 +427,7 @@ function onInvalid(event: Event) {
             <span class="truncate font-mono text-sm font-medium text-zinc-100" data-testid="list-row-title">{{ kind === 'command' ? '/' : '' }}{{ resource.id }}</span>
           </template>
           <template #title-extra>
-            <span v-if="scope !== GLOBAL_SCOPE && !resource.projectId" class="shrink-0 rounded-full bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-400">global</span>
+            <span v-if="scope !== GLOBAL_SCOPE && !resource.projectId" class="badge badge-neutral">global</span>
             <SharedBadge :from="resource.sharedFrom" />
           </template>
           <template #preview>

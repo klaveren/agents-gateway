@@ -198,8 +198,8 @@ async function approveQuick() {
           <code class="min-w-0 flex-1 break-all text-zinc-300">{{ key }}</code>
           <span
             v-if="badges[key] && statuses[key]?.state === 'drafting'"
-            class="rounded-full px-1.5 text-[10px]"
-            :class="badges[key].tone === 'work' ? 'animate-pulse bg-sky-500/15 text-sky-200' : 'bg-orange-500/15 text-orange-200'"
+            class="badge"
+            :class="badges[key].tone === 'work' ? 'animate-pulse badge-info' : 'badge-warn'"
             :title="badges[key].hint"
             data-test="import-draft-badge"
           >
@@ -207,14 +207,14 @@ async function approveQuick() {
           </span>
           <span
             v-else-if="statuses[key]"
-            class="rounded-full px-1.5 text-[10px]"
-            :class="statuses[key].state === 'review' ? 'bg-amber-500/15 text-amber-200' : statuses[key].state === 'approved' ? 'bg-success-500/15 text-success-200' : 'bg-zinc-800 text-zinc-300'"
+            class="badge"
+            :class="statuses[key].state === 'review' ? 'badge-warn' : statuses[key].state === 'approved' ? 'badge-ok' : 'badge-neutral'"
             :title="STATE_HINT[statuses[key].state]"
             data-test="import-draft-state"
           >
             {{ STATE_LABEL[statuses[key].state] }}
           </span>
-          <span v-if="statuses[key]?.goneAt" class="rounded-full bg-amber-500/15 px-1.5 text-[10px] text-amber-200" :title="GONE_HINT" data-test="gone-badge">{{ GONE_LABEL }}</span>
+          <span v-if="statuses[key]?.goneAt" class="badge badge-warn" :title="GONE_HINT" data-test="gone-badge">{{ GONE_LABEL }}</span>
         </button>
         <button
           v-if="withConversation && open === key && statuses[key]?.conversationId"

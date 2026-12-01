@@ -89,7 +89,7 @@
 <template>
   <section v-if="requests.length" class="flex flex-col gap-3" data-test="permission-requests">
     <div>
-      <h3 class="text-sm font-medium text-zinc-200">Pedidos pendentes ({{ pending }})</h3>
+      <h3 class="section-title">Pedidos pendentes ({{ pending }})</h3>
       <p class="text-xs text-zinc-500">
         Um agente pediu para ampliar o acesso {{ projectId ? 'dos agentes deste projeto' : 'deste agente' }}. Nada disto vale até você aprovar aqui; o que só restringia já foi
         aplicado.

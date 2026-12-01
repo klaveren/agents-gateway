@@ -126,7 +126,7 @@ function clip(text: string, max = 800): string {
           :data-test="op.op === 'remove' ? 'removal' : 'op'"
         >
           <div class="flex flex-wrap items-center gap-2">
-            <span class="rounded-full px-1.5 text-[10px]" :class="op.op === 'remove' ? 'bg-rose-500/20 text-rose-100' : 'bg-zinc-800 text-zinc-300'">{{ OP_LABEL[op.op] }}</span>
+            <span class="badge" :class="op.op === 'remove' ? 'badge-danger' : 'badge-neutral'">{{ OP_LABEL[op.op] }}</span>
             <span class="min-w-0 flex-1 break-words text-zinc-200">{{ opSummary(op) }}</span>
             <label v-if="op.op === 'remove'" class="flex items-center gap-1 text-rose-100">
               <input
