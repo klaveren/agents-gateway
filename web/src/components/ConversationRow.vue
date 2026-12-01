@@ -356,24 +356,15 @@
               :class="CLASSIFICATION_COLOR[conversation.classification]"
               :title="CLASSIFICATION_LABEL[conversation.classification]"
             />
-            <span v-if="badges.length" class="ml-auto flex shrink-0 items-center gap-1.5" :class="{ 'ml-0': conversation.classification }" data-test="row-activity">
-              <span v-for="badge in badges" :key="badge.key" class="flex items-center gap-0.5 text-[11px] text-sky-300" :title="badge.title" :data-activity="badge.key">
-                <Icon :name="badge.icon" class="h-3.5 w-3.5" />
-                <span v-if="badge.count > 1">{{ badge.count }}</span>
-              </span>
+            <span v-if="running" class="ml-auto h-2 w-2 shrink-0 animate-pulse rounded-full bg-sky-400" :class="{ 'ml-0': conversation.classification }" title="Rodando agora" />
+            <span v-if="unread" class="ml-auto h-2 w-2 shrink-0 rounded-full bg-emerald-400" :class="{ 'ml-0': conversation.classification || running }" title="Nova atividade" />
+          </div>
+          <!-- O que está rodando (vigias, despertadores, processos): numa linha própria, para a prévia não ser cortada. -->
+          <div v-if="badges.length" class="mt-0.5 flex items-center gap-2.5" data-test="row-activity">
+            <span v-for="badge in badges" :key="badge.key" class="flex items-center gap-0.5 text-[11px] text-sky-300" :title="badge.title" :data-activity="badge.key">
+              <Icon :name="badge.icon" class="h-3.5 w-3.5" />
+              <span v-if="badge.count > 1">{{ badge.count }}</span>
             </span>
-            <span
-              v-if="running"
-              class="ml-auto h-2 w-2 shrink-0 animate-pulse rounded-full bg-sky-400"
-              :class="{ 'ml-0': conversation.classification || badges.length }"
-              title="Rodando agora"
-            />
-            <span
-              v-if="unread"
-              class="ml-auto h-2 w-2 shrink-0 rounded-full bg-emerald-400"
-              :class="{ 'ml-0': conversation.classification || running || badges.length }"
-              title="Nova atividade"
-            />
           </div>
         </div>
       </RouterLink>
