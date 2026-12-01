@@ -114,6 +114,11 @@ export class WatchService {
     return this.deps.repository.listBySession(sessionId, limit)
   }
 
+  /** A conversa tem ao menos uma vigia ativa (o navegador dela não fecha por ociosidade enquanto isso). */
+  hasActive(sessionId: string): boolean {
+    return this.deps.repository.listBySession(sessionId, 200).some((watch) => watch.status === 'active')
+  }
+
   /** Cancela uma vigia ativa DESTA conversa. `undefined` = não existe aqui, ou já encerrou. */
   stop(sessionId: string, id: string, reason = 'cancelada'): IWatch | undefined {
     const watch = this.deps.repository.find(id)

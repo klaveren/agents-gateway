@@ -1,6 +1,5 @@
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { basename, join, sep } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, rmSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { dataDir } from '@infra/adapters/support/Subscription.Workspace'
 
 /** De quem é o navegador de uma conversa: o agente, o projeto dela e se o agente guarda o login. */
@@ -12,20 +11,31 @@ export interface IBrowserProfileOwner {
 
 /**
  * A pasta do perfil que um navegador usa. `temp`: a de sempre (quem pediu a apaga); `fixed`: o perfil guardado do agente
- * no projeto; `copy`: uma cópia dele (o guardado já estava em uso), apagada ao largar.
+ * no projeto.
  */
 export interface IBrowserProfile {
   userDataDir: string
-  kind: 'temp' | 'fixed' | 'copy'
-  /** Larga o perfil: solta o guardado ou apaga a cópia. Pode ser chamado mais de uma vez. */
+  kind: 'temp' | 'fixed'
+  /** Larga o perfil guardado. Pode ser chamado mais de uma vez. */
   release(): void
 }
 
 export interface IBrowserProfilesOptions {
   /** Onde moram os perfis guardados. Padrão: `<dados>/browser-profiles`. */
   root?: () => string
-  /** Onde nascem as cópias. Padrão: o tmpdir. */
-  tmp?: () => string
+}
+
+/** O perfil guardado já está aberto em OUTRA conversa: só uma por vez usa o login guardado (nunca uma cópia). */
+export class BrowserProfileBusyError extends Error {
+  constructor(
+    readonly agentId: string,
+    readonly holder: string,
+  ) {
+    super(
+      `O navegador de ${agentId} (login guardado) está aberto na conversa ${holder}; só uma conversa por vez usa esse perfil. Use aquela conversa, ou espere ela fechar o navegador.`,
+    )
+    this.name = 'BrowserProfileBusyError'
+  }
 }
 
 /** O nome da pasta: só letras, números, `-` e `_` (o id nunca sai da pasta dos perfis). */
@@ -33,23 +43,6 @@ const safe = (id: string): string => id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0,
 
 /** As travas e a porta de depuração de um Chromium que já fechou: sem apagar, o próximo não abre (ou lê a porta velha). */
 const STALE = ['SingletonLock', 'SingletonCookie', 'SingletonSocket', 'DevToolsActivePort']
-
-/** O que a cópia não leva: caches (grandes, refeitos sozinhos) e as travas do Chromium que está aberto. */
-const NOT_COPIED = new Set([
-  ...STALE,
-  'Cache',
-  'Code Cache',
-  'GPUCache',
-  'GrShaderCache',
-  'GraphiteDawnCache',
-  'DawnGraphiteCache',
-  'DawnWebGPUCache',
-  'ShaderCache',
-  'CacheStorage',
-  'ScriptCache',
-  'component_crx_cache',
-  'Crashpad',
-])
 
 /**
  * 🌐 OS PERFIS GUARDADOS DO NAVEGADOR: um por agente e por projeto (`<dados>/browser-profiles/<agente>/<projeto|_>`, 0700),
@@ -59,11 +52,13 @@ const NOT_COPIED = new Set([
  * ⛔ A pasta fica nos dados do gateway: o cerco do agente não lê `dataDir` e a regra de instalação nega ler e escrever
  * nela (ver `installationRules`). ⚠️ Os cookies guardados valem como login (no Linux, sem chaveiro, quase em claro).
  *
- * ⚖️ O Chromium não abre o mesmo perfil duas vezes: a segunda conversa do mesmo agente no mesmo projeto ganha uma CÓPIA
- * temporária (sem caches), apagada ao fechar — o login dela não volta para o guardado.
+ * ⚖️ O Chromium não abre o mesmo perfil duas vezes, e uma CÓPIA do login em uso duplicaria a identidade do aparelho (o
+ * WhatsApp Web, por exemplo, dessincroniza): com o perfil aberto em outra conversa, `acquire` recusa (`BrowserProfileBusyError`).
+ * A mesma conversa pode pedir de novo (a tela e o MCP dela dividem o navegador).
  */
 export class BrowserProfiles {
-  private readonly busy = new Set<string>()
+  /** Cada perfil guardado aberto: quem o segura (a conversa) e quantos usos ela tem. */
+  private readonly busy = new Map<string, { sessionId: string; count: number }>()
   private owner: (sessionId: string) => IBrowserProfileOwner | undefined = () => undefined
 
   constructor(private readonly options: IBrowserProfilesOptions = {}) {}
@@ -95,28 +90,24 @@ export class BrowserProfiles {
     }
     if (!owner?.keepLogin) return { userDataDir: temp, kind: 'temp', release: () => undefined }
     const fixed = this.dirOf(owner.agentId, owner.projectId)
-    if (!this.busy.has(fixed)) {
+    const held = this.busy.get(fixed)
+    if (held && held.sessionId !== sessionId) throw new BrowserProfileBusyError(owner.agentId, held.sessionId)
+    if (held) held.count++
+    else {
       this.prepare(fixed)
-      this.busy.add(fixed)
-      let held = true
-      return {
-        userDataDir: fixed,
-        kind: 'fixed',
-        release: () => {
-          if (held) this.busy.delete(fixed)
-          held = false
-        },
-      }
+      this.busy.set(fixed, { sessionId, count: 1 })
     }
-    const copy = mkdtempSync(join(this.options.tmp?.() ?? tmpdir(), 'gw-browser-copy-'))
-    try {
-      cpSync(fixed, copy, { recursive: true, force: true, filter: (source) => !NOT_COPIED.has(basename(source)) })
-    } catch (error: unknown) {
-      // O Chromium aberto grava enquanto copiamos: o que não deu para copiar fica de fora (a cópia segue, talvez sem login).
-      console.warn('[BrowserProfiles] the profile copy is incomplete:', error instanceof Error ? error.message : error)
+    let open = true
+    return {
+      userDataDir: fixed,
+      kind: 'fixed',
+      release: () => {
+        if (!open) return
+        open = false
+        const current = this.busy.get(fixed)
+        if (current && --current.count <= 0) this.busy.delete(fixed)
+      },
     }
-    chmodSync(copy, 0o700)
-    return { userDataDir: copy, kind: 'copy', release: () => rmSync(copy, { recursive: true, force: true }) }
   }
 
   /** A pasta existe com 0700 (e a raiz também) e sem as travas do Chromium que fechou (este processo é o único que abre). */
@@ -129,10 +120,15 @@ export class BrowserProfiles {
     for (const name of STALE) rmSync(join(dir, name), { force: true })
   }
 
+  /** A conversa segura algum perfil guardado agora. */
+  heldBy(sessionId: string): boolean {
+    return [...this.busy.values()].some((held) => held.sessionId === sessionId)
+  }
+
   /** Algum perfil guardado do agente (no projeto, ou em qualquer um) está aberto agora. */
   inUse(agentId: string, projectId?: string | null): boolean {
     const target = projectId === null ? join(this.root(), safe(agentId)) : this.dirOf(agentId, projectId)
-    return [...this.busy].some((dir) => dir === target || dir.startsWith(target + sep))
+    return [...this.busy.keys()].some((dir) => dir === target || dir.startsWith(target + sep))
   }
 
   /**

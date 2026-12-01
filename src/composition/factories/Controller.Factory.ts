@@ -212,6 +212,8 @@ export function makeController(): AgentController {
   // ⛔ O turno de fundo do Importador amarrado ao contexto de quem pediu (a identidade da requisição): a fila roda depois,
   // e o turno passa pelas mesmas regras do `POST …/turns`.
   useImportTurns((conversationId, message) => AsyncResource.bind(() => controller.serverTurn(conversationId, message)))
+  // ⏳ Conversa com vigia ativa não perde o navegador por ociosidade (o poller do agente na página depende dele).
+  makeTools().mcp.useKeepAlive((sessionId) => makeWatches().hasActive(sessionId))
   // A resposta de uma delegação que chegou depois do turno da mãe vira um turno novo dela, com as regras do `POST …/turns`.
   makeTools()
     .delegation.get()
