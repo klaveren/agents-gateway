@@ -8,7 +8,9 @@ import { computed, onMounted, ref, watch } from 'vue'
   import HistoryPanel from '@/components/HistoryPanel.vue'
   import HistoryTabs from '@/components/HistoryTabs.vue'
   import Icon from '@/components/Icon.vue'
-  import ListFilter from '@/components/ListFilter.vue'
+  import ListEmpty from '@/components/list/ListEmpty.vue'
+  import ListPane from '@/components/list/ListPane.vue'
+  import ListRow from '@/components/list/ListRow.vue'
   import TagChips from '@/components/TagChips.vue'
   import TagsInput from '@/components/TagsInput.vue'
   import { countLabel, filterList, sameTags, sortByName, tagNames } from '@/lib/listFilter'
@@ -465,32 +467,43 @@ import { computed, onMounted, ref, watch } from 'vue'
 
   <MasterDetail v-else :open="!!id || adding" back-to="/mcp" back-label="MCPs" :title="adding ? 'Novo MCP' : selected?.name">
     <template #list>
-      <header class="flex items-center gap-2 px-4 pt-4 pb-1">
-        <h1 class="text-xl font-semibold">MCPs</h1>
-        <span class="text-sm text-zinc-500" data-test="list-count">{{ countLabel(listed.length, inScope.length) }}</span>
-        <RouterLink to="/mcp/new" class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400" title="Adicionar MCP">
-          <Icon name="plus" class="h-5 w-5" />
-        </RouterLink>
-      </header>
-      <p class="px-4 pb-3 text-xs text-zinc-500">Servidores que dão ferramentas aos agentes. Cada agente escolhe as que usa.</p>
-      <p class="px-4 pb-2 text-xs text-zinc-500" data-test="scope-caption">
-        {{ projects.current ? `Mostrando ${projects.list.find((item) => item.id === projects.current)?.name ?? projects.current} e os globais.` : 'Mostrando os globais (nenhum projeto escolhido no topo).' }}
-      </p>
-      <p v-if="loadError" class="px-4 text-sm text-rose-300">{{ loadError }}</p>
-      <ListFilter v-if="mcp.list.length" v-model:query="query" v-model:tag="tag" placeholder="Buscar MCP…" :items="inScope" />
-      <p v-if="!mcp.list.length && !loadError" class="px-4 py-2 text-sm text-zinc-500">Nenhum MCP ainda.</p>
-      <p v-else-if="inScope.length && !listed.length" class="px-4 py-2 text-sm text-zinc-500">Nenhum MCP com essa busca.</p>
-      <RouterLink
-        v-for="server in listed"
-        :key="server.key"
-        :to="`/mcp/${server.key}`"
-        class="mx-2 flex items-center gap-3 rounded-xl px-3 py-2"
-        :class="[server.key === id ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60', { 'opacity-60': !server.enabled }]"
+      <ListPane
+        v-model="query"
+        v-model:tag="tag"
+        title="MCPs"
+        :count="countLabel(listed.length, inScope.length)"
+        create-to="/mcp/new"
+        create-title="Adicionar MCP"
+        description="Servidores que dão ferramentas aos agentes. Cada agente escolhe as que usa."
+        search-placeholder="Buscar MCP…"
+        :searchable="!!mcp.list.length"
+        :tag-items="mcp.list.length ? inScope : []"
       >
-        <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-violet-500/20 text-xs font-semibold text-violet-200">{{ initials(server.name) }}</span>
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm font-medium">{{ server.name }}</span>
-          <span class="block truncate text-xs text-zinc-500">
+        <template #notices>
+          <p class="px-4 pb-2 text-xs text-zinc-500" data-test="scope-caption">
+            {{
+              projects.current
+                ? `Mostrando ${projects.list.find((item) => item.id === projects.current)?.name ?? projects.current} e os globais.`
+                : 'Mostrando os globais (nenhum projeto escolhido no topo).'
+            }}
+          </p>
+          <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
+        </template>
+        <ListEmpty v-if="!mcp.list.length && !loadError" text="Nenhum MCP ainda." />
+        <ListEmpty v-else-if="inScope.length && !listed.length" text="Nenhum MCP com essa busca." />
+        <ListRow
+          v-for="server in listed"
+          :key="server.key"
+          :row-id="server.key"
+          :to="`/mcp/${server.key}`"
+          :title="server.name"
+          :active="server.key === id"
+          :class="{ 'opacity-60': !server.enabled }"
+        >
+          <template #avatar>
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-violet-500/20 text-xs font-semibold text-violet-200">{{ initials(server.name) }}</span>
+          </template>
+          <template #preview>
             {{ scopeLabel(server.projectId) }} ·
             <template v-if="server.local">desta máquina ·</template>
             <template v-else-if="connections.originOf(server.projectId)">veio da origem ·</template>
@@ -506,11 +519,11 @@ import { computed, onMounted, ref, watch } from 'vue'
                       : 'sem conexão'
             }}
             · {{ server.agents.length }} agente(s)
-          </span>
-          <TagChips :tags="server.tags" />
-        </span>
-        <span class="h-2 w-2 shrink-0 rounded-full" :class="server.enabled && server.status.connected ? 'bg-success-400' : 'bg-zinc-600'" />
-      </RouterLink>
+          </template>
+          <template v-if="server.tags?.length" #badges><TagChips :tags="server.tags" /></template>
+          <template #trailing><span class="h-2 w-2 shrink-0 rounded-full" :class="server.enabled && server.status.connected ? 'bg-success-400' : 'bg-zinc-600'" /></template>
+        </ListRow>
+      </ListPane>
     </template>
 
     <template #detail>

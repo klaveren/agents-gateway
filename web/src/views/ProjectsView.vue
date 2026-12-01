@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import ProjectSettings from '@/components/ProjectSettings.vue'
 import { useConnectionsStore } from '@/stores/connections'
 import Icon from '@/components/Icon.vue'
-import ListFilter from '@/components/ListFilter.vue'
+import ListEmpty from '@/components/list/ListEmpty.vue'
+import ListPane from '@/components/list/ListPane.vue'
+import ListRow from '@/components/list/ListRow.vue'
 import { countLabel, filterList, sortByName } from '@/lib/listFilter'
 import MasterDetail from '@/components/MasterDetail.vue'
 import { ApiError } from '@/lib/api'
@@ -106,30 +108,44 @@ async function connectProject() {
 
   <MasterDetail v-else :open="!!id || adding" back-to="/projects" back-label="Projetos" :title="adding ? 'Novo projeto' : selected?.name">
     <template #list>
-      <header class="flex items-center gap-2 px-4 pt-4 pb-1">
-        <h1 class="text-xl font-semibold">Projetos</h1>
-        <span class="text-sm text-zinc-500" data-test="list-count">{{ countLabel(shownProjects.length, projects.list.length) }}</span>
-        <RouterLink v-if="auth.isAdmin" to="/projects/new" class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400" title="Novo projeto"><Icon name="plus" class="h-5 w-5" /></RouterLink>
-      </header>
-      <p class="px-4 pb-3 text-xs text-zinc-500">Cada projeto tem seus agentes, conversas e pasta.</p>
-      <p v-if="loadError" class="px-4 text-sm text-rose-300">{{ loadError }}</p>
-      <ListFilter v-model:query="query" placeholder="Buscar projeto…" />
-      <p v-if="!projects.list.length && !loadError" class="px-4 py-2 text-sm text-zinc-500">Nenhum projeto ainda.</p>
-      <RouterLink
-        v-for="project in shownProjects"
-        :key="project.id"
-        :to="`/projects/${project.id}`"
-        class="mx-2 flex items-center gap-3 rounded-xl px-3 py-2"
-        :class="project.id === id ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60'"
+      <ListPane
+        v-model="query"
+        title="Projetos"
+        :count="countLabel(shownProjects.length, projects.list.length)"
+        :create-to="auth.isAdmin ? '/projects/new' : undefined"
+        create-title="Novo projeto"
+        description="Cada projeto tem seus agentes, conversas e pasta."
+        search-placeholder="Buscar projeto…"
       >
-        <span :style="projectGradient(project.color, 0.3) ? { background: projectGradient(project.color, 0.3), color: PALETTES[project.color as keyof typeof PALETTES]['200'] } : undefined" class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-emerald-400/30 to-accent-end/30 text-xs font-semibold text-emerald-200">{{ initials(project.name) }}</span>
-        <span class="min-w-0 flex-1">
-          <span class="block truncate text-sm font-medium">{{ project.name }}</span>
-          <span class="block truncate text-xs text-zinc-500">{{ project.id }} · {{ project.members ?? 0 }} membro(s)</span>
-        </span>
-        <span v-if="project.color" class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: PALETTES[project.color as keyof typeof PALETTES]?.['500'] }" :title="`Cor: ${project.color}`" />
-        <span v-if="project.id === projects.current" class="text-[10px] text-emerald-300">atual</span>
-      </RouterLink>
+        <template #notices>
+          <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
+        </template>
+        <ListEmpty v-if="!projects.list.length && !loadError" text="Nenhum projeto ainda." />
+        <ListRow v-for="project in shownProjects" :key="project.id" :row-id="project.id" :to="`/projects/${project.id}`" :title="project.name" :active="project.id === id">
+          <template #avatar>
+            <span
+              :style="
+                projectGradient(project.color, 0.3)
+                  ? { background: projectGradient(project.color, 0.3), color: PALETTES[project.color as keyof typeof PALETTES]['200'] }
+                  : undefined
+              "
+              class="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-emerald-400/30 to-accent-end/30 text-xs font-semibold text-emerald-200"
+            >
+              {{ initials(project.name) }}
+            </span>
+          </template>
+          <template #preview>{{ project.id }} · {{ project.members ?? 0 }} membro(s)</template>
+          <template #trailing>
+            <span
+              v-if="project.color"
+              class="h-2.5 w-2.5 shrink-0 rounded-full"
+              :style="{ background: PALETTES[project.color as keyof typeof PALETTES]?.['500'] }"
+              :title="`Cor: ${project.color}`"
+            />
+            <span v-if="project.id === projects.current" class="text-[10px] text-emerald-300">atual</span>
+          </template>
+        </ListRow>
+      </ListPane>
     </template>
 
     <template #detail>

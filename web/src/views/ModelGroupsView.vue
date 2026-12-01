@@ -5,6 +5,9 @@
   import ConfirmDialog from '@/components/ConfirmDialog.vue'
   import FallbackChain from '@/components/FallbackChain.vue'
   import Icon from '@/components/Icon.vue'
+  import ListEmpty from '@/components/list/ListEmpty.vue'
+  import ListPane from '@/components/list/ListPane.vue'
+  import ListRow from '@/components/list/ListRow.vue'
   import MasterDetail from '@/components/MasterDetail.vue'
   import { ApiError } from '@/lib/api'
   import { sortByName } from '@/lib/listFilter'
@@ -179,56 +182,46 @@
 
   <MasterDetail v-else :open="!!id || adding" back-to="/model-groups" back-label="Fallback" :title="adding ? 'Nova sequência' : selected?.name">
     <template #list>
-      <header class="flex items-center gap-2 px-4 pt-4 pb-1">
-        <h1 class="min-w-0 truncate text-xl font-semibold">Fallback</h1>
-        <span class="text-sm text-zinc-500" data-test="list-count">{{ groups.length }}</span>
-        <RouterLink
-          to="/model-groups/new"
-          class="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
-          title="Nova sequência"
-        >
-          <Icon name="plus" class="h-5 w-5" />
-        </RouterLink>
-      </header>
-      <p class="px-4 pb-3 text-xs text-zinc-500">Modelos em ordem: se o da conversa falha, o agente segue no próximo e fica nele.</p>
-      <label class="mx-4 mb-3 flex flex-col gap-1 text-sm text-zinc-300">
-        Modelo padrão do gateway
-        <select
-          :value="defaultModelKey"
-          class="h-9 rounded-lg bg-zinc-800 px-2 text-sm text-zinc-100"
-          data-test="gateway-default-model"
-          :disabled="savingDefaultModel"
-          @change="saveDefaultModel(($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">Nenhum</option>
-          <option v-if="defaultModelKey && !stepOptions.some((step) => keyOf(step) === defaultModelKey)" :value="defaultModelKey">{{ defaultModelKey }} (indisponível)</option>
-          <option v-for="step in stepOptions" :key="keyOf(step)" :value="keyOf(step)">{{ keyOf(step) }}</option>
-        </select>
-        <small class="text-xs text-zinc-500">O último recurso: vale quando o agente fica sem nenhum modelo que rode (nem dele, nem de grupo, nem o padrão do projeto).</small>
-        <small v-if="defaultModelError" class="text-xs text-rose-300">{{ defaultModelError }}</small>
-      </label>
-      <p v-if="loadError" class="px-4 text-sm text-rose-300">{{ loadError }}</p>
-      <p v-else-if="settings.current && !groups.length" class="px-4 text-sm text-zinc-500">Nenhuma sequência ainda. Sem sequência, o agente não troca de modelo quando um falha.</p>
-      <RouterLink
-        v-for="group in listedGroups"
-        :key="group.id"
-        :to="`/model-groups/${group.id}`"
-        class="mx-2 flex items-center gap-3 rounded-xl px-3 py-2"
-        :class="group.id === id ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60'"
+      <ListPane
+        title="Fallback"
+        :count="groups.length"
+        create-to="/model-groups/new"
+        create-title="Nova sequência"
+        description="Modelos em ordem: se o da conversa falha, o agente segue no próximo e fica nele."
+        :searchable="false"
       >
-        <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-2">
-            <span class="truncate text-sm font-medium">{{ group.name }}</span>
+        <template #notices>
+          <label class="mx-4 mb-3 flex flex-col gap-1 text-sm text-zinc-300">
+            Modelo padrão do gateway
+            <select
+              :value="defaultModelKey"
+              class="h-9 rounded-lg bg-zinc-800 px-2 text-sm text-zinc-100"
+              data-test="gateway-default-model"
+              :disabled="savingDefaultModel"
+              @change="saveDefaultModel(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">Nenhum</option>
+              <option v-if="defaultModelKey && !stepOptions.some((step) => keyOf(step) === defaultModelKey)" :value="defaultModelKey">{{ defaultModelKey }} (indisponível)</option>
+              <option v-for="step in stepOptions" :key="keyOf(step)" :value="keyOf(step)">{{ keyOf(step) }}</option>
+            </select>
+            <small class="text-xs text-zinc-500">O último recurso: vale quando o agente fica sem nenhum modelo que rode (nem dele, nem de grupo, nem o padrão do projeto).</small>
+            <small v-if="defaultModelError" class="text-xs text-rose-300">{{ defaultModelError }}</small>
+          </label>
+          <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
+        </template>
+        <ListEmpty v-if="!loadError && settings.current && !groups.length" text="Nenhuma sequência ainda. Sem sequência, o agente não troca de modelo quando um falha." />
+        <ListRow v-for="group in listedGroups" :key="group.id" :row-id="group.id" :to="`/model-groups/${group.id}`" :title="group.name" :active="group.id === id">
+          <template #title-extra>
             <span v-if="group.id === defaultId" class="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] text-emerald-300">padrão</span>
-          </span>
-          <span class="block truncate text-xs text-zinc-500">
+          </template>
+          <template #preview>
             <code>{{ group.id }}</code>
             · {{ group.steps.length ? `${group.steps.length} ${group.steps.length === 1 ? 'passo' : 'passos'}` : 'sem modelos: o agente usa os dele' }} · {{ countOf(group.id) }}
             {{ countOf(group.id) === 1 ? 'agente' : 'agentes' }}
             <template v-if="group.id === defaultId">+ os sem sequência</template>
-          </span>
-        </span>
-      </RouterLink>
+          </template>
+        </ListRow>
+      </ListPane>
     </template>
 
     <template #detail>
