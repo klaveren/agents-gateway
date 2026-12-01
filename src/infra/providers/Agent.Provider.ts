@@ -1,3 +1,4 @@
+import { gatewayNotice } from '@domain/Gateway.Notice'
 import { DELIVER_FILE_TOOL } from '@domain/models/ConversationFile.Model'
 import { emptyTurnSummary, type ITurnFailure } from '@domain/EmptyTurn.Policy'
 import { BOARD_TOOL, freshIds, IConversationPanel, LEGACY_BOARD_TOOL, panelMarkdown, panelTurnNote } from '@domain/models/ConversationPanel.Model'
@@ -71,6 +72,7 @@ import { READ_DOC_TOOL, SEARCH_DOCS_TOOL } from '@domain/models/ProjectDoc.Model
 import { LEDGER_TOOLS } from '@domain/models/Ledger.Model'
 import { SEARCH_RESOURCES_TOOL, USE_RESOURCE_TOOL } from '@domain/models/Resource.Model'
 import { PROJECT_METADATA_KEY, REPOSITORY_METADATA_KEY, WORKTREE_METADATA_KEY } from '@domain/Session.Metadata'
+import { resolveReplyLanguage } from '@domain/ReplyLanguage.Policy'
 import { gatewayReachOn } from '@infra/permissions/Gateway.Reach'
 import { projectWorkspace, projectWorkspacePath } from '@infra/adapters/support/Subscription.Workspace'
 import { currentBranch, resolveWorkFolder } from '@infra/workspace/Work.Folder'
@@ -220,6 +222,8 @@ export class AgentProvider implements IAgentProvider {
       ...rest,
       ...(environment ? { environment } : {}),
       ambient,
+      // 🌐 O `language` do corpo vence; senão a conta dona; senão o padrão do sistema; senão `pt-BR`.
+      language: input.language ?? this.replyLanguageFor(input.metadata, settings),
       agentId: agent.id,
       provider: choice.provider,
       model: choice.model,
@@ -778,6 +782,13 @@ export class AgentProvider implements IAgentProvider {
   /** As variáveis FIXAS do projeto da conversa (ver `IProject.env`): por baixo das do agente. Ligadas na composição. */
   private projectEnv?: (projectId: string) => Readonly<Record<string, string>> | undefined
 
+  /** 🌐 O idioma de resposta da conta dona da conversa (ver `ReplyLanguage.Policy`). Ligado na composição. */
+  private ownerLanguage?: (ownerId: string) => string | undefined
+
+  useOwnerLanguage(ownerLanguage: (ownerId: string) => string | undefined): void {
+    this.ownerLanguage = ownerLanguage
+  }
+
   useProjectEnv(projectEnv: (projectId: string) => Readonly<Record<string, string>> | undefined): void {
     this.projectEnv = projectEnv
   }
@@ -795,6 +806,11 @@ export class AgentProvider implements IAgentProvider {
     const access = agentFolderAccess(agent.allowedTools)
     // ⛔ Agente compartilhado numa conversa de outro projeto: a pasta dele é só leitura.
     return dir && access.read ? { files: { dir, write: access.write && runsUnder(agent, conversationProject) === agent.projectId } } : {}
+  }
+
+  private replyLanguageFor(metadata: Record<string, unknown> | undefined, settings: IAgentSettings): string {
+    const ownerId = ownerIdOf(metadata)
+    return resolveReplyLanguage(ownerId ? this.ownerLanguage?.(ownerId) : undefined, settings.replyLanguage)
   }
 
   private ambientOf(agent: IAgent, metadata: Record<string, unknown> | undefined): IAmbient {
@@ -1229,8 +1245,9 @@ const FAILURE_LABEL: Readonly<Record<TProviderFailure, string>> = {
 }
 
 /** O aviso que entra no turno quando o cliente do modelo corta a chamada de delegação (ver o laço do `sendMessage`). */
-const DELEGATION_CUT_NOTICE =
-  '[gateway] A sua chamada a talk foi cortada pelo cliente do modelo, mas a conversa com o outro agente CONTINUA no gateway. Não repita o pedido: a resposta dele entra nesta conversa, como mensagem, quando ele terminar. Enquanto isso, siga com o que não depende dela ou diga à pessoa que está esperando.'
+const DELEGATION_CUT_NOTICE = gatewayNotice(
+  'your talk call was cut off by the model client, but the conversation with the other agent CONTINUES in the gateway. Do not repeat the request: its reply arrives in this conversation as a message when it finishes. Meanwhile continue with what does not depend on it, or tell the person you are waiting.',
+)
 
 /** O resultado de ferramenta que o CLI inventa quando a chamada cai no meio ("The tool call was interrupted…"). */
 function interruptedCall(event: IAgentEvent): boolean {

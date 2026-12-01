@@ -118,7 +118,7 @@ describe('WatchService', () => {
     assert.strictEqual(after.status, 'met')
     assert.strictEqual(after.delivered, true)
     assert.strictEqual(delivered.length, 1)
-    assert.ok(delivered[0].text.includes('disparou') && delivered[0].text.includes('pronto') && delivered[0].text.includes('avisar'))
+    assert.ok(delivered[0].text.includes('fired') && delivered[0].text.includes('pronto') && delivered[0].text.includes('avisar'))
     advance(600)
     await cycle()
     assert.strictEqual(delivered.length, 1)
@@ -137,7 +137,7 @@ describe('WatchService', () => {
     const after = repository.find(watch.id)!
     assert.strictEqual(after.status, 'expired')
     assert.strictEqual(after.checks, 4)
-    assert.ok(delivered[0].text.includes('SEM a condição acontecer'))
+    assert.ok(delivered[0].text.includes('WITHOUT the condition happening'))
   })
 
   it('cinco conferências seguidas que não rodam encerram como falha; uma que roda zera a conta', async () => {
@@ -171,14 +171,14 @@ describe('WatchService', () => {
     assert.strictEqual(onTime.delivered.length, 0)
     onTime.advance(60)
     await onTime.cycle()
-    assert.ok(onTime.delivered[0].text.includes('chegou a hora de "ticket"') && !onTime.delivered[0].text.includes('atraso'))
+    assert.ok(onTime.delivered[0].text.includes('the time has come for "ticket"') && !onTime.delivered[0].text.includes('This notice is'))
     assert.strictEqual(onTime.state.checked, 0)
 
     const late = setup()
     await late.service.wake('s1', { label: 'ticket', afterMinutes: 30, then: 'conferir' })
     late.advance(90 * 60)
     await late.cycle()
-    assert.ok(late.delivered[0].text.includes('1 h de atraso'))
+    assert.ok(late.delivered[0].text.includes('1 h late'))
   })
 
   it('a entrega que falha fica pendente e é tentada de novo, com espera crescente', async () => {
@@ -221,7 +221,7 @@ describe('WatchService', () => {
     const after = repository.find(watch.id)!
     assert.strictEqual(after.delivered, true)
     assert.strictEqual(after.deliveryAttempts, WATCH_LIMITS.maxDeliveryAttempts)
-    assert.ok(after.endReason?.includes('o aviso não entrou na conversa: fora'))
+    assert.ok(after.endReason?.includes('the notice did not reach the conversation: fora'))
   })
 
   it('conversa arquivada ou apagada e dono desativado encerram sem turno', async () => {

@@ -93,16 +93,16 @@ function opaqueGap(part: IShellCommand, remote: IRemote, rules: readonly IPermis
     return {
       reason: PRIVILEGE_ESCALATION,
       text: part.text,
-      why: 'linha remota montada pelo shell local (`$x`, `$(…)`): o texto não é o que o ssh recebe, e nenhuma regra cobre. Escreva a linha remota por extenso',
+      why: 'remote line built by the local shell (`$x`, `$(…)`): the text is not what ssh receives, so no rule can cover it. Write the remote line out literally',
     }
   const what = remote.reasons.includes('shell-stdin')
-    ? 'script por stdin no host remoto (o gateway não vê o conteúdo)'
-    : `linha remota que o gateway não consegue analisar (${remote.reasons.join('; ') || 'opaca'})`
+    ? 'script via stdin on the remote host (the gateway cannot see its content)'
+    : `remote line the gateway cannot analyze (${remote.reasons.join('; ') || 'opaque'})`
   const example = `\`ssh * ${host} ${clip(remote.line, 100)}\``
   const shape = remoteShape(part.argv, remote)
   const near = rules.filter((rule) => commandMatches(rule.pattern, shape) || commandMatches(rule.pattern, part.argv)).map((rule) => `\`${clip(rule.pattern, 80)}\``)
-  const unlike = near.length ? `; ${near.join(', ')} não cobre: com a linha opaca, a parte remota da regra tem de ser IGUAL à linha, sem curinga` : ''
-  return { reason: PRIVILEGE_ESCALATION, text: part.text, why: `${what}: só passa com regra exata, ex. ${example}${unlike}` }
+  const unlike = near.length ? `; ${near.join(', ')} does not cover it: for an opaque line the remote part of the rule must be IDENTICAL to the line, with no wildcard` : ''
+  return { reason: PRIVILEGE_ESCALATION, text: part.text, why: `${what}: only passes with an exact rule, e.g. ${example}${unlike}` }
 }
 
 /**
@@ -162,7 +162,7 @@ async function remoteGaps(analysis: IShellAnalysis, command: string, rules: read
       gaps.push({
         reason: kind.reason,
         text: missing.length ? inner.text : part.text,
-        why: near.length ? `${near.join(', ')} casa, mas não cita \`${kind.cite}\`: só a regra que o cita libera` : `sem regra que libere e cite \`${kind.cite}\``,
+        why: near.length ? `${near.join(', ')} matches but does not cite \`${kind.cite}\`: only a rule that cites it allows it` : `no rule allows and cites \`${kind.cite}\``,
       })
     }
   }
@@ -183,8 +183,8 @@ function localGaps(analysis: IShellAnalysis, rules: readonly IPermissionRule[]):
         reason: kind.reason,
         text: command.text,
         why: near.length
-          ? `${near.join(', ')} casa, mas não cita \`${kind.cite}\`: só passa com regra exata que o cite, ex. \`${clip(command.text, 100)}\``
-          : `só passa com regra exata que o cite, ex. \`${clip(command.text, 100)}\``,
+          ? `${near.join(', ')} matches but does not cite \`${kind.cite}\`: only passes with an exact rule that cites it, e.g. \`${clip(command.text, 100)}\``
+          : `only passes with an exact rule that cites it, e.g. \`${clip(command.text, 100)}\``,
       }
     })
 }
@@ -230,8 +230,8 @@ async function textGaps(reason: string, analysis: IShellAnalysis, command: strin
       reason,
       text: unit.text,
       why: near.length
-        ? `${near.join(', ')} casa, mas não cita a parte travada (curinga não libera trava): só passa com regra exata, ex. ${example}`
-        : `só passa com regra exata que a cite, ex. ${example}`,
+        ? `${near.join(', ')} matches but does not cite the locked part (a wildcard does not open a lock): only passes with an exact rule, e.g. ${example}`
+        : `only passes with an exact rule that cites it, e.g. ${example}`,
     })
   }
   return gaps
@@ -277,8 +277,8 @@ export async function lockRefusal(
 }
 
 function render(gap: ILockGap, more: readonly string[] = []): string {
-  const rest = more.length ? `; também sem regra: ${[...new Set(more)].map((text) => `\`${clip(text, 120)}\``).join(', ')}` : ''
-  return `${gap.reason} em \`${clip(gap.text, 120)}\` — ${gap.why}${rest}`
+  const rest = more.length ? `; also without a rule: ${[...new Set(more)].map((text) => `\`${clip(text, 120)}\``).join(', ')}` : ''
+  return `${gap.reason} in \`${clip(gap.text, 120)}\` — ${gap.why}${rest}`
 }
 
 /**

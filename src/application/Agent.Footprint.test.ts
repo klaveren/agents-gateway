@@ -22,7 +22,7 @@ describe('agentFootprint', () => {
   const stats = { name: 'stats', description: 'Stats.', inputSchema: { type: 'object' } }
   const deps = {
     guidance: {
-      environmentParts: (projectId?: string) => ({ rules: `## Regras do ambiente\n1. de ${projectId}`, index: '## Documentos de referência\n- [spec] a — A' }),
+      environmentParts: (projectId?: string) => ({ rules: `## Environment rules\n1. de ${projectId}`, index: '## Reference documents\n- [spec] a — A' }),
       hasDocs: () => true,
     },
     localFor: (allowed: readonly string[]) => allowed.filter((name) => ['run_bash', 'read_doc', 'search_docs'].includes(name)).map((name) => ({ name, description: `${name}.` })),
@@ -35,7 +35,7 @@ describe('agentFootprint', () => {
     const result = await agentFootprint(agent, 'xpto', deps)
     const by = Object.fromEntries(result.sections.map((section) => [section.key, section]))
 
-    assert.strictEqual(by.soul.tokens, estimateTokens('## Quem você é\nCalmo.\n\n## Como você trabalha\n'))
+    assert.strictEqual(by.soul.tokens, estimateTokens('## Identity\nCalmo.\n\n## How you work\n'))
     assert.strictEqual(by.instructions.tokens, estimateTokens('Você escreve código.'))
     // O "## Ambiente" como o `AgentProvider` o compõe para uma conversa no projeto do agente.
     assert.strictEqual(by.ambient.tokens, estimateTokens(ambientSection({ agentId: 'dev', project: { id: 'xpto', name: 'XPTO', own: true }, directory: '/dados/projects/xpto' })))
@@ -44,7 +44,7 @@ describe('agentFootprint', () => {
       ['soul', 'instructions', 'ambient', 'rules'],
       'na ordem do system prompt',
     )
-    assert.strictEqual(by.rules.tokens, estimateTokens('## Regras do ambiente\n1. de xpto'))
+    assert.strictEqual(by.rules.tokens, estimateTokens('## Environment rules\n1. de xpto'))
     // O `read_doc` e o `search_docs` entram sozinhos quando há índice, como na conversa.
     assert.deepStrictEqual(by.local.items?.map((item) => item.name).sort(), ['read_doc', 'run_bash', 'search_docs'])
     assert.deepStrictEqual([by['mcp:crm'].tokens, by['mcp:crm'].items?.length], [toolTokens(stats), 1])
@@ -62,17 +62,17 @@ describe('agentFootprint', () => {
       ...deps,
       guidance: {
         ...deps.guidance,
-        environmentParts: () => ({ rules: '## Regras do ambiente\n1. "aspas"', skills: '## Skills\n- s — S', index: '## Documentos de referência\n- [spec] a — A' }),
+        environmentParts: () => ({ rules: '## Environment rules\n1. "aspas"', skills: '## Skills\n- s — S', index: '## Reference documents\n- [spec] a — A' }),
       },
     }
     const result = await agentFootprint(agent, 'xpto', { ...env, cli: { providers: ['codex', 'agy'], protocols: [EProvider.CODEX, EProvider.ANTIGRAVITY] } })
     const ambient = ambientSection({ agentId: 'dev', project: { id: 'xpto', name: 'XPTO', own: true }, directory: '/dados/projects/xpto' })
     const prompt = [
-      '## Quem você é\nCalmo.\n\n## Como você trabalha\nVocê escreve código.',
+      '## Identity\nCalmo.\n\n## How you work\nVocê escreve código.',
       ambient,
-      '## Regras do ambiente\n1. "aspas"',
+      '## Environment rules\n1. "aspas"',
       '## Skills\n- s — S',
-      '## Documentos de referência\n- [spec] a — A',
+      '## Reference documents\n- [spec] a — A',
     ].join('\n\n')
     // O maior dos dois: o escape do Codex pesa mais.
     assert.strictEqual(result.cli?.bytes, Math.max(cliArgumentBytes(EProvider.CODEX, prompt), cliArgumentBytes(EProvider.ANTIGRAVITY, prompt)))
@@ -83,12 +83,12 @@ describe('agentFootprint', () => {
     assert.deepStrictEqual(
       result.cli?.parts.map((part) => [part.key, part.bytes]),
       [
-        ['soul', Buffer.byteLength('## Quem você é\nCalmo.\n\n## Como você trabalha\n')],
+        ['soul', Buffer.byteLength('## Identity\nCalmo.\n\n## How you work\n')],
         ['instructions', Buffer.byteLength('Você escreve código.')],
         ['ambient', Buffer.byteLength(ambient)],
-        ['rules', Buffer.byteLength('## Regras do ambiente\n1. "aspas"')],
+        ['rules', Buffer.byteLength('## Environment rules\n1. "aspas"')],
         ['skills', Buffer.byteLength('## Skills\n- s — S')],
-        ['index', Buffer.byteLength('## Documentos de referência\n- [spec] a — A')],
+        ['index', Buffer.byteLength('## Reference documents\n- [spec] a — A')],
       ],
     )
   })

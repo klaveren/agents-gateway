@@ -52,7 +52,7 @@ describe('watchVerdict', () => {
     assert.strictEqual(watchVerdict(fail('Exit code 127: comando não encontrado')).verdict, 'refused')
     assert.strictEqual(watchVerdict(fail('Exit code 126: sem permissão')).verdict, 'refused')
     assert.strictEqual(watchVerdict(fail('Not permitted: rm -rf')).verdict, 'refused')
-    assert.strictEqual(watchVerdict(fail('Tempo esgotado após 30 s')).verdict, 'timeout')
+    assert.strictEqual(watchVerdict(fail('Timed out after 30 s')).verdict, 'timeout')
   })
 })
 
@@ -70,18 +70,18 @@ describe('Watch.Tools', () => {
     const { call, ran } = setup()
     const armed = await call(WATCH_START_TOOL, start)
     assert.strictEqual(armed.status, 'success')
-    assert.match(armed.result, /^Vigia armada \(w-1\): "servidor voltar"\. A conferência rodou agora e ainda não passou\./)
-    assert.match(armed.result, /confere a cada 60 s, por até 1 h/)
+    assert.match(armed.result, /^Watch armed \(w-1\): "servidor voltar"\. The check ran just now and has not passed yet\./)
+    assert.match(armed.result, /checks every 60 s, for up to 1 h/)
     assert.deepStrictEqual(ran, [start.command])
 
     const listed = await call(WATCH_LIST_TOOL)
-    assert.strictEqual(listed.result, 'w-1 · servidor voltar · confere a cada 60 s · prazo em 1 h · 1 conferência(s)')
+    assert.strictEqual(listed.result, 'w-1 · servidor voltar · checks every 60 s · deadline in 1 h · 1 check(s)')
 
-    assert.deepStrictEqual(await call(WATCH_STOP_TOOL, { id: 'w-1' }), ok('Vigia cancelada: "servidor voltar".'))
-    assert.match((await call(WATCH_LIST_TOOL)).result, /^w-1 · servidor voltar · cancelada/)
+    assert.deepStrictEqual(await call(WATCH_STOP_TOOL, { id: 'w-1' }), ok('Watch cancelled: "servidor voltar".'))
+    assert.match((await call(WATCH_LIST_TOOL)).result, /^w-1 · servidor voltar · cancelled/)
     const again = await call(WATCH_STOP_TOOL, { id: 'w-1' })
     assert.strictEqual(again.status, 'error')
-    assert.match(again.result, /Não há vigia ativa com o id "w-1"/)
+    assert.match(again.result, /No active watch with id "w-1"/)
   })
 
   it('o que já aconteceu não arma nada, e diz para seguir', async () => {
@@ -89,42 +89,42 @@ describe('Watch.Tools', () => {
     outcomes.push(ok('HTTP 200'))
     const result = await call(WATCH_START_TOOL, start)
     assert.strictEqual(result.status, 'success')
-    assert.match(result.result, /^Já aconteceu: a conferência passou agora, nenhuma vigia foi armada\./)
-    assert.match(result.result, /Saída da conferência:\nHTTP 200$/)
-    assert.strictEqual((await call(WATCH_LIST_TOOL)).result, 'Nenhuma vigia nesta conversa.')
+    assert.match(result.result, /^Already happened: the check passed just now, no watch was armed\./)
+    assert.match(result.result, /Check output:\nHTTP 200$/)
+    assert.strictEqual((await call(WATCH_LIST_TOOL)).result, 'No watches in this conversation.')
   })
 
   it('⛔ o comando recusado volta como erro, com o motivo, e nada é armado', async () => {
     const { call, outcomes } = setup()
     outcomes.push(fail('Not permitted: curl'))
     assert.deepStrictEqual(await call(WATCH_START_TOOL, start), fail('Not permitted: curl'))
-    assert.strictEqual((await call(WATCH_LIST_TOOL)).result, 'Nenhuma vigia nesta conversa.')
+    assert.strictEqual((await call(WATCH_LIST_TOOL)).result, 'No watches in this conversation.')
   })
 
   it('sem terminal para conferir, watch_start recusa apontando o wake_me', async () => {
     const { call } = setup({ bash: false })
     const result = await call(WATCH_START_TOOL, start)
     assert.strictEqual(result.status, 'error')
-    assert.match(result.result, /use wake_me/)
+    assert.match(result.result, /Use wake_me/)
   })
 
   it('wake_me arma o despertador sem conferir nada', async () => {
     const { call, ran } = setup()
     const result = await call(WAKE_ME_TOOL, { label: 'ticket fechar', afterMinutes: 30, then: 'conferir o ticket' })
     assert.strictEqual(result.status, 'success')
-    assert.match(result.result, /^Despertador armado \(w-1\): "ticket fechar", daqui a 30 min\./)
+    assert.match(result.result, /^Wake-up armed \(w-1\): "ticket fechar", in 30 min\./)
     assert.deepStrictEqual(ran, [])
-    assert.strictEqual((await call(WATCH_LIST_TOOL)).result, 'w-1 · ticket fechar · acorda em 30 min')
+    assert.strictEqual((await call(WATCH_LIST_TOOL)).result, 'w-1 · ticket fechar · wakes in 30 min')
   })
 
   it('entrada errada volta com o que corrigir', async () => {
     const { call } = setup()
     const start = await call(WATCH_START_TOOL, { label: '', command: 'true', then: 'x', everySeconds: 1 })
     assert.strictEqual(start.status, 'error')
-    assert.match(start.result, /^Corrija e chame de novo:\n- /)
+    assert.match(start.result, /^Fix and call again:\n- /)
     const wake = await call(WAKE_ME_TOOL, { label: 'x', afterMinutes: 1, then: 'y' })
     assert.strictEqual(wake.status, 'error')
-    assert.match(wake.result, /^Corrija e chame de novo:\n- /)
+    assert.match(wake.result, /^Fix and call again:\n- /)
   })
 
   it('⛔ conversa de delegação não arma vigia nem despertador', async () => {
@@ -144,7 +144,7 @@ describe('Watch.Tools', () => {
 
   it('fora de uma conversa, ou sem o serviço, cada uma diz por quê', async () => {
     const { call } = setup()
-    for (const name of WATCH_TOOLS) assert.deepStrictEqual(await call(name, { ...start, afterMinutes: 10, id: 'w-1' }, null), fail('A vigia só funciona dentro de uma conversa.'))
-    for (const tool of makeWatchTools(new WatchDesk())) assert.deepStrictEqual(await tool.execute({}, { sessionId: 's1' }), fail('As vigias não estão ligadas neste gateway.'))
+    for (const name of WATCH_TOOLS) assert.deepStrictEqual(await call(name, { ...start, afterMinutes: 10, id: 'w-1' }, null), fail('Watches only work inside a conversation.'))
+    for (const tool of makeWatchTools(new WatchDesk())) assert.deepStrictEqual(await tool.execute({}, { sessionId: 's1' }), fail('Watches are not enabled on this gateway.'))
   })
 })

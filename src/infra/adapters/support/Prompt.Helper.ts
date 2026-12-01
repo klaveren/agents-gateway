@@ -1,4 +1,5 @@
 import { ambientSection } from '@domain/Ambient.Policy'
+import { replyLanguageLine } from '@domain/ReplyLanguage.Policy'
 import { liveLimit, UNLIMITED } from '@domain/models/Limits.Model'
 import { IAgent } from '@domain/models/Agent.Model'
 import { ICreateSessionInput } from '@domain/models/CreateSessionInput.Model'
@@ -21,12 +22,12 @@ const DEFAULT_MAX_OUTPUT_TOKENS = 4096
 export function composeSystemPrompt(agent: IAgent, input: ICreateSessionInput): string {
   const instructions = input.systemPrompt?.trim() || agent.systemPrompt
   const soul = agent.soul?.trim()
-  const identity = soul ? `## Quem você é\n${soul}\n\n## Como você trabalha\n${instructions}` : instructions
+  const identity = soul ? `## Identity\n${soul}\n\n## How you work\n${instructions}` : instructions
   // Onde ele opera (agente, projeto, diretório) e, depois, as regras do ambiente e os documentos: valem para qualquer tarefa.
   const ambient = input.ambient ? ambientSection(input.ambient) : undefined
   const base = [identity, ambient, input.environment?.trim()].filter(Boolean).join('\n\n')
-  if (!input.language) return base
-  return `${base}\n\nIMPORTANT: Please reply exclusively in ${input.language}.`
+  // 🌐 A última linha: em que idioma responder (ver `ReplyLanguage.Policy`).
+  return input.language ? `${base}\n\n${replyLanguageLine(input.language)}` : base
 }
 
 /** Teto de tokens de saída por resposta: o das configurações, senão `MAX_OUTPUT_TOKENS`, senão o padrão. */

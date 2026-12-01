@@ -11,7 +11,7 @@ export const INTERJECTION_QUEUE_MAX = 10
 
 /** A mensagem que entra no meio do turno, para o modelo: é da pessoa, não da ferramenta. */
 export function interjectionNote(texts: string[]): string {
-  return `[Mensagem nova da pessoa, enviada enquanto você trabalhava — leve em conta daqui em diante:]\n\n${texts.join('\n\n')}`
+  return `[New message from the person, sent while you were working. Take it into account from now on:]\n\n${texts.join('\n\n')}`
 }
 
 /** A rodada a mais no fim do turno: as mensagens como a próxima fala da pessoa. */

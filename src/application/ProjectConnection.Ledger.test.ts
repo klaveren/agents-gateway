@@ -116,7 +116,7 @@ describe('projeto conectado: o ledger mora na origem', () => {
     assert.equal(service.ledgerPrompt('logiccus', 'maya'), '## Ledger de maya')
     state.down = true
     assert.deepEqual(await service.ledgerRead('logiccus', 'maya', 'index'), first)
-    await assert.rejects(service.ledgerRead('logiccus', 'outro', 'index'), /não respondeu/)
+    await assert.rejects(service.ledgerRead('logiccus', 'outro', 'index'), /did not answer/)
   })
 
   it('fora do ar e depois de reiniciar: o índice traz os contextos, a busca sai do guardado, e a conexão marca fora do ar', async () => {

@@ -103,7 +103,7 @@ describe('GuidanceService — o agente do projeto que recebe usa o item comparti
       ['spec-alfa'],
     )
     assert.deepStrictEqual(ids(service.initialContext('beta')), ['spec-alfa'])
-    assert.match(service.environmentFor('beta', 'dev-beta')!, /Specs do projeto/)
+    assert.match(service.environmentFor('beta', 'dev-beta')!, /Project specs/)
     assert.deepStrictEqual(service.contextIssues('beta', ['spec-alfa']), [])
     // Só spec vai inteira no prompt; ADR do alfa, nunca; o gama não recebeu.
     assert.throws(() => service.setInitialContext('beta', ['saber-alfa'], 'root'), InvalidGuidanceError)

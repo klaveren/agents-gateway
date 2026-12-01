@@ -56,7 +56,7 @@ const SANDBOX_DENIED = 'Negado pelo sandbox:'
 /** A mensagem que segue o turno mudo: o que falhou e por onde continuar. */
 export function followUpMessage(failure: ITurnFailure | undefined): string | undefined {
   if (!failure) return undefined
-  return `A ferramenta falhou (${`${failure.tool}: ${failure.reason}`.split('\n')[0].slice(0, 300)}). Continue com as ferramentas do gateway (${ANTIGRAVITY_TURN_TOOLS_SERVER}): o terminal é o run_bash, os arquivos são read_file, write_file e edit_file. O terminal nativo (run_command) está desligado.`
+  return `The tool failed (${`${failure.tool}: ${failure.reason}`.split('\n')[0].slice(0, 300)}). Continue with the gateway tools (${ANTIGRAVITY_TURN_TOOLS_SERVER}): the terminal is run_bash; files are read_file, write_file and edit_file. The native terminal (run_command) is off.`
 }
 
 /**
@@ -249,7 +249,7 @@ export class AntigravityAgentAdapter implements IAgentAdapter {
     let denied: string | undefined
     let spoke = false
     const failure = (): ITurnFailure | undefined =>
-      last ? { tool: last.tool, reason: last.error ?? (denied ? `negado pelo sandbox do Antigravity (${denied})` : 'não terminou') } : undefined
+      last ? { tool: last.tool, reason: last.error ?? (denied ? `denied by the Antigravity sandbox (${denied})` : 'did not finish') } : undefined
     try {
       for await (const line of createInterface({ input: child.stdout! })) {
         for (const event of antigravityEvents(line, sessionId, state)) {
@@ -269,7 +269,7 @@ export class AntigravityAgentAdapter implements IAgentAdapter {
         const limit = maxToolTurns()
         if (limit !== undefined && state.turns > limit) {
           child.kill('SIGTERM')
-          yield* closeOpenSteps(sessionId, state, 'interrompida: o turno passou do teto de passos')
+          yield* closeOpenSteps(sessionId, state, 'interrupted: the turn went over the step limit')
           yield { type: 'error', sessionId, timestamp: now(), payload: { message: `Antigravity passed ${limit} tool steps.` } }
           return { stop: true }
         }
@@ -277,7 +277,7 @@ export class AntigravityAgentAdapter implements IAgentAdapter {
       // ⛔ O passo que a rodada deixou aberto (o `agy` saiu no `--print-timeout` com a ferramenta rodando) fecha AQUI, com o
       // motivo: no registro, a chamada fica com o desfecho, e o resumo do turno diz por que parou.
       // Negado pelo sandbox do CLI (o `result` lista a ação), o passo nunca fecha: o motivo é a negação.
-      const reason = abort.signal.aborted ? 'interrompida: o turno foi cancelado' : denied ? `negado pelo sandbox do Antigravity (${denied})` : UNFINISHED_STEP_MESSAGE
+      const reason = abort.signal.aborted ? 'interrupted: the turn was canceled' : denied ? `denied by the Antigravity sandbox (${denied})` : UNFINISHED_STEP_MESSAGE
       for (const event of closeOpenSteps(sessionId, state, reason)) {
         yield event
         if (last && !last.error) last.error = event.payload.message
@@ -342,7 +342,7 @@ export async function withToolDeadline(
   const capped = name === 'run_bash' && Number.isFinite(asked) && asked > ANTIGRAVITY_BASH_MAX_S
   const bounded = capped ? { ...args, timeoutSeconds: ANTIGRAVITY_BASH_MAX_S } : args
   const notice = capped
-    ? `Aviso: o Antigravity espera no máximo 3 min por ferramenta; o comando rodou com ${ANTIGRAVITY_BASH_MAX_S}s (você pediu ${asked}s). Para comando longo, use bash_start e acompanhe com bash_logs.\n`
+    ? `Notice: Antigravity waits at most 3 min per tool; the command ran with ${ANTIGRAVITY_BASH_MAX_S}s (you asked for ${asked}s). For long commands, use bash_start and follow with bash_logs.\n`
     : ''
   let timer: NodeJS.Timeout | undefined
   const late = new Promise<TToolOutcome>((resolve) => {
@@ -350,7 +350,7 @@ export async function withToolDeadline(
       () =>
         resolve({
           status: 'error',
-          result: `Sem resposta do gateway em ${Math.round(deadlineMs / 1000)}s (${name}): o servidor está ocupado ou o comando não terminou. Tente de novo; para comando longo, use bash_start e acompanhe com bash_logs.`,
+          result: `No reply from the gateway in ${Math.round(deadlineMs / 1000)}s (${name}): the server is busy or the command did not finish. Retry; for long commands, use bash_start and follow with bash_logs.`,
         }),
       deadlineMs,
     )
@@ -393,7 +393,7 @@ export function writeTurnToolsPlugin(workspace: string, url: string, headers: Re
 export const NATIVE_TERMINAL_TOOL = 'run_command'
 
 function terminalHint(toolNames: readonly string[]): string {
-  return toolNames.includes('run_bash') ? `O terminal é a ferramenta run_bash do servidor ${ANTIGRAVITY_TURN_TOOLS_SERVER}` : 'Esta conversa não tem terminal'
+  return toolNames.includes('run_bash') ? `The terminal is the run_bash tool of the ${ANTIGRAVITY_TURN_TOOLS_SERVER} server` : 'This conversation has no terminal'
 }
 
 /**
@@ -403,11 +403,11 @@ function terminalHint(toolNames: readonly string[]): string {
  */
 export function nativeToolsRule(toolNames: readonly string[]): string {
   return [
-    '# Ferramentas desta conversa',
+    '# Tools in this conversation',
     '',
-    `- O terminal nativo (${NATIVE_TERMINAL_TOOL}) está DESLIGADO: nunca o chame. ${terminalHint(toolNames)}.`,
-    `- O projeto e os arquivos chegam só pelas ferramentas do servidor ${ANTIGRAVITY_TURN_TOOLS_SERVER} (read_file, write_file, edit_file, search_files): a pasta local desta conversa é vazia.`,
-    '- Se uma ferramenta do gateway falhar, leia o motivo e tente de novo ou siga por outra ferramenta do gateway; sempre termine com uma resposta em texto.',
+    `- The native terminal (${NATIVE_TERMINAL_TOOL}) is OFF: never call it. ${terminalHint(toolNames)}.`,
+    `- The project and its files are reachable only through the ${ANTIGRAVITY_TURN_TOOLS_SERVER} server tools (read_file, write_file, edit_file, search_files); this conversation's local folder is empty.`,
+    '- If a gateway tool fails, read the reason and retry or use another gateway tool; always finish with a text reply.',
     '',
   ].join('\n')
 }
@@ -418,7 +418,7 @@ export function nativeToolsRule(toolNames: readonly string[]): string {
  * (`sh -c`, na pasta do plugin); a entrada é descartada.
  */
 export function nativeTerminalHook(toolNames: readonly string[]): Record<string, unknown> {
-  const decision = JSON.stringify({ decision: 'deny', reason: `O terminal nativo está desligado nesta conversa. ${terminalHint(toolNames)}.` })
+  const decision = JSON.stringify({ decision: 'deny', reason: `The native terminal is off in this conversation. ${terminalHint(toolNames)}.` })
   return {
     'gateway-terminal': {
       PreToolUse: [{ matcher: NATIVE_TERMINAL_TOOL, hooks: [{ type: 'command', command: `cat >/dev/null; printf '%s\\n' '${decision.replace(/'/g, `'\\''`)}'`, timeout: 5 }] }],
@@ -505,9 +505,9 @@ interface IAgyLine {
 
 /** O passo que o `agy` encerrou sem resultado (o fim da rodada pelo `--print-timeout`, um cancelamento). */
 const CANCELED_STEP = /CANCEL|ABORT|INTERRUPT|HALT/i
-const CANCELED_STEP_MESSAGE = 'interrompida: o Antigravity encerrou o passo antes do resultado'
+const CANCELED_STEP_MESSAGE = 'interrupted: Antigravity ended the step before its result'
 /** A rodada acabou com o passo ainda aberto: o processo do `agy` saiu (o teto da rodada, `--print-timeout`) antes do resultado. */
-export const UNFINISHED_STEP_MESSAGE = `sem resultado: o Antigravity encerrou a rodada (teto de ${TURN_TIMEOUT_S / 60} min) antes de a ferramenta responder`
+export const UNFINISHED_STEP_MESSAGE = `no result: Antigravity ended the round (${TURN_TIMEOUT_S / 60} min limit) before the tool answered`
 
 /** O id da chamada: o passo, na conversa do `agy` (os passos seguem contando quando a conversa é retomada). */
 function stepCallId(state: IAntigravityTurn, index: number): string {

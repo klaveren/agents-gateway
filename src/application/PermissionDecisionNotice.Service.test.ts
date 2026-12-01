@@ -46,9 +46,9 @@ describe('PermissionDecisionNoticeService — a decisão volta à conversa que p
     await wait(40)
     assert.equal(sent.length, 1)
     assert.equal(sent[0].conversationId, 'c-1')
-    assert.match(sent[0].text, /^\[Aviso do gateway, não é mensagem da pessoa: root@x\.test decidiu/)
-    assert.match(sent[0].text, /Aprovados \(já valem\):\n• terminal: npm test \(pedido pr-1\)\n• rede: api\.github\.com \(pedido pr-2\)/)
-    assert.match(sent[0].text, /Recusados \(não valem\):\n• terminal: git push \* \(pedido pr-3\) — nota de quem recusou: não agora/)
+    assert.match(sent[0].text, /^\[Gateway notice — not from the person: root@x\.test decided/)
+    assert.match(sent[0].text, /Approved \(in effect now\):\n• terminal: npm test \(request pr-1\)\n• rede: api\.github\.com \(request pr-2\)/)
+    assert.match(sent[0].text, /Rejected \(not in effect\):\n• terminal: git push \* \(request pr-3\) — note from the person who rejected: não agora/)
     // A entrega é amarrada NA DECISÃO (dentro da requisição de quem decidiu), uma vez por decisão.
     assert.equal(bound.length, 3)
   })
@@ -73,7 +73,7 @@ describe('PermissionDecisionNoticeService — a decisão volta à conversa que p
       await wait(15)
     }
     assert.ok(sent.length >= 1, 'o teto já passou e nada saiu')
-    assert.match(sent[0], /pedido pr-0/)
+    assert.match(sent[0], /request pr-0/)
   })
 
   it('não entrou: tenta mais UMA vez; se falhar de novo, fica no log e não lança', async () => {
@@ -122,22 +122,22 @@ describe('decisionNotice — o texto do aviso', () => {
 
   it('🔐 o aviso que sobe de uma subconversa parada diz de qual subagente e subconversa era, e como continuá-la', () => {
     const text = decisionNotice([view()], 'root@x.test', { conversationId: 'gw_filha', agentId: 'maya' })
-    assert.match(text, /subagente maya fez na subconversa gw_filha/)
+    assert.match(text, /subagent maya made in subconversation gw_filha/)
     assert.match(text, /talk \(conversation: gw_filha\)/)
   })
 
   it('só aprovados: diz que valem e o que fazer se a ferramenta não aparecer; não fala de recusa', () => {
     const text = decisionNotice([view()], 'root@x.test')
-    assert.match(text, /Aprovados \(já valem\)/)
-    assert.match(text, /conversa nova/)
-    assert.doesNotMatch(text, /Recusados|Não peça de novo/)
+    assert.match(text, /Approved \(in effect now\)/)
+    assert.match(text, /new conversation/)
+    assert.doesNotMatch(text, /Rejected|Do not request again/)
   })
 
   it('só recusados: sem nota, a linha fica só com o item; manda não pedir de novo sem motivo novo', () => {
     const text = decisionNotice([view({ status: 'rejected' })], 'root@x.test')
-    assert.match(text, /Recusados \(não valem\):\n• terminal: npm test \(pedido pr-1\)\n/)
-    assert.match(text, /Não peça de novo/)
-    assert.doesNotMatch(text, /Aprovados|conversa nova/)
+    assert.match(text, /Rejected \(not in effect\):\n• terminal: npm test \(request pr-1\)\n/)
+    assert.match(text, /Do not request again/)
+    assert.doesNotMatch(text, /Approved|new conversation/)
   })
 
   it('🔌 ligar na camada local: a linha diz que é só desta máquina', () => {

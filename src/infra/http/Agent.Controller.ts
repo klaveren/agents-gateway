@@ -1093,7 +1093,7 @@ export class AgentController {
       const env = guidance?.environmentParts(projectId, agent.id) ?? {}
       const soul = agent.soul?.trim()
       const parts = [
-        ['soul', 'Soul', soul ? `## Quem você é\n${soul}\n\n## Como você trabalha\n` : undefined],
+        ['soul', 'Soul', soul ? `## Identity\n${soul}\n\n## How you work\n` : undefined],
         ['instructions', 'System Prompt', agent.systemPrompt],
         ['ambient', 'Ambiente', ambientSection(ambient)],
         ['rules', 'Rules', env.rules],

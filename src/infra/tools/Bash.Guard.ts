@@ -257,9 +257,9 @@ function plainSshCommand(text: string): boolean {
 function sshOptionRefusal(value: string | undefined): string | undefined {
   if (value === undefined) return undefined
   const name = value.trim().split(/[=\s]/, 1)[0] ?? ''
-  if (/[$`]/.test(name)) return 'opção do ssh montada em execução (-o)'
+  if (/[$`]/.test(name)) return 'ssh option built at runtime (-o)'
   const key = name.toLowerCase()
-  if (key === 'include') return 'ssh -o Include carrega um arquivo de configuração que pode lançar programa'
+  if (key === 'include') return 'ssh -o Include loads a config file that can launch a program'
   if (!SSH_PROGRAM_OPTIONS.has(key)) return undefined
   const argument = value
     .trim()
@@ -267,7 +267,7 @@ function sshOptionRefusal(value: string | undefined): string | undefined {
     .replace(/^\s*=?\s*/, '')
   const bare = argument.replace(/^(["'])(.*)\1$/, '$2')
   if (bare.toLowerCase() === 'none' || (key === 'knownhostscommand' && !bare)) return undefined
-  return plainSshCommand(bare) ? undefined : `ssh -o ${name}: só vale um \`ssh\` simples com opções`
+  return plainSshCommand(bare) ? undefined : `ssh -o ${name}: only a plain \`ssh\` with options is allowed`
 }
 
 /** `ssh`, `scp` e `sftp` pelas palavras: `-o` com programa, `-F` (arquivo de configuração) e `-S` do scp/sftp. */
@@ -299,8 +299,8 @@ function clientRefusal(argv: readonly string[], tool: 'ssh' | 'scp' | 'sftp'): s
       if (letter === 'o') {
         const refused = sshOptionRefusal(value)
         if (refused) return refused
-      } else if (letter === 'F' && value !== '/dev/null') return `${tool} -F: arquivo de configuração do ssh pode lançar programa (ProxyCommand, Match exec)`
-      else if (letter === 'S' && tool !== 'ssh' && !PLAIN_SSH_PROGRAMS.includes(value ?? '')) return `${tool} -S: só o \`ssh\``
+      } else if (letter === 'F' && value !== '/dev/null') return `${tool} -F: an ssh config file can launch a program (ProxyCommand, Match exec)`
+      else if (letter === 'S' && tool !== 'ssh' && !PLAIN_SSH_PROGRAMS.includes(value ?? '')) return `${tool} -S: only \`ssh\` is allowed`
       break
     }
   }
@@ -318,8 +318,9 @@ function rsyncRefusal(argv: readonly string[]): string | undefined {
       if (flag !== '--rsh' && flag !== '--rsync-path') continue
       const value = inline ?? argv[i + 1]
       if (inline === undefined) i += 1
-      if (flag === '--rsh' && !plainSshCommand(value ?? '')) return 'rsync --rsh: só vale um `ssh` simples com opções'
-      if (flag === '--rsync-path' && !/^[A-Za-z0-9_./-]+$/.test(value ?? '')) return 'rsync --rsync-path: só o caminho do rsync remoto (o comando remoto passa por regra própria)'
+      if (flag === '--rsh' && !plainSshCommand(value ?? '')) return 'rsync --rsh: only a plain `ssh` with options is allowed'
+      if (flag === '--rsync-path' && !/^[A-Za-z0-9_./-]+$/.test(value ?? ''))
+        return 'rsync --rsync-path: only the remote rsync path is allowed (the remote command has its own rule)'
       continue
     }
     if (!word.startsWith('-') || word === '-') continue
@@ -328,7 +329,7 @@ function rsyncRefusal(argv: readonly string[]): string | undefined {
       const rest = word.slice(j + 1)
       const value = rest || argv[i + 1]
       if (!rest) i += 1
-      if (word[j] === 'e' && !plainSshCommand(value ?? '')) return 'rsync -e: só vale um `ssh` simples com opções'
+      if (word[j] === 'e' && !plainSshCommand(value ?? '')) return 'rsync -e: only a plain `ssh` with options is allowed'
       break
     }
   }
@@ -341,10 +342,10 @@ function gitSshRefusal(argv: readonly string[]): string | undefined {
     const word = argv[i]!
     const at = word.toLowerCase().indexOf('core.sshcommand')
     if (at < 0) continue
-    if (word.startsWith('--config-env')) return 'git --config-env=core.sshCommand: o programa vem de uma variável'
+    if (word.startsWith('--config-env')) return 'git --config-env=core.sshCommand: the program comes from a variable'
     const equals = word.indexOf('=', at)
     const value = equals >= 0 ? word.slice(equals + 1) : argv[i + 1]
-    if (value !== undefined && value !== '' && !plainSshCommand(value)) return 'git core.sshCommand: só vale um `ssh` simples com opções'
+    if (value !== undefined && value !== '' && !plainSshCommand(value)) return 'git core.sshCommand: only a plain `ssh` with options is allowed'
   }
   return undefined
 }
@@ -356,9 +357,9 @@ function gitSshRefusal(argv: readonly string[]): string | undefined {
 function transportEnvRefusal(full: string): string | undefined {
   for (const match of full.matchAll(/\b(GIT_SSH_COMMAND|GIT_SSH|RSYNC_RSH)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|]*)/g)) {
     const value = match[2]!.replace(/^(["'])(.*)\1$/, '$2')
-    if (value && !plainSshCommand(value)) return `${match[1]}: só vale um \`ssh\` simples com opções`
+    if (value && !plainSshCommand(value)) return `${match[1]}: only a plain \`ssh\` with options is allowed`
   }
-  if (/\bGIT_CONFIG_(?:KEY_\d+|PARAMETERS)\s*=[^\n;&|]*core\.sshcommand/i.test(full)) return 'GIT_CONFIG_*: core.sshCommand não vem por variável de ambiente'
+  if (/\bGIT_CONFIG_(?:KEY_\d+|PARAMETERS)\s*=[^\n;&|]*core\.sshcommand/i.test(full)) return 'GIT_CONFIG_*: core.sshCommand cannot come from an environment variable'
   return undefined
 }
 

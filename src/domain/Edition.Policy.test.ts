@@ -48,7 +48,7 @@ describe('Edition.Policy', () => {
       assert.match(lite, /builder-agent/)
       assert.strictEqual(atlasLitePrompt({ ...agent, systemPrompt: `${agent.systemPrompt}\nmeu ajuste` }), undefined)
     }
-    assert.match(atlasLitePrompt(ATLAS_AGENTS[1]) ?? '', /## Sistema operacional/)
+    assert.match(atlasLitePrompt(ATLAS_AGENTS[1]) ?? '', /## Operating system/)
     assert.strictEqual(atlasLitePrompt({ id: 'outro', systemPrompt: ATLAS_AGENTS[0].systemPrompt }), undefined)
   })
 })

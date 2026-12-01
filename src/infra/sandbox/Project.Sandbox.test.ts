@@ -390,7 +390,7 @@ describe('ProjectSandbox', () => {
     assert.doesNotMatch(await linux.wrapWith('ls', project, (base) => cercoPlan({}, { ...base, system: [] }), 'tok-portas-l', { localPorts: [4000] }), /network-bind/)
     linux.done()
     // ⛔ O perfil sem o encaixe: nada abre, e o comando não sai.
-    assert.throws(() => withMacLocalPorts("sandbox-exec -p '(version 1)' sh -c ls", 3999, [4000]), /portas locais \(4000\) não foram abertas/)
+    assert.throws(() => withMacLocalPorts("sandbox-exec -p '(version 1)' sh -c ls", 3999, [4000]), /local ports \(4000\) were not opened/)
     assert.strictEqual(withMacLocalPorts('igual', 3999, []), 'igual')
     assert.strictEqual(withMacLocalPorts('igual', 3999, [3999]), 'igual')
   })
@@ -433,7 +433,7 @@ describe('ProjectSandbox', () => {
     assert.doesNotMatch(profile, /"\*:(80|443|3999)"/)
     assert.match(profile, /mDNSResponder/)
     assert.strictEqual(withMacTcpPorts(base, 3999, [443]), base)
-    assert.throws(() => withMacTcpPorts('(version 1)', 3999, [6379]), /portas TCP \(6379\) não foram abertas/)
+    assert.throws(() => withMacTcpPorts('(version 1)', 3999, [6379]), /TCP ports \(6379\) were not opened/)
   })
 
   it('⚖️ Mac: a listagem de processos vale para todos; o sinal segue preso ao próprio cerco', () => {
@@ -475,7 +475,7 @@ describe('ProjectSandbox', () => {
   })
 
   it('🖥️ Mac de verdade (sandbox-exec): a rede livre do agente de máquina conecta na LAN e no loopback sem regra; a porta do gateway, não; sem encaixe, lança', () => {
-    assert.throws(() => withMacOpenNetwork("sandbox-exec -p '(version 1)' sh -c ls", 3999, [3000]), /rede do agente de máquina não foi aberta/)
+    assert.throws(() => withMacOpenNetwork("sandbox-exec -p '(version 1)' sh -c ls", 3999, [3000]), /machine agent's network was not opened/)
     if (process.platform !== 'darwin') return
     const lan = Object.values(networkInterfaces())
       .flat()
@@ -701,7 +701,7 @@ describe('ProjectSandbox', () => {
     const status = await sandbox.status()
     if (process.platform !== 'darwin' && process.platform !== 'linux') return assert.strictEqual(status.available, false)
     assert.deepStrictEqual([status.available, status.reason], [false, 'bwrap: No permissions to create new namespace'])
-    await assert.rejects(() => sandbox.wrap('ls', 'xpto'), /cerco indisponível neste servidor: bwrap/)
+    await assert.rejects(() => sandbox.wrap('ls', 'xpto'), /sandbox unavailable on this server: bwrap/)
   })
 })
 
@@ -728,7 +728,7 @@ describe('projectPathIssue — o filtro de caminho das ferramentas de arquivo', 
       ['Grep', { path: root }],
       ['NotebookEdit', { notebook_path: '/tmp/x.ipynb' }],
     ] as Array<[string, Record<string, unknown>]>)
-      assert.match(projectPathIssue(project, project, tool, input) ?? '', /fora da pasta do projeto/, `${tool} ${JSON.stringify(input)}`)
+      assert.match(projectPathIssue(project, project, tool, input) ?? '', /outside the project folder/, `${tool} ${JSON.stringify(input)}`)
   })
 })
 

@@ -30,7 +30,7 @@ export function mainRepositoryNote(output: string, command: string, place: IWork
   const rest = posix.relative(main, posix.resolve(hit))
   const twin = rest ? posix.join(worktree, rest) : worktree
   return (
-    `\n\nℹ️ O repositório principal (\`${main}\`) é só leitura nesta conversa: ela está na worktree \`${worktree}\`. ` +
-    `Rode testes, builds e scripts lá${rest ? ` (aqui: \`${twin}\`)` : ''}, não no principal.`
+    `\n\nℹ️ The main repository (\`${main}\`) is read-only in this conversation: it runs in the worktree \`${worktree}\`. ` +
+    `Run tests, builds and scripts there${rest ? ` (here: \`${twin}\`)` : ''}, not in the main one.`
   )
 }

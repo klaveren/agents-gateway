@@ -14,8 +14,8 @@ export function terminalRuleWarning(pattern: string): string | undefined {
   const remote = shell >= 0 ? words.slice(shell) : []
   const rule = pattern.trim()
   if (/\$\(|`/.test(rule))
-    return `\`${rule}\` não libera nada que o shell local monta (\`$(…)\`, crase): o texto que a regra vê não é o que o ssh recebe. Escreva a linha remota por extenso`
+    return `\`${rule}\` allows nothing the local shell builds (\`$(…)\`, backticks): the text the rule sees is not what ssh receives. Write the remote line out literally`
   if (!remote.length || remote.includes('-c') || !remote.slice(1).some((word) => /[*?]/.test(word))) return undefined
   const example = `${words.slice(0, shell).join(' ')} ${remote[0]!.replace(/^["']/, '')} -s`
-  return `\`${rule}\` nunca libera script por stdin no host remoto (\`bash -s < arq\`): a linha remota que o gateway não lê só passa com a regra exata, a parte remota igual à linha e sem curinga (ex. \`${example}\`)`
+  return `\`${rule}\` never allows a script via stdin on the remote host (\`bash -s < file\`): a remote line the gateway cannot read only passes with an exact rule, the remote part identical to the line and no wildcard (e.g. \`${example}\`)`
 }

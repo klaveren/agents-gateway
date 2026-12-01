@@ -15,6 +15,14 @@ describe('gatewayNotice', () => {
     expect(gatewayNotice('[Aviso do gateway, não é mensagem da pessoa: chegou a hora.]')).toEqual({ what: 'Chegou a hora.', detail: '' })
   })
 
+  it('lê o formato novo e o antigo (transcrições gravadas)', () => {
+    expect(gatewayNotice('[Gateway notice — not from the person: the watch "x" fired.]\nCommand checked: test -f ok')).toEqual({
+      what: 'The watch "x" fired.',
+      detail: 'Command checked: test -f ok',
+    })
+    expect(gatewayNotice('[Gateway notice — not from the person: time is up.]')).toEqual({ what: 'Time is up.', detail: '' })
+  })
+
   it('a fala da pessoa não é aviso, nem quando cita um', () => {
     expect(gatewayNotice('olá')).toBeUndefined()
     expect(gatewayNotice('veja: [Aviso do gateway, não é mensagem da pessoa: x]')).toBeUndefined()
@@ -38,8 +46,23 @@ describe('agentReply — a resposta de outro agente entregue como mensagem', () 
     ).toEqual({ agentId: 'tradutor', conversationId: 'c2', ok: false, body: 'tempo esgotado' })
   })
 
+  it('lê o formato novo em inglês', () => {
+    expect(agentReply('[Reply from agent-god (conversation gw_01ABC), that you requested without waiting: read it and continue where you left off.]\n\n**Done**')).toEqual({
+      agentId: 'agent-god',
+      conversationId: 'gw_01ABC',
+      ok: true,
+      body: '**Done**',
+    })
+    expect(
+      agentReply(
+        '[Conversation with translator (conversation c2) failed, to the message queued for it: timed out. Decide: retry (talk with that conversation, to continue it), take another route, or tell the person.]',
+      ),
+    ).toEqual({ agentId: 'translator', conversationId: 'c2', ok: false, body: 'timed out' })
+  })
+
   it('fala da pessoa não vira cartão, nem quando cita o formato no meio', () => {
     expect(agentReply('oi, tudo bem?')).toBeUndefined()
+    expect(agentReply('look: [Reply from x (conversation c1), that you requested without waiting: read it and continue where you left off.]')).toBeUndefined()
     expect(agentReply('olha isso: [Resposta de x (conversation c1), que você pediu sem esperar: leia e continue de onde parou.]')).toBeUndefined()
   })
 })

@@ -208,7 +208,7 @@ describe('LocalTools', () => {
     const sandbox = (available: boolean) => ({
       status: async () => ({ available, mechanism: 'seatbelt' as const }),
       wrap: async (command: string) => {
-        if (!available) throw new Error('cerco indisponível neste servidor: bwrap: No permissions to create new namespace')
+        if (!available) throw new Error('sandbox unavailable on this server: bwrap: No permissions to create new namespace')
         return `cercado(${command})`
       },
     })
@@ -231,7 +231,7 @@ describe('LocalTools', () => {
       const tools = makeLocalTools({ exec: async () => ((ran = true), { stdout: '', stderr: '' }), fetchHtml: async () => '', policy, sandbox: sandbox(false) })
       const outcome = await find(tools, 'run_bash').execute({ command: 'ls' }, { projectId: 'xpto' })
       assert.deepStrictEqual([outcome.status, ran], ['error', false])
-      assert.match(String(outcome.result), /No permissions.*bloqueado/)
+      assert.match(String(outcome.result), /No permissions.*blocked/)
     })
   })
 
@@ -257,7 +257,7 @@ describe('LocalTools', () => {
           { sessionId: 's1', projectId: 'xpto', workFolder: { dir, projectDir: dir } },
         )
         assert.strictEqual(outcome.status, 'success', String(outcome.result))
-        assert.match(String(outcome.result), /Aprovado pela pessoa \(ana@x\.test\): rodou fora do cerco[\s\S]*apagado/)
+        assert.match(String(outcome.result), /Approved by the person \(ana@x\.test\): ran outside the sandbox[\s\S]*apagado/)
         assert.deepStrictEqual(seen, ['rm -rf ./lixo && echo apagado'])
         assert.ok(!existsSync(join(dir, 'lixo')))
       } finally {
@@ -274,7 +274,7 @@ describe('LocalTools', () => {
           { command: 'rm -rf ./lixo' },
           { sessionId: 's1', projectId: 'xpto', workFolder: { dir, projectDir: dir } },
         )
-        assert.match(String(refused.result), /não aprovou/)
+        assert.match(String(refused.result), /did not approve/)
         const normal = await find(makeLocalTools({ fetchHtml: async () => '', policy, permissions: permissions(false), hostApprovals: approvals(true, seen) }), 'run_bash').execute(
           { command: 'rm -rf ./lixo' },
           { sessionId: 's1', projectId: 'xpto', workFolder: { dir, projectDir: dir } },
@@ -322,10 +322,10 @@ describe('LocalTools', () => {
       const { run } = setup([rule('terminal', 'git *')])
       const long = await run('git status', 600)
       assert.strictEqual(long.status, 'success')
-      assert.ok(long.result.startsWith('Aviso: você pediu 600s, mas o limite do run_bash deste agente é 1s'))
+      assert.ok(long.result.startsWith("Notice: you asked for 600s, but this agent's run_bash limit is 1s"))
       assert.match(long.result, /use bash_start/)
-      assert.ok(!(await run('git status', 1)).result.includes('Aviso:'), 'dentro do limite, sem aviso')
-      assert.ok(!(await run('git status')).result.includes('Aviso:'))
+      assert.ok(!(await run('git status', 1)).result.includes('Notice:'), 'dentro do limite, sem aviso')
+      assert.ok(!(await run('git status')).result.includes('Notice:'))
     })
 
     it('cada comando da linha passa pela regra: o permitido não leva o negado junto', async () => {
@@ -341,7 +341,10 @@ describe('LocalTools', () => {
       const files = [rule('read', '**'), rule('write', '**')]
       const refused = await setup(files).run(command)
       assert.strictEqual(refused.status, 'error')
-      assert.match(refused.result, /script por stdin no host remoto .*só passa com regra exata, ex\. `ssh \* 10\.10\.0\.4 bash -s`.*save_permission_rules/)
+      assert.match(
+        refused.result,
+        /script via stdin on the remote host .*(?:only passes with an|only an) exact rule(?: allows it)?, e\.g\. `ssh \* 10\.10\.0\.4 bash -s`.*save_permission_rules/,
+      )
       const { seen, run } = setup([rule('terminal', 'ssh * 10.10.0.4 bash -s'), ...files])
       const ok = await run(command)
       assert.strictEqual(ok.status, 'success', ok.result)
@@ -351,12 +354,15 @@ describe('LocalTools', () => {
 
     it('⚖️ regra exata libera a trava de texto: `rm -rf ./lixo` com a regra `rm -rf ./lixo`; não com `rm *`', async () => {
       assert.strictEqual((await setup([rule('terminal', 'rm -rf ./lixo')]).run('rm -rf ./lixo')).status, 'success')
-      assert.match((await setup([rule('terminal', 'rm *')]).run('rm -rf ./lixo')).result, /Refused by the gateway tool policy: recursive force delete .*não cita a parte travada/)
+      assert.match(
+        (await setup([rule('terminal', 'rm *')]).run('rm -rf ./lixo')).result,
+        /Refused by the gateway tool policy: recursive force delete .*does not cite the locked part/,
+      )
     })
 
     it('o que não dá para analisar é negado, mesmo com o terminal liberado', async () => {
       const { seen, run } = setup([rule('terminal', '*')])
-      assert.match((await run('eval "$CMD"')).result, /não dá para analisar/)
+      assert.match((await run('eval "$CMD"')).result, /cannot be safely analyzed/)
       assert.deepStrictEqual(seen.ran, [])
     })
 
@@ -368,7 +374,7 @@ describe('LocalTools', () => {
     })
 
     it('o redirecionamento é escrita: sem regra de escrita, negado; com ela, o cerco grava só ali', async () => {
-      assert.match((await setup([rule('terminal', 'echo *')]).run('echo oi > notas.txt')).result, /nenhuma regra de escrita/)
+      assert.match((await setup([rule('terminal', 'echo *')]).run('echo oi > notas.txt')).result, /no write rule/)
       const { seen, run } = setup([rule('terminal', 'echo *'), rule('write', '*.txt')])
       assert.strictEqual((await run('echo oi > notas.txt')).status, 'success')
       assert.deepStrictEqual(seen.ran, ['cercado(echo oi > notas.txt)'])
@@ -474,7 +480,7 @@ describe('LocalTools', () => {
         sandbox: { status: async () => ({ available: true, mechanism: 'seatbelt' }), wrap: async () => 'x' },
         permissions: checker([rule('terminal', '*')]),
       })
-      assert.match((await find(tools, 'run_bash').execute({ command: 'ls' })).result, /bloqueado/)
+      assert.match((await find(tools, 'run_bash').execute({ command: 'ls' })).result, /blocked/)
     })
   })
 })
@@ -589,7 +595,7 @@ describe('LocalTools — variáveis secretas', () => {
     assert.strictEqual((await use.execute({ kind: 'skill', id: 'gitlab' }, context)).status, 'success')
     assert.deepStrictEqual(loaded, ['skill:gitlab'])
     const refused = await bash.execute({ command: 'echo $GITLAB_TOKEN' }, context)
-    assert.deepStrictEqual([refused.status, /Recusado: mostrar GITLAB_TOKEN/.test(refused.result)], ['error', true])
+    assert.deepStrictEqual([refused.status, /Refused: mostrar GITLAB_TOKEN/.test(refused.result)], ['error', true])
     assert.strictEqual(ran, 1, 'o recusado não roda')
     assert.strictEqual((await bash.execute({ command: 'curl -H "PRIVATE-TOKEN: $GITLAB_TOKEN" https://gitlab.com' }, context)).status, 'success')
   })

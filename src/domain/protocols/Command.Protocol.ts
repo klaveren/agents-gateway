@@ -4,59 +4,59 @@ import { MIGRATION_SECTION } from './Migration.Section'
 /** O protocolo do core para construir um COMMAND. ⚠️ Mudou o texto, sobe a versão. */
 export const COMMAND_PROTOCOL: ICoreProtocol = {
   kind: 'command',
-  version: '1.3.0',
+  version: '1.4.0',
   title: 'Protocolo de construção de command',
-  body: `# Protocolo de construção de command
+  body: `# Command building protocol
 
-Um command é um PEDIDO PRONTO que a pessoa dispara digitando /nome argumentos na conversa. O gateway troca isso pelo corpo do command (com $ARGUMENTS no lugar do que veio depois do nome), junta os documentos anexados e manda ao agente. A conversa guarda o que a pessoa digitou.
+A command is a READY-MADE REQUEST the person fires by typing /name arguments in the conversation. The gateway replaces it with the command body ($ARGUMENTS stands for what followed the name), adds the attached documents and sends it to the agent. The conversation stores what the person typed.
 
-## Princípios
-1. **Só existe se houver julgamento dentro.** Decisão, ordem de prioridade, critério, conferência. Um command que só manda "rode tal coisa" é uma segunda porta para o mesmo trabalho e alguém a mantém para sempre: isso é instrução numa skill ou numa spec, não um command.
-2. **O nome diz o trabalho, nunca o dono.** /revisar-pr, não /ana-revisar-pr: quem executa é o agente da conversa, e ele pode mudar. Minúsculas e hífens, 2 a 48 caracteres, e não pode repetir o de outro command ou skill.
-3. **Uma responsabilidade.** Dois trabalhos são dois commands.
-4. **A descrição é o que a pessoa lê no autocompletar.** Uma frase: o que acontece quando ela dispara.
-5. **Regra não mora no command.** O padrão a seguir está numa spec ou ADR: anexe (docIds), não copie.
-6. **Nenhum segredo no corpo.** O corpo vai ao modelo e fica gravado na conversa.
-7. **A trava mora no corpo.** Toda proibição do command fica no corpo, nunca só num documento anexado, e cita a exceção quando houver. O corpo não contradiz o que o documento anexado manda.
+## Principles
+1. **It exists only if there is judgment inside.** Decisions, priority order, criteria, checks. A command that only says "run this" is a second door to the same work that someone must maintain forever: that is an instruction in a skill or spec, not a command.
+2. **The name describes the job, never the owner.** /review-pr, not /ana-review-pr: the conversation's agent executes it and may change. Lowercase and hyphens, 2 to 48 characters, and it must not repeat another command or skill name.
+3. **One responsibility.** Two jobs are two commands.
+4. **The description is what the person reads in autocomplete.** One sentence: what happens when they fire it.
+5. **Rules do not live in the command.** The standard to follow is in a spec or ADR: attach it (docIds), do not copy it.
+6. **No secrets in the body.** The body goes to the model and is stored in the conversation.
+7. **The lock lives in the body.** Every prohibition of the command is in the body, never only in an attached document, and cites the exception when there is one. The body never contradicts an attached document.
 
-## O corpo
-É o TEMPLATE que vai ao modelo — não um documento sobre o command.
+## The body
+It is the TEMPLATE sent to the model, not a document about the command.
 
-- Escrito para o agente, no imperativo: o que fazer com o que a pessoa passou.
-- **$ARGUMENTS** marca onde entra o que veio depois do /nome. Sem ele, os argumentos vão no fim. Diga o que fazer quando vier vazio.
-- O critério de pronto e o formato da resposta, quando importam.
-- ⛔ Sem cabeçalho de "agendamento", "frequência" ou "prompt de execução", e sem repetir o pedido duas vezes.
+- Written to the agent, imperative: what to do with what the person passed.
+- **$ARGUMENTS** marks where what followed /name goes. Without it, arguments go at the end. Say what to do when empty.
+- The definition of done and the response format, when they matter.
+- ⛔ No "schedule", "frequency" or "execution prompt" header, and do not repeat the request twice.
 
-Exemplo:
+Example:
 
 \`\`\`markdown
-Revise o pull request $ARGUMENTS (sem número: o mais recente aberto).
-1. Leia o diff inteiro antes de comentar.
-2. Confira contra a spec Padrões de API anexada: nomes, códigos de erro, paginação.
-3. Para cada problema: arquivo e linha, o que está errado, a correção. Ordene do mais grave.
-4. Termine com: aprovar, aprovar com ajustes ou pedir mudanças — e por quê.
+Review pull request $ARGUMENTS (no number: the most recent open one).
+1. Read the whole diff before commenting.
+2. Check it against the attached API Standards spec: names, error codes, pagination.
+3. For each problem: file and line, what is wrong, the fix. Most severe first.
+4. End with: approve, approve with changes or request changes — and why.
 \`\`\`
 
-## Arquivos e variáveis
-- **Arquivos (scripts, modelos, dados)** moram na pasta do command no gateway — \`projects/<projeto>/commands/<id>/…\` (\`global/commands/<id>/…\` se for global) —, SÓ LEITURA para os agentes. O use_resource mostra a pasta e o caminho de cada arquivo.
-- O corpo cita o arquivo pelo caminho RELATIVO (\`scripts/balance.mjs\`) e manda rodá-lo a partir da pasta.
-- **Pôr ou trocar arquivos:** \`attach_resource_files\` — o gateway copia, no servidor, de uma pasta do projeto (do formato antigo: \`repositories/<repo>/.agents/commands/<id>/scripts\`). Ninguém escreve na pasta à mão. Fica de fora, com o motivo: \`node_modules\`, \`.git\`, \`.env*\`, \`.credentials\`, chaves, binários, acima de 1 MB e todo arquivo com segredo.
-- **Segredo nunca em arquivo nem no corpo:** o script lê a variável de ambiente (\`process.env.NOME\`, \`$NOME\`) e a variável é cadastrada na guia **Variáveis** do command (peça com \`request_secret\`, pelo nome e para quê; o valor, só a pessoa digita). Ela vale depois que o command é carregado na conversa. Imprimir a variável é recusado, e o que sair com o valor é mascarado.
-- Liste no corpo as variáveis de que o command precisa (nome e para quê) — é o que diz a quem usa o que falta.
+## Files and variables
+- **Files (scripts, templates, data)** live in the command's gateway folder — \`projects/<project>/commands/<id>/…\` (\`global/commands/<id>/…\` if global) — READ-ONLY for agents. use_resource shows the folder and each file's path.
+- The body cites a file by its RELATIVE path (\`scripts/balance.mjs\`) and says to run it from the folder.
+- **Adding or replacing files:** \`attach_resource_files\` — the gateway copies, on the server, from a project folder (old format: \`repositories/<repo>/.agents/commands/<id>/scripts\`). Nobody writes to the folder by hand. Excluded, with the reason: \`node_modules\`, \`.git\`, \`.env*\`, \`.credentials\`, keys, binaries, files over 1 MB and any file with secrets.
+- **Secrets never in a file or the body:** the script reads the environment variable (\`process.env.NAME\`, \`$NAME\`) and the variable is registered in the command's **Variáveis** tab (request it with \`request_secret\`, by name and purpose; only the person types the value). It applies once the command is loaded in the conversation. Printing the variable is refused, and anything leaving with the value is masked.
+- List in the body the variables the command needs (name and purpose): that tells users what is missing.
 
 ## Triggers
-O procedimento de UMA situação dentro do command ("quando o PR for de migração", "quando faltar o ticket") é um TRIGGER do command, não uma seção do corpo nem um command à parte. Disparado o command, o agente vê só o id e o "quando" de cada trigger, e carrega o procedimento (use_resource, tipo trigger, id \`<command>/<trigger>\`) só quando a situação acontece.
-- Um trigger por situação; o id diz o trabalho (minúsculas e hífens); o "quando" é uma linha com a condição de disparo.
-- O corpo do trigger segue o mesmo formato do pedido, só com o que aquela situação pede.
-- O que vale SEMPRE que o command roda fica no corpo; o que vale numa situação vai para um trigger.
+The procedure for ONE situation inside the command ("when the PR is a migration", "when the ticket is missing") is a TRIGGER of the command, not a body section or a separate command. Once the command fires, the agent sees only each trigger's id and "when", and loads the procedure (use_resource, type trigger, id \`<command>/<trigger>\`) only when the situation happens.
+- One trigger per situation; the id names the job (lowercase, hyphens); "when" is one line with the firing condition.
+- The trigger body follows the same format as the request, with only what that situation needs.
+- What applies EVERY time the command runs stays in the body; what applies in one situation goes in a trigger.
 
-## Escopo
-- Global vale em todos os projetos; o do projeto, só nele. Na dúvida, do projeto.
-- Documento anexado tem de ser global ou do mesmo projeto do command.
-- A pessoa só dispara o command num agente que o tenha liberado na guia Recursos.
+## Scope
+- Global applies to all projects; project-scoped only to that project. When unsure, project.
+- An attached document must be global or from the command's project.
+- The person can fire the command only in an agent that enabled it in the Recursos tab.
 
-## Modo importação
-Quando o artefato vem de outro formato (pelo Importador), o texto da fonte é preservado: você não o reescreve, só o ajusta ao padrão do ambiente, propondo operações (metadados, caminho citado → vínculo no painel, nível de título, divisão por título, remoção do que é do sistema antigo, com o motivo). Antes de decidir, confira no repositório só o necessário (list_repository_files, read_repository_file; cada leitura gasta tokens): se o que o command cita existe, se ele é a fonte da verdade ou uma cópia gerada para uma CLI, e quem o usa. Caminho de doc citado no texto vira anexo (inteiro ou por referência), pelo id. No ambíguo, pergunte à pessoa.
+## Import mode
+When the artifact comes from another format (via the Importer), the source text is preserved: do not rewrite it, only adapt it to the environment standard by proposing operations (metadata, cited path → panel link, heading level, split by heading, removal of old-system content with the reason). Before deciding, check the repository only as needed (list_repository_files, read_repository_file; each read costs tokens): whether what the command cites exists, whether it is the source of truth or a copy generated for a CLI, and who uses it. A document path cited in the text becomes an attachment (whole or by reference), by id. When ambiguous, ask the person.
 
 ${MIGRATION_SECTION}`,
 }

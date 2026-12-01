@@ -11,6 +11,7 @@ import {
   ATLAS_ADMIN_LITE_PROMPT,
   ATLAS_ADMIN_PROMPT,
   ATLAS_AGENTS,
+  ATLAS_LITE_PROMPT,
   ATLAS_ALL_GATEWAY_TOOLS,
   ATLAS_HOOKS_SECTION,
   ATLAS_IMPORT_LINE,
@@ -21,6 +22,7 @@ import {
   LEGACY_ATLAS_ADMIN_PROMPT,
   LEGACY_ATLAS_TALK_LINE,
 } from './Agent.Seed'
+import { PT_ATLAS_ADMIN_LITE_PROMPT, PT_ATLAS_ADMIN_PROMPT, PT_ATLAS_LITE_PROMPT, PT_ATLAS_PROMPT, PT_ATLAS_SOUL, PT_ATLAS_TRIGGERS } from './Agent.Seed.Legacy.Pt'
 import { triggerIssues } from './Agent.Policy'
 import { IAgent } from './models/Agent.Model'
 import { IAgentRepository } from './ports/AgentRepository.Port'
@@ -96,17 +98,17 @@ describe('AGENT_SEED', () => {
     assert.match(body('create-schedule'), /save_schedule/)
     assert.match(body('install-missing-tool'), /search_packages/)
     // O procedimento saiu do prompt: lá ficam só o gatilho da migração e onde instalar.
-    for (const section of ['## Atualizar os preços', '## Hooks', '## Agendamentos', '## Migrar um ambiente', '## Instalar o que falta'])
+    for (const section of ['## Updating model prices', '## Hooks', '## Schedules', '## Migrating an environment', '## Install what is missing'])
       assert.ok(!admin.systemPrompt.includes(section), section)
     assert.ok(admin.systemPrompt.includes(ATLAS_IMPORT_LINE))
-    assert.match(admin.systemPrompt, /pelo trigger install-missing-tool/)
+    assert.match(admin.systemPrompt, /via the install-missing-tool trigger/)
   })
 
   it('migrar é orquestrar: mede com import_items, mostra o plano, delega um item por vez ao construtor e confere', () => {
     const { when, body } = ATLAS_TRIGGERS[0]
-    assert.match(when, /migrar ou importar/)
-    assert.match(body, /ORQUESTRA/)
-    assert.match(body, /import_items[\s\S]*plano[\s\S]*talk[\s\S]*preview_system_prompt/)
+    assert.match(when, /migrate or import/)
+    assert.match(body, /ORCHESTRATE/)
+    assert.match(body, /import_items[\s\S]*plan[\s\S]*talk[\s\S]*preview_system_prompt/)
     // O que é da pessoa: o segredo ele só pede, nunca recebe.
     assert.match(body, /request_secret/)
   })
@@ -127,16 +129,16 @@ describe('AGENT_SEED', () => {
         agent.allowedTools.filter((tool) => tool.startsWith('agent:')),
         ['agent:builder-skill', 'agent:builder-command', 'agent:builder-rule', 'agent:builder-spec', 'agent:builder-adr', 'agent:builder-knowledge', 'agent:builder-agent'],
       )
-      assert.match(agent.systemPrompt, /## Agentes\nCriar ou ajustar um AGENTE é com o builder-agent/)
-      assert.match(agent.systemPrompt, /## Construtores[\s\S]*Nunca confirme por conta própria/)
+      assert.match(agent.systemPrompt, /## Agents\nCreating or adjusting an AGENT is the job of builder-agent/)
+      assert.match(agent.systemPrompt, /## Builders[\s\S]*Never confirm on your own/)
     }
     assert.ok(atlas.allowedTools.every((tool) => !/send_message|start_conversation|save_rule|save_doc|save_resource|save_agent/.test(tool)))
     // O Admin tem todas (o curinga): a regra é do prompt — gravar é do construtor.
-    assert.match(admin.systemPrompt, /Você tem as ferramentas de gravar \(save_\*, patch_agent\), mas NÃO cria nem reescreve/)
+    assert.match(admin.systemPrompt, /You have the write tools \(save_\*, patch_agent\), but do NOT create or rewrite/)
     // Conversar com outro agente não é ferramenta de agente: o prompt não a cita.
     assert.ok(!/start_conversation|send_message/.test(admin.systemPrompt))
     assert.ok(admin.allowedTools.includes('cap:watch'))
-    assert.ok(!admin.systemPrompt.includes('Você não tem mais o save_agent'))
+    assert.ok(!admin.systemPrompt.includes('You no longer have save_agent'))
   })
 
   it('a semente passa pela regra de agente, salvo o modelo (as tools do próprio gateway vêm do servidor MCP `gateway`)', () => {
@@ -167,7 +169,7 @@ describe('AGENT_SEED', () => {
 
     const atlas = repository.list()[0]
     assert.deepStrictEqual(atlas.allowedTools, ['sdk:WebSearch', 'mcp:gateway/list_docs', ...BUILDER_DELEGATIONS])
-    assert.match(atlas.systemPrompt, /^prompt antigo\n\n## Construtores/)
+    assert.match(atlas.systemPrompt, /^prompt antigo\n\n## Builders/)
 
     // Quem administra mexeu depois: a migração não roda de novo.
     repository.save({ ...atlas, allowedTools: ['sdk:WebSearch', 'mcp:gateway/save_doc'] }, 'admin')
@@ -180,10 +182,10 @@ describe('AGENT_SEED', () => {
 
   it('a migração do conhecimento ensina o Atlas que já tinha os construtores a delegar o estudo — uma vez', () => {
     const repository = new NullAgentRepository()
-    repository.save({ ...ATLAS_AGENTS[0], systemPrompt: 'prompt\n\n## Construtores (sem conhecimento)' }, 'seed')
+    repository.save({ ...ATLAS_AGENTS[0], systemPrompt: 'prompt\n\n## Builders (sem conhecimento)' }, 'seed')
     const migration = AGENT_MIGRATIONS.find((item) => item.key === 'atlas-knowledge')!
     repository.migrateOnce(migration.key, 'atlas', migration.change, 'seed')
-    assert.match(repository.list()[0].systemPrompt, /Construtores \(sem conhecimento\)\nPesquisa ou estudo de um tema[\s\S]*builder-knowledge/)
+    assert.match(repository.list()[0].systemPrompt, /Builders \(sem conhecimento\)\nResearch or study of a topic[\s\S]*builder-knowledge/)
     // O Atlas novo já nasce com a linha: a migração não a repete.
     assert.strictEqual(migration.change(ATLAS_AGENTS[0]), undefined)
   })
@@ -191,7 +193,7 @@ describe('AGENT_SEED', () => {
   it('a migração da migração: o Atlas que já existe aprende a migrar um ambiente (import_items, construtor, importedFrom) — uma vez', () => {
     const migration = AGENT_MIGRATIONS.find((item) => item.key === 'atlas-migration')!
     const changed = migration.change({ ...ATLAS_AGENTS[0], systemPrompt: 'antigo' })!
-    assert.match(changed.systemPrompt, /^antigo\n\n## Migrar um ambiente para o gateway[\s\S]*import_items[\s\S]*importedFrom/)
+    assert.match(changed.systemPrompt, /^antigo\n\n## Migrating an environment to the gateway[\s\S]*import_items[\s\S]*importedFrom/)
     assert.strictEqual(migration.change(changed), undefined)
     // O Atlas novo já nasce com a seção e com a ferramenta.
     assert.strictEqual(migration.change(ATLAS_AGENTS[0]), undefined)
@@ -205,7 +207,7 @@ describe('AGENT_SEED', () => {
     repository.migrateOnce(migration.key, 'atlas', migration.change, 'seed')
     const atlas = repository.list()[0]
     assert.deepStrictEqual(atlas.allowedTools, ['mcp:gateway/list_agents'])
-    assert.match(atlas.systemPrompt, /^antigo\n\n## Agentes\nCriar ou ajustar um AGENTE é com o builder-agent/)
+    assert.match(atlas.systemPrompt, /^antigo\n\n## Agents\nCreating or adjusting an AGENT is the job of builder-agent/)
     assert.strictEqual(migration.change(ATLAS_AGENTS[0]), undefined)
   })
 
@@ -299,12 +301,12 @@ describe('atlas-triggers', () => {
     assert.ok(changed.systemPrompt.includes(edited))
     assert.ok(changed.systemPrompt.includes('## Minha seção\nfica'))
     assert.ok(!changed.systemPrompt.includes(ATLAS_PRICES_SECTION))
-    for (const section of ['## Agendamentos', '## Migrar um ambiente', '## Instalar o que falta']) assert.ok(!changed.systemPrompt.includes(section), section)
+    for (const section of ['## Schedules', '## Migrating an environment', '## Install what is missing']) assert.ok(!changed.systemPrompt.includes(section), section)
     assert.ok(!/\n{3,}/.test(changed.systemPrompt))
     assert.ok(changed.systemPrompt.endsWith(`\n\n${ATLAS_IMPORT_LINE}`))
     assert.ok(!changed.systemPrompt.includes(LEGACY_ATLAS_TALK_LINE))
-    assert.match(changed.systemPrompt, /pelo trigger install-missing-tool/)
-    assert.match(changed.systemPrompt, /Você tem as ferramentas de gravar/)
+    assert.match(changed.systemPrompt, /via the install-missing-tool trigger/)
+    assert.match(changed.systemPrompt, /You have the write tools/)
     // Os triggers entram do mesmo jeito; o que o agente já tinha com o mesmo id não é sobrescrito.
     assert.deepStrictEqual(
       changed.triggers?.map((trigger) => trigger.id),
@@ -347,7 +349,7 @@ describe('atlas-talk-line', () => {
     assert.strictEqual(migration.change({ ...admin, systemPrompt: seeded })?.systemPrompt, ATLAS_ADMIN_PROMPT)
     const [liteIntro, ...liteRest] = ATLAS_ADMIN_LITE_PROMPT.split('\n\n')
     // Na lite a linha vinha depois da última seção da base, antes da do sistema operacional.
-    const lite = ATLAS_ADMIN_LITE_PROMPT.replace('\n\n## Sistema operacional', `\n${LEGACY_ATLAS_TALK_LINE}\n\n## Sistema operacional`)
+    const lite = ATLAS_ADMIN_LITE_PROMPT.replace('\n\n## Operating system', `\n${LEGACY_ATLAS_TALK_LINE}\n\n## Operating system`)
     assert.notStrictEqual(lite, ATLAS_ADMIN_LITE_PROMPT)
     assert.strictEqual(migration.change({ ...admin, systemPrompt: lite })?.systemPrompt, ATLAS_ADMIN_LITE_PROMPT)
     assert.ok(liteIntro && liteRest.length)
@@ -418,5 +420,92 @@ describe('prices-trigger-v2', () => {
 
   it('a semente de hoje já nasce com o corpo novo', () => {
     assert.strictEqual(admin.triggers?.find((trigger) => trigger.id === 'update-model-prices')?.body, ATLAS_PRICES_TRIGGER_STEPS)
+  })
+})
+
+describe('atlas-english', () => {
+  const migration = AGENT_MIGRATIONS.find((item) => item.key === 'atlas-english')!
+  const [atlas, admin] = ATLAS_AGENTS
+  /** O Atlas Admin como está gravado numa instalação de antes do inglês: tudo em português, idêntico à fotografia. */
+  const portugueseAdmin = (): IAgent => ({ ...admin, soul: PT_ATLAS_SOUL, systemPrompt: PT_ATLAS_ADMIN_PROMPT, triggers: PT_ATLAS_TRIGGERS.map((trigger) => ({ ...trigger })) })
+
+  it('declara o Atlas e o Atlas Admin, e é a última migração (as de antes convergem para ela)', () => {
+    assert.deepStrictEqual(migration.agentIds, ['atlas', 'atlas-admin'])
+    assert.strictEqual(AGENT_MIGRATIONS[AGENT_MIGRATIONS.length - 1], migration)
+  })
+
+  it('o texto em português gravado, idêntico à fotografia, vira o inglês de hoje: alma, prompt e cada trigger', () => {
+    const changed = migration.change(portugueseAdmin())!
+    assert.strictEqual(changed.soul, atlas.soul)
+    assert.strictEqual(changed.systemPrompt, ATLAS_ADMIN_PROMPT)
+    assert.deepStrictEqual(changed.triggers, ATLAS_TRIGGERS)
+    assert.ok(!/fala português/.test(changed.soul ?? ''))
+    // Roda uma vez de verdade: o resultado já é o de hoje.
+    assert.strictEqual(migration.change(changed), undefined)
+  })
+
+  it('as variantes: o Atlas dos usuários (PRO e lite) e a lite do Atlas Admin', () => {
+    assert.strictEqual(migration.change({ ...atlas, soul: PT_ATLAS_SOUL, systemPrompt: PT_ATLAS_PROMPT })?.systemPrompt, atlas.systemPrompt)
+    assert.strictEqual(migration.change({ ...atlas, systemPrompt: PT_ATLAS_LITE_PROMPT })?.systemPrompt, ATLAS_LITE_PROMPT)
+    assert.strictEqual(migration.change({ ...admin, systemPrompt: PT_ATLAS_ADMIN_LITE_PROMPT })?.systemPrompt, ATLAS_ADMIN_LITE_PROMPT)
+  })
+
+  it('⚖️ o que quem administra editou fica: prompt, alma e trigger mexidos não são tocados; os iguais à fotografia trocam', () => {
+    const base = portugueseAdmin()
+    const myTrigger = { ...PT_ATLAS_TRIGGERS[2], body: `${PT_ATLAS_TRIGGERS[2].body}\nmeu passo` }
+    const edited: IAgent = {
+      ...base,
+      soul: `${PT_ATLAS_SOUL}\nMinha frase.`,
+      systemPrompt: `${PT_ATLAS_ADMIN_PROMPT}\nMeu ajuste.`,
+      triggers: base.triggers!.map((trigger) => (trigger.id === 'create-hook' ? myTrigger : trigger)),
+    }
+    const changed = migration.change(edited)!
+    assert.strictEqual(changed.soul, edited.soul)
+    assert.strictEqual(changed.systemPrompt, edited.systemPrompt)
+    assert.deepStrictEqual(
+      changed.triggers?.find((trigger) => trigger.id === 'create-hook'),
+      myTrigger,
+    )
+    assert.deepStrictEqual(
+      changed.triggers?.filter((trigger) => trigger.id !== 'create-hook'),
+      ATLAS_TRIGGERS.filter((trigger) => trigger.id !== 'create-hook'),
+    )
+    // Tudo editado: nada a fazer.
+    assert.strictEqual(migration.change({ ...edited, triggers: [myTrigger, { id: 'meu', when: 'x', body: 'y' }] }), undefined)
+    // O "quando" editado: o trigger inteiro fica (mesmo com o corpo ainda o da fotografia).
+    const when = { ...PT_ATLAS_TRIGGERS[1], when: 'meu quando' }
+    assert.strictEqual(migration.change({ ...base, soul: atlas.soul, systemPrompt: ATLAS_ADMIN_PROMPT, triggers: [when] }), undefined)
+  })
+
+  it('o inglês já gravado (banco novo) não muda', () => {
+    assert.strictEqual(migration.change(admin), undefined)
+    assert.strictEqual(migration.change(atlas), undefined)
+  })
+
+  it('a cadeia: a semente de antes dos triggers, em português, passa pela atlas-triggers e termina no inglês de hoje', () => {
+    const repository = new SqliteAgentRepository(':memory:')
+    const old = { ...legacyAdmin(PT_ATLAS_PROMPT), soul: PT_ATLAS_SOUL }
+    // O prompt PT de antes dos triggers: o Atlas + o sistema operacional + a seção de instalar (tudo em português).
+    const host = PT_ATLAS_ADMIN_LITE_PROMPT.slice(PT_ATLAS_ADMIN_LITE_PROMPT.indexOf('## Sistema operacional'))
+    const installBody = PT_ATLAS_TRIGGERS.find((trigger) => trigger.id === 'install-missing-tool')!.body
+    old.systemPrompt = `${PT_ATLAS_PROMPT}\n\n${host}\n\n## Instalar o que falta\n${installBody}`
+    repository.seedOnce([old], 'seed')
+    boot(repository)
+    const result = repository.list().find((agent) => agent.id === 'atlas-admin')!
+    assert.strictEqual(result.systemPrompt, ATLAS_ADMIN_PROMPT)
+    assert.strictEqual(result.soul, atlas.soul)
+    // Os triggers entraram em inglês (a atlas-triggers os acrescenta) e a migração não os desfaz.
+    assert.deepStrictEqual(result.triggers, ATLAS_TRIGGERS)
+  })
+
+  it('o banco inteiro: a instalação em português vira inglês no boot, uma vez, e quem editou o prompt fica', () => {
+    const repository = new SqliteAgentRepository(':memory:')
+    repository.seedOnce([portugueseAdmin()], 'seed')
+    // Marca as migrações de antes como já aplicadas, como numa instalação de dias atrás.
+    for (const item of AGENT_MIGRATIONS.slice(0, -1)) repository.migrateOnce(item.key, 'atlas-admin', () => undefined, 'seed')
+    boot(repository)
+    const result = repository.list().find((agent) => agent.id === 'atlas-admin')!
+    assert.strictEqual(result.systemPrompt, ATLAS_ADMIN_PROMPT)
+    assert.deepStrictEqual(result.triggers, ATLAS_TRIGGERS)
   })
 })

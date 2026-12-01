@@ -7,13 +7,13 @@ const place = { dir: '/p/repositories/_worktrees/logiccus/fix-x', worktree: 'fix
 describe('Worktree.Policy', () => {
   it('⛔ escrita no principal (caminho na saída): diz onde trabalhar, com o caminho equivalente na worktree', () => {
     const note = mainRepositoryNote("mkdir '/p/repositories/logiccus/apps/logiccus/node_modules/.vite-temp': Read-only file system", 'npx vitest', place)
-    assert.match(note, /repositório principal \(`\/p\/repositories\/logiccus`\) é só leitura/)
+    assert.match(note, /main repository \(`\/p\/repositories\/logiccus`\) is read-only/)
     assert.match(note, /`\/p\/repositories\/_worktrees\/logiccus\/fix-x\/apps\/logiccus\/node_modules\/\.vite-temp`/)
   })
 
   it('caminho relativo na saída: o `cd <principal>` do comando decide', () => {
     const note = mainRepositoryNote('mkdir apps/logiccus/node_modules/.vite-temp: Read-only file system', 'cd /p/repositories/logiccus && npm test', place)
-    assert.match(note, /na worktree `\/p\/repositories\/_worktrees\/logiccus\/fix-x`\. Rode testes, builds e scripts lá, não no principal\./)
+    assert.match(note, /in the worktree `\/p\/repositories\/_worktrees\/logiccus\/fix-x`\. Run tests, builds and scripts there/)
   })
 
   it('nada: sem worktree, sem EROFS, ou o caminho é da própria worktree (dentro do principal ou não)', () => {

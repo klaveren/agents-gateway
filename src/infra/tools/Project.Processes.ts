@@ -108,7 +108,7 @@ export function withDescendants(picked: readonly IProcessInfo[], eligible: reado
 export function describeProcess(info: IProcessInfo, root: string): string {
   const where = relative(root, info.cwd) || '.'
   const command = info.command.length > 200 ? `${info.command.slice(0, 200)}…` : info.command
-  return `${info.pid} · pai ${info.ppid} · ${where} · ${command}`
+  return `${info.pid} · parent ${info.ppid} · ${where} · ${command}`
 }
 
 export const PROCESSES_TOOL = 'processes'
@@ -152,22 +152,22 @@ export function processesTool(
     },
     async execute(args, context): Promise<IToolResult> {
       const root = rootOf(context)
-      if (!root) return { status: 'error', result: 'Esta conversa não tem pasta de projeto: não há processos do projeto para ver.' }
+      if (!root) return { status: 'error', result: 'This conversation has no project folder: there are no project processes to list.' }
       const match = typeof args.match === 'string' && args.match ? args.match : undefined
       const pids = Array.isArray(args.pids) ? args.pids.map(Number).filter((pid) => Number.isInteger(pid) && pid > 1) : undefined
       const eligible = eligibleProcesses(await snapshot(), root, process.pid, machineOf(context))
       const own = new Set(eligible.map((info) => info.pid))
       const picked = eligible.filter((info) => (!match || info.command.includes(match)) && (!pids || pids.includes(info.pid)))
       const outside = (pids ?? []).filter((pid) => !own.has(pid))
-      const outsideNote = outside.length ? `\nFora do projeto (ou do gateway, ou abertos pela pessoa), não mexo: ${outside.join(', ')}.` : ''
+      const outsideNote = outside.length ? `\nNot touched (outside the project, the gateway, or opened by the person): ${outside.join(', ')}.` : ''
       if (!args.stop) {
         const lines = picked.slice(0, 200).map((info) => describeProcess(info, root))
-        const more = picked.length > 200 ? `\n… e mais ${picked.length - 200}.` : ''
-        return { status: 'success', result: masked(`${lines.length ? lines.join('\n') : 'Nenhum processo do projeto.'}${more}${outsideNote}`, context) }
+        const more = picked.length > 200 ? `\n… and ${picked.length - 200} more.` : ''
+        return { status: 'success', result: masked(`${lines.length ? lines.join('\n') : 'No project processes.'}${more}${outsideNote}`, context) }
       }
-      if (!match && !pids?.length) return { status: 'error', result: 'Para parar, diga quais: match (um trecho do comando) ou pids.' }
+      if (!match && !pids?.length) return { status: 'error', result: 'To stop, say which: match (part of the command line) or pids.' }
       const targets = withDescendants(picked, eligible)
-      if (!targets.length) return { status: 'success', result: `Nenhum processo do projeto bate com o pedido.${outsideNote}` }
+      if (!targets.length) return { status: 'success', result: `No project process matches.${outsideNote}` }
       const signal = args.force ? 'SIGKILL' : 'SIGTERM'
       for (const info of targets)
         try {
@@ -178,8 +178,8 @@ export function processesTool(
       for (let tries = 0; tries < 10 && targets.some((info) => alive(info.pid)); tries++) await wait(300)
       const left = targets.filter((info) => alive(info.pid))
       const report = [
-        `${signal} para ${targets.length} processo(s) do projeto; ${targets.length - left.length} saíram.`,
-        ...(left.length ? [`Seguem vivos (use force): ${left.map((info) => info.pid).join(', ')}.`] : []),
+        `${signal} sent to ${targets.length} project process(es); ${targets.length - left.length} exited.`,
+        ...(left.length ? [`Still alive (use force): ${left.map((info) => info.pid).join(', ')}.`] : []),
       ].join('\n')
       return { status: left.length ? 'error' : 'success', result: masked(`${report}${outsideNote}`, context) }
     },

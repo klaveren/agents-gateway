@@ -195,6 +195,7 @@ export const updateSettingsSchema = z.object({
   lockMainCheckout: z.boolean().nullable().optional(),
   machineAgents: z.boolean().nullable().optional(),
   agentsReachGatewayApi: z.boolean().nullable().optional(),
+  replyLanguage: z.string().max(10).nullable().optional(),
 })
 
 /**
@@ -304,6 +305,8 @@ export const setupSchema = z.object({ email: z.string().max(200), name: z.string
 /** `keepSignedIn`: "Manter conectado" — 30 dias que deslizam com o uso. Ausente = a sessão curta de sempre. */
 export const loginSchema = z.object({ email: z.string().max(200), password, keepSignedIn: z.boolean().optional() })
 export const createUserSchema = z.object({ email: z.string().max(200), name: z.string().max(200), password, role: z.enum(['admin', 'member']).default('member') })
+/** O idioma de resposta da conta: o código (ver `ReplyLanguage.Policy`); vazio ou `null` volta ao padrão do sistema. */
+export const languageSchema = z.object({ language: z.string().max(10).nullable().optional() })
 export const updateUserSchema = z.object({ name: z.string().max(200).optional(), role: z.enum(['admin', 'member']).optional(), disabled: z.boolean().optional() })
 export const resetPasswordSchema = z.object({ password })
 export const changePasswordSchema = z.object({ current: password, password })

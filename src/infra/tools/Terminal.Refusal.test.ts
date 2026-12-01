@@ -38,11 +38,11 @@ describe('terminal — apelido do git contra a negação', () => {
 
   it('⛔ `git config alias.*` (local ou --global) é recusado com negação de git ativa, e livre sem ela', async () => {
     for (const command of ['git config alias.p push', 'git config --global alias.p push', 'git config --add alias.p push', 'git -C x config -f .git/config ALIAS.p push']) {
-      assert.match((await refusal(command, rules)) ?? '', /apelido/, command)
+      assert.match((await refusal(command, rules)) ?? '', /aliases/, command)
       assert.strictEqual(await refusal(command, [rule('git *', 'allow')]), undefined, `${command} sem deny`)
     }
     assert.strictEqual(await refusal('git config user.name Maya', rules), undefined)
-    assert.match((await refusal('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git status', rules)) ?? '', /apelido/)
+    assert.match((await refusal('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git status', rules)) ?? '', /aliases/)
   })
 })
 
@@ -130,7 +130,7 @@ describe('terminal — /tmp privado do cerco e recusas com a saída', () => {
 
   it('⛔ projeto que mora dentro de /tmp: o /tmp não é só do comando, vale a regra', async () => {
     const refusal = await terminalRefusal('echo x > ../fora.txt', '/tmp/proj/root', checker(allow), {}, undefined, { privateTmp: true })
-    assert.match(String(refusal), /nenhuma regra de escrita permite/)
+    assert.match(String(refusal), /denied: no write rule allows/)
   })
 
   it('no cerco, escrever e ler `/tmp/**` e `/var/tmp/**` passa sem regra', async () => {
@@ -140,11 +140,11 @@ describe('terminal — /tmp privado do cerco e recusas com a saída', () => {
   })
 
   it('⛔ sem cerco segue recusado; e `..` que sai do /tmp, ou outro lugar, também', async () => {
-    assert.match((await refusal('cmd > /tmp/x.log', allow)) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await refusal('cat < /tmp/in.txt', allow)) ?? '', /nenhuma regra de leitura permite/)
-    assert.match((await inSandbox('cmd > /tmp/../etc/x')) ?? '', /nenhuma regra de escrita/)
-    assert.match((await inSandbox('cmd > /tmpx/x')) ?? '', /nenhuma regra de escrita/)
-    assert.match((await inSandbox('cmd > /etc/x')) ?? '', /nenhuma regra de escrita/)
+    assert.match((await refusal('cmd > /tmp/x.log', allow)) ?? '', /denied: no write rule allows/)
+    assert.match((await refusal('cat < /tmp/in.txt', allow)) ?? '', /denied: no read rule allows/)
+    assert.match((await inSandbox('cmd > /tmp/../etc/x')) ?? '', /no write rule/)
+    assert.match((await inSandbox('cmd > /tmpx/x')) ?? '', /no write rule/)
+    assert.match((await inSandbox('cmd > /etc/x')) ?? '', /no write rule/)
   })
 
   it('read_file de /tmp segue pela regra (a ferramenta de arquivo não ganha o /tmp privado)', () => {
@@ -153,18 +153,18 @@ describe('terminal — /tmp privado do cerco e recusas com a saída', () => {
 
   it('cada recusa por não analisar diz a saída, com o motivo técnico no fim', async () => {
     const cases: Array<[string, RegExp]> = [
-      ['PATH=/x ls', /chame pelo caminho: \.\/node_modules\/\.bin\/x.*\(env:PATH\)$/],
-      ['$B validate', /escreva o caminho literal \(relativo à pasta\) no lugar de \$VAR.*\(dynamic-command\)$/],
-      ['echo x > $LOG', /o destino vem de variável; escreva o caminho literal \(dynamic-redirect\)$/],
-      ['f() { echo x; }; f', /função do shell esconde o que roda.*ferramenta de escrita.*\(function\)$/],
-      ['python3 - <<EOF\nprint(1)\nEOF', /grave-o num arquivo em \$TMPDIR.*interpretador que a sua regra libera.*\(heredoc-interpreter\)$/],
+      ['PATH=/x ls', /call it by path: \.\/node_modules\/\.bin\/x.*\(env:PATH\)$/],
+      ['$B validate', /write the literal path \(relative to the folder\) instead of \$VAR.*\(dynamic-command\)$/],
+      ['echo x > $LOG', /the target comes from a variable; write the literal path \(dynamic-redirect\)$/],
+      ['f() { echo x; }; f', /shell function hides what runs.*write tool.*\(function\)$/],
+      ['python3 - <<EOF\nprint(1)\nEOF', /write it to a file in \$TMPDIR.*interpreter your rule allows.*\(heredoc-interpreter\)$/],
     ]
     for (const [command, expected] of cases) assert.match((await inSandbox(command)) ?? '', expected, command)
   })
 
   it('a recusa por regra de terminal diz como pedir a regra; a do sistema, não', async () => {
-    assert.match((await inSandbox('ls', [])) ?? '', /nenhuma regra de terminal permite.*save_permission_rules/)
-    assert.match((await inSandbox('ls', [rule('ls', 'deny')])) ?? '', /negado pela regra do projeto.*save_permission_rules/)
+    assert.match((await inSandbox('ls', [])) ?? '', /denied: no terminal rule allows.*save_permission_rules/)
+    assert.match((await inSandbox('ls', [rule('ls', 'deny')])) ?? '', /denied by the project rule.*save_permission_rules/)
     assert.doesNotMatch((await inSandbox('rm -rf /')) ?? '', /save_permission_rules/)
   })
 })
@@ -190,7 +190,7 @@ describe('terminal — $TMPDIR do cerco e variável de laço literal', () => {
   })
 
   it('⛔ sem regra de escrita para a pasta tmp, o caminho resolvido é recusado pela regra normal', async () => {
-    assert.match((await run('node x.mjs > $TMPDIR/val.txt', [])) ?? '', /nenhuma regra de escrita permite/)
+    assert.match((await run('node x.mjs > $TMPDIR/val.txt', [])) ?? '', /denied: no write rule allows/)
   })
 
   it('no cerco, o rascunho (`$TMPDIR`, `$HOME`) passa sem regra; fora dele, não', async () => {
@@ -198,8 +198,8 @@ describe('terminal — $TMPDIR do cerco e variável de laço literal', () => {
       terminalRefusal(command, '/w', checker(base), {}, undefined, { variables: { TMPDIR: '/w/.tmp', HOME: '/w/.home' }, scratch: ['/w/.tmp', '/w/.home'] })
     assert.strictEqual(await inCerco('node x.mjs > $TMPDIR/val.txt 2>&1'), undefined)
     assert.strictEqual(await inCerco('echo x > .home/a.txt'), undefined)
-    assert.match((await inCerco('echo x > .tmpx/a.txt')) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await inCerco('echo x > ../fora.txt')) ?? '', /nenhuma regra de escrita permite/)
+    assert.match((await inCerco('echo x > .tmpx/a.txt')) ?? '', /denied: no write rule allows/)
+    assert.match((await inCerco('echo x > ../fora.txt')) ?? '', /denied: no write rule allows/)
   })
 
   it('`cd $TMPDIR && … > x` grava no rascunho; o `cd` com `;`, outra variável ou fora do rascunho segue da raiz', async () => {
@@ -207,11 +207,11 @@ describe('terminal — $TMPDIR do cerco e variável de laço literal', () => {
       terminalRefusal(command, '/w', checker(base), {}, undefined, { variables: { TMPDIR: '/w/.tmp', HOME: '/w/.home' }, scratch: ['/w/.tmp', '/w/.home'] })
     assert.strictEqual(await inCerco('cd $TMPDIR && echo x > d/a.dump'), undefined)
     assert.strictEqual(await inCerco('cd "${HOME}/sub" && echo x > a.txt'), undefined)
-    assert.match((await inCerco('cd $TMPDIR; echo x > a.txt')) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await inCerco('cd $TMPDIR && echo x > ../../fora.txt')) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await inCerco('cd $OUTRA && echo x > a.txt')) ?? '', /nenhuma regra de escrita permite|dynamic/)
-    assert.match((await inCerco('cd $TMPDIR/.. && echo x > a.txt')) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await inCerco('TMPDIR=/etc; cd $TMPDIR && echo x > a.txt')) ?? '', /nenhuma regra de escrita permite|dynamic/)
+    assert.match((await inCerco('cd $TMPDIR; echo x > a.txt')) ?? '', /denied: no write rule allows/)
+    assert.match((await inCerco('cd $TMPDIR && echo x > ../../fora.txt')) ?? '', /denied: no write rule allows/)
+    assert.match((await inCerco('cd $OUTRA && echo x > a.txt')) ?? '', /denied: no write rule allows|dynamic/)
+    assert.match((await inCerco('cd $TMPDIR/.. && echo x > a.txt')) ?? '', /denied: no write rule allows/)
+    assert.match((await inCerco('TMPDIR=/etc; cd $TMPDIR && echo x > a.txt')) ?? '', /denied: no write rule allows|dynamic/)
   })
 
   it('⛔ TMPDIR reatribuído no script, outra variável e expansão com operador seguem dinâmicas', async () => {
@@ -237,12 +237,12 @@ describe('terminal — $TMPDIR do cerco e variável de laço literal', () => {
     // O `$$` (o PID, só dígitos) fica dentro da pasta: o teste do Zeus em 07/11 era recusado como destino dinâmico.
     assert.strictEqual(await inCerco('f="$TMPDIR/rw-probe-$$"; echo ok > "$f" && cat "$f" && rm "$f"', [rule('cat *', 'allow'), rule('rm *', 'allow')]), undefined)
     assert.strictEqual(await inCerco('echo ok > $TMPDIR/x-$$'), undefined)
-    assert.match((await inCerco('echo ok > $TMPDIR/../x-$$')) ?? '', /nenhuma regra de escrita permite/)
+    assert.match((await inCerco('echo ok > $TMPDIR/../x-$$')) ?? '', /denied: no write rule allows/)
     // ⛔ `$RANDOM` não vale dígito: depois do `unset`, é uma variável comum (aqui, o caminho de fora que ela aponta).
-    assert.match((await inCerco('unset RANDOM; RANDOM=../x; echo ok > $TMPDIR/$RANDOM')) ?? '', /nenhuma regra de escrita permite "x"/)
+    assert.match((await inCerco('unset RANDOM; RANDOM=../x; echo ok > $TMPDIR/$RANDOM')) ?? '', /denied: no write rule allows "x"/)
     assert.strictEqual(await inCerco('D=$TMPDIR/head\nE=$D/sub\necho x > "$E/a.txt"'), undefined)
     assert.strictEqual(await inCerco('D=out; echo x > $D/a.txt', [wr('out/**')]), undefined)
-    assert.match((await inCerco('D=out; echo x > $D/a.txt')) ?? '', /nenhuma regra de escrita permite "out\/a.txt"/)
+    assert.match((await inCerco('D=out; echo x > $D/a.txt')) ?? '', /denied: no write rule allows "out\/a.txt"/)
   })
 
   it('⛔ a variável da linha segue dinâmica: antes da atribuição, condicional, reatribuída, com espaço, ou no nome do comando', async () => {
@@ -260,7 +260,7 @@ describe('terminal — $TMPDIR do cerco e variável de laço literal', () => {
     ]) {
       assert.match((await run(command, rules)) ?? '', /dynamic-redirect/, command)
     }
-    assert.match((await run('X=rm; $X -r a', [rule('rm *', 'allow')])) ?? '', /não dá para analisar|dynamic-command/)
+    assert.match((await run('X=rm; $X -r a', [rule('rm *', 'allow')])) ?? '', /cannot be safely analyzed|dynamic-command/)
   })
 
   it('sem as variáveis do cerco informadas, `$TMPDIR` segue dinâmico', async () => {
@@ -270,7 +270,7 @@ describe('terminal — $TMPDIR do cerco e variável de laço literal', () => {
   it('`for f in a.ts b.ts; do cat x > $f; done`: passa se a regra cobre os dois, recusa se cobre só um', async () => {
     assert.strictEqual(await run('for f in a.ts b.ts; do awk 1 $f > /w/.tmp/x && cat /w/.tmp/x > $f; done', [wr('**')]), undefined)
     assert.strictEqual(await run('for f in a.ts b.ts; do cat x > $f; done', [wr('a.ts'), wr('b.ts')]), undefined)
-    assert.match((await run('for f in a.ts b.ts; do cat x > $f; done', [wr('a.ts')])) ?? '', /nenhuma regra de escrita permite/)
+    assert.match((await run('for f in a.ts b.ts; do cat x > $f; done', [wr('a.ts')])) ?? '', /denied: no write rule allows/)
   })
 
   it('⛔ laço sobre lista não literal, reatribuído no corpo, ou variável fora do corpo, segue dinâmico', async () => {
@@ -294,9 +294,9 @@ describe('a recusa da política diz a saída', () => {
     const { policyRefusal } = await import('./Local.Tools')
     assert.match(
       policyRefusal('privilege escalation', "ssh 10.10.0.1 'sudo ls /var/lib'"),
-      /^Refused by the gateway tool policy: privilege escalation\. No host remoto.*save_permission_rules/,
+      /^Refused by the gateway tool policy: privilege escalation\. On the remote host.*save_permission_rules/,
     )
-    assert.match(policyRefusal('privilege escalation', 'sudo ls'), /Local, só com uma regra de terminal exata que o cite/)
+    assert.match(policyRefusal('privilege escalation', 'sudo ls'), /Locally, only with an exact terminal rule that cites it/)
     assert.strictEqual(policyRefusal('recursive force delete', 'rm -rf x'), 'Refused by the gateway tool policy: recursive force delete.')
   })
 
@@ -315,9 +315,9 @@ describe('embutidos inofensivos do shell', () => {
     const allowGit = [rule('git *', 'allow')]
     const refuse = (command: string, rules: IPermissionRule[]) => terminalRefusal(command, '/w', checker(rules), {})
     assert.strictEqual(await refuse('cd repo && pwd; echo ---; git log -1', allowGit), undefined)
-    assert.match((await refuse('echo x > fora.txt', allowGit)) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await refuse('echo ---', [...allowGit, rule('echo *', 'deny')])) ?? '', /negado/)
-    assert.match((await refuse('ls', allowGit)) ?? '', /nenhuma regra de terminal permite/)
+    assert.match((await refuse('echo x > fora.txt', allowGit)) ?? '', /denied: no write rule allows/)
+    assert.match((await refuse('echo ---', [...allowGit, rule('echo *', 'deny')])) ?? '', /denied/)
+    assert.match((await refuse('ls', allowGit)) ?? '', /denied: no terminal rule allows/)
   })
 })
 
@@ -358,20 +358,20 @@ describe('terminal — o `cd` que abre a linha', () => {
 describe('terminal — "Read-only file system" no cerco', () => {
   it('explica que é falta de regra de escrita, não o disco', () => {
     const note = readOnlyNote('/bin/bash: line 127: Page.ReservedSlugs.test.ts: Read-only file system')
-    assert.match(note, /não tem regra de escrita/)
-    assert.match(note, /o disco do servidor não está somente leitura/)
-    assert.match(note, /ferramenta de escrita \(Write\)/)
-    assert.match(readOnlyNote("touch: cannot touch 'zz': EROFS"), /regra de escrita/)
+    assert.match(note, /you have no write rule/)
+    assert.match(note, /the server disk is not read-only/)
+    assert.match(note, /write tool \(Write\)/)
+    assert.match(readOnlyNote("touch: cannot touch 'zz': EROFS"), /write rule/)
     assert.strictEqual(readOnlyNote('ok'), '')
   })
 
   it('⛔ conversa em worktree e o caminho é do principal: a nota é a da pasta de trabalho, não a de pedir regra', () => {
     const place = { dir: '/p/repositories/_wt/x', worktree: 'x', repositoryDir: '/p/repositories/app' }
     const note = readOnlyNote('mkdir: /p/repositories/app/node_modules/.vite-temp: Read-only file system', 'npm test', place)
-    assert.match(note, /só leitura nesta conversa/)
+    assert.match(note, /read-only in this conversation/)
     assert.match(note, /`\/p\/repositories\/_wt\/x\/node_modules\/\.vite-temp`/)
-    assert.doesNotMatch(note, /peça a regra/)
-    assert.match(readOnlyNote('/p/repositories/_wt/x/a: Read-only file system', 'npm test', place), /não tem regra de escrita/)
+    assert.doesNotMatch(note, /request the rule/)
+    assert.match(readOnlyNote('/p/repositories/_wt/x/a: Read-only file system', 'npm test', place), /no write rule|não tem regra de escrita/)
   })
 })
 
@@ -386,9 +386,9 @@ describe('terminal — a pasta privada do agente', () => {
 
   it('⛔ só leitura sem a escrita; fora da pasta (ou saindo dela com ..), a regra decide', async () => {
     assert.strictEqual(await run('cat < agents/rui/zz.txt', false), undefined)
-    assert.match((await run('echo probe > agents/rui/zz.txt', false)) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await run('echo probe > agents/outro/zz.txt', true)) ?? '', /nenhuma regra de escrita permite/)
-    assert.match((await run('echo probe > agents/rui/../outro/zz.txt', true)) ?? '', /nenhuma regra de escrita permite/)
+    assert.match((await run('echo probe > agents/rui/zz.txt', false)) ?? '', /denied: no write rule allows/)
+    assert.match((await run('echo probe > agents/outro/zz.txt', true)) ?? '', /denied: no write rule allows/)
+    assert.match((await run('echo probe > agents/rui/../outro/zz.txt', true)) ?? '', /denied: no write rule allows/)
   })
 })
 
@@ -448,7 +448,7 @@ describe('terminal — regras contra o comando remoto do ssh, palavra por palavr
 describe('recusa do sudo remoto — o comando remoto solto', () => {
   it("⚠️ `ssh h sudo x 'a>b'` (sem aspas em volta): a recusa explica que o shell de lá relê o `>` e mostra a forma com aspas", async () => {
     const loose = await analyzeShell("ssh 10.10.0.2 sudo grub-set-default 'gnulinux-advanced-x>gnulinux-6.17-x'")
-    assert.match(looseRemoteHint(loose.commands), /sem aspas em volta[\s\S]*entre aspas duplas/)
+    assert.match(looseRemoteHint(loose.commands), /unquoted[\s\S]*double quotes/)
     const quoted = await analyzeShell(`ssh 10.10.0.2 "sudo grub-set-default 'gnulinux-advanced-x>gnulinux-6.17-x'"`)
     assert.strictEqual(looseRemoteHint(quoted.commands), '')
     assert.strictEqual(looseRemoteHint((await analyzeShell('ssh h sudo update-grub')).commands), '', 'palavras simples soltas passam como estão')
@@ -471,7 +471,10 @@ describe('regra exata libera — as travas cedem à regra do admin que casa e ci
 
   it('⛔ sem a regra, recusado: a mensagem diz o motivo real e a regra exata que libera', async () => {
     const message = (await lockRefusal(stdin, checker([]), {})) ?? ''
-    assert.match(message, /script por stdin no host remoto \(o gateway não vê o conteúdo\): só passa com regra exata, ex\. `ssh \* 10\.10\.0\.4 bash -s`/)
+    assert.match(
+      message,
+      /script via stdin on the remote host \(the gateway cannot see its content\): (?:only passes with an|only an) exact rule(?: allows it)?, e\.g\. `ssh \* 10\.10\.0\.4 bash -s`/,
+    )
     assert.doesNotMatch(message, /sem regra/)
     assert.ok(await refusal(stdin, files))
   })
@@ -480,7 +483,7 @@ describe('regra exata libera — as travas cedem à regra do admin que casa e ci
     for (const pattern of ['ssh * 10.10.0.4 *', 'ssh *', '*', 'ssh * 10.10.0.4 bash *', 'ssh * 10.10.0.4 bash -s*']) {
       const message = (await lockRefusal(loose, checker([rule(pattern, 'allow')]), {})) ?? ''
       assert.match(message, /privilege escalation/, pattern)
-      if (pattern.startsWith('ssh')) assert.match(message, /não cobre: com a linha opaca, a parte remota da regra tem de ser IGUAL/, pattern)
+      if (pattern.startsWith('ssh')) assert.match(message, /does not cover it: for an opaque line the remote part of the rule must be IDENTICAL/, pattern)
     }
     assert.ok(await lockRefusal('ssh 10.10.0.5 bash -s < arq', checker([exact]), {}), 'outro host')
     assert.ok(await lockRefusal('ssh 10.10.0.4 bash -s -x < arq', checker([exact]), {}), 'outra linha')
@@ -501,10 +504,10 @@ describe('regra exata libera — as travas cedem à regra do admin que casa e ci
     assert.strictEqual(await lockRefusal('mkfs.ext4 /dev/sdb1', checker([rule('mkfs.ext4 /dev/sdb1', 'allow')]), {}), undefined)
     for (const pattern of ['rm *', '*', 'rm -*']) {
       const message = (await lockRefusal('rm -rf /x', checker([rule(pattern, 'allow')]), {})) ?? ''
-      assert.match(message, /^recursive force delete em `rm -rf \/x` — .*casa, mas não cita a parte travada.*ex\. `rm -rf \/x`/, pattern)
+      assert.match(message, /^recursive force delete in `rm -rf \/x` — .*does not cite the locked part.*e\.g\. `rm -rf \/x`/, pattern)
     }
     for (const pattern of ['bash *', 'rm -r *']) assert.ok(await lockRefusal('rm -rf /x', checker([rule(pattern, 'allow')]), {}), pattern)
-    assert.match((await lockRefusal('rm -rf /x', checker([]), {})) ?? '', /só passa com regra exata que a cite, ex\. `rm -rf \/x`/)
+    assert.match((await lockRefusal('rm -rf /x', checker([]), {})) ?? '', /exact rule that cites it(?: allows it)?, e\.g\. `rm -rf \/x`/)
     assert.ok(await lockRefusal('rm -rf /x; rm -rf /y', checker([rule('rm -rf /x', 'allow')]), {}), 'cada trecho travado precisa da sua regra')
     assert.match((await lockRefusal('rm -rf /x', checker([rule('rm -rf /x', 'allow'), rule('rm -rf *', 'deny')]), {})) ?? '', /recursive force delete/, 'deny vence')
   })
@@ -517,7 +520,7 @@ describe('regra exata libera — as travas cedem à regra do admin que casa e ci
     assert.strictEqual(await refusal('sudo rm -rf /x', [rule('sudo rm -rf /x', 'allow')]), undefined, 'o de dentro do sudo fica com a regra do de fora')
     assert.ok(await refusal('sudo rm -rf /x', [rule('sudo rm -rf /x', 'allow'), rule('rm *', 'deny')]), 'a negação do de dentro vence')
     assert.ok(await lockRefusal('sudo rm -rf /', checker([rule('sudo *', 'allow')]), {}), '`sudo *` não cita o rm -rf')
-    for (const pattern of ['*', '* id']) assert.match((await lockRefusal('sudo id', checker([rule(pattern, 'allow')]), {})) ?? '', /não cita `sudo`/, pattern)
+    for (const pattern of ['*', '* id']) assert.match((await lockRefusal('sudo id', checker([rule(pattern, 'allow')]), {})) ?? '', /does not cite `sudo`/, pattern)
     assert.strictEqual(
       await lockRefusal('sudo id', checker([rule('sudo id', 'allow')]), {}, { localPrivilege: false }),
       'privilege escalation',

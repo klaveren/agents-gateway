@@ -9,19 +9,26 @@ describe('CliArgument.Policy', () => {
   })
 
   it('as partes do prompt montado saem pelos títulos `## `; o que vem antes é a instrução', () => {
-    const parts = promptParts('Faça X.\n\n## Regras do ambiente\n1. r\n\n## Specs do projeto\n### A\ncorpo')
+    const parts = promptParts('Faça X.\n\n## Environment rules\n1. r\n\n## Project specs\n### A\ncorpo')
     assert.deepStrictEqual(
       parts.map((part) => part.label),
-      ['System Prompt', 'Regras do ambiente', 'Specs do projeto'],
+      ['System Prompt', 'Environment rules', 'Project specs'],
     )
     assert.strictEqual(parts[0].bytes, Buffer.byteLength('Faça X.\n'))
     assert.strictEqual(
       parts.reduce((sum, part) => sum + part.bytes, 0) + parts.length - 1,
-      Buffer.byteLength('Faça X.\n\n## Regras do ambiente\n1. r\n\n## Specs do projeto\n### A\ncorpo'),
+      Buffer.byteLength('Faça X.\n\n## Environment rules\n1. r\n\n## Project specs\n### A\ncorpo'),
     )
   })
 
   it('o soul e a instrução com o nome da tela', () => {
+    assert.deepStrictEqual(
+      promptParts('## Identity\nCalma.\n\n## How you work\nFaça X.').map((part) => part.label),
+      ['Soul', 'System Prompt'],
+    )
+  })
+
+  it('aceita os títulos antigos (prompts gravados)', () => {
     assert.deepStrictEqual(
       promptParts('## Quem você é\nCalma.\n\n## Como você trabalha\nFaça X.').map((part) => part.label),
       ['Soul', 'System Prompt'],

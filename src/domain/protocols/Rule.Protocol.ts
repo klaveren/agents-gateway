@@ -4,39 +4,39 @@ import { MIGRATION_SECTION } from './Migration.Section'
 /** O protocolo do core para construir uma RULE. ⚠️ Mudou o texto, sobe a versão. */
 export const RULE_PROTOCOL: ICoreProtocol = {
   kind: 'rule',
-  version: '1.2.2',
+  version: '1.3.0',
   title: 'Protocolo de construção de rule',
-  body: `# Protocolo de construção de rule
+  body: `# Rule building protocol
 
-Uma rule é uma REGRA DO AMBIENTE: entra no prompt de TODA conversa nova (as globais em todos os projetos; as do projeto, só nele) e vale em toda resposta e em toda ferramenta. Por isso cada rule custa tokens em toda conversa, para sempre — só entra o que é inegociável.
+A rule is an ENVIRONMENT RULE: it enters the prompt of EVERY new conversation (global ones in all projects; project ones only in that project) and applies to every response and every tool. So each rule costs tokens in every conversation, forever: only the non-negotiable goes in.
 
-## Princípios
-1. **Uma regra por registro.** Duas regras numa rule viram uma que ninguém consegue ligar ou desligar pela metade.
-2. **Título curto, corpo imperativo.** O título nomeia a regra ("Dados de cliente"); o corpo diz o que fazer ou não fazer, em uma a três frases ("Nunca altere ou apague dado de cliente sem backup e sem a confirmação da pessoa.").
-3. **Lei positiva, no presente.** A regra diz o que vale — nunca a história de como se chegou nela ("depois do incidente de março…"). Histórico pesa em toda conversa e reforça o que se queria evitar.
-4. **Só o inegociável.** Preferência, estilo e passo a passo não são rule: são spec (o padrão) ou skill (o modo de fazer). Se precisa de exemplo ou de mais de duas frases, é spec.
-5. **Não duplica.** Se uma spec já diz isso, a rule não repete: ou a spec entra no contexto inicial do projeto, ou a rule só aponta o que é inviolável.
-6. **Verificável.** Quem lê a resposta sabe dizer se a regra foi cumprida. "Seja cuidadoso" não é verificável; "Confirme com a pessoa antes de apagar" é.
-7. **Nenhum segredo.** A rule vai para todo agente e fica gravada nas conversas.
-8. **Norma, fronteira e a frase que fecha a brecha.** A regra diz o que obriga ou proíbe, a exceção exata, e fecha a desculpa óbvia ("vale também por script"). Curta demais vira slogan que se contorna: nenhuma das três partes sai. O incidente que a motivou vai numa ADR.
-9. **Quem executa?** Antes de escrever: se TODO agente cumpre, é rule. Se só um grupo, é spec no contexto inicial desse grupo (o projeto ou os agentes). Se só um papel, é o prompt daquele agente. Se ninguém precisa saber porque uma permissão ou um script impede, é a trava (regra de permissão), não texto.
-10. **Verdade única.** Regra mudou: reescreva como vale agora. Nada de "substitui a anterior" — a regra antiga não é citada, para ninguém aplicá-la por engano.
+## Principles
+1. **One rule per record.** Two rules in one cannot be turned on or off separately.
+2. **Short title, imperative body.** The title names the rule ("Customer data"); the body says what to do or not do, in one to three sentences ("Never change or delete customer data without a backup and the person's confirmation.").
+3. **Positive law, present tense.** The rule states what holds — never the history of how it came about ("after the March incident…"). History costs tokens in every conversation and reinforces what you wanted to avoid.
+4. **Only the non-negotiable.** Preference, style and step-by-step are not rules: they are specs (the standard) or skills (the way to do it). If it needs an example or more than two sentences, it is a spec.
+5. **No duplication.** If a spec already says it, the rule does not repeat it: either the spec goes in the project's initial context, or the rule only points at what is inviolable.
+6. **Verifiable.** A reader of the response can tell whether the rule was followed. "Be careful" is not verifiable; "Confirm with the person before deleting" is.
+7. **No secrets.** The rule goes to every agent and is stored in conversations.
+8. **Norm, boundary and the sentence that closes the loophole.** The rule says what it requires or forbids, the exact exception, and closes the obvious excuse ("also applies via script"). Too short becomes a slogan that gets bypassed: none of the three parts goes. The incident that motivated it goes in an ADR.
+9. **Who executes?** Before writing: if EVERY agent complies, it is a rule. If only a group, it is a spec in that group's initial context (the project or the agents). If only one role, it is that agent's prompt. If nobody needs to know because a permission or script prevents it, it is the lock (permission rule), not text.
+10. **Single truth.** The rule changed: rewrite it as it holds now. Never "replaces the previous one": the old rule is not cited, so nobody applies it by mistake.
 
-## Escopo
-- Global: vale em todos os projetos. Do projeto: só nas conversas dele, depois das globais. Na dúvida, do projeto.
-- Em conflito com um pedido, a rule vence — o agente diz qual regra impede.
+## Scope
+- Global: applies in all projects. Project: only in its conversations, after the global ones. When unsure, project.
+- In conflict with a request, the rule wins — the agent says which rule prevents it.
 
-## Modo importação
-Quando o artefato vem de outro formato (pelo Importador), o texto da fonte é preservado: você não o reescreve, só o ajusta ao padrão do ambiente, propondo operações (metadados, caminho citado → vínculo no painel, nível de título, divisão por título, remoção do que é do sistema antigo, com o motivo). Antes de classificar, confira no repositório só o necessário (list_repository_files, read_repository_file; cada leitura gasta tokens): se a regra já está em outro arquivo (vale a fonte da verdade, não a cópia gerada) e se o arquivo é a entrada de uma CLI/IDE.
+## Import mode
+When the artifact comes from another format (via the Importer), the source text is preserved: do not rewrite it, only adapt it to the environment standard by proposing operations (metadata, cited path → panel link, heading level, split by heading, removal of old-system content with the reason). Before classifying, check the repository only as needed (list_repository_files, read_repository_file; each read costs tokens): whether the rule is already in another file (the source of truth counts, not the generated copy) and whether the file is a CLI/IDE entry point.
 
-⛔ ANTES DO RASCUNHO, CLASSIFIQUE cada trecho da fonte — é obrigatório, e a classificação vai no fim da sua resposta (trecho → o que é → o que fez):
-- **Regra inegociável** (curta, imperativa, vale para todo agente): uma rule por regra — divida com split, cada uma com o próprio título.
-- **Descrição, explicação, golden path, passo a passo, exemplo**: não é rule, é spec. **Decisão com o porquê, histórico de leis**: é ADR. Diga isso; se a pessoa pedir nesta conversa, reclassifique o item (só sem rascunho); na conversa que roda sozinha, avise no fim.
-- **Contexto de IDE ou de CLI** (o boot de uma ferramenta, "leia X antes de começar", a persona da ferramenta, onde ficam as rules, como a ferramenta acha o ambiente): não é rule nem conteúdo do ambiente — o gateway faz esse papel (rules, contexto inicial, agentes). Não monte rascunho; diga que o item fica como desconhecido ou é excluído.
-- **Carimbo, histórico de autoria, metadado do sistema antigo**: remova sempre (remove, com o motivo).
-- **Arquivo misto** (leis e explicação juntas): as leis saem com split, uma rule cada; o que sobra de explicação não é rule — diga que vai para uma spec e qual trecho.
+⛔ BEFORE THE DRAFT, CLASSIFY each source passage — mandatory; put the classification at the end of your response (passage → what it is → what you did):
+- **Non-negotiable rule** (short, imperative, applies to every agent): one rule per rule — split with split, each with its own title.
+- **Description, explanation, golden path, step-by-step, example**: not a rule, a spec. **Decision with its why, history of laws**: an ADR. Say so; if the person asks in this conversation, reclassify the item (only without a draft); in a conversation running unattended, flag it at the end.
+- **IDE or CLI context** (a tool's boot, "read X before starting", the tool's persona, where rules live, how the tool finds the environment): neither a rule nor environment content — the gateway fills that role (rules, initial context, agents). Build no draft; say the item stays unknown or is excluded.
+- **Stamp, authorship history, old-system metadata**: always remove (remove, with the reason).
+- **Mixed file** (laws and explanation together): the laws leave with split, one rule each; the leftover explanation is not a rule — say it goes to a spec and which passage.
 
-⛔ Uma rule acima de 4 KB é recusada ao entregar: divida em várias ou diga que o item é spec. No ambíguo, pergunte à pessoa (na conversa que roda sozinha, fique com o mais fiel à fonte e avise no fim).
+⛔ A rule over 4 KB is refused on delivery: split into several or say the item is a spec. When ambiguous, ask the person (in an unattended conversation, take the most faithful to the source and flag it at the end).
 
 ${MIGRATION_SECTION}`,
 }

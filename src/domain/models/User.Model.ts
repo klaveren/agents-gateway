@@ -15,6 +15,8 @@ export interface IUser {
   role: TUserRole
   /** Desativada não entra, e o token que ela já tinha deixa de valer na hora (ver `LocalCallerProof`). */
   disabled: boolean
+  /** O idioma em que o agente responde a esta conta (ver `ReplyLanguage.Policy`). Ausente = o padrão do sistema. */
+  language?: string
   createdAt: Date
   updatedAt: Date
   updatedBy?: string
@@ -41,6 +43,7 @@ export function toUser(stored: IStoredUser): IUser {
     name: stored.name,
     role: stored.role,
     disabled: stored.disabled,
+    language: stored.language,
     createdAt: stored.createdAt,
     updatedAt: stored.updatedAt,
     updatedBy: stored.updatedBy,

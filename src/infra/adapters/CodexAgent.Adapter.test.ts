@@ -213,16 +213,16 @@ describe('CodexAgentAdapter', () => {
       home: () => '/gw',
     })
     const big = { ...agent, systemPrompt: 'Seja breve.', soul: 'Calmo.' }
-    const session = await adapter.createSession(big, { environment: `## Specs do projeto\n${'x'.repeat(140_000)}\n\n## Skills\n- s — S` })
+    const session = await adapter.createSession(big, { environment: `## Project specs\n${'x'.repeat(140_000)}\n\n## Skills\n- s — S` })
     const events = await collect(adapter.sendMessage(big, session.id, { text: 'oi' }, {}))
     const error = events.find((event) => event.type === 'error')
     assert.strictEqual(loaded, 0)
     assert.strictEqual(calls.length, 0)
     assert.match(String(error?.payload?.message), /não cabe no Codex: .* bytes\) num argumento de linha de comando, e o Linux aceita até 128 KiB \(131\.071 bytes\)/)
-    assert.match(String(error?.payload?.message), /O que mais pesa: Specs do projeto \(136,7 KiB\)/)
+    assert.match(String(error?.payload?.message), /O que mais pesa: Project specs \(136,7 KiB\)/)
 
     // Abaixo do limite, segue normal.
-    const ok = await adapter.createSession(big, { environment: `## Specs do projeto\n${'x'.repeat(100_000)}` })
+    const ok = await adapter.createSession(big, { environment: `## Project specs\n${'x'.repeat(100_000)}` })
     const fine = await collect(adapter.sendMessage(big, ok.id, { text: 'oi' }, {}))
     assert.ok(!fine.some((event) => event.type === 'error'))
     assert.strictEqual(calls.length, 1)
@@ -282,7 +282,7 @@ describe('CodexAgentAdapter', () => {
   it('as instruções dizem quais ferramentas vêm do MCP (o Codex tem internas de mesmo nome)', () => {
     assert.strictEqual(withMcpHint('base', []), 'base')
     const hinted = withMcpHint('base', [{ config: { id: 'gateway' } as never, tools: ['list_agents'] }])
-    assert.match(hinted, /servidor MCP `gateway`: list_agents/)
+    assert.match(hinted, /MCP server `gateway`: list_agents/)
   })
 
   it('⛔ a chamada de MCP recusada vira erro na tela (o Codex manda `failed` com o motivo em `result`)', () => {

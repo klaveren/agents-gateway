@@ -120,7 +120,7 @@ describe('Background.Processes — os limites e a limpeza (M12)', () => {
       assert.strictEqual(result.output.length, 5000)
       const log = readFileSync(logFile, 'utf8')
       assert.ok(statSync(logFile).size < 1300, String(statSync(logFile).size))
-      assert.match(log, /log cortado em 1000 bytes/)
+      assert.match(log, /log cut at 1000 bytes/)
     } finally {
       if (before === undefined) delete process.env.BASH_LOG_MAX_BYTES
       else process.env.BASH_LOG_MAX_BYTES = before
@@ -157,7 +157,7 @@ describe('Background.Processes — os limites e a limpeza (M12)', () => {
       )!
       assert.strictEqual((await start.execute({ command: 'sleep 30' }, { sessionId: 'a', agentId: 'dev' })).status, 'success')
       assert.strictEqual((await start.execute({ command: 'sleep 30' }, { sessionId: 'b', agentId: 'dev' })).status, 'success')
-      assert.match((await start.execute({ command: 'sleep 30' }, { sessionId: 'c', agentId: 'dev' })).result, /já tem 2 processos em segundo plano/)
+      assert.match((await start.execute({ command: 'sleep 30' }, { sessionId: 'c', agentId: 'dev' })).result, /already has 2 background processes/)
       // ⛔ Chamadas JUNTAS: a vaga é guardada antes da preparação, então o teto vale também para elas.
       for (const sessionId of ['a', 'b']) processes.stopSession(sessionId)
       const together = await Promise.all(['d', 'e', 'f', 'g'].map((sessionId) => start.execute({ command: 'sleep 30' }, { sessionId, agentId: 'dev' })))
@@ -199,7 +199,7 @@ describe('o terminal com o executor novo (spawn)', () => {
     assert.ok(id)
     const logs = await find(list, 'bash_logs').execute({ id, grep: 'linha-7' }, context)
     assert.match(logs.result, /linha-7\n/)
-    assert.match((await find(list, 'bash_logs').execute({ id }, { sessionId: 'outra' })).result, /Não há processo/)
+    assert.match((await find(list, 'bash_logs').execute({ id }, { sessionId: 'outra' })).result, /No process with id/)
   })
 
   it('⛔ o log e a chave SSH do comando ficam na pasta do SERVIDOR (por conversa e por comando), nunca no .home/.cache que os agentes dividem; a chave sai no fim', async () => {
@@ -226,9 +226,9 @@ describe('o terminal com o executor novo (spawn)', () => {
   })
 
   it('o tempo do agente vale, e o modelo pode pedir mais só até ele', async () => {
-    assert.match((await find(tools(), 'run_bash').execute({ command: 'sleep 3; echo fim' }, context)).result, /Tempo esgotado \(2s\)/)
+    assert.match((await find(tools(), 'run_bash').execute({ command: 'sleep 3; echo fim' }, context)).result, /Timed out \(2s\)/)
     assert.match((await find(tools({ timeoutSeconds: 5 }), 'run_bash').execute({ command: 'sleep 3; echo fim' }, context)).result, /fim/)
-    assert.match((await find(tools({ timeoutSeconds: 5 }), 'run_bash').execute({ command: 'sleep 3; echo fim', timeoutSeconds: 1 }, context)).result, /Tempo esgotado \(1s\)/)
+    assert.match((await find(tools({ timeoutSeconds: 5 }), 'run_bash').execute({ command: 'sleep 3; echo fim', timeoutSeconds: 1 }, context)).result, /Timed out \(1s\)/)
   })
 
   it('segundo plano: inicia, lê o log, para; teto por conversa; código de saída diferente de 0 é erro', async () => {
@@ -239,10 +239,10 @@ describe('o terminal com o executor novo (spawn)', () => {
     let logs = await read()
     for (const deadline = Date.now() + 10_000; !/vivo/.test(logs) && Date.now() < deadline; logs = await read()) await new Promise((resolve) => setTimeout(resolve, 20))
     assert.match(logs, /running[\s\S]*vivo/)
-    assert.match((await find(list, 'bash_list').execute({}, context)).result, new RegExp(`${id} · segundo plano · running`))
+    assert.match((await find(list, 'bash_list').execute({}, context)).result, new RegExp(`${id} · background · running`))
     assert.match((await find(list, 'bash_stop').execute({ id }, context)).result, /stopped/)
     for (let index = 0; index < 5; index++) await find(list, 'bash_start').execute({ command: 'sleep 30' }, context)
-    assert.match((await find(list, 'bash_start').execute({ command: 'sleep 30' }, context)).result, /Já há 5 processos/)
+    assert.match((await find(list, 'bash_start').execute({ command: 'sleep 30' }, context)).result, /already 5 background processes/)
     assert.strictEqual((await find(list, 'run_bash').execute({ command: 'exit 3' }, context)).status, 'error')
   })
 
@@ -265,6 +265,6 @@ describe('o terminal com o executor novo (spawn)', () => {
     assert.ok(!out.result.includes('glpat-valor'))
     assert.match((await find(list, 'run_bash').execute({ command: 'kubectl get secret app -o json' }, ctx)).result, /describe secret/)
     const literal = await find(list, 'run_bash').execute({ command: 'echo chave-do-provider-XYZ1' }, ctx)
-    assert.match(literal.result, /segredo escrito por extenso \(chave openai\)[\s\S]*\[MASKED: chave openai\]/)
+    assert.match(literal.result, /secret written out literally \(chave openai\)[\s\S]*\[MASKED: chave openai\]/)
   })
 })

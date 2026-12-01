@@ -44,7 +44,7 @@ export class WatchDesk {
 
   /** Uma conferência: o comando no terminal do agente, lido como aconteceu / ainda não / não rodou. */
   async check(command: string, context: IExecutionContext): Promise<IWatchCheck> {
-    if (!this.bash) return { verdict: 'refused', output: 'Este gateway não tem como conferir comandos: use wake_me.' }
+    if (!this.bash) return { verdict: 'refused', output: 'This gateway cannot run check commands. Use wake_me.' }
     return watchVerdict(await this.bash(command, context))
   }
 }
@@ -57,12 +57,12 @@ export function watchVerdict(outcome: IToolResult): IWatchCheck {
   if (outcome.status === 'success') return { verdict: 'met', output: outcome.result }
   const exit = /(?:^|\n)Exit code (\d+):/.exec(outcome.result)
   if (exit) return { verdict: exit[1] === '126' || exit[1] === '127' ? 'refused' : 'unmet', output: outcome.result }
-  if (outcome.result.includes('Tempo esgotado')) return { verdict: 'timeout', output: outcome.result }
+  if (/Timed out|Tempo esgotado/.test(outcome.result)) return { verdict: 'timeout', output: outcome.result }
   return { verdict: 'refused', output: outcome.result }
 }
 
-const OUTSIDE = 'A vigia só funciona dentro de uma conversa.'
-const OFF = 'As vigias não estão ligadas neste gateway.'
+const OUTSIDE = 'Watches only work inside a conversation.'
+const OFF = 'Watches are not enabled on this gateway.'
 
 const error = (result: string): IToolResult => ({ status: 'error', result })
 const success = (result: string): IToolResult => ({ status: 'success', result })
@@ -78,7 +78,7 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
       inputSchema: {
         type: 'object',
         properties: {
-          label: { type: 'string', description: 'What is being waited for, in a few words, in the language of the person (shown on screen)' },
+          label: { type: 'string', description: "What is being waited for, in a few words, in the person's language (shown on screen)" },
           command: { type: 'string', description: 'Bash command that checks the condition: exit 0 = it happened, any other exit = not yet' },
           everySeconds: { type: 'number', description: `Seconds between checks (minimum ${WATCH_LIMITS.minEverySeconds}, default ${WATCH_LIMITS.defaultEverySeconds})` },
           deadlineMinutes: { type: 'number', description: `Give up after this many minutes (default ${WATCH_LIMITS.defaultDeadlineMinutes}, maximum 7 days)` },
@@ -92,19 +92,19 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
         if (!service) return error(OFF)
         if (!context?.sessionId) return error(OUTSIDE)
         const input = watchStartInput(args)
-        if ('issues' in input) return error(`Corrija e chame de novo:\n- ${input.issues.join('\n- ')}`)
+        if ('issues' in input) return error(`Fix and call again:\n- ${input.issues.join('\n- ')}`)
         const armed = await service.startCommand(context.sessionId, input.value)
         if ('refused' in armed) return error(armed.refused)
         if ('already' in armed)
           return success(
-            `Já aconteceu: a conferência passou agora, nenhuma vigia foi armada. Siga com o que ia fazer.${armed.already ? `\nSaída da conferência:\n${armed.already}` : ''}`,
+            `Already happened: the check passed just now, no watch was armed. Proceed with what you were going to do.${armed.already ? `\nCheck output:\n${armed.already}` : ''}`,
           )
         const { watch } = armed
         return success(
           [
-            `Vigia armada (${watch.id}): "${watch.label}". A conferência rodou agora e ainda não passou.`,
-            `O gateway confere a cada ${watch.everySeconds} s, por até ${watchSpan(watch.deadlineAt.getTime() - watch.createdAt.getTime())}.`,
-            'Quando acontecer (ou o prazo passar), esta conversa recebe um aviso e você continua. Pode encerrar o turno dizendo à pessoa o que está sendo vigiado.',
+            `Watch armed (${watch.id}): "${watch.label}". The check ran just now and has not passed yet.`,
+            `The gateway checks every ${watch.everySeconds} s, for up to ${watchSpan(watch.deadlineAt.getTime() - watch.createdAt.getTime())}.`,
+            'When it happens (or the deadline passes), this conversation gets a notice and you continue. You may end the turn, telling the person what is being watched.',
           ].join('\n'),
         )
       },
@@ -117,7 +117,7 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
       inputSchema: {
         type: 'object',
         properties: {
-          label: { type: 'string', description: 'What is being waited for, in a few words, in the language of the person (shown on screen)' },
+          label: { type: 'string', description: "What is being waited for, in a few words, in the person's language (shown on screen)" },
           afterMinutes: { type: 'number', description: `Minutes from now (minimum ${WATCH_LIMITS.minWakeMinutes}, maximum 7 days)` },
           then: { type: 'string', description: 'Note to yourself: what you will check and do when you wake. It comes back to you in the notice' },
         },
@@ -129,12 +129,12 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
         if (!service) return error(OFF)
         if (!context?.sessionId) return error(OUTSIDE)
         const input = wakeInput(args)
-        if ('issues' in input) return error(`Corrija e chame de novo:\n- ${input.issues.join('\n- ')}`)
+        if ('issues' in input) return error(`Fix and call again:\n- ${input.issues.join('\n- ')}`)
         const armed = await service.wake(context.sessionId, input.value)
         if ('refused' in armed) return error(armed.refused)
         const { watch } = armed
         return success(
-          `Despertador armado (${watch.id}): "${watch.label}", daqui a ${watchSpan(watch.deadlineAt.getTime() - watch.createdAt.getTime())}. Esta conversa recebe um aviso na hora e você continua. Pode encerrar o turno dizendo à pessoa o que está sendo esperado.`,
+          `Wake-up armed (${watch.id}): "${watch.label}", in ${watchSpan(watch.deadlineAt.getTime() - watch.createdAt.getTime())}. This conversation gets a notice then and you continue. You may end the turn, telling the person what is awaited.`,
         )
       },
     },
@@ -148,7 +148,7 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
         if (!service) return error(OFF)
         if (!context?.sessionId) return error(OUTSIDE)
         const watches = service.list(context.sessionId)
-        if (!watches.length) return success('Nenhuma vigia nesta conversa.')
+        if (!watches.length) return success('No watches in this conversation.')
         const at = now()
         return success(watches.map((watch) => watchLine(watch, at)).join('\n'))
       },
@@ -169,7 +169,7 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
         if (!context?.sessionId) return error(OUTSIDE)
         const id = typeof args.id === 'string' ? args.id.trim() : ''
         const stopped = service.stop(context.sessionId, id)
-        return stopped ? success(`Vigia cancelada: "${stopped.label}".`) : error(`Não há vigia ativa com o id "${id}" nesta conversa. Veja as que existem com watch_list.`)
+        return stopped ? success(`Watch cancelled: "${stopped.label}".`) : error(`No active watch with id "${id}" in this conversation. See existing ones with watch_list.`)
       },
     },
   ]

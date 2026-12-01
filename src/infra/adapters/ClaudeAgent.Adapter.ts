@@ -542,18 +542,18 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         // ⛔ Só o `Read` alcança um repositório irmão do projeto, e só o liberado por regra de leitura (ver `siblingReader`).
         const sibling = bare === 'Read' && who && !folder.mine ? siblingReader(who.folder, this.permissions?.layers?.(who.asker)) : undefined
         const protectedPath = protectedPathOf(bare, input, folder.mine ? own!.dir : project?.dir, sibling, folder.mine || !project ? undefined : who?.cwd)
-        if (protectedPath) return { behavior: 'deny', message: `${protectedPath}: este arquivo é protegido.` }
+        if (protectedPath) return { behavior: 'deny', message: `${protectedPath}: this file is protected.` }
         // ⛔ Bash, Grep e Glob do CLI rodam FORA do cerco e das regras (`terminal`/`read`/`write`, SYSTEM_RULES, Bash.Guard, rede
         // com token): leem o ambiente do gateway (/proc), o HOME e as pastas de outros agentes. Só o agente GLOBAL e `adminOnly`
         // (o admin do gateway) os tem; os demais usam as locais, que passam pelo mesmo caminho das regras.
         const unguarded = HOST_NATIVES[bare]
         // ⛔ O Bash nativo nem para o admin: roda sem cerco e lê `/proc/$PPID/environ`. O `run_bash` local cobre.
         if (unguarded && (bare === 'Bash' || !(adminOnly && !project))) {
-          return { behavior: 'deny', message: `${bare}: indisponível neste agente (roda no servidor, fora do cerco e das regras). Use ${unguarded}.` }
+          return { behavior: 'deny', message: `${bare}: unavailable to this agent (it runs on the server, outside the sandbox and the rules). Use ${unguarded}.` }
         }
         // ⛔ O Bash que só mostra uma variável secreta (ver `printsSecret`): use a variável, não a imprima.
         const printing = bare === 'Bash' ? printsSecret(String(input.command ?? ''), secretNames) : undefined
-        if (printing) return { behavior: 'deny', message: `Recusado: ${printing}. Use a variável no comando ($NOME), nunca a imprima.` }
+        if (printing) return { behavior: 'deny', message: `Refused: ${printing}. Use the variable in the command ($NAME), never print it.` }
         if (folder.mine) return { behavior: 'allow' }
         const refused = who && this.permissions ? this.fileRefusal(bare, input, who) : undefined
         if (refused) return { behavior: 'deny', message: refused }
@@ -583,7 +583,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
       try {
         target = new URL(String(input.url ?? ''))
       } catch {
-        return 'WebFetch: endereço inválido.'
+        return 'WebFetch: invalid URL.'
       }
       const port = target.port || (target.protocol === 'http:' ? '80' : '443')
       const verdict = this.permissions!.check(who.asker, { category: 'network', value: `${target.hostname.replace(/^\[|\]$/g, '')}:${port}` }, { log: true })
@@ -613,9 +613,9 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
     try {
       target = new URL(String(input.url ?? ''))
     } catch {
-      return 'WebFetch: endereço inválido.'
+      return 'WebFetch: invalid URL.'
     }
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') return 'WebFetch: só http e https.'
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') return 'WebFetch: only http and https.'
     const port = Number(target.port || (target.protocol === 'http:' ? '80' : '443'))
     const gate = networkGate()
     const token = gate.register((host, number) =>
@@ -644,7 +644,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
     const wanted = bare === 'Read' && typeof input.file_path === 'string' && input.file_path ? realOf(resolve(cwd, input.file_path)) : undefined
     if (wanted && sibling?.(wanted)) return { behavior: 'allow' }
     const issue = projectPathIssue(project.dir, cwd, bare, input)
-    return issue ? { behavior: 'deny', message: `${issue}: o agente deste projeto só lê e grava na pasta dele.` } : { behavior: 'allow' }
+    return issue ? { behavior: 'deny', message: `${issue}: this project's agent can only read and write inside its own folder.` } : { behavior: 'allow' }
   }
 
   /** Sem chave de API: o login do host, ou o token OAuth salvo no lugar da chave. */
@@ -772,7 +772,7 @@ export function preToolUse(gate: CanUseTool, loop: (tool: string, args: unknown)
       .then(() => gate(input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>, { signal, toolUseID: input.tool_use_id } as Parameters<CanUseTool>[2]))
       .catch((error: unknown) => {
         console.error(`[claude] o portão falhou em ${input.tool_name}: ${error instanceof Error ? error.message : String(error)}`)
-        return { behavior: 'deny' as const, message: 'A conferência de permissão falhou: a ferramenta não rodou.' }
+        return { behavior: 'deny' as const, message: 'The permission check failed: the tool did not run.' }
       })
     if (decision?.behavior === 'allow')
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', ...(decision.updatedInput ? { updatedInput: decision.updatedInput } : {}) } }
@@ -930,8 +930,8 @@ function agentFolderVerdict(toolName: string, input: Record<string, unknown>, cw
 }
 
 /** O nome das ferramentas no Claude: as do gateway com o prefixo do servidor local; as nativas, sem prefixo. */
-export const CLAUDE_TOOL_NAMES = `## Nomes das ferramentas
-Aqui as ferramentas do gateway têm o prefixo \`mcp__${LOCAL_SERVER_NAME}__\` (ex.: \`mcp__${LOCAL_SERVER_NAME}__use_resource\`, \`mcp__${LOCAL_SERVER_NAME}__read_doc\`); as nativas (Read, Write, Edit, Bash, Glob, Grep) não têm prefixo. Quando um texto citar uma ferramenta pelo nome curto, chame-a pelo nome completo da sua lista.`
+export const CLAUDE_TOOL_NAMES = `## Tool names
+Here the gateway's tools carry the prefix \`mcp__${LOCAL_SERVER_NAME}__\` (e.g. \`mcp__${LOCAL_SERVER_NAME}__use_resource\`, \`mcp__${LOCAL_SERVER_NAME}__read_doc\`); native tools (Read, Write, Edit, Bash, Glob, Grep) have no prefix. When a text names a tool by its short name, call it by the full name in your list.`
 
 /** As nativas do CLI que rodam no servidor sem cerco, e o que o agente usa no lugar. */
 const HOST_NATIVES: Readonly<Record<string, string>> = {

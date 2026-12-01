@@ -67,9 +67,9 @@ describe('processes — a ferramenta', () => {
     )
     const result = await tool.execute({ match: 'node', pids: [202, 203, 301] }, context)
     assert.equal(result.status, 'success')
-    assert.match(result.result, /^202 · pai 201 · repositories\/logiccus\/apis\/agents · node nodemon/m)
+    assert.match(result.result, /^202 · parent 201 · repositories\/logiccus\/apis\/agents · node nodemon/m)
     assert.match(result.result, /203 .*--token \*\*\*\*/)
-    assert.match(result.result, /não mexo: 301/)
+    assert.match(result.result, /Not touched \(.*\): 301/)
   })
 
   it('⛔ o token de rede na linha de comando de um processo sai mascarado', async () => {
@@ -96,7 +96,7 @@ describe('processes — a ferramenta', () => {
           async () => TREE,
         ).execute({ stop: true }, context)
       ).result,
-      /match .* ou pids/,
+      /match .* or pids/,
     )
     assert.match(
       (
@@ -106,7 +106,7 @@ describe('processes — a ferramenta', () => {
           async () => TREE,
         ).execute({}, context)
       ).result,
-      /não tem pasta de projeto/,
+      /has no project folder/,
     )
   })
 
@@ -120,6 +120,6 @@ describe('processes — a ferramenta', () => {
     )
     const result = await tool.execute({ pids: [child.pid], stop: true }, context)
     assert.equal(result.status, 'success', result.result)
-    assert.match(result.result, /SIGTERM para 1 processo\(s\) do projeto; 1 saíram/)
+    assert.match(result.result, /SIGTERM sent to 1 project process\(es\); 1 exited/)
   })
 })

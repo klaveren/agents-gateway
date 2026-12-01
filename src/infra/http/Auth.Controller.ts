@@ -18,7 +18,7 @@ import { HttpError, toHttpFailure } from './Http.Error'
 import { fail, ok } from './Http.Response'
 import { parseBody } from './Request.Parser'
 import { CALLER_HEADER } from './Security.Middleware'
-import { createAccessTokenSchema, changePasswordSchema, createUserSchema, loginSchema, resetPasswordSchema, setupSchema, updateUserSchema } from './Request.Schema'
+import { languageSchema, createAccessTokenSchema, changePasswordSchema, createUserSchema, loginSchema, resetPasswordSchema, setupSchema, updateUserSchema } from './Request.Schema'
 
 export interface IAuthControllerDeps {
   /** 🖥️ Os agentes de máquina valem nesta instalação? Vai no status, para a tela oferecer a marcação. Ausente = não. */
@@ -64,6 +64,7 @@ export class AuthController {
       'logout',
       'me',
       'changePassword',
+      'setLanguage',
       'listUsers',
       'createUser',
       'updateUser',
@@ -224,6 +225,19 @@ export class AuthController {
   /** A conta da sessão. Token de fora (prova externa) não tem conta aqui: 404. */
   async me(_req: Request, res: Response) {
     await this.respond(res, async () => toUserDto(this.accounts.me(await this.requireSelf())))
+  }
+
+  /** A pessoa escolhe o idioma em que os agentes respondem a ela (vazio/`null`: o padrão do sistema). */
+  async setLanguage(req: Request, res: Response) {
+    await this.respond(
+      res,
+      async () => {
+        const id = await this.requireSelf()
+        const body = parseBody(languageSchema, req.body)
+        return toUserDto(this.accounts.setLanguage(id, body.language || null))
+      },
+      { message: 'Language updated' },
+    )
   }
 
   async changePassword(req: Request, res: Response) {
@@ -407,6 +421,7 @@ function toUserDto(user: IUser) {
     name: user.name,
     role: user.role,
     disabled: user.disabled,
+    language: user.language,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
     updatedBy: user.updatedBy,

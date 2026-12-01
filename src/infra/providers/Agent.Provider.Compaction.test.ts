@@ -114,8 +114,8 @@ describe('AgentProvider — compactação do contexto', () => {
     )
     assert.ok(seen[1].native, 'o resumo é pedido com o histórico inteiro')
     assert.strictEqual(seen[2].native, undefined, 'e a conversa recomeça sem ele')
-    assert.match(seen[2].text, /## Resumo\nRESUMO: a pessoa quer migrar o banco/)
-    assert.match(seen[2].text, /Pessoa: migre o banco/)
+    assert.match(seen[2].text, /## Summary\nRESUMO: a pessoa quer migrar o banco/)
+    assert.match(seen[2].text, /Person: migre o banco/)
     assert.match(seen[2].text, /e o passo 3\?$/)
     // O contexto do sistema (projeto, identidade) volta junto do resumo, e nunca chega solto ao adapter.
     assert.match(seen[2].text, /Projeto atual: XPTO\.\n\ne o passo 3/)
@@ -160,7 +160,7 @@ describe('AgentProvider — compactação do contexto', () => {
     await run(provider.sendMessage(session.id, { text: 'dois' }))
     assert.strictEqual(seen.length, 3)
     assert.strictEqual(seen[2].native, undefined)
-    assert.match(seen[2].text, /## Resumo/)
+    assert.match(seen[2].text, /## Summary/)
     assert.match(seen[2].text, /dois$/)
     assert.strictEqual(provider.describe(session.id).handoff, undefined, 'entregue')
   })
@@ -185,7 +185,7 @@ describe('AgentProvider — compactação do contexto', () => {
     await run(provider.sendMessage(session.id, { text: 'migre o banco' }))
     const events = await run(provider.sendMessage(session.id, { text: 'segue' }))
 
-    assert.match(seen[2].text, /contexto foi compactado — o que você lembrava/)
+    assert.match(seen[2].text, /context was compacted; what you remembered/)
     assert.ok(!seen[2].text.includes('não deveria ser lido'))
     assert.match(warnings(events).join(' | '), /resumo do contexto falhou/)
     assert.ok(!events.some((event) => event.type === 'tool.started'))
@@ -210,7 +210,7 @@ describe('AgentProvider — compactação do contexto', () => {
     await run(provider.sendMessage(session.id, { text: 'de novo' }))
 
     assert.strictEqual(seen.filter((call) => call.text === COMPACT_REQUEST).length, 1, 'não resume duas vezes')
-    assert.match(seen[3].text, /## Resumo\nRESUMO/)
+    assert.match(seen[3].text, /## Summary\nRESUMO/)
     assert.match(seen[3].text, /de novo$/)
   })
 
@@ -221,8 +221,8 @@ describe('AgentProvider — compactação do contexto', () => {
 
     const turns = ['um', 'dois', 'três'].map((request) => ({ request, text: `r ${request}` }))
     const text = compactHandoff('o resumo', turns)
-    assert.match(text, /## Resumo\no resumo/)
-    assert.ok(!text.includes('Pessoa: um'))
-    assert.match(text, /Pessoa: dois[\s\S]*Pessoa: três/)
+    assert.match(text, /## Summary\no resumo/)
+    assert.ok(!text.includes('Person: um'))
+    assert.match(text, /Person: dois[\s\S]*Person: três/)
   })
 })

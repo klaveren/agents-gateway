@@ -188,6 +188,11 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = session.user
   }
 
+  /** O idioma em que os agentes respondem a esta conta (vazio: o padrão do sistema). */
+  async function setLanguage(language: string): Promise<void> {
+    user.value = await api<IUser>('/auth/language', { method: 'PUT', body: { language: language || null } })
+  }
+
   // Sessão recusada pelo gateway (venceu, conta desativada, papel trocado): sai e a tela pede login.
   setUnauthorizedHandler(() => {
     if (user.value) clearClientState()
@@ -195,5 +200,5 @@ export const useAuthStore = defineStore('auth', () => {
     isAdmin.value = false
   })
 
-  return { user, isAdmin, checked, unauthorized, localAccounts, setupRequired, signedIn, probe, login, setup, logout, changePassword }
+  return { user, isAdmin, checked, unauthorized, localAccounts, setupRequired, signedIn, probe, login, setup, logout, changePassword, setLanguage }
 })

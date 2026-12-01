@@ -34,7 +34,7 @@ export interface ICliPromptPart {
 }
 
 /** Os títulos que o `composeSystemPrompt` põe no soul e na instrução, com o nome que a tela usa. */
-const HEADING_LABEL: Record<string, string> = { 'Quem você é': 'Soul', 'Como você trabalha': 'System Prompt' }
+const HEADING_LABEL: Record<string, string> = { Identity: 'Soul', 'How you work': 'System Prompt', 'Quem você é': 'Soul', 'Como você trabalha': 'System Prompt' }
 
 /**
  * As partes de um prompt montado, pelos títulos `## ` (o soul, as rules, as specs, os índices, o ambiente…). O que vem

@@ -112,11 +112,11 @@ describe('Ledger.Policy — o índice no prompt', () => {
       { topic: 'build-oom', trigger: 'quando o build estourar memória', updatedAt: at(1) },
     ])!
     assert.ok(section.startsWith('## Ledger'))
-    assert.ok(section.includes('Antes de diagnosticar, operar ou de tarefa recorrente'))
+    assert.ok(section.includes('Before diagnosing, operating or starting a recurring task'))
     assert.ok(section.includes('`ledger_read`') && section.includes('`ledger_write`'))
     // Em ordem de tema, sem o conteúdo.
     assert.ok(section.indexOf('- build-oom — quando o build estourar memória') < section.indexOf('- wireguard — quando a VPN entre nós cair'))
-    assert.ok(!section.includes('mais:'))
+    assert.ok(!section.includes('more:'))
   })
 
   it('⚖️ com teto: 60 contextos (os mais recentes) e o rabo "…N mais"', () => {
@@ -129,7 +129,7 @@ describe('Ledger.Policy — o índice no prompt', () => {
     const section = ledgerPromptSection(contexts)!
     assert.strictEqual(section.split('\n').filter((line) => line.startsWith('- tema-')).length, 60)
     assert.ok(section.includes('- tema-69 —'), 'o mais recente entra')
-    assert.ok(section.endsWith('- …10 mais: `ledger_read` sem tema.'))
+    assert.ok(section.endsWith('- …10 more: `ledger_read` with no topic.'))
   })
 
   it('⚖️ com teto de ~4 KB: gatilhos longos cortam antes dos 60', () => {
@@ -138,7 +138,7 @@ describe('Ledger.Policy — o índice no prompt', () => {
     assert.ok(section.length <= 4_000 + 60)
     const shown = section.split('\n').filter((line) => line.startsWith('- tema-')).length
     assert.ok(shown < 40)
-    assert.ok(section.endsWith(`- …${40 - shown} mais: \`ledger_read\` sem tema.`))
+    assert.ok(section.endsWith(`- …${40 - shown} more: \`ledger_read\` with no topic.`))
   })
 })
 

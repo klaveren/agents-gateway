@@ -56,13 +56,13 @@ describe('AgentProvider — variáveis secretas que mudam no meio da conversa', 
 
     const session = await provider.createSession({ agentId: 'zeus', metadata: { project: 'logiccus' } })
     await turn(session.id)
-    assert.doesNotMatch(sent.at(-1)!, /variáveis secretas/i, 'nada mudou: sem aviso')
+    assert.doesNotMatch(sent.at(-1)!, /secret variables/i, 'nada mudou: sem aviso')
 
     project = ['E2E_PROVIDER_PASSWORD', 'LOGICCUS_CD_CI']
     await turn(session.id)
-    assert.match(sent.at(-1)!, /novas, já no ambiente dos seus comandos.*`E2E_PROVIDER_PASSWORD`/)
+    assert.match(sent.at(-1)!, /new, already in your commands' environment.*`E2E_PROVIDER_PASSWORD`/)
 
     await turn(session.id)
-    assert.doesNotMatch(sent.at(-1)!, /variáveis secretas/i, 'avisado uma vez')
+    assert.doesNotMatch(sent.at(-1)!, /secret variables/i, 'avisado uma vez')
   })
 })

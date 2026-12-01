@@ -744,9 +744,9 @@ describe('AgentProvider — agente com vários providers', () => {
     const [, handed, after] = seen
     assert.strictEqual(handed.provider, 'claude')
     assert.strictEqual(handed.nativeBefore, undefined)
-    assert.match(handed.text, /Pessoa: meu nome é Ana/)
-    assert.match(handed.text, /Assistente: resposta de openai/)
-    assert.match(handed.text, /Ferramentas usadas: search_web/)
+    assert.match(handed.text, /Person: meu nome é Ana/)
+    assert.match(handed.text, /Assistant: resposta de openai/)
+    assert.match(handed.text, /Tools used: search_web/)
     assert.match(handed.text, /qual é o meu nome\?$/)
     assert.strictEqual(after.text, 'e agora?')
     assert.strictEqual(provider.describe(session.id).handoff, undefined)
@@ -765,8 +765,8 @@ describe('AgentProvider — agente com vários providers', () => {
     await drain(provider.sendMessage(session.id, { text: 'dois' }))
     await drain(provider.sendMessage(session.id, { text: 'três' }))
 
-    assert.match(seen[2].text, /Pessoa: um/)
-    assert.match(seen[2].text, /Pessoa: dois/)
+    assert.match(seen[2].text, /Person: um/)
+    assert.match(seen[2].text, /Person: dois/)
     assert.strictEqual(seen[2].nativeBefore, undefined)
   })
 
@@ -820,7 +820,7 @@ describe('AgentProvider — rules e documentos', () => {
     }
     const asked: string[] = []
     const guidance = {
-      environmentFor: (projectId?: string, agentId?: string) => (asked.push(`${projectId}/${agentId}`), `## Regras do ambiente\n1. **de ${projectId}**`),
+      environmentFor: (projectId?: string, agentId?: string) => (asked.push(`${projectId}/${agentId}`), `## Environment rules\n1. **de ${projectId}**`),
       hasDocs: (projectId?: string) => projectId === 'xpto',
     }
     const provider = new AgentProvider(new Map([[adapterKey(EProvider.GOOGLE, EMode.CHAT), adapter]]), store, undefined, SEED, undefined, guidance)
@@ -829,7 +829,7 @@ describe('AgentProvider — rules e documentos', () => {
     for await (const _event of provider.sendMessage(session.id, { text: 'oi' })) void _event
 
     assert.deepStrictEqual(asked, [`xpto/${SEED.list()[0].id}`])
-    assert.strictEqual(seen.environment, '## Regras do ambiente\n1. **de xpto**')
+    assert.strictEqual(seen.environment, '## Environment rules\n1. **de xpto**')
     assert.ok(seen.created.includes('read_doc') && seen.turn.includes('read_doc'))
     assert.ok(seen.created.includes('search_docs') && seen.turn.includes('search_docs'))
     assert.strictEqual(seen.project, 'xpto')
@@ -917,7 +917,7 @@ describe('AgentProvider — retomar a conversa gravada', () => {
     for await (const _event of provider.sendMessage(stored.id, { text: 'E da Espanha?' })) void _event
     assert.match(
       sent[0],
-      /^<contexto>id desta conversa: google-chat-antiga<\/contexto>\n\n\[Contexto do sistema: esta conversa foi retomada[\s\S]*E da Itália\?[\s\S]*Ferramentas usadas: search_web[\s\S]*\[Fim da transcrição\. Mensagem nova:\]\n\nE da Espanha\?$/,
+      /^\[Gateway notice — not from the person: conversation id: google-chat-antiga\]\n\n\[System context: this conversation was resumed[\s\S]*E da Itália\?[\s\S]*Tools used: search_web[\s\S]*\[End of transcript\. New message:\]\n\nE da Espanha\?$/,
     )
     assert.deepStrictEqual([store.get(stored.id)!.turns, store.get(stored.id)!.usage.inputTokens], [3, 950])
 
@@ -1001,12 +1001,12 @@ describe('AgentProvider — retomar com a memória do SDK', () => {
     await other.provider.resume({ session: stored, turns, native: { protocol: EProvider.CLAUDE, mode: EMode.AGENT, data: {} } })
     for await (const _event of other.provider.sendMessage(stored.id, { text: 'Qual número?' })) void _event
     assert.deepStrictEqual(other.restored, [], 'de outra lane, nem se pergunta ao adapter')
-    assert.match(other.sent[0], /esta conversa foi retomada[\s\S]*Guarde o número 42/)
+    assert.match(other.sent[0], /this conversation was resumed[\s\S]*Guarde o número 42/)
 
     const stale = build(false)
     await stale.provider.resume({ session: stored, turns, native: { protocol: EProvider.GOOGLE, mode: EMode.CHAT, data: {} } })
     for await (const _event of stale.provider.sendMessage(stored.id, { text: 'Qual número?' })) void _event
-    assert.match(stale.sent[0], /esta conversa foi retomada/)
+    assert.match(stale.sent[0], /this conversation was resumed/)
   })
 
   it('⚖️ o adapter nunca vê cap:: recebe o que roda no provedor (Abrir página, sem nativa, é a do gateway)', async () => {

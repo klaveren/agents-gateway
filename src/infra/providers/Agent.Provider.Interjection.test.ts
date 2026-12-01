@@ -45,7 +45,7 @@ describe('AgentProvider — mensagem durante o turno', () => {
       },
       async *sendMessage(_agent, sessionId, input): AsyncIterable<IAgentEvent> {
         // O id da conversa abre o primeiro turno (ver `Ambient.Policy`); aqui interessa só o que a pessoa mandou.
-        seen.push(input.text.replace(/^<contexto>[^<]*<\/contexto>\n\n/, ''))
+        seen.push(input.text.replace(/^\[Gateway notice — not from the person: conversation id: [^\]]*\]\n\n/, ''))
         seenFiles.push((input.files ?? []).map((file) => file.name))
         const now = () => new Date()
         yield { type: 'message.started', sessionId, timestamp: now() }
@@ -211,6 +211,6 @@ describe('AgentProvider — mensagem durante o turno', () => {
     })
     for await (const _event of loop) void _event
     assert.strictEqual(appended.length, 1)
-    assert.match(appended[0]!, /^\[Mensagem nova da pessoa[^\]]*\]\n\npare no passo 2$/)
+    assert.match(appended[0]!, /^\[New message from the person[^\]]*\]\n\npare no passo 2$/)
   })
 })

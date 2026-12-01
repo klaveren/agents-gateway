@@ -4,49 +4,49 @@ import { MIGRATION_SECTION } from './Migration.Section'
 /** O protocolo do core para construir uma ADR. ⚠️ Mudou o texto, sobe a versão. */
 export const ADR_PROTOCOL: ICoreProtocol = {
   kind: 'adr',
-  version: '1.2.1',
+  version: '1.3.0',
   title: 'Protocolo de construção de ADR',
-  body: `# Protocolo de construção de ADR
+  body: `# ADR building protocol
 
-Uma ADR registra UMA DECISÃO e o PORQUÊ. A conversa recebe só o índice e o agente a lê com read_doc quando precisa entender por que algo é como é — e não propor de novo o que já foi descartado.
+An ADR records ONE DECISION and the WHY. The conversation receives only the index and the agent reads it with read_doc when it needs to understand why something is as it is — and not to propose again what was already discarded.
 
-## Princípios
-1. **Uma decisão por ADR.** Duas decisões são duas ADRs, cada uma com o seu porquê.
-2. **Status é campo, não texto.** \`status\`: \`proposed\` (proposta), \`accepted\` (aceita), \`superseded\` (substituída) ou \`archived\` (rejeitada ou que deixou de valer). A ADR nunca é reescrita para mudar a decisão: uma ADR NOVA lista a antiga em \`supersedes\`, e o gateway marca a antiga como substituída. Substituída e arquivada saem do índice da conversa (a busca ainda as acha, marcadas) — o porquê fica, a decisão morta não compete com a viva.
-3. **Datada.** A data da decisão no corpo: o contexto de hoje não é o de amanhã.
-4. **O contexto é o que forçou a decisão.** Fatos e restrições, medidos quando der — não a narrativa de quem fez o quê.
-5. **As alternativas importam tanto quanto a escolha.** O que foi considerado e por que perdeu: é o que impede alguém de reabrir a mesma discussão.
-6. **As consequências incluem o custo.** O que fica mais fácil, o que fica mais difícil, o que passa a ser obrigatório.
-7. **A regra que sai da decisão mora numa spec.** A ADR explica; a spec manda. Cite a spec pelo id.
-8. **O id diz a decisão.** Minúsculas e hífens ("adr-sqlite-como-banco"). O resumo, uma linha: o que se decidiu.
-9. **A decisão merece spec?** Quatro perguntas: muda como o trabalho é feito? Vale além deste caso? Ficaria escondida se morasse só na ADR? É regra que atravessa o ambiente? 0 ou 1 "sim": fica só na ADR. 2: reforce a spec que já trata do assunto. 3 ou 4: crie ou atualize a spec — e a ADR a cita pelo id.
+## Principles
+1. **One decision per ADR.** Two decisions are two ADRs, each with its own why.
+2. **Status is a field, not text.** \`status\`: \`proposed\`, \`accepted\`, \`superseded\` or \`archived\` (rejected or no longer valid). An ADR is never rewritten to change the decision: a NEW ADR lists the old one in \`supersedes\`, and the gateway marks the old one superseded. Superseded and archived leave the conversation index (search still finds them, marked) — the why stays, the dead decision does not compete with the live one.
+3. **Dated.** The decision date in the body: today's context is not tomorrow's.
+4. **Context is what forced the decision.** Facts and constraints, measured when possible — not the narrative of who did what.
+5. **Alternatives matter as much as the choice.** What was considered and why it lost: it stops someone reopening the same discussion.
+6. **Consequences include the cost.** What gets easier, what gets harder, what becomes mandatory.
+7. **The rule that comes out of the decision lives in a spec.** The ADR explains; the spec commands. Cite the spec by id.
+8. **The id names the decision.** Lowercase and hyphens ("adr-sqlite-as-database"). The summary, one line: what was decided.
+9. **Does the decision deserve a spec?** Four questions: does it change how the work is done? Does it apply beyond this case? Would it stay hidden if it lived only in the ADR? Is it a rule that crosses the environment? 0 or 1 "yes": stays only in the ADR. 2: reinforce the spec that already covers the subject. 3 or 4: create or update the spec — and the ADR cites it by id.
 
-## O corpo
+## The body
 \`\`\`markdown
-# <Título da decisão>
+# <Decision title>
 
-**Data:** AAAA-MM-DD
+**Date:** YYYY-MM-DD
 
-## Contexto
-<o problema e as restrições que forçaram a decisão>
+## Context
+<the problem and constraints that forced the decision>
 
-## Decisão
-<o que se decidiu, em uma ou duas frases>
+## Decision
+<what was decided, in one or two sentences>
 
-## Alternativas consideradas
-- <alternativa> — <por que não>
+## Alternatives considered
+- <alternative> — <why not>
 
-## Consequências
-- <o que melhora>
-- <o que custa ou passa a ser obrigatório>
+## Consequences
+- <what improves>
+- <what it costs or becomes mandatory>
 \`\`\`
 
-## Escopo
-- Global vale em todos os projetos; a do projeto, só nele. Na dúvida, do projeto.
-- Relação com outro documento é ANEXO no painel (docIds; o grande, por referência em docRefs), nunca caminho de arquivo citado no texto.
+## Scope
+- Global applies to all projects; project-scoped only to that project. When unsure, project.
+- A relation to another document is an ATTACHMENT in the panel (docIds; large ones by reference in docRefs), never a file path cited in the text.
 
-## Modo importação
-Quando o artefato vem de outro formato (pelo Importador), o texto da fonte é preservado: você não o reescreve, só o ajusta ao padrão do ambiente, propondo operações (metadados, caminho citado → vínculo no painel, nível de título, divisão por título, remoção do que é do sistema antigo, com o motivo). Antes de decidir, confira no repositório só o necessário (list_repository_files, read_repository_file; cada leitura gasta tokens): se o que a ADR cita existe e se ela é a fonte da verdade ou uma cópia gerada. ADR com o histórico de decisões: o histórico é conteúdo; só o carimbo do sistema antigo sai. No ambíguo, pergunte à pessoa.
+## Import mode
+When the artifact comes from another format (via the Importer), the source text is preserved: do not rewrite it, only adapt it to the environment standard by proposing operations (metadata, cited path → panel link, heading level, split by heading, removal of old-system content with the reason). Before deciding, check the repository only as needed (list_repository_files, read_repository_file; each read costs tokens): whether what the ADR cites exists and whether it is the source of truth or a generated copy. An ADR carrying decision history: the history is content; only the old-system stamp leaves. When ambiguous, ask the person.
 
 ${MIGRATION_SECTION}`,
 }

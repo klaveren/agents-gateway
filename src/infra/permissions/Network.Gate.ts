@@ -95,9 +95,9 @@ export class NetworkGate {
   /** A decisão completa para um destino, já com os bloqueios fixos e a checagem do endereço resolvido. */
   async decide(token: string | undefined, host: string, port: number): Promise<INetworkVerdict & { address?: string }> {
     const decide = token ? this.runs.get(token) : undefined
-    if (!decide) return { allowed: false, reason: 'comando sem autorização de rede' }
+    if (!decide) return { allowed: false, reason: 'command has no network authorization' }
     const raw = host.replace(/^\[|\]$/g, '').toLowerCase()
-    if (raw === 'metadata.google.internal' || raw.endsWith('.localhost')) return { allowed: false, reason: `${raw} é sempre negado` }
+    if (raw === 'metadata.google.internal' || raw.endsWith('.localhost')) return { allowed: false, reason: `${raw} is always denied` }
     // O loopback tem um nome só para as regras: `localhost` (127.0.0.1 e ::1 também chegam aqui).
     // ⛔ Pelo endereço lido em binário, não pelo texto: `::ffff:7f00:1` e `0:0:0:0:0:0:0:1` também são o loopback.
     const loopbackName = raw === 'localhost' || (isIP(raw) !== 0 && classifyAddress(raw) === 'loopback')
@@ -109,20 +109,21 @@ export class NetworkGate {
       if (verdict.open) return { ...verdict, address: '127.0.0.1' }
       // ⛔ Serviço LOCAL (o Mongo, o Redis, a API no mesmo host) só com a regra EXATA dele: `localhost:<porta>`.
       if (verdict.pattern !== `localhost:${port}` && verdict.pattern !== `127.0.0.1:${port}`)
-        return { allowed: false, reason: `localhost:${port} só com a regra exata localhost:${port}` }
+        return { allowed: false, reason: `localhost:${port} needs the exact rule localhost:${port}` }
       return { ...verdict, address: '127.0.0.1' }
     }
     let address: string
     try {
       address = isIP(name) ? name : preferredAddress(await lookup(name, { all: true }))
     } catch {
-      return { allowed: false, reason: `não resolveu ${name}` }
+      return { allowed: false, reason: `could not resolve ${name}` }
     }
     const kind = addressKind(address)
     if (kind === 'blocked') return { allowed: false, reason: `${name} aponta para ${address}, sempre negado` }
     // ⛔ As portas do gateway valem pelo ENDEREÇO resolvido também: o IP da LAN da própria máquina não é um atalho.
     if (kind === 'private' && this.protectedPorts().includes(port)) return { allowed: false, reason: deniedReason(`${name}:${port}`, port, this.port) }
-    if (kind === 'private' && !verdict.open && (!verdict.pattern || verdict.pattern.includes('*'))) return { allowed: false, reason: `${name} é rede local: só com regra exata` }
+    if (kind === 'private' && !verdict.open && (!verdict.pattern || verdict.pattern.includes('*')))
+      return { allowed: false, reason: `${name} is on the local network: needs an exact rule` }
     return { ...verdict, address }
   }
 
@@ -201,11 +202,11 @@ export class NetworkGate {
     try {
       target = new URL(req.url ?? '')
     } catch {
-      res.writeHead(400).end('proxy: URL absoluta esperada\n')
+      res.writeHead(400).end('proxy: absolute URL expected\n')
       return
     }
     if (target.protocol !== 'http:') {
-      res.writeHead(400).end('proxy: use CONNECT para HTTPS\n')
+      res.writeHead(400).end('proxy: use CONNECT for HTTPS\n')
       return
     }
     const port = Number(target.port || 80)
@@ -224,7 +225,7 @@ export class NetworkGate {
         answer.pipe(res)
       },
     )
-    upstream.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end('proxy: falha ao conectar\n')))
+    upstream.on('error', () => (res.headersSent ? res.destroy() : res.writeHead(502).end('proxy: failed to connect\n')))
     res.on('close', () => upstream.destroy())
     req.pipe(upstream)
   }
@@ -232,8 +233,8 @@ export class NetworkGate {
 
 /** O motivo da recusa de uma porta do gateway: a do portão é sempre; a HTTP diz como liberar (a Configuração do admin). */
 function deniedReason(target: string, port: number, gatePort: number | undefined): string {
-  if (port === gatePort) return `${target} é do próprio gateway: sempre negado`
-  return `${target} é do próprio gateway: sempre negado, a menos que o admin ligue "Agentes alcançam a API deste gateway" (Sistema → Configurações) e a regra exata exista`
+  if (port === gatePort) return `${target} is the gateway itself: always denied`
+  return `${target} is the gateway itself: always denied, unless the admin turns on "Agentes alcançam a API deste gateway" (Sistema → Configurações) and the exact rule exists`
 }
 
 const SOCKS_VERSION = 0x05

@@ -1,7 +1,7 @@
 import { ILoginSession } from '@domain/models/LoginSession.Model'
 import { IStoredUser } from '@domain/models/User.Model'
 
-export type TUserPatch = Partial<Pick<IStoredUser, 'name' | 'role' | 'disabled' | 'passwordHash' | 'lastLoginAt' | 'updatedAt' | 'updatedBy' | 'sessionVersion'>>
+export type TUserPatch = Partial<Pick<IStoredUser, 'name' | 'language' | 'role' | 'disabled' | 'passwordHash' | 'lastLoginAt' | 'updatedAt' | 'updatedBy' | 'sessionVersion'>>
 
 /**
  * Onde ficam as contas.

@@ -115,7 +115,7 @@ describe('ClaudeChatAdapter', () => {
     await drain(adapter.sendMessage(getAgent(), session.id, { text: 'Oi' }, {}))
     await drain(adapter.sendMessage(getAgent(), session.id, { text: 'Oi de novo' }, {}))
 
-    const occurrences = String(sent?.system).split('reply exclusively in Portuguese').length - 1
+    const occurrences = String(sent?.system).split('Reply to the person in Portuguese.').length - 1
     assert.strictEqual(occurrences, 1)
   })
 

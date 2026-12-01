@@ -32,6 +32,7 @@ import { readFile } from 'node:fs/promises'
 import { makeProviders } from './Providers.Factory'
 import { makeSettings } from './Settings.Factory'
 import { makeModelCatalog } from './Catalog.Factory'
+import { makeAuth } from './Auth.Factory'
 import { agentFolderOf, editDiagnostics, loopGuard, makeTools, selfUrl, sharedFoldersOf } from './Tools.Factory'
 
 let store: SessionStore | undefined
@@ -123,6 +124,9 @@ export function makeOrchestrator(): AgentProvider {
     },
     (provider, model, window) => models.learnContext(provider, model, window),
   )
+  // 🌐 O idioma de resposta é da conta dona da conversa (sem contas, só o padrão do sistema).
+  const accounts = makeAuth().accounts
+  if (accounts) provider.useOwnerLanguage((ownerId) => accounts.languageOf(ownerId))
   provider.useAgentFiles((agent) => makeAgents().filesDir(agent))
   // O painel da conversa: lido do banco das conversas (quem grava é a ferramenta, ver `Tools.Factory`).
   const panelRepository: IConversationRepository = makeConversationRepository()

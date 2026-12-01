@@ -229,15 +229,15 @@ export class PersonMessagesService {
       this.announce(recipientId, conversationId)
     }
     const about = (message: IPersonMessage) => (message.title || message.body.replace(/\s+/g, ' ').trim()).slice(0, 60)
-    const label = target ? ` a "${about(target)}" (pedido ${target.id})` : asked ? ` à sua mensagem "${about(asked)}" (${asked.id})` : ''
+    const label = target ? ` to "${about(target)}" (request ${target.id})` : asked ? ` to your message "${about(asked)}" (${asked.id})` : ''
     // 🎯 Cada resposta volta ao SEU pedido: o agente responde a ele com `notify` + `replyTo`; o que ficar sem resposta, o
     // gateway preenche com o texto final do turno (ver `ReplyMirror`).
-    const how = target ? `\nResponda a ESTE pedido com ${NOTIFY_TOOL} usando replyTo: "${target.id}".` : ''
-    const attached = files?.length ? `\n(anexos: ${files.map((file) => file.name).join(', ')})` : ''
+    const how = target ? `\nReply to THIS request with ${NOTIFY_TOOL} using replyTo: "${target.id}".` : ''
+    const attached = files?.length ? `\n(attachments: ${files.map((file) => file.name).join(', ')})` : ''
     // ✅ Pedido ainda não resolvido: o agente sabe que, ao terminar o que a resposta pede, ele mesmo o fecha.
-    const closing = target && !resolve ? `\n\n[Quando terminar o que esta resposta pede, marque o pedido ${target.id} como resolvido com ${NOTIFY_TOOL} resolve.]` : ''
+    const closing = target && !resolve ? `\n\n[When you finish what this reply asks, mark request ${target.id} as resolved with ${NOTIFY_TOOL} resolve.]` : ''
     return {
-      input: `[Resposta de ${authorName} pela caixa de Mensagens${label}]${how}${attached}\n\n${body}${closing}`.trimEnd(),
+      input: `[Reply from ${authorName} via the Messages inbox${label}]${how}${attached}\n\n${body}${closing}`.trimEnd(),
       agentId: mine[0].agentId,
       conversationId,
       ...(target ? { requestId: target.id } : {}),

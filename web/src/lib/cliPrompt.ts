@@ -32,7 +32,7 @@ const utf8 = (text: string) => new TextEncoder().encode(text).length
 /** O soul como o servidor o embrulha antes da instrução (`composeSystemPrompt`). */
 function soulText(soul: string | undefined): string {
   const trimmed = soul?.trim()
-  return trimmed ? `## Quem você é\n${trimmed}\n\n## Como você trabalha\n` : ''
+  return trimmed ? `## Identity\n${trimmed}\n\n## How you work\n` : ''
 }
 
 /** O peso de um texto dentro do argumento: no Codex, com o escape da string TOML (o `JSON.stringify` do SDK). */

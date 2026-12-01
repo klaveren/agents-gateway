@@ -101,9 +101,9 @@ describe('GuidanceService', () => {
     service.createDoc({ ...doc('adr-1', 'xpto'), kind: 'adr' }, 'root')
 
     const text = service.environmentFor('xpto')!
-    assert.match(text, /## Regras do ambiente[\s\S]*1\. \*\*Português\*\* — corpo de Português\n2\. \*\*Só no XPTO\*\*/)
+    assert.match(text, /## Environment rules[\s\S]*1\. \*\*Português\*\* — corpo de Português\n2\. \*\*Só no XPTO\*\*/)
     assert.doesNotMatch(text, /Desligada|Só no CRM/)
-    assert.match(text, /## Documentos de referência[\s\S]*- \[spec\] global-doc — T global-doc: resumo global-doc\n- \[adr\] adr-1 — T adr-1/)
+    assert.match(text, /## Reference documents[\s\S]*- \[spec\] global-doc — T global-doc: resumo global-doc\n- \[adr\] adr-1 — T adr-1/)
     assert.doesNotMatch(service.environmentFor()!, /XPTO|adr-1/)
   })
 
@@ -120,7 +120,7 @@ describe('GuidanceService', () => {
     const text = service.environmentFor('xpto')!
     assert.match(text, /adr-nova/)
     assert.doesNotMatch(text, /adr-velha/, 'a substituída sai do índice')
-    assert.match(service.docText(service.doc('adr-velha')), /^# T adr-velha \[adr\]\n\n> ⚠️ SUBSTITUÍDA por adr-nova: não aplique esta decisão; siga adr-nova/)
+    assert.match(service.docText(service.doc('adr-velha')), /^# T adr-velha \[adr\]\n\n> ⚠️ SUPERSEDED by adr-nova: do not apply this decision; follow adr-nova/)
     assert.deepStrictEqual(
       service.searchDocs('mysql', 'xpto').map((hit) => [hit.id, hit.status]),
       [['adr-velha', 'superseded']],
@@ -205,10 +205,10 @@ describe('GuidanceService', () => {
       assert.strictEqual(view.totalTokens, 9)
 
       const xpto = service.environmentFor('xpto')!
-      assert.match(xpto, /## Regras do ambiente[\s\S]*## Specs do projeto[\s\S]*### Comunicação\nTom formal\.\n\n### Segurança\nNunca exponha segredos\./)
+      assert.match(xpto, /## Environment rules[\s\S]*## Project specs[\s\S]*### Comunicação\nTom formal\.\n\n### Segurança\nNunca exponha segredos\./)
       assert.doesNotMatch(xpto.slice(xpto.indexOf('## Documentos')), /seguranca|comunicacao/)
       assert.match(service.environmentFor('crm')!, /- \[spec\] seguranca — Segurança/)
-      assert.doesNotMatch(service.environmentFor('crm')!, /## Specs do projeto/)
+      assert.doesNotMatch(service.environmentFor('crm')!, /## Project specs/)
       assert.deepStrictEqual(service.loadedIn('seguranca'), { projects: ['xpto'], agents: [] })
     })
 
@@ -272,12 +272,12 @@ describe('GuidanceService', () => {
       service.setAgentContext('dev', ['arquitetura', 'seguranca'], 'root')
 
       const dev = service.environmentFor('xpto', 'dev')!
-      assert.match(dev, /## Specs do projeto[\s\S]*### Segurança[\s\S]*## Specs do agente\n\nCarregadas[^\n]*\n\n### Arquitetura\nHexagonal\.$/m)
+      assert.match(dev, /## Project specs[\s\S]*### Segurança[\s\S]*## Agent specs\n\nLoaded[^\n]*\n\n### Arquitetura\nHexagonal\.$/m)
       assert.strictEqual(dev.match(/### Segurança/g)?.length, 1)
       assert.doesNotMatch(dev, /\[spec\] arquitetura/)
 
       const resumo = service.environmentFor('xpto', 'resumo')!
-      assert.doesNotMatch(resumo, /## Specs do agente/)
+      assert.doesNotMatch(resumo, /## Agent specs/)
       assert.match(resumo, /- \[spec\] arquitetura — Arquitetura/)
       assert.deepStrictEqual(service.loadedIn('arquitetura'), { projects: [], agents: ['dev'] })
     })
@@ -367,7 +367,7 @@ describe('GuidanceService', () => {
     it('use_resource: a skill inteira com os docs anexados, só para o agente liberado; o command como está', () => {
       const service = seeded()
       service.setAgentResources('dev', { skills: ['tabela'], commands: ['resumir'] }, 'root')
-      assert.match(service.loadResource('skill', 'tabela', 'dev')!, /# Skill: tabela\n\nSempre com cabeçalho\.\n\n## Documentos anexados\n\n### Padrão \[spec\]\nUse tabelas\./)
+      assert.match(service.loadResource('skill', 'tabela', 'dev')!, /# Skill: tabela\n\nSempre com cabeçalho\.\n\n## Attached documents\n\n### Padrão \[spec\]\nUse tabelas\./)
       assert.strictEqual(service.loadResource('skill', 'tabela', 'resumo'), undefined)
       assert.match(service.loadResource('command', 'resumir', 'dev')!, /# Command: resumir\n\nResuma \$ARGUMENTS em 3 linhas\./)
     })
@@ -378,7 +378,7 @@ describe('GuidanceService', () => {
       assert.deepStrictEqual(service.resource('tabela').env, { GRAFANA_URL: 'https://grafana.interno', REGIAO: 'sa-east-1' })
       assert.match(
         service.loadResource('skill', 'tabela', 'dev')!,
-        /## Variáveis desta skill\nJá estão no terminal[^\n]+\n- GRAFANA_URL = https:\/\/grafana\.interno\n- REGIAO = sa-east-1/,
+        /## Variables of this skill\nAlready in the terminal[^\n]+\n- GRAFANA_URL = https:\/\/grafana\.interno\n- REGIAO = sa-east-1/,
       )
       assert.match(service.expandCommand('/tabela x', 'dev')!.text, /- REGIAO = sa-east-1/)
       service.updateResource('tabela', { description: 'Outra' }, 'root')
@@ -389,7 +389,7 @@ describe('GuidanceService', () => {
         assert.throws(() => service.updateResource('tabela', { env }, 'root'), InvalidGuidanceError, JSON.stringify(env))
       service.updateResource('tabela', { env: {} }, 'root')
       assert.strictEqual(service.resource('tabela').env, undefined)
-      assert.ok(!service.loadResource('skill', 'tabela', 'dev')!.includes('## Variáveis'))
+      assert.ok(!service.loadResource('skill', 'tabela', 'dev')!.includes('## Variables'))
       const criada = service.createResource({ id: 'com-env', kind: 'command', description: 'd', body: 'b', env: { BASE: 'x' } }, 'root')
       assert.deepStrictEqual(criada.env, { BASE: 'x' })
     })
@@ -402,7 +402,7 @@ describe('GuidanceService', () => {
       service.setAgentResources('dev', { skills: ['tabela'], commands: ['resumir'] }, 'root')
 
       const skill = service.loadResource('skill', 'tabela', 'dev')!
-      assert.match(skill, /## Triggers desta skill\n[^\n]+tabela\/<trigger>[^\n]+\n- tabela\/deploy-falhou — quando o deploy falhar/)
+      assert.match(skill, /## Triggers of this skill\n[^\n]+tabela\/<trigger>[^\n]+\n- tabela\/deploy-falhou — quando o deploy falhar/)
       assert.ok(!skill.includes('Leia o log'), 'o corpo do trigger não vai com a skill')
       assert.strictEqual(
         service.loadResource('trigger', 'tabela/deploy-falhou', 'dev'),
@@ -411,7 +411,7 @@ describe('GuidanceService', () => {
       assert.strictEqual(service.loadResource('trigger', 'tabela/deploy-falhou', 'resumo'), undefined, 'skill não liberada: o trigger não existe para ele')
       assert.strictEqual(service.loadResource('trigger', 'tabela/nada', 'dev'), undefined)
       assert.strictEqual(service.loadResource('trigger', 'tabela/deploy-falhou/x', 'dev'), undefined)
-      assert.match(service.expandCommand('/resumir x', 'dev')!.text, /## Triggers deste command\n[\s\S]*- resumir\/sem-arquivo — quando não vier arquivo/)
+      assert.match(service.expandCommand('/resumir x', 'dev')!.text, /## Triggers of this command\n[\s\S]*- resumir\/sem-arquivo — quando não vier arquivo/)
       assert.match(service.expandCommand('/tabela x', 'dev')!.text, /- tabela\/deploy-falhou — quando o deploy falhar/)
       assert.deepStrictEqual(service.searchResources('deploy falhar', 'trigger', 'dev'), [{ kind: 'trigger', id: 'tabela/deploy-falhou', description: 'quando o deploy falhar' }])
       assert.strictEqual(service.resourceKindOf('tabela'), 'skill')
@@ -457,7 +457,7 @@ describe('GuidanceService', () => {
       const service = seeded()
       service.setAgentResources('dev', { skills: ['tabela'], commands: [] }, 'root')
       assert.strictEqual(service.resource('tabela').docRefs, undefined)
-      assert.strictEqual(service.loadResource('skill', 'tabela', 'dev'), '# Skill: tabela\n\nSempre com cabeçalho.\n\n## Documentos anexados\n\n### Padrão [spec]\nUse tabelas.')
+      assert.strictEqual(service.loadResource('skill', 'tabela', 'dev'), '# Skill: tabela\n\nSempre com cabeçalho.\n\n## Attached documents\n\n### Padrão [spec]\nUse tabelas.')
     })
 
     it('anexo por referência: lista id, título e tamanho, sem o conteúdo; o inteiro continua inteiro', () => {
@@ -466,15 +466,15 @@ describe('GuidanceService', () => {
       service.updateResource('tabela', { projectId: 'xpto', docIds: ['padrao', 'grande'], docRefs: ['grande'] }, 'root')
       service.setAgentResources('dev', { skills: ['tabela'], commands: [] }, 'root')
       const loaded = service.loadResource('skill', 'tabela', 'dev')!
-      assert.match(loaded, /## Documentos anexados\n\n### Padrão \[spec\]\nUse tabelas\./)
+      assert.match(loaded, /## Attached documents\n\n### Padrão \[spec\]\nUse tabelas\./)
       assert.match(
         loaded,
-        /## Documentos anexados por referência\n\nNão vieram inteiros\. Leia com read_doc \(pelo id\)[\s\S]*- grande — Spec grande \[spec\] · ≈ 10\.005 tokens: O contrato todo$/,
+        /## Attached documents by reference\n\nNot included in full\. Read with read_doc \(by id\)[\s\S]*- grande — Spec grande \[spec\] · ≈ 10,005 tokens: O contrato todo$/,
       )
       assert.ok(!loaded.includes('SEGREDO-DO-CORPO'), 'o corpo do anexo por referência não vai')
       // Só referência: a seção dos inteiros nem aparece.
       service.updateResource('tabela', { docRefs: ['padrao', 'grande'] }, 'root')
-      assert.doesNotMatch(service.loadResource('skill', 'tabela', 'dev')!, /## Documentos anexados\n|Use tabelas/)
+      assert.doesNotMatch(service.loadResource('skill', 'tabela', 'dev')!, /## Attached documents\n|Use tabelas/)
     })
 
     it('⛔ docRefs só entre os anexados, sem repetir; tirar o anexo tira a referência; apagar o doc também', () => {
@@ -519,7 +519,7 @@ describe('GuidanceService', () => {
       const service = seeded()
       service.setAgentResources('maya', { skills: [], commands: [] }, 'root')
       const prompt = service.environmentFor('xpto', 'maya')!
-      assert.match(prompt, /## Triggers — ações sob demanda[\s\S]*- morning-brief — a pessoa diz bom dia/)
+      assert.match(prompt, /## Triggers \(on-demand actions\)[\s\S]*- morning-brief — a pessoa diz bom dia/)
       assert.ok(!prompt.includes('Devolva o briefing'), 'o corpo não vai no prompt')
       assert.ok(service.hasResources('maya'), 'só com trigger, as ferramentas ligam')
       assert.match(service.loadResource('trigger', 'morning-brief', 'maya')!, /^# Trigger: morning-brief\n\nQuando: a pessoa diz bom dia\n\nDevolva o briefing em bullets\.$/)
@@ -545,7 +545,7 @@ describe('GuidanceService', () => {
       const service = seeded()
       service.createDoc({ ...doc('so-crm', 'crm'), title: 'Só CRM' }, 'root')
       const expanded = service.expandCommand('/spec:padrao monte a tabela', 'dev', 'xpto')!
-      assert.match(expanded.text, /anexou o documento padrao \(spec\)[\s\S]*# Padrão \[spec\]\n\nUse tabelas\.\n\n# Pedido\n\nmonte a tabela$/)
+      assert.match(expanded.text, /attached document padrao \(spec\)[\s\S]*# Padrão \[spec\]\n\nUse tabelas\.\n\n# Request\n\nmonte a tabela$/)
       assert.deepStrictEqual([expanded.label, expanded.command], ['/spec:padrao monte a tabela', 'spec:padrao'])
       assert.strictEqual(service.expandCommand('/spec:so-crm x', 'dev', 'xpto'), undefined)
       assert.strictEqual(service.expandCommand('/adr:padrao x', 'dev', 'xpto'), undefined)
@@ -555,7 +555,7 @@ describe('GuidanceService', () => {
       const service = seeded()
       service.setAgentResources('dev', { skills: ['tabela'], commands: [] }, 'root')
       const expanded = service.expandCommand('/tabela frutas e cores', 'dev')!
-      assert.match(expanded.text, /pediu a skill tabela[\s\S]*# Skill: tabela\n\nSempre com cabeçalho\.[\s\S]*### Padrão \[spec\][\s\S]*# Pedido\n\nfrutas e cores$/)
+      assert.match(expanded.text, /invoked skill tabela[\s\S]*# Skill: tabela\n\nSempre com cabeçalho\.[\s\S]*### Padrão \[spec\][\s\S]*# Request\n\nfrutas e cores$/)
       assert.strictEqual(expanded.label, '/tabela frutas e cores')
       assert.throws(() => service.expandCommand('/tabela x', 'resumo'), /skill \/tabela is not enabled for this agent/)
     })
@@ -602,8 +602,8 @@ describe('GuidanceService', () => {
       assert.deepStrictEqual([service.doc('api').docIds, service.doc('api').docRefs], [['erros', 'adr-rest'], ['adr-rest']])
       assert.strictEqual(
         service.docText(service.doc('api')),
-        '# API [spec]\n\nContrato REST.\n\n## Documentos anexados\n\n### Erros [spec]\nCódigos de erro.\n\n' +
-          '## Documentos anexados por referência\n\nNão vieram inteiros. Leia com read_doc (pelo id) só o que o passo pedir.\n\n' +
+        '# API [spec]\n\nContrato REST.\n\n## Attached documents\n\n### Erros [spec]\nCódigos de erro.\n\n' +
+          '## Attached documents by reference\n\nNot included in full. Read with read_doc (by id) only what the step needs.\n\n' +
           '- adr-rest — REST [adr] · ≈ 4 tokens: resumo adr-rest',
       )
       // Sem anexo, o texto de sempre.
@@ -637,8 +637,8 @@ describe('GuidanceService', () => {
       service.createDoc({ ...doc('bb'), title: 'B', body: 'Corpo B.', docIds: ['cc'] }, 'root')
       service.createDoc({ ...doc('aa'), title: 'A', body: 'Corpo A.', docIds: ['bb'] }, 'root')
       const text = service.docText(service.doc('aa'))
-      assert.match(text, /## Documentos anexados\n\n### B \[spec\]\nCorpo B\./)
-      assert.match(text, /- cc — C \[spec\] · ≈ \d+ tokens: resumo cc \(anexo de bb\)$/)
+      assert.match(text, /## Attached documents\n\n### B \[spec\]\nCorpo B\./)
+      assert.match(text, /- cc — C \[spec\] · ≈ \d+ tokens: resumo cc \(attached to bb\)$/)
       assert.ok(!text.includes('Corpo C.') && !text.includes('- dd —'))
       // O que o pai anexa direto não vira referência por também vir de um filho.
       service.updateDoc('aa', { docIds: ['bb', 'cc'] }, 'root')
@@ -680,19 +680,19 @@ describe('GuidanceService', () => {
       service.setInitialContext('xpto', ['arq', 'api'], 'root')
       service.updateDoc('arq', { docIds: ['detalhe', 'api'], docRefs: ['detalhe'] }, 'root')
       const prompt = service.environmentFor('xpto')!
-      assert.match(prompt, /### Arquitetura\nHexagonal\.\n\n#### Documentos anexados por referência\n\nNão vieram inteiros\.[\s\S]*- detalhe — Detalhe \[spec\]/)
+      assert.match(prompt, /### Arquitetura\nHexagonal\.\n\n#### Attached documents by reference\n\nNot included in full\.[\s\S]*- detalhe — Detalhe \[spec\]/)
       assert.strictEqual(count(prompt, 'Contrato REST.'), 1, 'a api já está no contexto: não repete como anexo da arq')
-      assert.match(prompt, /### API\nContrato REST\.\n\n#### Documentos anexados\n\n##### Erros \[spec\]\nCódigos de erro\./)
+      assert.match(prompt, /### API\nContrato REST\.\n\n#### Attached documents\n\n##### Erros \[spec\]\nCódigos de erro\./)
 
       service.createResource({ id: 'rest', kind: 'skill', description: 'Faz API', body: 'Passos.', docIds: ['api'] }, 'root')
       const skill = service.loadResource('skill', 'rest', 'atlas')!
-      assert.match(skill, /## Documentos anexados\n\n### API \[spec\]\nContrato REST\./)
-      assert.match(skill, /- erros — Erros \[spec\] · ≈ \d+ tokens: resumo erros \(anexo de api\)/)
-      assert.match(skill, /- adr-rest — REST \[adr\] · ≈ \d+ tokens: resumo adr-rest \(anexo de api\)/)
+      assert.match(skill, /## Attached documents\n\n### API \[spec\]\nContrato REST\./)
+      assert.match(skill, /- erros — Erros \[spec\] · ≈ \d+ tokens: resumo erros \(attached to api\)/)
+      assert.match(skill, /- adr-rest — REST \[adr\] · ≈ \d+ tokens: resumo adr-rest \(attached to api\)/)
       assert.ok(!skill.includes('Códigos de erro.'), 'o anexo do anexo vai por referência')
 
       const asked = service.expandCommand('/spec:api revise', 'atlas')!
-      assert.match(asked.text, /Contrato REST\.\n\n## Documentos anexados\n\n### Erros \[spec\]\nCódigos de erro\.[\s\S]*# Pedido\n\nrevise$/)
+      assert.match(asked.text, /Contrato REST\.\n\n## Attached documents\n\n### Erros \[spec\]\nCódigos de erro\.[\s\S]*# Request\n\nrevise$/)
     })
 
     it('⛔ attachedDoc: lê o anexo de um doc que o agente já lê (contexto inicial, recurso); sem acesso ao pai, nada', () => {
@@ -742,7 +742,7 @@ describe('GuidanceService', () => {
     it('o do core vem com a versão; o complemento é por escopo, soma ao core, e corpo vazio apaga', () => {
       const service = seeded()
       const empty = service.protocol('skill', 'xpto')
-      assert.match(empty.core.body, /# Protocolo de construção de skill/)
+      assert.match(empty.core.body, /# Skill building protocol/)
       assert.match(empty.core.version, /^\d+\.\d+\.\d+$/)
       assert.deepStrictEqual(empty.addenda, {})
 
@@ -775,9 +775,9 @@ describe('GuidanceService', () => {
       service.setProtocolAddendum('skill', null, 'Regra global.', 'root')
       service.setProtocolAddendum('skill', 'xpto', 'Regra do XPTO.', 'root')
       const parts = service.environmentParts('xpto', 'builder-skill')
-      assert.match(parts.protocol!, /## Complemento do protocolo[\s\S]*### Global\nRegra global\.[\s\S]*### Do projeto xpto\nRegra do XPTO\./)
-      assert.match(parts.existing!, /## O que já existe \(skills\)\n- tabela \[global\] — Montar tabelas\n- xpto-revisar \[xpto\] — Revisar no XPTO$/)
-      assert.match(service.environmentFor('xpto', 'builder-skill')!, /## Documentos de referência[\s\S]*## Complemento do protocolo[\s\S]*## O que já existe/)
+      assert.match(parts.protocol!, /## Protocol addendum[\s\S]*### Global\nRegra global\.[\s\S]*### Project xpto\nRegra do XPTO\./)
+      assert.match(parts.existing!, /## What already exists \(skills\)\n- tabela \[global\] — Montar tabelas\n- xpto-revisar \[xpto\] — Revisar no XPTO$/)
+      assert.match(service.environmentFor('xpto', 'builder-skill')!, /## Reference documents[\s\S]*## Protocol addendum[\s\S]*## What already exists/)
       const plain = service.environmentParts('xpto', 'dev')
       assert.deepStrictEqual([plain.protocol, plain.existing], [undefined, undefined])
     })
@@ -827,10 +827,10 @@ describe('GuidanceService', () => {
       builder.createDoc({ ...doc('padrao'), title: 'Padrão' }, 'root')
       assert.match(
         builder.environmentParts('xpto', 'builder-rule').existing!,
-        /## O que já existe \(rules\)\n- Rule 1 \[global\] — Dados: Nunca apague sem backup\.\n- Rule 1 \[xpto\] — Do XPTO: Responda em português\.$/,
+        /## What already exists \(rules\)\n- Rule 1 \[global\] — Dados: Nunca apague sem backup\.\n- Rule 1 \[xpto\] — Do XPTO: Responda em português\.$/,
       )
-      assert.match(builder.environmentParts('xpto', 'builder-spec').existing!, /## O que já existe \(specs\)\n- padrao \[global\] — Padrão: resumo padrao$/)
-      assert.match(builder.environmentParts(undefined, 'builder-adr').existing!, /\(ADRs\)\nNada ainda/)
+      assert.match(builder.environmentParts('xpto', 'builder-spec').existing!, /## What already exists \(specs\)\n- padrao \[global\] — Padrão: resumo padrao$/)
+      assert.match(builder.environmentParts(undefined, 'builder-adr').existing!, /\(ADRs\)\nNothing yet/)
       for (const kind of ['skill', 'command', 'rule', 'spec', 'adr'] as const) assert.strictEqual(service.protocol(kind).core.kind, kind)
     })
   })
@@ -919,7 +919,7 @@ describe('GuidanceService', () => {
       for (let index = 0; index < 33; index += 1) service.createDoc({ ...doc(`doc-${String(index).padStart(2, '0')}`) }, 'root')
       const index = service.environmentParts().index!
       assert.strictEqual(index.split('\n').filter((line) => line.startsWith('- [spec]')).length, 30)
-      assert.match(index, /- … e mais 3 documento\(s\): ache com search_docs\.$/)
+      assert.match(index, /- … and 3 more document\(s\): find them with search_docs\.$/)
       assert.match(index, /use search_docs/)
     })
   })
@@ -1046,11 +1046,11 @@ describe('GuidanceService — os problemas da importação', () => {
     )
     const doc = service.createDoc({ id: 'guia', kind: 'spec', title: 'Guia', summary: '', body: 'corpo', importIssues: [issue] }, 'import')
     const text = service.docText(doc)
-    assert.match(text, /## Problemas da importação/)
+    assert.match(text, /## Import problems/)
     assert.match(text, /- `link-missing` \(memoria\): cita memoria, que não existe/)
     assert.match(text, /resolve_import_issue/)
-    assert.doesNotMatch(service.docText(service.createDoc({ id: 'limpo', kind: 'spec', title: 'Limpo', summary: '', body: 'corpo' }, 'root')), /Problemas da importação/)
+    assert.doesNotMatch(service.docText(service.createDoc({ id: 'limpo', kind: 'spec', title: 'Limpo', summary: '', body: 'corpo' }, 'root')), /Import problems/)
     service.createResource({ id: 'revisar', kind: 'skill', description: 'Revisa', body: 'passos', importIssues: [issue] }, 'import')
-    assert.match(service.loadResource('skill', 'revisar', 'maya') ?? '', /## Problemas da importação/)
+    assert.match(service.loadResource('skill', 'revisar', 'maya') ?? '', /## Import problems/)
   })
 })

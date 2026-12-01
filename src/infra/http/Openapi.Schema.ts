@@ -1784,6 +1784,13 @@ export const OPENAPI_DOCUMENT = {
         responses: { '200': { description: 'Cookie set' }, '401': failures['401'], '422': failures['422'] },
       },
     },
+    '/auth/language': {
+      put: {
+        summary: 'Choose the language agents reply to you in (pt-BR, pt-PT, en, es, fr, de, it); empty or null returns to the system default',
+        requestBody: { required: true, ...json({ type: 'object', properties: { language: { type: 'string', nullable: true } } }) },
+        responses: { '200': { description: 'Updated', ...json(envelope({ type: 'object' })) }, '401': failures['401'], '422': failures['422'] },
+      },
+    },
     '/auth/password': {
       put: {
         summary: 'Change your own password; the current one is required',

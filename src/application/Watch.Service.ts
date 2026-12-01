@@ -150,7 +150,7 @@ export class WatchService {
     const conversation = await this.deps.conversation(watch.sessionId)
     if (!conversation) return this.close(watch.id, 'cancelled', 'a conversa foi apagada')
     if (conversation.archived) return this.close(watch.id, 'cancelled', 'a conversa foi arquivada')
-    if (!this.deps.ownerActive(watch.runAs)) return this.close(watch.id, 'failed', 'a conta dona da conversa foi desativada')
+    if (!this.deps.ownerActive(watch.runAs)) return this.close(watch.id, 'failed', 'the account that owns the conversation was deactivated')
 
     if (watch.kind === 'timer') {
       if (watch.deadlineAt.getTime() <= this.now().getTime()) await this.end(watch.id, 'met')
@@ -248,12 +248,12 @@ export class WatchService {
     const now = this.now()
     let outcome: TWatchDelivery
     try {
-      if (!this.deliverer) throw new Error('a entrega ainda não está ligada')
+      if (!this.deliverer) throw new Error('delivery is not wired yet')
       outcome = await this.deliverer(watch, watchNotice(watch, now))
     } catch (error) {
       const deliveryAttempts = watch.deliveryAttempts + 1
       if (deliveryAttempts >= WATCH_LIMITS.maxDeliveryAttempts) {
-        this.deps.repository.update(watch.id, { deliveryAttempts, delivered: true, nextCheckAt: null, endReason: `o aviso não entrou na conversa: ${message(error)}` })
+        this.deps.repository.update(watch.id, { deliveryAttempts, delivered: true, nextCheckAt: null, endReason: `the notice did not reach the conversation: ${message(error)}` })
         return
       }
       const wait = Math.min(RETRY_BASE_MS * 2 ** watch.deliveryAttempts, RETRY_MAX_MS)
@@ -261,12 +261,12 @@ export class WatchService {
       return
     }
     if (outcome === 'no-owner')
-      this.deps.repository.update(watch.id, { status: 'failed', delivered: true, nextCheckAt: null, endReason: 'a conta dona da conversa foi desativada' })
+      this.deps.repository.update(watch.id, { status: 'failed', delivered: true, nextCheckAt: null, endReason: 'the account that owns the conversation was deactivated' })
     else if (outcome === 'archived' || outcome === 'gone')
       this.deps.repository.update(watch.id, {
         delivered: true,
         nextCheckAt: null,
-        endReason: outcome === 'archived' ? 'a conversa foi arquivada: o aviso não foi entregue' : 'a conversa foi apagada',
+        endReason: outcome === 'archived' ? 'the conversation was archived: the notice was not delivered' : 'the conversation was deleted',
       })
     else this.deps.repository.update(watch.id, { delivered: true, nextCheckAt: null })
   }

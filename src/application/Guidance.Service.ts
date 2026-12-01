@@ -449,10 +449,10 @@ export class GuidanceService {
   private statusNote(doc: IProjectDoc): string {
     if (doc.status === 'superseded') {
       const by = this.supersededBy(doc)
-      return `> ⚠️ SUBSTITUÍDA${by.length ? ` por ${by.join(', ')}` : ''}: não aplique esta decisão${by.length ? `; siga ${by.length > 1 ? 'as que a substituem' : by[0]} (${READ_DOC_TOOL})` : ''}. Fica para o histórico do porquê.\n\n`
+      return `> ⚠️ SUPERSEDED${by.length ? ` by ${by.join(', ')}` : ''}: do not apply this decision${by.length ? `; follow ${by.length > 1 ? 'the ones that replace it' : by[0]} (${READ_DOC_TOOL})` : ''}. Kept as history of the why.\n\n`
     }
-    if (doc.status === 'archived') return '> ⚠️ ARQUIVADA: não vale mais; fica para o histórico do porquê.\n\n'
-    if (doc.status === 'proposed') return '> PROPOSTA: ainda não aceita.\n\n'
+    if (doc.status === 'archived') return '> ⚠️ ARCHIVED: no longer valid; kept as history of the why.\n\n'
+    if (doc.status === 'proposed') return '> PROPOSED: not yet accepted.\n\n'
     return ''
   }
 
@@ -612,22 +612,22 @@ export class GuidanceService {
     const parts: IEnvironmentParts = {}
     if (rules.length) {
       parts.rules = [
-        '## Regras do ambiente',
-        'Valem em toda resposta e em toda ferramenta que você usar. Em conflito com um pedido, a regra vence: diga qual regra impede.',
+        '## Environment rules',
+        'They apply to every reply and every tool you use. If a request conflicts with a rule, the rule wins: say which rule blocks it.',
         ...rules.map((rule, index) => `${index + 1}. **${rule.title}** — ${rule.body}`),
       ].join('\n')
     }
     if (loaded.length) {
       parts.projectSpecs = [
-        '## Specs do projeto',
-        'Carregadas inteiras: valem como as regras do ambiente. Siga-as em toda resposta e em toda ferramenta que você usar.',
+        '## Project specs',
+        'Loaded in full; they carry the weight of the environment rules. Follow them in every reply and every tool you use.',
         ...loaded.map((doc) => `### ${doc.title}\n${doc.body.trim()}${this.attachments(doc, seen, 4, projectId)}`),
       ].join('\n\n')
     }
     if (own.length) {
       parts.agentSpecs = [
-        '## Specs do agente',
-        'Carregadas inteiras para o seu papel, além das do projeto: valem como as regras do ambiente.',
+        '## Agent specs',
+        "Loaded in full for your role, on top of the project's; they carry the weight of the environment rules.",
         ...own.map((doc) => `### ${doc.title}\n${doc.body.trim()}${this.attachments(doc, seen, 4, projectId)}`),
       ].join('\n\n')
     }
@@ -635,15 +635,15 @@ export class GuidanceService {
     if (skills.length) {
       parts.skills = [
         '## Skills',
-        `Modos de fazer prontos para o seu trabalho. Antes de fazer algo que uma delas cobre, carregue-a inteira com ${USE_RESOURCE_TOOL} (tipo skill, pelo id) e siga o que ela diz.`,
+        `Ready-made ways of working. Before doing something a skill covers, load it in full with ${USE_RESOURCE_TOOL} (kind skill, by id) and follow it.`,
         ...skills.map((skill) => `- ${skill.id} — ${skill.description}`),
       ].join('\n')
     }
     const triggers = this.triggersOf(agentId)
     if (triggers.length) {
       parts.triggers = [
-        '## Triggers — ações sob demanda',
-        `Procedimentos seus. Quando o pedido se encaixar num deles, carregue-o com ${USE_RESOURCE_TOOL} (tipo trigger, pelo id) e siga o que ele diz; não carregue os outros.`,
+        '## Triggers (on-demand actions)',
+        `Your own procedures. When a request fits one, load it with ${USE_RESOURCE_TOOL} (kind trigger, by id) and follow it; do not load the others.`,
         ...triggers.map((trigger) => `- ${trigger.id} — ${trigger.when.trim()}`),
       ].join('\n')
     }
@@ -651,7 +651,7 @@ export class GuidanceService {
     if (commands.length) {
       parts.commands = [
         '## Commands',
-        'Pedidos prontos que a pessoa dispara com /nome. Quando ela mandar um, a mensagem chega já expandida; se perguntar o que dá para pedir, são estes.',
+        'Ready-made requests the person triggers with /name. When they send one, the message arrives already expanded; if they ask what they can request, these are it.',
         ...commands.map((command) => `- /${command.id} — ${command.description}`),
       ].join('\n')
     }
@@ -659,10 +659,10 @@ export class GuidanceService {
       // ⚖️ Acima do limite, os mais recentes; o resto o agente acha com a busca — o índice não cresce sem fim no prompt.
       const listed = docs.length > DOC_INDEX_LIMIT ? [...docs].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, DOC_INDEX_LIMIT) : docs
       parts.index = [
-        '## Documentos de referência',
-        `Specs (como algo deve ser), ADRs (decisões e o porquê) e conhecimento (o estudo de um tema, com as fontes). Antes de decidir algo que um deles cobre, leia-o inteiro com ${READ_DOC_TOOL} (pelo id). Para achar pelo assunto — inclusive no texto, não só no título —, use ${SEARCH_DOCS_TOOL}.`,
+        '## Reference documents',
+        `Specs (how something must be), ADRs (decisions and why) and knowledge (a study of a topic, with sources). Before deciding something one covers, read it in full with ${READ_DOC_TOOL} (by id). To find one by subject, including in the text and not only the title, use ${SEARCH_DOCS_TOOL}.`,
         ...listed.map((doc) => `- [${doc.kind}] ${doc.id} — ${doc.title}${doc.summary ? `: ${doc.summary}` : ''}`),
-        ...(listed.length < docs.length ? [`- … e mais ${docs.length - listed.length} documento(s): ache com ${SEARCH_DOCS_TOOL}.`] : []),
+        ...(listed.length < docs.length ? [`- … and ${docs.length - listed.length} more document(s): find them with ${SEARCH_DOCS_TOOL}.`] : []),
       ].join('\n')
     }
     // O índice do ledger do agente: o que ele já aprendeu, para conferir antes de diagnosticar ou operar.
@@ -826,25 +826,25 @@ export class GuidanceService {
     const { global, project } = this.protocol(kind, projectId && this.projectExists(projectId) ? projectId : undefined).addenda
     if (global || project) {
       parts.protocol = [
-        '## Complemento do protocolo',
-        'Regras de quem administra este gateway, SOMADAS ao protocolo acima. Em conflito, vale o complemento.',
+        '## Protocol addendum',
+        'Rules from whoever administers this gateway, ADDED to the protocol above. On conflict, the addendum wins.',
         ...(global ? [`### Global\n${global.body}`] : []),
-        ...(project ? [`### Do projeto ${projectId}\n${project.body}`] : []),
+        ...(project ? [`### Project ${projectId}\n${project.body}`] : []),
       ].join('\n\n')
     }
     const lines = this.existingLines(kind, projectId)
-    parts.existing = [`## O que já existe (${EXISTING_LABEL[kind]})`, ...(lines.length ? lines : ['Nada ainda: este será o primeiro.'])].join('\n')
+    parts.existing = [`## What already exists (${EXISTING_LABEL[kind]})`, ...(lines.length ? lines : ['Nothing yet: this will be the first.'])].join('\n')
     return parts
   }
 
   /** Uma linha por registro do tipo, globais e do projeto da conversa — o bastante para não duplicar. */
   private existingLines(kind: TProtocolKind, projectId?: string): string[] {
     // Os agentes vêm da ferramenta (o catálogo de agentes não mora aqui).
-    if (kind === 'agent') return ['- Consulte com list_agents (do projeto e os globais) e get_agent para um inteiro.']
+    if (kind === 'agent') return ["- Use list_agents (the project's and the global ones) and get_agent for a full one."]
     const scopes: TGuidanceScope[] = [null, ...(projectId ? [projectId] : [])]
     if (kind === 'rule')
       return scopes.flatMap((scope) =>
-        this.repository.rules(scope).map((rule) => `- Rule ${rule.position} [${scope ?? 'global'}]${rule.enabled ? '' : ' (desligada)'} — ${rule.title}: ${rule.body}`),
+        this.repository.rules(scope).map((rule) => `- Rule ${rule.position} [${scope ?? 'global'}]${rule.enabled ? '' : ' (disabled)'} — ${rule.title}: ${rule.body}`),
       )
     if (kind === 'spec' || kind === 'adr' || kind === 'knowledge')
       return scopes.flatMap((scope) => this.repository.docs(scope, kind).map((doc) => `- ${doc.id} [${scope ?? 'global'}] — ${doc.title}${doc.summary ? `: ${doc.summary}` : ''}`))
@@ -1153,10 +1153,10 @@ export class GuidanceService {
     if (!resource) throw new InvalidGuidanceError([{ field: 'message', message: `${existing.kind} /${id} is not enabled for this agent` }])
     const args = (rawArgs ?? '').trim()
     if (resource.kind === 'skill') {
-      const skill = `[A pessoa pediu a skill ${resource.id}: ela já está carregada abaixo — siga-a.]\n\n# Skill: ${resource.id}\n\n${resource.body.trim()}${triggerIndexNote(resource)}${envNote(resource)}${this.attachments(resource, new Set(), 2, this.projectOfAgent(agentId))}${this.filesOf(resource)}`
-      return { text: `${skill}\n\n# Pedido\n\n${args || '(sem texto: aplique a skill ao que estamos fazendo)'}`, label: text.trim(), command: id }
+      const skill = `[The person invoked skill ${resource.id}: it is already loaded below. Follow it.]\n\n# Skill: ${resource.id}\n\n${resource.body.trim()}${triggerIndexNote(resource)}${envNote(resource)}${this.attachments(resource, new Set(), 2, this.projectOfAgent(agentId))}${this.filesOf(resource)}`
+      return { text: `${skill}\n\n# Request\n\n${args || '(no text: apply the skill to what we are doing)'}`, label: text.trim(), command: id }
     }
-    const body = resource.body.includes('$ARGUMENTS') ? resource.body.replace(/\$ARGUMENTS/g, args) : `${resource.body.trim()}${args ? `\n\nArgumentos: ${args}` : ''}`
+    const body = resource.body.includes('$ARGUMENTS') ? resource.body.replace(/\$ARGUMENTS/g, args) : `${resource.body.trim()}${args ? `\n\nArguments: ${args}` : ''}`
     return {
       text: `${body.trim()}${triggerIndexNote(resource)}${envNote(resource)}${this.attachments(resource, new Set(), 2, this.projectOfAgent(agentId))}${this.filesOf(resource)}`,
       label: text.trim(),
@@ -1177,7 +1177,7 @@ export class GuidanceService {
     if (!doc || doc.kind !== kind) return undefined
     const args = (rawArgs ?? '').trim()
     return {
-      text: `[A pessoa anexou o documento ${doc.id} (${doc.kind}): ele está abaixo, inteiro.]\n\n# ${doc.title} [${doc.kind}]\n\n${doc.body.trim()}${this.attachments(doc, new Set([doc.id]), 2, projectId)}\n\n# Pedido\n\n${args || '(sem texto: use o documento no que estamos fazendo)'}`,
+      text: `[The person attached document ${doc.id} (${doc.kind}): it is below, in full.]\n\n# ${doc.title} [${doc.kind}]\n\n${doc.body.trim()}${this.attachments(doc, new Set([doc.id]), 2, projectId)}\n\n# Request\n\n${args || '(no text: use the document in what we are doing)'}`,
       label: text.trim(),
       command: `${kind}:${id}`,
     }
@@ -1298,13 +1298,13 @@ export class GuidanceService {
     // O primeiro nível inteiro, antes de descer: o que o dono anexa direto não vira referência por ter vindo de um filho.
     const first = take(owner, 1)
     for (const doc of first.filter((item) => inline.includes(item))) take(doc, 2, doc)
-    const whole = inline.length ? `\n\n${heading} Documentos anexados\n\n${inline.map((doc) => `${heading}# ${doc.title} [${doc.kind}]\n${doc.body.trim()}`).join('\n\n')}` : ''
+    const whole = inline.length ? `\n\n${heading} Attached documents\n\n${inline.map((doc) => `${heading}# ${doc.title} [${doc.kind}]\n${doc.body.trim()}`).join('\n\n')}` : ''
     if (!referenced.length) return whole
     const lines = referenced.map(
       ({ doc, from }) =>
-        `- ${doc.id} — ${doc.title} [${doc.kind}] · ≈ ${estimateTokens(doc.body).toLocaleString('pt-BR')} tokens${doc.summary ? `: ${doc.summary}` : ''}${from ? ` (anexo de ${from.id})` : ''}`,
+        `- ${doc.id} — ${doc.title} [${doc.kind}] · ≈ ${estimateTokens(doc.body).toLocaleString('en-US')} tokens${doc.summary ? `: ${doc.summary}` : ''}${from ? ` (attached to ${from.id})` : ''}`,
     )
-    return `${whole}\n\n${heading} Documentos anexados por referência\n\nNão vieram inteiros. Leia com ${READ_DOC_TOOL} (pelo id) só o que o passo pedir.\n\n${lines.join('\n')}`
+    return `${whole}\n\n${heading} Attached documents by reference\n\nNot included in full. Read with ${READ_DOC_TOOL} (by id) only what the step needs.\n\n${lines.join('\n')}`
   }
 
   /**
@@ -1388,7 +1388,7 @@ export function remaining(issues: readonly IImportProblem[] | undefined, match: 
 export function importIssuesNote(issues: readonly IImportProblem[] | undefined): string {
   if (!issues?.length) return ''
   const lines = issues.map((issue) => `- \`${issue.code}\`${issue.target ? ` (${issue.target})` : ''}: ${issue.message}`)
-  return `\n\n## Problemas da importação\n\nFicaram registrados ao importar; resolvido um, marque com \`resolve_import_issue\`.\n\n${lines.join('\n')}`
+  return `\n\n## Import problems\n\nRecorded during import; once one is resolved, mark it with \`resolve_import_issue\`.\n\n${lines.join('\n')}`
 }
 
 /**
@@ -1492,18 +1492,18 @@ export function attachIssuesIn(lookup: IGuidanceLookup, doc: Pick<IProjectDoc, '
 export function envNote(resource: Pick<IResource, 'kind' | 'env'>): string {
   const entries = Object.entries(resource.env ?? {})
   if (!entries.length) return ''
-  const what = resource.kind === 'skill' ? 'desta skill' : 'deste command'
-  return ['', '', `## Variáveis ${what}`, 'Já estão no terminal: use `$NOME` nos comandos.', ...entries.map(([name, value]) => `- ${name} = ${value}`)].join('\n')
+  const what = resource.kind === 'skill' ? 'this skill' : 'this command'
+  return ['', '', `## Variables of ${what}`, 'Already in the terminal: use `$NAME` in commands.', ...entries.map(([name, value]) => `- ${name} = ${value}`)].join('\n')
 }
 
 export function triggerIndexNote(resource: Pick<IResource, 'id' | 'kind' | 'triggers'>): string {
   if (!resource.triggers?.length) return ''
-  const what = resource.kind === 'skill' ? 'desta skill' : 'deste command'
+  const what = resource.kind === 'skill' ? 'this skill' : 'this command'
   return [
     '',
     '',
-    `## Triggers ${what}`,
-    `Procedimentos de uma situação. Quando ela acontecer, carregue o trigger com ${USE_RESOURCE_TOOL} (tipo trigger, id ${resource.id}/<trigger>) e siga-o; não carregue os outros.`,
+    `## Triggers of ${what}`,
+    `Procedures for a situation. When it happens, load the trigger with ${USE_RESOURCE_TOOL} (kind trigger, id ${resource.id}/<trigger>) and follow it; do not load the others.`,
     ...resource.triggers.map((trigger) => `- ${resource.id}/${trigger.id} — ${trigger.when.trim()}`),
   ].join('\n')
 }
@@ -1545,8 +1545,8 @@ const EXISTING_LABEL: Readonly<Record<TProtocolKind, string>> = {
   rule: 'rules',
   spec: 'specs',
   adr: 'ADRs',
-  knowledge: 'conhecimento',
-  agent: 'agentes',
+  knowledge: 'knowledge',
+  agent: 'agents',
 }
 
 /**

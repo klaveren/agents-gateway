@@ -10,13 +10,13 @@ export type TPlanStatus = 'draft' | 'review' | 'changes' | 'approved' | 'doing' 
 export const PLAN_STATUSES: readonly TPlanStatus[] = ['draft', 'review', 'changes', 'approved', 'doing', 'done', 'dropped']
 
 export const PLAN_STATUS_LABEL: Record<TPlanStatus, string> = {
-  draft: 'rascunho',
-  review: 'aguardando aprovação',
-  changes: 'ajustes pedidos',
-  approved: 'planejado',
-  doing: 'em execução',
-  done: 'concluído',
-  dropped: 'descartado',
+  draft: 'draft',
+  review: 'awaiting approval',
+  changes: 'changes requested',
+  approved: 'planned',
+  doing: 'in progress',
+  done: 'done',
+  dropped: 'dropped',
 }
 
 export const PLAN_TOOL = 'plan'
@@ -217,7 +217,7 @@ export function applyPlanOp(current: readonly IPlan[], op: TPlanOp, context: IPl
       if (op.status !== 'done' && op.status !== 'dropped') throw new Error('status: done or dropped')
       plan.status = op.status
       plan.updatedAt = at
-      return { plans, changed: `plano ${plan.id} ${PLAN_STATUS_LABEL[op.status]}${op.note?.trim() ? `: ${clip(op.note, PLAN_LIMITS.detail)}` : ''}` }
+      return { plans, changed: `plano ${plan.id} ${op.status === 'done' ? 'concluído' : 'descartado'}${op.note?.trim() ? `: ${clip(op.note, PLAN_LIMITS.detail)}` : ''}` }
     }
     default:
       throw new Error(`op: one of ${PLAN_OPS.join(', ')}`)
@@ -233,12 +233,12 @@ export function freshPlanFeedback(plans: readonly IPlan[]): IPlan[] {
 export function planMarkdown(plan: IPlan, itemStatus: (id: string) => string | undefined, level = 2): string {
   const heading = '#'.repeat(level)
   const status = planStatusOf(plan, itemStatus)
-  const lines = [`${heading} ${plan.id} · ${plan.title}`, '', `**Status:** ${PLAN_STATUS_LABEL[status]} · versão ${plan.version}`]
+  const lines = [`${heading} ${plan.id} · ${plan.title}`, '', `**Status:** ${PLAN_STATUS_LABEL[status]} · version ${plan.version}`]
   if (plan.feedback)
-    lines.push(`**${plan.feedback.kind === 'approved' ? 'Aprovado' : 'Ajustes pedidos'}** por ${plan.feedback.by}${plan.feedback.text ? `: ${plan.feedback.text}` : ''}`)
+    lines.push(`**${plan.feedback.kind === 'approved' ? 'Approved' : 'Changes requested'}** by ${plan.feedback.by}${plan.feedback.text ? `: ${plan.feedback.text}` : ''}`)
   lines.push('', plan.body)
   if (plan.steps.length) {
-    lines.push('', `${heading}# Passos`)
+    lines.push('', `${heading}# Steps`)
     for (const step of plan.steps) {
       const item = step.item ? itemStatus(step.item) : undefined
       lines.push(`- ${step.id} ${step.title}${step.item ? ` → ${step.item}${item ? ` (${item})` : ''}` : ''}`)

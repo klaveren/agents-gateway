@@ -18,10 +18,10 @@ export const COMPACT_KEEP_TURNS = 2
 
 /** O pedido do turno oculto. Não é gravado como turno, e o modelo não deve chamar ferramenta nele. */
 export const COMPACT_REQUEST =
-  '[Pedido do sistema, não da pessoa: o contexto desta conversa está perto do limite e vai ser trocado por um resumo seu. Escreva o resumo agora, SEM usar ferramentas. Inclua: o objetivo da pessoa; as decisões tomadas e por quê; o estado do trabalho (arquivos mexidos, comandos que importam, o que funcionou e o que falhou); o que falta fazer, na ordem; os fatos exatos que vão ser precisos (caminhos, nomes, ids, valores). Seja específico, sem repetir a conversa. Responda só com o resumo.]'
+  "[System request, not from the person: this conversation's context is near its limit and will be replaced by a summary written by you. Write the summary now, WITHOUT using tools. Include: the person's goal; decisions made and why; the state of the work (files touched, commands that matter, what worked and what failed); what remains to do, in order; the exact facts that will be needed (paths, names, ids, values). Be specific; do not retell the conversation. Reply with the summary only.]"
 
 const COMPACT_INTRO =
-  '[Contexto do sistema: esta conversa ficou longa e o contexto foi compactado. Abaixo, o resumo que você mesmo escreveu de tudo até aqui e, por extenso, os últimos turnos. Continue de onde parou, sem responder de novo ao que já foi respondido. A mensagem nova da pessoa vem depois.]'
+  "[System context: this conversation grew long and the context was compacted. Below are the summary you wrote of everything so far and, in full, the latest turns. Continue where you left off; do not answer again what was already answered. The person's new message follows.]"
 
 /** O gatilho em % da janela: o das configurações, senão `COMPACT_AT_PERCENT`, senão 80. */
 export function compactAtPercent(env: NodeJS.ProcessEnv = process.env): number {
@@ -42,5 +42,5 @@ export function compactHandoff(summary: string, transcript: readonly ITranscript
   const recent = handoffText(transcript.slice(-COMPACT_KEEP_TURNS), maxChars - resume.length)
   // O `handoffText` traz a própria abertura; aqui fica só o corpo dos turnos.
   const turns = recent?.split('\n\n').slice(1, -1).join('\n\n')
-  return [COMPACT_INTRO, `## Resumo\n${resume}`, ...(turns ? [`## Últimos turnos\n${turns}`] : []), '[Fim do contexto. Mensagem nova:]'].join('\n\n')
+  return [COMPACT_INTRO, `## Summary\n${resume}`, ...(turns ? [`## Latest turns\n${turns}`] : []), '[End of context. New message:]'].join('\n\n')
 }

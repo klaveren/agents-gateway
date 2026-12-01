@@ -175,7 +175,7 @@ describe('ClaudeAgentAdapter', () => {
     for (const file_path of ['/srv/app/.env', '/srv/app/.env.local', '/home/x/id_rsa', '/srv/certs/server.pem']) {
       const result = await gate('Read', { file_path }, {})
       assert.strictEqual(result.behavior, 'deny', file_path)
-      assert.match(result.message ?? '', /protegido/)
+      assert.match(result.message ?? '', /protected/)
     }
     assert.strictEqual((await gate('Write', { file_path: 'secrets.json' }, {})).behavior, 'deny')
   })
@@ -440,7 +440,7 @@ describe('ClaudeAgentAdapter', () => {
     const output = (await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'hi' } as never, undefined, { signal: new AbortController().signal })) as {
       hookSpecificOutput?: { additionalContext?: string }
     }
-    assert.match(String(output.hookSpecificOutput?.additionalContext), /ainda está conectando.*não conclua que não existem/)
+    assert.match(String(output.hookSpecificOutput?.additionalContext), /still connecting.*Do not conclude it does not exist/)
   })
 
   it('MCP conectado: sem aviso; sem init, o aviso não segura o pedido além do teto', async () => {
@@ -676,7 +676,7 @@ describe('ClaudeAgentAdapter', () => {
       },
       async wrap(command: string) {
         this.calls.push(command)
-        if (!available) throw new Error('cerco indisponível neste servidor: bwrap: No permissions to create new namespace')
+        if (!available) throw new Error('sandbox unavailable on this server: bwrap: No permissions to create new namespace')
         return `cercado(${command})`
       },
     })
@@ -700,7 +700,7 @@ describe('ClaudeAgentAdapter', () => {
       assert.strictEqual(output.hookSpecificOutput.permissionDecision, 'deny')
       assert.deepStrictEqual(fake.calls, [])
       const outside = (await sent.canUseTool!('Read', { file_path: '/etc/hosts' }, options)) as { behavior: string; message?: string }
-      assert.deepStrictEqual([outside.behavior, /fora da pasta do projeto/.test(outside.message ?? '')], ['deny', true])
+      assert.deepStrictEqual([outside.behavior, /outside the project folder/.test(outside.message ?? '')], ['deny', true])
       const inside = (await sent.canUseTool!('Write', { file_path: 'notas.md', content: 'x' }, options)) as { behavior: string }
       assert.strictEqual(inside.behavior, 'allow')
     })
@@ -861,7 +861,7 @@ describe('ClaudeAgentAdapter', () => {
       loops.open(session.id)
       assert.strictEqual((await call('Grep', { pattern: 'x' })).permissionDecision, 'allow')
       const second = await call('Grep', { pattern: 'x' })
-      assert.deepStrictEqual([second.permissionDecision, /detector de laço/.test(second.permissionDecisionReason ?? '')], ['deny', true])
+      assert.deepStrictEqual([second.permissionDecision, /loop detector/.test(second.permissionDecisionReason ?? '')], ['deny', true])
       assert.strictEqual((await call('Grep', { pattern: 'y' })).permissionDecision, 'allow', 'argumento diferente não conta')
       await call('mcp__local__run_bash', { command: 'ls' })
       assert.notStrictEqual((await call('mcp__local__run_bash', { command: 'ls' })).permissionDecisionReason?.includes('laço'), true)
@@ -911,7 +911,7 @@ describe('ClaudeAgentAdapter', () => {
         }) as Promise<{
           hookSpecificOutput?: { additionalContext?: string }
         }>
-      assert.match((await post()).hookSpecificOutput?.additionalContext ?? '', /^\[Mensagem nova da pessoa[^\]]*\]\n\nuse o banco B$/)
+      assert.match((await post()).hookSpecificOutput?.additionalContext ?? '', /^\[New message from the person[^\]]*\]\n\nuse o banco B$/)
       assert.deepStrictEqual(await post(), {}, 'a fila já foi tirada')
     })
   })

@@ -1,3 +1,5 @@
+import { gatewayNotice } from '@domain/Gateway.Notice'
+
 /**
  * A VIGIA: o que o agente arma numa conversa para o gateway conferir (ou esperar) por ele e ACORDAR a conversa quando
  * acontecer. Existe porque o agente não volta sozinho: "quando o servidor voltar eu te aviso" sem nada conferindo era
@@ -100,10 +102,10 @@ const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
 
 function commonIssues(label: string, then: string): string[] {
   const issues: string[] = []
-  if (!label) issues.push('label: diga em poucas palavras o que está sendo esperado (a pessoa lê na tela)')
-  else if (label.length > WATCH_LIMITS.labelChars) issues.push(`label: até ${WATCH_LIMITS.labelChars} caracteres`)
-  if (!then) issues.push('then: anote o que você vai fazer quando acontecer (volta para você no aviso)')
-  else if (then.length > WATCH_LIMITS.thenChars) issues.push(`then: até ${WATCH_LIMITS.thenChars} caracteres`)
+  if (!label) issues.push("label: say in a few words what is awaited (the person reads it on screen, in the person's language)")
+  else if (label.length > WATCH_LIMITS.labelChars) issues.push(`label: at most ${WATCH_LIMITS.labelChars} characters`)
+  if (!then) issues.push('then: note what you will do when it happens (it comes back to you in the notice)')
+  else if (then.length > WATCH_LIMITS.thenChars) issues.push(`then: at most ${WATCH_LIMITS.thenChars} characters`)
   return issues
 }
 
@@ -113,14 +115,14 @@ export function watchStartInput(args: Record<string, unknown>): { value: IWatchS
   const then = text(args.then)
   const command = text(args.command)
   const issues = commonIssues(label, then)
-  if (!command) issues.push('command: o comando que confere (sai com 0 quando aconteceu)')
-  else if (command.length > WATCH_LIMITS.commandChars) issues.push(`command: até ${WATCH_LIMITS.commandChars} caracteres`)
+  if (!command) issues.push('command: the checking command (exits 0 when the condition is met)')
+  else if (command.length > WATCH_LIMITS.commandChars) issues.push(`command: at most ${WATCH_LIMITS.commandChars} characters`)
   const everySeconds = args.everySeconds === undefined ? WATCH_LIMITS.defaultEverySeconds : Number(args.everySeconds)
-  if (!Number.isFinite(everySeconds) || everySeconds < WATCH_LIMITS.minEverySeconds) issues.push(`everySeconds: no mínimo ${WATCH_LIMITS.minEverySeconds}`)
+  if (!Number.isFinite(everySeconds) || everySeconds < WATCH_LIMITS.minEverySeconds) issues.push(`everySeconds: at least ${WATCH_LIMITS.minEverySeconds}`)
   const deadlineMinutes = args.deadlineMinutes === undefined ? WATCH_LIMITS.defaultDeadlineMinutes : Number(args.deadlineMinutes)
   if (!Number.isFinite(deadlineMinutes) || deadlineMinutes < 1 || deadlineMinutes > WATCH_LIMITS.maxMinutes)
-    issues.push(`deadlineMinutes: de 1 a ${WATCH_LIMITS.maxMinutes} (7 dias)`)
-  else if (Number.isFinite(everySeconds) && everySeconds > deadlineMinutes * 60) issues.push('everySeconds: maior que o prazo, a vigia nunca conferiria')
+    issues.push(`deadlineMinutes: 1 to ${WATCH_LIMITS.maxMinutes} (7 days)`)
+  else if (Number.isFinite(everySeconds) && everySeconds > deadlineMinutes * 60) issues.push('everySeconds: longer than the deadline, the watch would never check')
   if (issues.length) return { issues }
   return { value: { label, command, everySeconds: Math.round(everySeconds), deadlineMinutes, then } }
 }
@@ -132,7 +134,7 @@ export function wakeInput(args: Record<string, unknown>, minMinutes: number = wa
   const issues = commonIssues(label, then)
   const afterMinutes = Number(args.afterMinutes)
   if (!Number.isFinite(afterMinutes) || afterMinutes < minMinutes || afterMinutes > WATCH_LIMITS.maxMinutes)
-    issues.push(`afterMinutes: de ${minMinutes} a ${WATCH_LIMITS.maxMinutes} (7 dias); para esperar menos, espere dentro do turno`)
+    issues.push(`afterMinutes: ${minMinutes} to ${WATCH_LIMITS.maxMinutes} (7 days); to wait less, wait inside the turn`)
   if (issues.length) return { issues }
   return { value: { label, afterMinutes, then } }
 }
@@ -159,7 +161,7 @@ export function watchSpan(ms: number): string {
   if (minutes < 60) return `${minutes} min`
   const hours = Math.floor(minutes / 60)
   if (hours < 48) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`
-  return `${Math.round(hours / 24)} dias`
+  return `${Math.round(hours / 24)} days`
 }
 
 /**
@@ -168,26 +170,26 @@ export function watchSpan(ms: number): string {
  */
 export function watchNotice(watch: IWatch, now: Date): string {
   const lateMs = now.getTime() - watch.deadlineAt.getTime()
-  const late = lateMs > WATCH_LATE_AFTER_MS ? ` Este aviso sai com ${watchSpan(lateMs)} de atraso: o gateway esteve fora do ar.` : ''
+  const late = lateMs > WATCH_LATE_AFTER_MS ? ` This notice is ${watchSpan(lateMs)} late: the gateway was down.` : ''
   const waited = watchSpan((watch.endedAt ?? now).getTime() - watch.createdAt.getTime())
   const what =
     watch.kind === 'timer'
-      ? `chegou a hora de "${watch.label}", que você pediu para ser acordado (${waited} depois).${late}`
+      ? `the time has come for "${watch.label}", which you asked to be woken for (${waited} later).${late}`
       : watch.status === 'met'
-        ? `a vigia "${watch.label}" que você armou nesta conversa disparou: a conferência passou depois de ${waited} (${watch.checks} conferência${watch.checks === 1 ? '' : 's'}).`
+        ? `the watch "${watch.label}" you set in this conversation fired: the check passed after ${waited} (${watch.checks} check${watch.checks === 1 ? '' : 's'}).`
         : watch.status === 'expired'
-          ? `a vigia "${watch.label}" que você armou nesta conversa chegou ao prazo (${waited}) SEM a condição acontecer.${late}`
-          : `a vigia "${watch.label}" que você armou nesta conversa parou: ${watch.endReason ?? 'a conferência não roda'}.`
-  const lines = [`[Aviso do gateway, não é mensagem da pessoa: ${what}]`]
-  if (watch.command) lines.push(`Comando conferido: ${watch.command}`)
-  if (watch.lastOutput) lines.push('Saída da última conferência:', watch.lastOutput)
-  lines.push(`O que você anotou para fazer agora: ${watch.then}`)
+          ? `the watch "${watch.label}" you set in this conversation hit its deadline (${waited}) WITHOUT the condition happening.${late}`
+          : `the watch "${watch.label}" you set in this conversation stopped: ${watch.endReason ?? 'the check cannot run'}.`
+  const lines = [gatewayNotice(what)]
+  if (watch.command) lines.push(`Command checked: ${watch.command}`)
+  if (watch.lastOutput) lines.push('Output of the last check:', watch.lastOutput)
+  lines.push(`What you noted to do now: ${watch.then}`)
   lines.push(
     watch.kind === 'timer'
-      ? 'Confira o que esperava e siga de onde parou. Se ainda não aconteceu, arme de novo (wake_me) e diga à pessoa em uma linha.'
+      ? 'Check what you were waiting for and continue where you left off. If it has not happened yet, set wake_me again and tell the person in one line.'
       : watch.status === 'met'
-        ? 'Confira o resultado e siga de onde parou.'
-        : 'Diga à pessoa o que houve; se ainda vale esperar, arme outra vigia.',
+        ? 'Check the result and continue where you left off.'
+        : 'Tell the person what happened; if waiting still makes sense, set another watch.',
   )
   return lines.join('\n')
 }
@@ -197,12 +199,12 @@ export function watchLine(watch: IWatch, now: Date): string {
   const head = `${watch.id} · ${watch.label}`
   if (watch.status !== 'active') return `${head} · ${STATUS_LABEL[watch.status]}${watch.endReason ? ` (${watch.endReason})` : ''}`
   const left = watchSpan(watch.deadlineAt.getTime() - now.getTime())
-  return watch.kind === 'timer' ? `${head} · acorda em ${left}` : `${head} · confere a cada ${watch.everySeconds} s · prazo em ${left} · ${watch.checks} conferência(s)`
+  return watch.kind === 'timer' ? `${head} · wakes in ${left}` : `${head} · checks every ${watch.everySeconds} s · deadline in ${left} · ${watch.checks} check(s)`
 }
 
 const STATUS_LABEL: Record<Exclude<TWatchStatus, 'active'>, string> = {
-  met: 'disparou',
-  expired: 'prazo esgotado',
-  failed: 'parou com falha',
-  cancelled: 'cancelada',
+  met: 'fired',
+  expired: 'deadline passed',
+  failed: 'stopped on failure',
+  cancelled: 'cancelled',
 }

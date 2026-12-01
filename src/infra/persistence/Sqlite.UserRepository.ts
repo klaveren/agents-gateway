@@ -53,6 +53,7 @@ type TRow = Record<string, unknown>
 
 const COLUMNS: Record<keyof TUserPatch, string> = {
   name: 'name',
+  language: 'language',
   role: 'role',
   disabled: 'disabled',
   passwordHash: 'password_hash',
@@ -71,6 +72,8 @@ export class SqliteUserRepository implements IUserRepository {
     this.db = new DatabaseSync(path)
     this.db.exec('PRAGMA journal_mode = WAL')
     this.db.exec(SCHEMA)
+    // Coluna nova: bancos de antes não a têm.
+    if (!(this.db.prepare('PRAGMA table_info(users)').all() as TRow[]).some((column) => column.name === 'language')) this.db.exec('ALTER TABLE users ADD COLUMN language TEXT')
   }
 
   revokeSession(sid: string, until: Date): void {
@@ -199,6 +202,7 @@ function toUser(row: TRow): IStoredUser {
     createdAt: new Date(String(row.created_at)),
     updatedAt: new Date(String(row.updated_at)),
     updatedBy: typeof row.updated_by === 'string' ? row.updated_by : undefined,
+    language: typeof row.language === 'string' && row.language ? row.language : undefined,
     lastLoginAt: typeof row.last_login_at === 'string' ? new Date(row.last_login_at) : undefined,
     sessionVersion: Number(row.session_version ?? 0),
   }

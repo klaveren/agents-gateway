@@ -30,7 +30,7 @@ describe('McpConnection.Policy', () => {
   })
 
   it('o aviso diz que o servidor existe e só não chegou a tempo', () => {
-    assert.match(mcpPendingNote(['agents-mcp']), /o servidor agents-mcp ainda está conectando; as ferramentas dele não estão disponíveis neste turno — não conclua que não existem/)
-    assert.match(mcpPendingNote(['a', 'b']), /os servidores a, b ainda estão conectando/)
+    assert.match(mcpPendingNote(['agents-mcp']), /MCP server agents-mcp is still connecting; its tools are unavailable this turn\. Do not conclude it does not exist/)
+    assert.match(mcpPendingNote(['a', 'b']), /MCP servers a, b are still connecting/)
   })
 })

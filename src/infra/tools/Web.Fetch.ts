@@ -111,7 +111,7 @@ async function answer(target: URL, response: IncomingMessage, budgetChars: numbe
   const { body, cut } = await readBody(response)
   const text = type.includes('html') || /^\s*<(!doctype html|html)/i.test(body) ? htmlText(body) : body.trim()
   // 📖 A página inteira, em partes, até o teto da leitura (ver `Reading.Policy`).
-  const clipped = pagedText(text, budgetChars, () => 'O resto da página não cabe nesta leitura: procure a parte que falta por um endereço mais específico.').text
+  const clipped = pagedText(text, budgetChars, () => 'The rest of the page does not fit in this read: fetch a more specific URL for the missing part.').text
   const head = `URL: ${target.href}\nStatus: ${status}${cut ? ' (body cut at 3 MB)' : ''}\n\n`
   return { status: status >= 400 ? 'error' : 'success', result: `${head}${clipped || '(empty page)'}` }
 }

@@ -57,7 +57,7 @@ export async function diagnoseEdit(file: string, root: string, settings: IAgentD
   if (settings.typecheck && TSC_EXT.has(ext)) {
     const project = nearest(dirname(real), realRoot, 'tsconfig.json')
     const tsc = project && bin('tsc', project)
-    if (!project) missing.push('tsc (sem tsconfig.json)')
+    if (!project) missing.push('tsc (no tsconfig.json)')
     else if (!tsc) missing.push('tsc')
     else checks.push(run(`${quote(tsc)} --noEmit --pretty false -p ${quote(project)}`, project, timeoutMs).then((out) => `tsc: ${readTsc(out, real, project)}`))
   }
@@ -73,13 +73,13 @@ export async function diagnoseEdit(file: string, root: string, settings: IAgentD
   }
   if (!checks.length && !missing.length) return undefined
   const lines = await Promise.all(checks)
-  if (missing.length) lines.push(`fora do node_modules/.bin do pacote: ${missing.join(', ')}`)
-  return `Diagnóstico do gateway depois da edição (${relative(realRoot, real)}):\n${lines.map((line) => `- ${line}`).join('\n')}`
+  if (missing.length) lines.push(`not in the package's node_modules/.bin: ${missing.join(', ')}`)
+  return `Gateway diagnostics after the edit (${relative(realRoot, real)}):\n${lines.map((line) => `- ${line}`).join('\n')}`
 }
 
 type TOutcome = Awaited<ReturnType<TDiagnosticRun>>
 
-const timedOut = (out: TOutcome) => (out.timedOut ? 'tempo esgotado' : undefined)
+const timedOut = (out: TOutcome) => (out.timedOut ? 'timed out' : undefined)
 const clip = (text: string) => (text.length > SECTION_MAX ? `${text.slice(0, SECTION_MAX)}…` : text)
 const head = (output: string) => clip(output.trim().split('\n').slice(0, LINES_MAX).join('\n'))
 const indent = (lines: string[]) => clip(lines.map((line) => `  ${line}`).join('\n'))
@@ -96,9 +96,9 @@ export function readTsc(out: TOutcome, file: string, cwd: string): string {
     if (realOf(resolve(cwd, match[1])) === file) mine.push(`${match[2]}:${match[3]} ${match[5]}`)
     else others += 1
   }
-  if (!mine.length && !others) return `falhou (código ${out.code})\n${indent(head(out.output).split('\n'))}`
-  const parts = [mine.length ? `${mine.length} erro${mine.length === 1 ? '' : 's'} neste arquivo` : 'ok neste arquivo']
-  if (others) parts.push(`${others} em outros arquivos do projeto`)
+  if (!mine.length && !others) return `failed (exit code ${out.code})\n${indent(head(out.output).split('\n'))}`
+  const parts = [mine.length ? `${mine.length} error${mine.length === 1 ? '' : 's'} in this file` : 'ok in this file']
+  if (others) parts.push(`${others} in other project files`)
   return mine.length ? `${parts.join('; ')}\n${indent(mine.slice(0, LINES_MAX))}` : parts.join('; ')
 }
 
@@ -110,15 +110,15 @@ export function readEslint(out: TOutcome): string {
   try {
     results = JSON.parse(json ?? '')
   } catch {
-    return out.code === 0 ? 'ok' : `falhou (código ${out.code})\n${indent(head(out.output).split('\n'))}`
+    return out.code === 0 ? 'ok' : `failed (exit code ${out.code})\n${indent(head(out.output).split('\n'))}`
   }
   const messages = results.flatMap((result) => result.messages ?? [])
-  if (messages.length === 1 && !messages[0].ruleId && /ignored/i.test(messages[0].message ?? '')) return 'arquivo ignorado pela configuração'
+  if (messages.length === 1 && !messages[0].ruleId && /ignored/i.test(messages[0].message ?? '')) return 'file ignored by the config'
   if (!messages.length) return 'ok'
   const errors = messages.filter((message) => message.severity === 2).length
   const summary = [
-    errors ? `${errors} erro${errors === 1 ? '' : 's'}` : '',
-    messages.length - errors ? `${messages.length - errors} aviso${messages.length - errors === 1 ? '' : 's'}` : '',
+    errors ? `${errors} error${errors === 1 ? '' : 's'}` : '',
+    messages.length - errors ? `${messages.length - errors} warning${messages.length - errors === 1 ? '' : 's'}` : '',
   ]
     .filter(Boolean)
     .join(', ')
@@ -135,8 +135,8 @@ export function readEslint(out: TOutcome): string {
 export function readPrettier(out: TOutcome, rel: string): string {
   if (out.timedOut) return timedOut(out)!
   if (out.code === 0) return 'ok'
-  if (out.code === 1) return `fora do padrão (rode prettier --write ${rel})`
-  return `falhou (código ${out.code})\n${indent(head(out.output).split('\n'))}`
+  if (out.code === 1) return `not formatted (run prettier --write ${rel})`
+  return `failed (exit code ${out.code})\n${indent(head(out.output).split('\n'))}`
 }
 
 /**
@@ -150,11 +150,11 @@ export function makeEditDiagnostics(deps: { permissions?: IPermissionChecker; sa
     async after(file, root, settings, context) {
       if (!diagnosticsOn(settings)) return undefined
       const run = deps.run ?? (deps.permissions && sandbox.wrapWith ? cercado(deps.permissions, sandbox, root, context) : undefined)
-      if (!run) return 'Diagnóstico do gateway: não roda — este servidor não monta o cerco das permissões.'
+      if (!run) return 'Gateway diagnostics: not run — this server does not build the permissions sandbox.'
       try {
         return await diagnoseEdit(file, root, settings, run)
       } catch (error: unknown) {
-        return `Diagnóstico do gateway falhou: ${error instanceof Error ? error.message : String(error)}`
+        return `Gateway diagnostics failed: ${error instanceof Error ? error.message : String(error)}`
       }
     },
   }
@@ -181,7 +181,7 @@ function cercado(permissions: IPermissionChecker, sandbox: IProjectSandbox, root
   const realRoot = realOf(resolve(root))
   return async (line, cwd, timeoutMs) => {
     const gate = networkGate()
-    const token = gate.register(() => ({ allowed: false, reason: 'o diagnóstico depois da edição roda sem rede' }))
+    const token = gate.register(() => ({ allowed: false, reason: 'the post-edit diagnostics run without network' }))
     let wrapped: string | undefined
     try {
       wrapped = await sandbox.wrapWith!(line, realRoot, (base) => cercoPlan(layers, { ...base, system }), token, place)

@@ -83,7 +83,7 @@ export interface IStoredConversation {
 
 /** O cabeçalho da mensagem que um agente põe numa conversa da pessoa: no formato dos avisos do gateway. */
 export function relayedMessage(fromAgent: string, fromConversation: string, message: string): string {
-  return `[Mensagem do agente ${fromAgent} (conversa ${fromConversation}), em nome da mesma pessoa: não é ela digitando. A sua resposta volta para ele.]\n\n${message}`
+  return `[Message from agent ${fromAgent} (conversation ${fromConversation}), on behalf of the same person — not them typing. Your reply goes back to that agent.]\n\n${message}`
 }
 
 const ownerOf = (metadata: Record<string, unknown> | undefined) => metadata?.owner as { id?: unknown; account?: unknown } | undefined
@@ -192,9 +192,9 @@ export class DelegationService {
     // ⛔ Agente só de administradores: a ponte o abre só se quem é dono da conversa administra o projeto de destino.
     // E só o agente do PRÓPRIO projeto de destino: o `adminOnly` global (ou de outro projeto) nunca abre pela ponte.
     if (target.adminOnly && target.projectId !== projectId)
-      return `${target.name ?? agentId} é só de administradores do gateway (não é um agente do projeto ${projectId}); a ponte não o abre.`
+      return `${target.name ?? agentId} is for gateway administrators only (not an agent of project ${projectId}); the bridge does not open it.`
     if (target.adminOnly && !this.bridge.isAdmin(projectId, owner.id))
-      return `${target.name ?? agentId} é só de administradores do projeto ${projectId}; a pessoa desta conversa não administra esse projeto.`
+      return `${target.name ?? agentId} is for administrators of project ${projectId} only; the person in this conversation does not administer that project.`
     return undefined
   }
 
@@ -618,10 +618,10 @@ export class DelegationService {
     } catch {
       status = 'idle'
     }
-    const when = { asked: 'que você pediu sem esperar', queued: 'à mensagem que entrou na fila dele', late: 'que chegou depois do fim do seu turno' }[why]
+    const when = { asked: 'that you requested without waiting', queued: 'to the message queued for it', late: 'that arrived after your turn ended' }[why]
     const text = outcome.ok
-      ? `[Resposta de ${agentId} (conversation ${childId}), ${when}: leia e continue de onde parou.]\n\n${outcome.reply || '(sem texto)'}`
-      : `[A conversa com ${agentId} (conversation ${childId}) falhou, ${when}: ${outcome.error}. Decida: tentar de novo (talk com a conversation, para continuar a mesma), outro caminho, ou avisar a pessoa.]`
+      ? `[Reply from ${agentId} (conversation ${childId}), ${when}: read it and continue where you left off.]\n\n${outcome.reply || '(no text)'}`
+      : `[Conversation with ${agentId} (conversation ${childId}) failed, ${when}: ${outcome.error}. Decide: retry (talk with that conversation, to continue it), take another route, or tell the person.]`
     console.log(`[delegação] a resposta de ${agentId} (${childId}) entra como mensagem em ${parentId}`)
     if (status === 'running' && this.provider.enqueue?.(parentId, text) !== undefined) return
     this.late?.(parentId, text)

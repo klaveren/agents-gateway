@@ -4,6 +4,8 @@ import AccessTokens from '@/components/AccessTokens.vue'
 import OpenSessions from '@/components/OpenSessions.vue'
 import { ApiError } from '@/lib/api'
 import type { TVoiceLevel } from '@/lib/speech'
+import { REPLY_LANGUAGES } from '@/lib/replyLanguages'
+import { useSettingsStore } from '@/stores/settings'
 import { KNOWN_SPEECH_MODELS } from '@/lib/speechCatalog'
 import { useAuthStore } from '@/stores/auth'
 import { useSpeechStore } from '@/stores/speech'
@@ -12,6 +14,19 @@ import { useSpeechStore } from '@/stores/speech'
 const auth = useAuthStore()
 
 const speech = useSpeechStore()
+const settings = useSettingsStore()
+const languageError = ref<string>()
+/** 🌐 O padrão do sistema, para o rótulo da opção "Padrão" (só o admin lê a Configuração; para os outros, só "Padrão"). */
+const systemLanguage = computed(() => REPLY_LANGUAGES.find((option) => option.code === (settings.current?.replyLanguage ?? 'pt-BR'))?.label)
+
+async function saveLanguage(code: string) {
+  languageError.value = undefined
+  try {
+    await auth.setLanguage(code)
+  } catch (error) {
+    languageError.value = error instanceof Error ? error.message : String(error)
+  }
+}
 const voiceError = ref<string>()
 const voiceDraft = ref('')
 /** 🔊 As vozes do modelo que o admin escolheu (ver `speechCatalog`); sem lista conhecida, o campo livre. */
@@ -99,6 +114,23 @@ async function changePassword() {
             <div class="min-w-0"><dt class="text-xs text-zinc-500">E-mail</dt><dd class="truncate text-zinc-200">{{ auth.user.email }}</dd></div>
             <div class="min-w-0"><dt class="text-xs text-zinc-500">Papel</dt><dd class="text-zinc-200">{{ auth.user.role === 'admin' ? 'administrador' : 'membro' }}</dd></div>
           </dl>
+        </section>
+
+        <section class="card" data-test="language-section">
+          <h2 class="card-title">Idioma de resposta</h2>
+          <label class="flex min-w-0 flex-col gap-1 text-sm text-zinc-300">
+            Os agentes respondem a mim em
+            <select
+              class="h-9 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2 text-sm sm:w-64"
+              data-test="language-select"
+              :value="auth.user.language ?? ''"
+              @change="saveLanguage(($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">Padrão do sistema{{ systemLanguage ? ` (${systemLanguage})` : '' }}</option>
+              <option v-for="option in REPLY_LANGUAGES" :key="option.code" :value="option.code">{{ option.label }}</option>
+            </select>
+          </label>
+          <p v-if="languageError" class="text-xs text-rose-300" role="alert">{{ languageError }}</p>
         </section>
 
         <section v-if="speech.voice" class="card" data-test="voice-section">
