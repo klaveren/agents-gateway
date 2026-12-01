@@ -3,7 +3,7 @@
   import { lite } from '@/lib/edition'
   import { initials } from '@/lib/format'
   import { PALETTES } from '@/lib/projectColors'
-  import { useAboveBar, usePopover } from '@/lib/popover'
+  import { useBelowTrigger, usePopover } from '@/lib/popover'
   import { loadOtherProjects, loadServers, otherServerProjects, serverList, switchServer } from '@/lib/servers'
   import { watch } from 'vue'
   import { useAuthStore } from '@/stores/auth'
@@ -21,7 +21,7 @@
   const auth = useAuthStore()
   const projects = useProjectsStore()
   const { open, root } = usePopover()
-  const above = useAboveBar(open, root)
+  const below = useBelowTrigger(open, root)
 
   const label = computed(() => projects.currentProject?.name ?? 'Sem projeto')
 
@@ -92,9 +92,9 @@
     <div
       v-if="open"
       role="menu"
-      class="z-50 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
-      :class="placement === 'side' ? 'absolute w-64 top-0 left-full ml-3' : 'fixed inset-x-2'"
-      :style="placement === 'up' && above ? { bottom: `${above}px` } : undefined"
+      class="z-50 rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
+      :class="placement === 'side' ? 'absolute w-64 top-0 left-full ml-3 overflow-hidden' : 'fixed inset-x-2 overflow-y-auto overscroll-contain'"
+      :style="placement === 'up' ? below : undefined"
     >
       <template v-if="serverList">
         <div class="border-b border-zinc-800 px-3 py-2 text-xs font-medium text-zinc-500">Servidor</div>
