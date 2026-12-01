@@ -1567,7 +1567,7 @@
             <button type="button" class="mk-hover rounded px-2 py-0.5" data-test="files-take-theirs" @click="takeTheirs">Ficar com a nova</button>
             <button type="button" class="mk-hover rounded px-2 py-0.5" data-test="files-overwrite" @click="save(true)">Sobrescrever</button>
           </template>
-          <button v-else type="button" class="mk-hover rounded px-1" title="Fechar o aviso" @click="notice = undefined">
+          <button v-else type="button" class="mk-hover grid h-8 min-w-8 place-items-center rounded px-1" title="Fechar o aviso" aria-label="Fechar o aviso" @click="notice = undefined">
             <Icon name="x" class="h-3 w-3" />
           </button>
         </div>

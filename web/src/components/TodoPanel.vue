@@ -20,7 +20,7 @@
 
 <template>
   <div class="border-t border-zinc-800/80 bg-zinc-900/40 px-4 py-2 text-sm" data-test="todos">
-    <button type="button" class="flex w-full items-center gap-2 text-left" :aria-expanded="open" @click="open = !open">
+    <button type="button" class="flex min-h-8 w-full items-center gap-2 text-left" :aria-expanded="open" @click="open = !open">
       <Icon name="list" class="h-4 w-4 shrink-0 text-zinc-400" title="Tarefas" aria-label="Tarefas" />
       <span class="text-xs text-zinc-500">{{ done }} de {{ items.length }}{{ finished ? ' · concluídas' : '' }}</span>
       <span v-if="!open && current" class="min-w-0 flex-1 truncate text-xs text-zinc-400">{{ current.title }}</span>

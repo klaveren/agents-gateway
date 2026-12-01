@@ -1,18 +1,14 @@
 <script setup lang="ts">
-import RailMenu, { type IRailMenuItem } from './RailMenu.vue'
+  import RailMenu from './RailMenu.vue'
+  import { RESOURCE_ITEMS } from './navItems'
 
-/**
- * O menu RECURSOS (só admin): o que os agentes usam para trabalhar — as skills (carregadas com `use_resource`) e os
- * commands (`/nome` na caixa de mensagem).
- */
-defineProps<{ placement: 'side' | 'up'; active?: string }>()
-
-const ITEMS: IRailMenuItem[] = [
-  { to: '/skills', key: 'skills', label: 'Skills', hint: 'Modos de fazer que o agente carrega', icon: 'bolt' },
-  { to: '/commands', key: 'commands', label: 'Commands', hint: 'Pedidos prontos com /nome', icon: 'slash' },
-]
+  /**
+   * O menu RECURSOS (só admin): o que os agentes usam para trabalhar — as skills (carregadas com `use_resource`) e os
+   * commands (`/nome` na caixa de mensagem).
+   */
+  defineProps<{ placement: 'side' | 'up'; active?: string }>()
 </script>
 
 <template>
-  <RailMenu title="Recursos" icon="bolt" :items="ITEMS" :placement="placement" :active="active" />
+  <RailMenu title="Recursos" icon="bolt" :items="RESOURCE_ITEMS" :placement="placement" :active="active" />
 </template>

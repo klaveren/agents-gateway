@@ -221,3 +221,15 @@ select.input {
   padding-top: 0;
   padding-bottom: 0;
 }
+
+/*
+ * 📱 Abaixo de 768px, campo de texto com menos de 16px faz o iOS dar zoom ao focar (e não volta sozinho). Regra global:
+ * vale para `input`, `textarea` e `select` de qualquer tela, no tamanho que a classe pedir. Os tipos sem texto ficam fora.
+ */
+@media (max-width: 767.98px) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}

@@ -9,12 +9,18 @@
 <template>
   <nav v-if="pages > 1" class="mt-3 flex items-center justify-end gap-2 text-xs text-zinc-400" aria-label="Páginas" data-test="pager">
     <span class="tabular-nums">{{ from() }}–{{ to() }} de {{ total }}</span>
-    <button class="rounded-full px-2 py-0.5 hover:bg-zinc-800 disabled:opacity-40" :disabled="page === 0" aria-label="Página anterior" data-test="pager-prev" @click="page -= 1">
+    <button
+      class="grid h-8 min-w-8 place-items-center rounded-full px-2 text-sm hover:bg-zinc-800 disabled:opacity-40"
+      :disabled="page === 0"
+      aria-label="Página anterior"
+      data-test="pager-prev"
+      @click="page -= 1"
+    >
       ‹
     </button>
     <span class="tabular-nums">{{ page + 1 }}/{{ pages }}</span>
     <button
-      class="rounded-full px-2 py-0.5 hover:bg-zinc-800 disabled:opacity-40"
+      class="grid h-8 min-w-8 place-items-center rounded-full px-2 text-sm hover:bg-zinc-800 disabled:opacity-40"
       :disabled="page >= pages - 1"
       aria-label="Próxima página"
       data-test="pager-next"
