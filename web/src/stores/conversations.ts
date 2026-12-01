@@ -609,6 +609,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     unread,
     running,
     activity,
+    refreshActivity,
     follow,
     refollow,
     openChannel,

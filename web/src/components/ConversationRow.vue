@@ -4,8 +4,9 @@
   import { CLASSIFICATION_COLOR, CLASSIFICATION_LABEL, shortTime } from '@/lib/format'
   import { calledFromLabel, calledFromOf } from '@/lib/calledFrom'
   import { gatewayNotice } from '@/lib/notice'
+  import { api } from '@/lib/api'
   import { usePopover } from '@/lib/popover'
-  import type { IConversation } from '@/lib/types'
+  import type { IConversation, IWatchItem } from '@/lib/types'
   import { useAgentsStore } from '@/stores/agents'
   import { useConversationsStore, type IConversationActivity } from '@/stores/conversations'
   import { useProjectsStore } from '@/stores/projects'
@@ -252,6 +253,37 @@
     }
   }
 
+  /** Copiado: o rótulo confirma por um instante, e o menu fecha. */
+  const copied = ref(false)
+  async function copyId(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(props.conversation.id)
+      copied.value = true
+      setTimeout(() => {
+        copied.value = false
+        menuOpen.value = false
+      }, 900)
+    } catch {
+      menuOpen.value = false
+    }
+  }
+
+  /** ⏰ Os despertadores (`wake_me`) armados nesta conversa: cancelados de uma vez. As vigias de comando ficam. */
+  const timerError = ref<string>()
+  async function cancelTimers(): Promise<void> {
+    timerError.value = undefined
+    const id = encodeURIComponent(props.conversation.id)
+    try {
+      const { watches } = await api<{ watches: IWatchItem[] }>(`/sessions/${id}/watches`)
+      const timers = watches.filter((watch) => watch.kind === 'timer' && watch.status === 'active')
+      await Promise.all(timers.map((watch) => api(`/sessions/${id}/watches/${encodeURIComponent(watch.id)}`, { method: 'DELETE' })))
+      menuOpen.value = false
+      void conversations.refreshActivity()
+    } catch (error) {
+      timerError.value = error instanceof Error ? error.message : String(error)
+    }
+  }
+
   function askDelete(): void {
     menuOpen.value = false
     confirming.value = true
@@ -389,7 +421,7 @@
           <div
             v-if="menuOpen && menuPlace"
             role="menu"
-            class="fixed z-50 w-40 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 py-1 text-sm shadow-xl"
+            class="fixed z-50 w-52 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 py-1 text-sm shadow-xl"
             :style="{ top: `${menuPlace.top}px`, right: `${menuPlace.right}px` }"
             @pointerdown.stop
             @mousedown.stop
@@ -398,6 +430,22 @@
               <Icon name="archive" class="h-4 w-4 text-emerald-400" />
               {{ archiveLabel }}
             </button>
+            <button type="button" role="menuitem" class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-zinc-800" data-action="menu-copy-id" @click="copyId">
+              <Icon name="copy" class="h-4 w-4 text-zinc-400" />
+              {{ copied ? 'Id copiado' : 'Copiar id' }}
+            </button>
+            <button
+              v-if="activity?.watches"
+              type="button"
+              role="menuitem"
+              class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-zinc-800"
+              data-action="menu-cancel-timers"
+              @click="cancelTimers"
+            >
+              <Icon name="clock" class="h-4 w-4 text-sky-300" />
+              Cancelar despertadores
+            </button>
+            <p v-if="timerError" class="px-3 py-1 text-xs text-rose-300">{{ timerError }}</p>
             <button
               type="button"
               role="menuitem"

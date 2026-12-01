@@ -301,6 +301,48 @@ describe('ConversationRow: ações', () => {
     expect(api).toHaveBeenCalledWith('/conversations/a/archive', { method: 'PUT', body: { archived: true } })
   })
 
+  it('Copiar id põe o id da conversa na área de transferência', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const host = await mount(ConversationRow, rowProps())
+    host.querySelector<HTMLElement>('[data-action=menu]')!.click()
+    await flush()
+    document.body.querySelector<HTMLElement>('[data-action=menu-copy-id]')!.click()
+    await flush()
+    expect(writeText).toHaveBeenCalledWith('a')
+    expect(document.body.querySelector('[data-action=menu-copy-id]')?.textContent).toContain('Id copiado')
+  })
+
+  it('⏰ Cancelar despertadores só aparece com vigia e apaga só os despertadores ativos', async () => {
+    const plain = await mount(ConversationRow, rowProps())
+    plain.querySelector<HTMLElement>('[data-action=menu]')!.click()
+    await flush()
+    expect(document.body.querySelector('[data-action=menu-cancel-timers]')).toBeNull()
+    app?.unmount()
+    app = undefined
+    document.body.innerHTML = ''
+
+    vi.mocked(api).mockImplementation(async (path: string) =>
+      path === '/sessions/a/watches'
+        ? ({
+            watches: [
+              { id: 'w1', kind: 'timer', status: 'active' },
+              { id: 'w2', kind: 'command', status: 'active' },
+              { id: 'w3', kind: 'timer', status: 'met' },
+            ],
+          } as never)
+        : (undefined as never),
+    )
+    const host = await mount(ConversationRow, rowProps({ activity: { watches: 2 } }))
+    host.querySelector<HTMLElement>('[data-action=menu]')!.click()
+    await flush()
+    document.body.querySelector<HTMLElement>('[data-action=menu-cancel-timers]')!.click()
+    await flush()
+    expect(api).toHaveBeenCalledWith('/sessions/a/watches/w1', { method: 'DELETE' })
+    expect(api).not.toHaveBeenCalledWith('/sessions/a/watches/w2', { method: 'DELETE' })
+    expect(api).not.toHaveBeenCalledWith('/sessions/a/watches/w3', { method: 'DELETE' })
+  })
+
   it('nas arquivadas, o botão é Desarquivar e volta para a caixa de entrada', async () => {
     const archived = conversation('z', { archivedAt: '2026-11-02T10:00:00Z' })
     const host = await mount(ConversationRow, rowProps({ conversation: archived, archived: true }))
