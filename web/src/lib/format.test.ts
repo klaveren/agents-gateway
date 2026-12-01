@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ago, redactUrl, sizeHint, span, tokens } from './format'
+import { ago, redactUrl, sizeHint, span, tokens, usdCompact } from './format'
 
 describe('span e ago', () => {
   it('a duração curta, na unidade que cabe', () => {
@@ -55,5 +55,16 @@ describe('tokens', () => {
     expect(tokens(999_960)).toBe('1.0M')
     expect(tokens(999_960_000)).toBe('1.00B')
     expect(tokens(999_940)).toBe('999.9k')
+  })
+})
+
+describe('usdCompact', () => {
+  it('de mil para cima em K e de um milhão em M, com duas casas cortadas; abaixo, o valor inteiro', () => {
+    expect(usdCompact(4716.42)).toBe('$4.71K')
+    expect(usdCompact(1000)).toBe('$1.00K')
+    expect(usdCompact(2_349_999)).toBe('$2.34M')
+    expect(usdCompact(999.99)).toBe('$999.99')
+    expect(usdCompact(0.004)).toBe('<$0.01')
+    expect(usdCompact(undefined)).toBe('')
   })
 })
