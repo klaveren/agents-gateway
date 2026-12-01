@@ -107,6 +107,8 @@ export class McpRegistry {
   private projectEnv: (config: IMcpServerConfig, projectId: string | undefined, sessionId?: string) => Record<string, string> = () => ({})
   /** O token OAuth de cada pessoa (ver `McpOAuth`). Ligado na composição; ausente, `auth: oauth` não tem cliente. */
   private oauth?: { accessToken(serverKey: string, userId: string): Promise<string | undefined> }
+  /** A leitura dos arquivos do agente que vão aos MCPs (ver `useLocalFiles`). Ausente = o caminho segue como veio. */
+  private localFiles?: McpServerClient['localFiles']
   private reaper?: NodeJS.Timeout
   private monitor?: NodeJS.Timeout
   private ticking?: Promise<void>
@@ -144,6 +146,16 @@ export class McpRegistry {
 
   useOAuth(oauth: { accessToken(serverKey: string, userId: string): Promise<string | undefined> }): void {
     this.oauth = oauth
+  }
+
+  /**
+   * ⚖️ A leitura dos arquivos do agente que vão aos MCPs (ver `LocalFile.Arguments`): todo cliente, o remoto e a instância,
+   * passa a trocar o caminho marcado pelo conteúdo. Ligada na composição, com as travas das ferramentas de arquivo.
+   */
+  useLocalFiles(reader: McpServerClient['localFiles']): void {
+    this.localFiles = reader
+    for (const { client } of this.clients.values()) client.localFiles = reader
+    for (const { client } of this.instances.values()) client.localFiles = reader
   }
 
   session(sessionId: string): { agentId: string; metadata?: Record<string, unknown> } | undefined {
@@ -209,6 +221,7 @@ export class McpRegistry {
       throw new Error(client.lastError ?? `could not start the ${mcpServerKey(config)} MCP`)
     }
 
+    client.localFiles = this.localFiles
     const entry: IInstance = {
       client,
       sessionId,
@@ -514,6 +527,7 @@ export class McpRegistry {
       fixedHeaders: () => this.fixedHeaders(this.servers.get(key) ?? config),
       onChange: (change) => this.changed(key, change),
     })
+    client.localFiles = this.localFiles
     this.clients.set(slot, { fingerprint, client })
     return client
   }

@@ -110,6 +110,7 @@ hours: written as local, stored as UTC, shown as local again.
 ## 8. Cut calls per question
 
 **Rule.** Make the common question answerable in one or two calls:
+
 - return ids **with** ranked rows, so the follow-up needs no lookup;
 - offer exclusion filters (`not_in`), so "other than these" is one call;
 - aggregate counts on the server instead of paging to count;
@@ -142,3 +143,35 @@ if (!token) throw new Error('unauthorized') // not: token ?? process.env.SERVER_
 
 If you want the gateway to prove who is calling, expose a cheap tool that returns
 `{ "authenticated": true }` for a valid token and point `CALLER_PROOF_TOOL` at it.
+
+## 10. A file the agent made travels as a file, never as a path
+
+**Rule.** When a tool takes a file the agent created (a screenshot, a report), do not read the path on
+your side. Declare the field in the tool's `_meta` and take the content in another field; the gateway
+reads the file on the machine where the conversation runs and sends the bytes in the same call.
+
+```ts
+server.registerTool(
+  'attachment_add',
+  {
+    inputSchema: { files: z.array(z.object({ filePath: z.string().optional(), base64: z.string().optional(), fileName: z.string().optional() })) },
+    _meta: { 'agents-gateway/local-files': [{ path: 'files[].filePath', content: 'base64', name: 'fileName' }] },
+  },
+  handler,
+)
+```
+
+`path` is the field, dot-separated, with `[]` after a list (`files[].filePath`: each item of
+`files`). Before forwarding the call, the gateway reads that path with the agent's **read**
+permissions (the same gate as `read_file`), writes the content in base64 to `content` in the same
+object, the real file name to `name` (always: servers derive the type from it, so the agent cannot
+pass an `.html` off as a `.png`), and removes the path. `maxBytes` (optional)
+lowers the cap; the gateway never sends more than 20 MB per file or 100 MB per call. A file it cannot
+read refuses the whole call with the field and the reason; path and content together are refused as
+two sources.
+
+**Why.** The model only writes text: it cannot put an image's bytes in the arguments. What it has is
+the path, and the path only exists on its own machine. A server on another machine that reads the
+path looks at the wrong disk ("file not found" — measured with an agent on a laptop and the server
+on another host). Keep reading the path yourself only as a fallback for gateways that predate this
+declaration, on the same machine.

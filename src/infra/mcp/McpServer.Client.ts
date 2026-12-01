@@ -9,6 +9,7 @@ import { CallerTokenScope } from './Caller.TokenScope'
 import { identityHeaders } from '@domain/Agent.Identity'
 import { packageVersion } from '@infra/http/Gateway.About'
 import { egressPolicy, guardedFetch } from '@infra/net/Guarded.Fetch'
+import { fillLocalFiles, ILocalFileField, localFileFields } from '@domain/LocalFile.Arguments'
 
 const CLIENT_INFO = { name: 'agents-gateway', version: packageVersion() }
 
@@ -92,6 +93,13 @@ export class McpServerClient {
   private downSince?: number
   private lastSummaryAt = 0
   private checking?: Promise<boolean>
+  /** Os campos de arquivo local de cada ferramenta, como o servidor os declarou na conexão de agora (`generation`). */
+  private fileFields?: { generation: number; byName: Map<string, ILocalFileField[]> }
+  /**
+   * ⚖️ A leitura dos arquivos do agente (ver `LocalFile.Arguments`): o campo que o servidor declara como arquivo local é
+   * lido AQUI, na máquina da conversa, e vai como conteúdo. Ausente = o caminho segue como veio. Ligada pelo registro.
+   */
+  localFiles?: (context: IExecutionContext | undefined, path: string, maxBytes: number) => Promise<{ data: Buffer; name: string } | { error: string }>
 
   constructor(
     public readonly serverUrl: string,
@@ -187,6 +195,7 @@ export class McpServerClient {
 
     try {
       const response = await this.withSession(this.client, (client) => client.listTools())
+      this.rememberFileFields(response.tools)
       return response.tools.map((tool) => ({
         origin: 'mcp' as const,
         name: tool.name,
@@ -206,11 +215,46 @@ export class McpServerClient {
     return this.tokenScope.run(token, async () => {
       if (!(await this.ensureConnectedAs(token)) || !this.client) return []
       try {
-        return (await this.withSession(this.client, (client) => client.listTools())).tools as Array<Record<string, unknown>>
+        const { tools } = await this.withSession(this.client, (client) => client.listTools())
+        this.rememberFileFields(tools)
+        return tools as Array<Record<string, unknown>>
       } catch {
         return []
       }
     })
+  }
+
+  /** Guarda, desta conexão, os campos de arquivo local que cada ferramenta declara no `_meta` (ver `LocalFile.Arguments`). */
+  private rememberFileFields(tools: ReadonlyArray<{ name: string; _meta?: unknown }>): void {
+    const byName = new Map<string, ILocalFileField[]>()
+    for (const tool of tools) {
+      const fields = localFileFields(tool._meta)
+      if (fields.length) byName.set(tool.name, fields)
+    }
+    this.fileFields = { generation: this.generation, byName }
+  }
+
+  /**
+   * Os argumentos que vão ao servidor: com o arquivo local no lugar do caminho, quando a ferramenta o declara (ver
+   * `LocalFile.Arguments`). A declaração vem da listagem desta conexão; sem ela, uma listagem agora (uma vez por conexão).
+   * Chamado DENTRO do escopo da credencial: a listagem de um servidor `caller` vai com o token de quem chama.
+   */
+  private async withLocalFiles(
+    client: Client,
+    name: string,
+    args: Record<string, unknown>,
+    context?: IExecutionContext,
+  ): Promise<{ args: Record<string, unknown> } | { error: string }> {
+    const read = this.localFiles
+    if (!read) return { args }
+    if (this.fileFields?.generation !== this.generation) {
+      try {
+        this.rememberFileFields((await this.withSession(client, (current) => current.listTools())).tools)
+      } catch {
+        return { args }
+      }
+    }
+    return fillLocalFiles(args, this.fileFields?.byName.get(name) ?? [], (path, maxBytes) => read(context, path, maxBytes))
   }
 
   /** A chamada com a resposta INTEIRA (imagens, recursos) — para o proxy MCP. `context`: a credencial e a identidade de quem chama. */
@@ -221,7 +265,9 @@ export class McpServerClient {
         if (!(await this.ensureConnectedAs(context?.token)) || !this.client)
           return { content: [{ type: 'text', text: `MCP server unavailable; cannot run "${name}".` }], isError: true }
         try {
-          return (await this.withSession(this.client, (client) => client.callTool({ name, arguments: args }))) as Record<string, unknown>
+          const prepared = await this.withLocalFiles(this.client, name, args, context)
+          if ('error' in prepared) return { content: [{ type: 'text', text: `Local file not sent: ${prepared.error}` }], isError: true }
+          return (await this.withSession(this.client!, (client) => client.callTool({ name, arguments: prepared.args }))) as Record<string, unknown>
         } catch (error: unknown) {
           return { content: [{ type: 'text', text: `MCP call failed: ${toMessage(error)}` }], isError: true }
         }
@@ -242,7 +288,9 @@ export class McpServerClient {
       context?.token,
       async () => {
         try {
-          const response = await this.withSession(client, (current) => current.callTool({ name, arguments: args }))
+          const prepared = await this.withLocalFiles(client, name, args, context)
+          if ('error' in prepared) return { status: 'error', result: `Local file not sent: ${prepared.error}` }
+          const response = await this.withSession(client, (current) => current.callTool({ name, arguments: prepared.args }))
           const text = readText(response.content)
 
           return response.isError ? { status: 'error', result: text || 'Unknown MCP error' } : { status: 'success', result: text }
