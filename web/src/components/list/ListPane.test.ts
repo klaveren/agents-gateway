@@ -20,7 +20,7 @@ async function mount(props: Record<string, unknown>, slots: Record<string, () =>
   app = createApp({
     render: () =>
       h(
-        ListPane,
+        ListPane as never,
         { ...props, modelValue: query.value, 'onUpdate:modelValue': (v: string) => (query.value = v), tag: tag.value, 'onUpdate:tag': (v: string) => (tag.value = v) },
         slots as never,
       ),
