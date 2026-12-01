@@ -62,7 +62,7 @@
 <template>
   <div class="border-b border-zinc-800/80 bg-zinc-900/40 px-4 py-2 text-sm" data-test="watches">
     <!-- O mesmo desenho das delegações: ícone, o resumo em cinza, e a lista ao abrir. -->
-    <button v-if="next" type="button" class="flex w-full min-w-0 items-center gap-2 text-left" :aria-expanded="open" data-test="watches-toggle" @click="open = !open">
+    <button v-if="next" type="button" class="flex min-h-8 w-full min-w-0 items-center gap-2 text-left" :aria-expanded="open" data-test="watches-toggle" @click="open = !open">
       <Icon :name="iconOf(next)" class="h-4 w-4 shrink-0 text-zinc-400" :title="kindOf(next)" />
       <span class="shrink-0 text-xs text-zinc-500">{{ summary }}</span>
       <span v-if="!open" class="min-w-0 flex-1 truncate text-xs text-zinc-400">{{ next.label }}</span>
