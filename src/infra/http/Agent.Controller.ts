@@ -238,7 +238,7 @@ export interface IAgentControllerDeps {
   /** A conversa foi apagada: o que roda por ela (os processos em segundo plano, as vigias) para. */
   sessionEnded?: (sessionId: string) => void
   /** As vigias das conversas (ver `Watch.Model`), para a tela. Ausente = a rota responde vazio. */
-  watches?: { list(sessionId: string, limit?: number): IWatch[]; stop(sessionId: string, id: string, reason?: string): IWatch | undefined }
+  watches?: { list(sessionId: string, limit?: number): IWatch[]; hasActive?(sessionId: string): boolean; stop(sessionId: string, id: string, reason?: string): IWatch | undefined }
   /** Os processos em segundo plano rodando numa conversa (ver `Background.Processes`). Ausente = nenhum. */
   processes?: (sessionId: string) => number
   /**
@@ -2096,7 +2096,9 @@ export class AgentController {
   private personBrowsersOwn?: PersonBrowsers
 
   private personBrowsers(): PersonBrowsers {
-    return (this.personBrowsersOwn ??= this.usecases.personBrowsers ?? new PersonBrowsers({ resolve: () => this.usecases.catalog.mcp.browserLaunch() }))
+    return (this.personBrowsersOwn ??=
+      this.usecases.personBrowsers ??
+      new PersonBrowsers({ resolve: () => this.usecases.catalog.mcp.browserLaunch(), keepAlive: (id) => this.usecases.watches?.hasActive?.(id) ?? false }))
   }
 
   /** ⛔ Só o DONO da conversa mexe no navegador dela (404 aos demais), com ou sem navegador aberto. */

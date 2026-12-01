@@ -150,3 +150,42 @@ describe('McpServerClient — listar como quem chama', () => {
     assert.ok(seen.every((headers) => !headers.has('x-tool-authorization')))
   })
 })
+
+describe('McpRegistry — instância por conversa e ociosidade', () => {
+  type TInternals = { instances: Map<string, { client: unknown; sessionId: string; lastUsed: number; close: () => Promise<void> }> }
+  const withInstance = (lastUsed: number) => {
+    const registry = new McpRegistry({ list: () => [], get: () => undefined } as never, { get: () => undefined } as never)
+    const closed: string[] = []
+    ;(registry as unknown as TInternals).instances.set('k\u0000s1', { client: {}, sessionId: 's1', lastUsed, close: async () => void closed.push('s1') })
+    return { registry, closed, entry: (registry as unknown as TInternals).instances.get('k\u0000s1')! }
+  }
+
+  it('com vigia ativa não fecha por ociosidade; acabada a vigia, só fecha depois do tempo ocioso', async () => {
+    const old = Date.now() - 60 * 60_000
+    const { registry, closed, entry } = withInstance(old)
+    let watching = true
+    registry.useKeepAlive(() => watching)
+    assert.equal(await registry.closeInstances({ idleOnly: true }), 0)
+    assert.deepEqual(closed, [])
+
+    // A vigia acabou: a contagem recomeça de agora (não conta o tempo em que a vigia segurou).
+    watching = false
+    assert.equal(await registry.closeInstances({ idleOnly: true }), 0)
+    entry.lastUsed = Date.now() - 16 * 60_000
+    assert.equal(await registry.closeInstances({ idleOnly: true }), 1)
+    assert.deepEqual(closed, ['s1'])
+  })
+
+  it('sem o predicado, ocioso fecha como sempre', async () => {
+    const { registry } = withInstance(Date.now() - 60 * 60_000)
+    assert.equal(await registry.closeInstances({ idleOnly: true }), 1)
+  })
+})
+
+describe('McpServerClient — recusa com motivo (login guardado em outra conversa)', () => {
+  it('toda chamada devolve o texto ao agente como erro, sem tentar conectar', async () => {
+    const client = new McpServerClient('http://127.0.0.1:1/mcp', {}, { auth: 'none' })
+    client.refusal = 'O navegador de theo (login guardado) está aberto na conversa s1; só uma conversa por vez usa esse perfil.'
+    assert.deepEqual(await client.callTool('browser_navigate', {}), { status: 'error', result: client.refusal })
+  })
+})

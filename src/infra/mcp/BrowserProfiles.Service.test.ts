@@ -1,10 +1,10 @@
 import assert from 'node:assert'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, it } from 'node:test'
 import { LiveBrowser, LiveBrowsers } from './LiveBrowser.Adapter'
-import { BrowserProfiles, IBrowserProfileOwner } from './BrowserProfiles.Service'
+import { BrowserProfileBusyError, BrowserProfiles, IBrowserProfileOwner } from './BrowserProfiles.Service'
 import { PersonBrowsers } from './PersonBrowsers.Service'
 
 let base: string
@@ -20,7 +20,7 @@ beforeEach(() => {
 afterEach(() => rmSync(base, { recursive: true, force: true }))
 
 const make = (owners: Record<string, IBrowserProfileOwner>) => {
-  const profiles = new BrowserProfiles({ root: () => root, tmp: () => tmp })
+  const profiles = new BrowserProfiles({ root: () => root })
   profiles.useOwner((sessionId) => owners[sessionId])
   return profiles
 }
@@ -75,31 +75,34 @@ describe('BrowserProfiles — o perfil guardado do navegador', () => {
     assert.equal(readFileSync(join(dir, 'Cookies'), 'utf8'), 'login')
   })
 
-  it('em uso por outra conversa: a segunda ganha uma cópia temporária sem caches, apagada ao largar', () => {
+  it('em uso por outra conversa: recusa com o id de quem segura, sem criar cópia; a mesma conversa repete; largar libera', () => {
     const profiles = make({ s1: theo('alfa'), s2: theo('alfa') })
     const first = profiles.acquire('s1', '/t/1')
-    mkdirSync(join(first.userDataDir, 'Default', 'Cache'), { recursive: true })
-    writeFileSync(join(first.userDataDir, 'Default', 'Cache', 'data_0'), 'x'.repeat(100))
-    writeFileSync(join(first.userDataDir, 'Default', 'Cookies'), 'login')
-    symlinkSync('host-1', join(first.userDataDir, 'SingletonLock'))
+    writeFileSync(join(first.userDataDir, 'Cookies'), 'login')
+
+    assert.throws(
+      () => profiles.acquire('s2', '/t/2'),
+      (error: unknown) =>
+        error instanceof BrowserProfileBusyError &&
+        error.holder === 's1' &&
+        error.message ===
+          'O navegador de theo (login guardado) está aberto na conversa s1; só uma conversa por vez usa esse perfil. Use aquela conversa, ou espere ela fechar o navegador.',
+    )
+    assert.equal(readdirSync(tmp).length, 0)
+
+    // A mesma conversa pede de novo (a tela e o MCP dela): segue o fixo; só libera quando os dois largam.
+    const again = profiles.acquire('s1', '/t/1')
+    assert.equal(again.kind, 'fixed')
+    assert.equal(profiles.heldBy('s1'), true)
+    first.release()
+    assert.throws(() => profiles.acquire('s2', '/t/2'), BrowserProfileBusyError)
+    again.release()
+    again.release()
+    assert.equal(profiles.heldBy('s1'), false)
 
     const second = profiles.acquire('s2', '/t/2')
-    assert.equal(second.kind, 'copy')
-    assert.ok(second.userDataDir.startsWith(tmp))
-    assert.equal(statSync(second.userDataDir).mode & 0o777, 0o700)
-    assert.equal(readFileSync(join(second.userDataDir, 'Default', 'Cookies'), 'utf8'), 'login')
-    assert.equal(existsSync(join(second.userDataDir, 'Default', 'Cache')), false)
-    assert.throws(() => statSync(join(second.userDataDir, 'SingletonLock')))
-
-    // O login feito na cópia não volta para o guardado; a cópia some.
-    writeFileSync(join(second.userDataDir, 'Default', 'Cookies'), 'outro')
-    second.release()
-    assert.equal(existsSync(second.userDataDir), false)
-    assert.equal(readFileSync(join(first.userDataDir, 'Default', 'Cookies'), 'utf8'), 'login')
-
-    // Largado o primeiro, o próximo volta ao fixo.
-    first.release()
-    assert.equal(profiles.acquire('s2', '/t/3').kind, 'fixed')
+    assert.equal(second.kind, 'fixed')
+    assert.equal(readFileSync(join(second.userDataDir, 'Cookies'), 'utf8'), 'login')
   })
 
   it('limpar: recusa com o perfil aberto; apaga o do projeto ou, com `null`, os de todos', () => {
@@ -178,5 +181,50 @@ describe('PersonBrowsers com perfil guardado — a pessoa entra no site e vale p
     assert.equal(launched[1], join(tmp, 'gw-browser-s2'))
     await service.close('s2')
     assert.deepEqual(removed, [join(tmp, 'gw-browser-s2')])
+  })
+
+  it('perfil aberto em OUTRA conversa: a tela recusa (409) em vez de copiar', async () => {
+    const profiles = make({})
+    const service = new PersonBrowsers({
+      desk: new LiveBrowsers(),
+      resolve: () => ({ executable: '/fake/chrome', noSandbox: true, env: { HOME: '/h' } }),
+      launch: async () => new FakeBrowser() as unknown as LiveBrowser,
+      enabled: () => true,
+      tmp,
+      profiles,
+    })
+    await service.open('s1', undefined, theo('alfa'))
+    await assert.rejects(
+      () => service.open('s2', undefined, theo('alfa')),
+      (error: unknown) => (error as { status?: number }).status === 409 && /conversa s1/.test((error as Error).message),
+    )
+    // A mesma conversa reaproveita o navegador que já tem.
+    await service.open('s1', undefined, theo('alfa'))
+  })
+
+  it('não fecha por ociosidade com razão para ficar (vigia); volta a contar depois', async () => {
+    let clock = 0
+    let keep = true
+    const fake = new FakeBrowser()
+    const service = new PersonBrowsers({
+      desk: new LiveBrowsers(),
+      resolve: () => ({ executable: '/fake/chrome', noSandbox: true, env: { HOME: '/h' } }),
+      launch: async () => fake as unknown as LiveBrowser,
+      enabled: () => true,
+      tmp,
+      remove: () => undefined,
+      idleMs: 1000,
+      now: () => clock,
+      keepAlive: () => keep,
+    })
+    await service.open('s1', undefined, { agentId: 'theo', keepLogin: false })
+    clock = 5000
+    assert.equal(await service.sweep(), 0)
+    keep = false
+    clock = 5500
+    assert.equal(await service.sweep(), 0)
+    clock = 6100
+    assert.equal(await service.sweep(), 1)
+    service.stop()
   })
 })

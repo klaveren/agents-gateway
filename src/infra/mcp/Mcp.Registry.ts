@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { IMcpServerConfig, isLaunchedMcp, mcpAsksProject, mcpFixedVars, mcpSecretKey, mcpServerKey, mcpServesProject, mcpVarNames } from '@domain/models/McpServer.Model'
 import { PROJECT_METADATA_KEY } from '@domain/Session.Metadata'
-import { BrowserProfiles, browserProfiles } from './BrowserProfiles.Service'
+import { BrowserProfileBusyError, BrowserProfiles, browserProfiles } from './BrowserProfiles.Service'
 import { containerArgs, instanceName, openEgress } from '@infra/sandbox/Docker.Sandbox'
 import { resolveAllowedHosts } from '@infra/sandbox/Egress.Proxy'
 import { ICredentialSource } from '@domain/ports/CredentialStore.Port'
@@ -44,6 +44,8 @@ interface IInstance {
   client: McpServerClient
   sessionId: string
   lastUsed: number
+  /** A conversa que segurava o login guardado quando esta instância subiu recusando (ver `McpServerClient.refusal`). */
+  refusedBy?: string
   close: () => Promise<void>
 }
 
@@ -118,6 +120,9 @@ export class McpRegistry {
    */
   private readonly outages = new Map<string, Set<string>>()
   private readonly recovered = new Map<string, Set<string>>()
+  /** A conversa precisa da instância viva mesmo sem uso (ex.: tem vigia ativa): não é fechada por ociosidade. Ligado na composição. */
+  private keepAlive: (sessionId: string) => boolean = () => false
+
   /** Os perfis guardados do navegador (o mesmo do navegador da pessoa). Trocável no teste. */
   profiles: BrowserProfiles = browserProfiles()
 
@@ -128,6 +133,11 @@ export class McpRegistry {
     /** Headers fixos por servidor (ninguém usa na composição; fica para o teste e para quem monta à mão). */
     readonly fixedHeaders: (config: IMcpServerConfig) => Record<string, string> | undefined = () => undefined,
   ) {}
+
+  /** Quem diz que uma conversa segura a instância aberta (ver `keepAlive`). Terminada a razão, a contagem de ociosidade recomeça dali. */
+  useKeepAlive(keepAlive: (sessionId: string) => boolean): void {
+    this.keepAlive = keepAlive
+  }
 
   /** De onde vem uma conversa viva (agente e `metadata`, para `{meta:chave}` e o proxy). Ligado na composição. */
   setSessionLookup(lookup: (sessionId: string) => { agentId: string; metadata?: Record<string, unknown> } | undefined): void {
@@ -197,6 +207,9 @@ export class McpRegistry {
     if (current && !current.client.isConnected()) {
       console.warn(`[mcp] ${mcpServerKey(config)}: instância parada; relançando`)
       await current.close().catch(() => undefined)
+    } else if (current?.refusedBy && !this.profiles.heldBy(current.refusedBy)) {
+      // Quem segurava o login guardado largou: esta instância, que recusava, sobe de novo com o perfil.
+      await current.close().catch(() => undefined)
     } else if (current) {
       current.lastUsed = Date.now()
       return current
@@ -214,7 +227,8 @@ export class McpRegistry {
     // As fixas por baixo, as do projeto por cima. A conversa (não a instância compartilhada nem o teste) aprende os secretos.
     const conversation = sessionId.startsWith(SHARED) || sessionId.startsWith('probe:') ? undefined : sessionId
     const vars = { ...mcpFixedVars(config), ...this.projectEnv(config, project, conversation) }
-    const { client, cleanup } = config.kind === 'process' ? await this.launchProcess(config, sessionId, vars, project) : await this.launchContainer(config, sessionId, vars)
+    const { client, cleanup, refusedBy } =
+      config.kind === 'process' ? await this.launchProcess(config, sessionId, vars, project) : await this.launchContainer(config, sessionId, vars)
     if (!(await client.connect())) {
       await client.close()
       await cleanup()
@@ -226,6 +240,7 @@ export class McpRegistry {
       client,
       sessionId,
       lastUsed: Date.now(),
+      refusedBy,
       close: async () => {
         this.instances.delete(key)
         await client.close()
@@ -238,7 +253,11 @@ export class McpRegistry {
     return entry
   }
 
-  private async launchContainer(config: IMcpServerConfig, sessionId: string, vars: Record<string, string>): Promise<{ client: McpServerClient; cleanup: () => Promise<void> }> {
+  private async launchContainer(
+    config: IMcpServerConfig,
+    sessionId: string,
+    vars: Record<string, string>,
+  ): Promise<{ client: McpServerClient; cleanup: () => Promise<void>; refusedBy?: string }> {
     const container = config.container!
     const serverKey = mcpServerKey(config)
     const instance = instanceName()
@@ -273,7 +292,7 @@ export class McpRegistry {
     sessionId: string,
     vars: Record<string, string>,
     project?: string,
-  ): Promise<{ client: McpServerClient; cleanup: () => Promise<void> }> {
+  ): Promise<{ client: McpServerClient; cleanup: () => Promise<void>; refusedBy?: string }> {
     const proc = config.process!
     const serverKey = mcpServerKey(config)
     const command = resolveCommand(serverKey, proc)
@@ -296,15 +315,18 @@ export class McpRegistry {
     // Sem HOME gravável, o processo ganha um próprio: a pasta temporária dele (nunca o `.tmp` do projeto).
     if (!isWritable(env.HOME)) env.HOME = scratch
     const opened = shared ? undefined : await this.openLiveBrowser(config, sessionId, scratch, env)
-    const browser = opened?.browser
+    const browser = opened && 'browser' in opened ? opened.browser : undefined
     let args = browser ? argsForEndpoint(proc.args, browser.endpoint) : proc.args
     // Sem projeto, como estava.
     if (output) args = argsForOutputDir(args, output)
     const client = new McpServerClient(`process://${serverKey}`, {}, { auth: 'none', label: serverKey, stdio: { command, args, env, cwd } })
+    // 🌐 O login guardado está com outra conversa: as ferramentas seguem listadas, mas cada chamada devolve o motivo ao agente.
+    if (opened && 'refusal' in opened) client.refusal = opened.refusal
     return {
       client,
+      refusedBy: opened && 'refusal' in opened ? opened.holder : undefined,
       cleanup: async () => {
-        await this.dropBrowser(sessionId, opened)
+        await this.dropBrowser(sessionId, opened && 'browser' in opened ? opened : undefined)
         // ⛔ Só a temporária: o `.tmp` do projeto (o cwd do Playwright) fica, com as capturas.
         if (!shared) rmSync(scratch, { recursive: true, force: true })
       },
@@ -330,7 +352,7 @@ export class McpRegistry {
     sessionId: string,
     cwd: string,
     env: Record<string, string>,
-  ): Promise<{ browser: LiveBrowser; launched: boolean } | undefined> {
+  ): Promise<{ browser: LiveBrowser; launched: boolean } | { refusal: string; holder: string } | undefined> {
     const proc = config.process!
     if (!liveBrowserEnabled() || !isPlaywrightMcp(proc.package) || takesExternalBrowser(proc.args) || sessionId.startsWith('probe:')) return undefined
     // 🙋 A pessoa já abriu o navegador desta conversa (a tela): o MCP usa ESSE, com o login dela, e não abre outro.
@@ -356,6 +378,8 @@ export class McpRegistry {
       liveBrowsers().register(sessionId, browser)
       return { browser, launched: true }
     } catch (error: unknown) {
+      // ⛔ Nunca uma cópia do login em uso: o MCP sobe sem navegador nosso e recusa as chamadas com o motivo.
+      if (error instanceof BrowserProfileBusyError) return { refusal: error.message, holder: error.holder }
       console.warn(`[McpRegistry] live browser for ${mcpServerKey(config)} did not open; the MCP opens its own:`, error instanceof Error ? error.message : error)
       return undefined
     }
@@ -380,9 +404,16 @@ export class McpRegistry {
   /** Encerra as instâncias ociosas (ou todas, de um servidor — `serverId` é a chave). */
   async closeInstances(filter: { serverId?: string; idleOnly?: boolean } = {}): Promise<number> {
     const now = Date.now()
-    const victims = [...this.instances.entries()].filter(
-      ([key, entry]) => (!filter.serverId || key.startsWith(`${filter.serverId}\u0000`)) && (!filter.idleOnly || now - entry.lastUsed > idleMs()),
-    )
+    const victims = [...this.instances.entries()].filter(([key, entry]) => {
+      if (filter.serverId && !key.startsWith(`${filter.serverId}\u0000`)) return false
+      if (!filter.idleOnly) return true
+      // ⏳ Com razão para ficar (vigia ativa): conta como em uso agora; a ociosidade só corre depois que ela acaba.
+      if (this.safeKeepAlive(entry.sessionId)) {
+        entry.lastUsed = now
+        return false
+      }
+      return now - entry.lastUsed > idleMs()
+    })
     await Promise.all(victims.map(([, entry]) => entry.close()))
     return victims.length
   }
@@ -461,6 +492,14 @@ export class McpRegistry {
 
   private changed(key: string, change: IMcpStateChange): void {
     if (change.up) this.cameBack(key)
+  }
+
+  private safeKeepAlive(sessionId: string): boolean {
+    try {
+      return this.keepAlive(sessionId)
+    } catch {
+      return false
+    }
   }
 
   private startReaper(): void {

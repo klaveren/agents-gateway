@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { HttpError } from '@infra/http/Http.Error'
 import { isAlwaysBlockedHost } from '@domain/Url.Policy'
-import { BrowserProfiles, browserProfiles, IBrowserProfileOwner } from './BrowserProfiles.Service'
+import { BrowserProfileBusyError, BrowserProfiles, browserProfiles, IBrowserProfileOwner } from './BrowserProfiles.Service'
 import { LiveBrowser, liveBrowserEnabled, liveBrowsers, LiveBrowsers } from './LiveBrowser.Adapter'
 
 /** Como abrir o Chromium: o executável, o sandbox e o ambiente. */
@@ -29,6 +29,8 @@ export interface IPersonBrowsersOptions {
   remove?: (path: string) => void
   /** Os perfis guardados (o agente que guarda o login): o MESMO do MCP. Padrão: o do processo. */
   profiles?: BrowserProfiles
+  /** A conversa tem razão para manter o navegador aberto (vigia ativa): o fechamento por ociosidade espera. */
+  keepAlive?: (sessionId: string) => boolean
 }
 
 const MINUTE = 60_000
@@ -108,10 +110,17 @@ export class PersonBrowsers {
     if (!how) throw new HttpError(409, 'browser_unavailable', 'No browser is installed on this server (install the Playwright MCP or Chromium)')
     const temp = join(this.options.tmp ?? tmpdir(), `gw-browser-${safe(sessionId)}`)
     // 🌐 O agente que guarda o login: a pessoa entra no site AQUI e vale para ele (o mesmo perfil do MCP).
-    const profile = (this.options.profiles ?? browserProfiles()).acquire(sessionId, temp, owner)
+    let profile
+    try {
+      profile = (this.options.profiles ?? browserProfiles()).acquire(sessionId, temp, owner)
+    } catch (error: unknown) {
+      // O login guardado está aberto em outra conversa: nunca uma cópia (a identidade do aparelho duplicaria).
+      if (error instanceof BrowserProfileBusyError) throw new HttpError(409, 'browser_in_use', error.message)
+      throw error
+    }
     const userDataDir = profile.userDataDir
     const removeTemp = this.options.remove ?? ((path: string) => rmSync(path, { recursive: true, force: true }))
-    // ⛔ O perfil guardado nunca é apagado ao fechar: só se larga (a cópia, essa sim, some).
+    // ⛔ O perfil guardado nunca é apagado ao fechar: só se larga.
     const remove = (path: string) => (profile.kind === 'temp' ? removeTemp(path) : profile.release())
     let browser: LiveBrowser
     try {
@@ -151,9 +160,18 @@ export class PersonBrowsers {
   /** Fecha os da pessoa sem tela e sem MCP há `idleMs`. Devolve quantos fechou. */
   async sweep(): Promise<number> {
     const now = this.now()
+    for (const [sessionId, browser] of this.mine) if (browser.alive && this.keeps(sessionId)) browser.touchedAt = now
     const idle = [...this.mine.values()].filter((browser) => browser.alive && browser.watchers === 0 && browser.leases === 0 && now - browser.touchedAt >= this.idleMs)
     await Promise.all(idle.map((browser) => browser.close()))
     return idle.length
+  }
+
+  private keeps(sessionId: string): boolean {
+    try {
+      return this.options.keepAlive?.(sessionId) ?? false
+    } catch {
+      return false
+    }
   }
 
   private startSweeper(): void {

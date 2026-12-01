@@ -258,10 +258,14 @@ export class McpServerClient {
   }
 
   /** A chamada com a resposta INTEIRA (imagens, recursos) — para o proxy MCP. `context`: a credencial e a identidade de quem chama. */
+  /** Quando preenchido, toda chamada devolve este texto como erro (o motivo vai ao agente). */
+  refusal?: string
+
   async callToolRaw(name: string, args: Record<string, unknown>, context?: IExecutionContext): Promise<Record<string, unknown>> {
     return this.tokenScope.run(
       context?.token,
       async () => {
+        if (this.refusal) return { content: [{ type: 'text', text: this.refusal }], isError: true }
         if (!(await this.ensureConnectedAs(context?.token)) || !this.client)
           return { content: [{ type: 'text', text: `MCP server unavailable; cannot run "${name}".` }], isError: true }
         try {
@@ -277,6 +281,7 @@ export class McpServerClient {
   }
 
   async callTool(name: string, args: Record<string, unknown>, context?: IExecutionContext): Promise<IToolResult> {
+    if (this.refusal) return { status: 'error', result: this.refusal }
     if (!(await this.ensureConnected()) || !this.client) {
       return { status: 'error', result: `MCP server unavailable; cannot run "${name}".` }
     }
