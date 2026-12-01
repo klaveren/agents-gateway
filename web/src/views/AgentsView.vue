@@ -246,7 +246,7 @@ watch(creating, (value) => {
 
     <template #detail>
       <template v-if="creating">
-        <h2 class="mx-auto mb-4 max-w-3xl text-lg font-semibold">{{ template ? (draftNote ? 'Novo agente (do construtor)' : 'Duplicar agente') : 'Novo agente' }}</h2>
+        <h2 class="page-title mx-auto mb-4 max-w-3xl">{{ template ? (draftNote ? 'Novo agente (do construtor)' : 'Duplicar agente') : 'Novo agente' }}</h2>
         <p v-if="draftNote" class="mx-auto mb-4 max-w-3xl text-sm text-success-300">{{ draftNote }}</p>
         <AgentForm :agent="template" creating @saved="(saved) => router.push(`/agents/${saved}`)" />
       </template>
@@ -254,7 +254,7 @@ watch(creating, (value) => {
         <div class="mx-auto mb-4 flex max-w-3xl items-center gap-3">
           <AgentAvatar :name="detail.name" :provider="detail.providers[0]?.id ?? ''" size="lg" />
           <div class="min-w-0">
-            <h2 class="truncate text-lg font-semibold">{{ detail.name }}</h2>
+            <h2 class="page-title truncate">{{ detail.name }}</h2>
             <p class="truncate font-mono text-xs text-zinc-500">{{ detail.id }}</p>
           </div>
           <span v-if="agents.byId.get(detail.id)?.unavailable" class="badge badge-warn">{{ agents.byId.get(detail.id)?.unavailable?.label }}</span>

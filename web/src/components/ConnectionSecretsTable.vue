@@ -51,11 +51,11 @@ const shown = computed(() => (onlyPending.value ? rows.value.filter((row) => row
 const toSave = computed(() => Object.fromEntries(Object.entries(values.value).filter(([, value]) => value.trim() !== '')))
 const count = computed(() => Object.keys(toSave.value).length)
 
-function status(row: IRow): { label: string; tone: string } {
-  if (row.filled === row.total) return { label: 'Preenchida', tone: 'bg-success-500/15 text-success-300' }
-  if (row.filled > 0) return { label: `Parcial · ${row.filled} de ${row.total}`, tone: 'bg-amber-500/15 text-amber-200' }
-  return { label: 'Pendente', tone: 'bg-zinc-700/50 text-zinc-300' }
-}
+  function status(row: IRow): { label: string; tone: string } {
+    if (row.filled === row.total) return { label: 'Preenchida', tone: 'badge-ok' }
+    if (row.filled > 0) return { label: `Parcial · ${row.filled} de ${row.total}`, tone: 'badge-warn' }
+    return { label: 'Pendente', tone: 'badge-neutral' }
+  }
 
 /** O `.env` colado: cada nome que o projeto pede ganha o valor; o resto é só contado. O texto colado some em seguida. */
 function applyPaste(): void {
@@ -138,7 +138,7 @@ async function save(): Promise<void> {
                 <p class="text-zinc-500">{{ row.users.join(' · ') }}<template v-if="row.description"> — {{ row.description }}</template></p>
               </td>
               <td class="px-2 py-1.5 align-top">
-                <span class="rounded-full px-2 py-0.5 whitespace-nowrap" :class="status(row).tone" data-test="secret-status">{{ status(row).label }}</span>
+                <span class="badge" :class="status(row).tone" data-test="secret-status">{{ status(row).label }}</span>
               </td>
               <td class="px-2 py-1.5 align-top">
                 <input

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createApp, h, nextTick, ref, type App } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import TabBar from './TabBar.vue'
 
 let app: App | undefined
@@ -76,5 +77,31 @@ describe('TabBar', () => {
   it('o data-test de cada guia usa o prefixo', async () => {
     const { host } = await mount()
     expect(host.querySelector('[data-test="tab-b"]')).not.toBeNull()
+  })
+
+  it('com `to`, as guias são links (nav + aria-current), sem tablist', async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { render: () => null } }] })
+    await router.push('/x')
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({
+      render: () =>
+        h(TabBar, {
+          modelValue: 'b',
+          items: [
+            { id: 'a', label: 'Alfa', to: '/a' },
+            { id: 'b', label: 'Beta', to: '/b' },
+          ],
+        }),
+    })
+    app.use(router)
+    app.mount(host)
+    await nextTick()
+    expect(host.querySelector('nav')).not.toBeNull()
+    expect(host.querySelector('[role="tablist"]')).toBeNull()
+    const links = [...host.querySelectorAll('a')]
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/a', '/b'])
+    expect(links[1]?.getAttribute('aria-current')).toBe('page')
+    expect(links[0]?.getAttribute('aria-current')).toBeNull()
   })
 })

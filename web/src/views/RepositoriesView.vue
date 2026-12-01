@@ -340,7 +340,7 @@ watch(
       </template>
 
       <template v-else-if="tab === 'rules'">
-        <p v-if="!settings.current" class="text-xs text-zinc-500">Lendo…</p>
+        <p v-if="!settings.current" class="text-xs text-zinc-500">Carregando…</p>
         <form v-else class="flex flex-col gap-3" data-test="installation-git" @submit.prevent="saveRules">
           <p class="text-xs text-zinc-400">
             Valem para todos os projetos desta instalação. A pasta principal de cada repositório fica na branch base: os agentes trabalham em worktrees, e o ambiente não

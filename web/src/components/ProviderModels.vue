@@ -207,7 +207,7 @@
             </span>
             <span
               v-if="model.reasoning?.supported"
-              class="shrink-0 rounded-full bg-violet-500/15 px-1.5 text-[10px] whitespace-nowrap text-violet-300"
+              class="badge badge-info"
               :title="
                 model.reasoning.levels
                   ? `Níveis: ${model.reasoning.levels.join(', ')}`
@@ -226,14 +226,7 @@
             >
               {{ model.image.only ? 'só imagem' : 'gera imagem' }}{{ model.image.source === 'heuristic' ? ' (estimado)' : '' }}
             </span>
-            <span
-              v-if="model.speech?.output"
-              class="shrink-0 rounded-full bg-violet-500/15 px-1.5 text-[10px] whitespace-nowrap text-violet-300"
-              data-test="model-speech"
-              title="Estimado pelo nome do modelo"
-            >
-              gera voz (estimado)
-            </span>
+            <span v-if="model.speech?.output" class="badge badge-info" data-test="model-speech" title="Estimado pelo nome do modelo">gera voz (estimado)</span>
             <span v-if="!model.available" class="badge badge-neutral">sumiu da lista</span>
           </div>
         </div>

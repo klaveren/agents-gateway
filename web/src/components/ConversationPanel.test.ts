@@ -215,7 +215,7 @@ describe('ConversationPanel', () => {
     expect(openCount(current)).toBe(5)
     const host = await mount()
     expect(host.querySelector('[data-test="tab-plans"]')?.getAttribute('aria-selected')).toBe('true')
-    expect(host.querySelector('[data-test="plans-waiting"]')?.textContent).toBe('1')
+    expect(host.querySelector('[data-test="tab-plans"] [data-test="tab-alert"]')?.getAttribute('title')).toContain('1 plano(s) esperando')
     const first = host.querySelector('[data-plan="pl1"]')!
     expect(first.querySelector('[data-test="plan-status"]')?.textContent).toBe('Aguardando aprovação')
     expect(first.querySelector('[data-test="plan-body"] strong')?.textContent).toBe('forte')

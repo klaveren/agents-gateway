@@ -465,7 +465,7 @@ function onInvalid(event: Event) {
     <template #detail>
       <div v-if="adding || loaded" class="mx-auto mb-4 max-w-3xl"><HistoryTabs v-model="tab" edit-label="Documento" :extra="extraTabs" :history="!adding" /></div>
       <form v-if="adding || (loaded && (tab === 'edit' || tab === 'instructions' || tab === 'attachments'))" class="mx-auto flex max-w-3xl flex-col gap-3" @submit.prevent="save" @invalid.capture="onInvalid">
-        <h2 class="text-lg font-semibold">{{ adding ? `${g.nova} ${info.one}` : loaded?.title }}</h2>
+        <h2 class="page-title">{{ adding ? `${g.nova} ${info.one}` : loaded?.title }}</h2>
         <ConnectedReadOnly v-if="connectedOrigin" :origin="connectedOrigin" />
         <p v-else-if="sharedFrom" class="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-sm text-sky-200" data-test="shared-readonly">Compartilhado por {{ scopeLabel(sharedFrom, projects.list) }}: só leitura aqui; a manutenção é lá.</p>
         <p v-else-if="locked" class="text-xs text-amber-300" data-test="global-readonly">Global: só o administrador do gateway altera.</p>
@@ -557,20 +557,20 @@ function onInvalid(event: Event) {
         </SaveFooter>
       </form>
       <section v-else-if="loaded && tab === 'share' && canShare" class="mx-auto flex max-w-3xl flex-col gap-3">
-        <h2 class="text-lg font-semibold">{{ loaded.title }}</h2>
+        <h2 class="page-title">{{ loaded.title }}</h2>
         <ShareProjects :owner="loaded.projectId ?? ''" :shared="loaded.sharedWith ?? []" :save="saveShares" />
       </section>
       <section v-else-if="loaded && tab === 'issues'" class="mx-auto flex max-w-3xl flex-col gap-3">
-        <h2 class="text-lg font-semibold">{{ loaded.title }}</h2>
+        <h2 class="page-title">{{ loaded.title }}</h2>
         <ImportIssues :issues="importIssues" :resolve="resolveIssue" />
       </section>
       <section v-else-if="loaded && tab === 'history'" class="mx-auto flex max-w-3xl flex-col gap-3">
-        <h2 class="text-lg font-semibold">{{ loaded.title }}</h2>
+        <h2 class="page-title">{{ loaded.title }}</h2>
         <HistoryPanel :kind="kind" :id="loaded.id" :readonly="locked" @restored="restored" />
       </section>
       <p v-else-if="error" class="mx-auto max-w-3xl text-sm text-rose-300">{{ error }}</p>
       <section v-else class="mx-auto flex max-w-2xl flex-col gap-3 text-sm text-zinc-300">
-        <h2 class="text-lg font-semibold text-zinc-100">O que é {{ g.uma }} {{ info.one }}</h2>
+        <h2 class="page-title">O que é {{ g.uma }} {{ info.one }}</h2>
         <p>{{ info.lead }}</p>
         <div>
           <p class="mb-1 font-medium text-zinc-200">Quando escrever uma</p>

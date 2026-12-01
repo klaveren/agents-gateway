@@ -100,10 +100,10 @@
         <div class="flex items-center gap-3">
           <span class="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-violet-500/20 text-base font-semibold text-violet-200">{{ initials(selected.name) }}</span>
           <div class="min-w-0">
-            <h2 class="truncate text-lg font-semibold">{{ selected.name }}</h2>
+            <h2 class="page-title truncate">{{ selected.name }}</h2>
             <p class="truncate font-mono text-xs text-zinc-500">mcp:{{ selected.id }}/…</p>
           </div>
-          <span class="ml-auto shrink-0 rounded-full px-2 py-0.5 text-xs" :class="selected.enabled ? 'bg-success-500/15 text-success-300' : 'bg-zinc-800 text-zinc-400'">
+          <span class="badge ml-auto" :class="selected.enabled ? 'badge-ok' : 'badge-neutral'">
             {{ selected.enabled ? 'Ligado' : 'Desligado' }}
           </span>
         </div>

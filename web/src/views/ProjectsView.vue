@@ -152,7 +152,7 @@ async function connectProject() {
 
     <template #detail>
       <template v-if="adding && auth.isAdmin">
-        <h2 class="mx-auto mb-4 max-w-3xl text-lg font-semibold">Novo projeto</h2>
+        <h2 class="page-title mx-auto mb-4 max-w-3xl">Novo projeto</h2>
         <div class="mx-auto mb-4 flex max-w-3xl gap-1 rounded-full bg-zinc-900 p-1 text-sm" role="group" aria-label="Como criar">
           <button type="button" class="flex-1 rounded-full px-3 py-1" :class="mode === 'new' ? 'bg-zinc-700 text-white' : 'text-zinc-400'" @click="mode = 'new'">Criar do zero</button>
           <button type="button" class="flex-1 rounded-full px-3 py-1" :class="mode === 'connect' ? 'bg-zinc-700 text-white' : 'text-zinc-400'" @click="mode = 'connect'">Conectar de outro gateway</button>

@@ -4,6 +4,7 @@
   import { useProjectsStore } from '@/stores/projects'
   import { useSettingsStore } from '@/stores/settings'
   import ConfirmDialog from './ConfirmDialog.vue'
+  import StateBadge from './ui/StateBadge.vue'
 
   /**
    * 🖥️ "Permitir agentes de máquina" (só o admin do gateway): ligar só torna a marcação possível; ninguém ganha nada até o
@@ -42,10 +43,10 @@
     data-test="machine-agents-setting"
   >
     <div class="flex flex-wrap items-center gap-2">
-      <h2 class="font-medium">Agentes de máquina</h2>
-      <span class="rounded-full px-2 py-0.5 text-xs" :class="on && !locked ? 'bg-amber-500/20 text-amber-200' : 'bg-zinc-800 text-zinc-300'" data-test="machine-agents-state">
+      <h2 class="section-title">Agentes de máquina</h2>
+      <StateBadge :on="on && !locked" data-test="machine-agents-state">
         {{ locked ? 'Travado pelo deploy' : on ? 'Permitidos' : 'Desligados' }}
-      </span>
+      </StateBadge>
       <template v-if="!locked">
         <button v-if="on" type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="machine-agents-off" @click="set(false)">Desligar</button>
         <button v-else type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="machine-agents-on" @click="confirming = true">Permitir</button>

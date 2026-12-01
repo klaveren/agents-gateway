@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useProjectsStore } from '@/stores/projects'
-import ConfirmDialog from './ConfirmDialog.vue'
+  import { computed, ref } from 'vue'
+  import { useProjectsStore } from '@/stores/projects'
+  import ConfirmDialog from './ConfirmDialog.vue'
+  import StateBadge from './ui/StateBadge.vue'
 
 /**
  * ⚠️ A LEITURA DOS `.env` por ESTE agente, no projeto: a única trava do sistema que cede, porque o ambiente de desenvolvimento
@@ -35,9 +36,9 @@ async function set(read: boolean): Promise<void> {
   <div class="flex flex-col gap-2 rounded-xl border p-3 text-sm" :class="open ? 'border-amber-500/40 bg-amber-500/10' : 'border-zinc-800'" data-test="env-files">
     <div class="flex flex-wrap items-center gap-2">
       <strong class="font-medium text-zinc-100">Arquivos .env</strong>
-      <span class="rounded-full px-2 py-0.5 text-xs" :class="open ? 'bg-amber-500/20 text-amber-200' : 'bg-zinc-800 text-zinc-300'" data-test="env-files-state">
+      <StateBadge :on="open" data-test="env-files-state">
         {{ open ? 'Este agente lê' : 'Fechados' }}
-      </span>
+      </StateBadge>
       <button v-if="open" type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="env-files-close" @click="set(false)">Fechar de novo</button>
       <button v-else type="button" class="btn btn-secondary btn-sm ml-auto" :disabled="busy" data-test="env-files-open" @click="confirming = true">
         Deixar este agente ler

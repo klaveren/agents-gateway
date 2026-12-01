@@ -226,7 +226,7 @@
 
     <template #detail>
       <section v-if="adding || selected" :key="adding ? 'new' : selected?.id" class="mx-auto flex max-w-3xl flex-col gap-4">
-        <h2 class="text-lg font-semibold">{{ adding ? 'Nova sequência' : selected?.name }}</h2>
+        <h2 class="page-title">{{ adding ? 'Nova sequência' : selected?.name }}</h2>
         <form class="flex flex-col gap-4" @submit.prevent="save">
           <div class="grid gap-3 sm:grid-cols-2">
             <label v-if="adding" class="field">

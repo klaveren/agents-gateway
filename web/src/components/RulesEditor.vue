@@ -13,6 +13,7 @@ import { GLOBAL_SCOPE, rulesTokens } from '@/lib/guidance'
 import type { IRule } from '@/lib/types'
 import { useResource } from '@/composables/useResource'
 import { useRulesStore } from '@/stores/rules'
+import IconButton from './ui/IconButton.vue'
 
 /**
  * As RULES de um escopo: as globais ou as de um projeto. Uma por registro, numeradas como entram no prompt.
@@ -178,8 +179,8 @@ const describeLoad = (failure: unknown) => (failure === undefined ? undefined : 
             <TagChips :tags="rule.tags" />
           </div>
           <div v-if="!readonly" class="flex shrink-0 items-center gap-0.5 text-zinc-400">
-            <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="busy || rules.indexOf(rule) === 0" title="Subir" @click="move(rule, 'up')">↑</button>
-            <button type="button" class="grid h-7 w-7 place-items-center rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="busy || rules.indexOf(rule) === rules.length - 1" title="Descer" @click="move(rule, 'down')">↓</button>
+            <IconButton size="sm" class="rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="busy || rules.indexOf(rule) === 0" label="Subir" @click="move(rule, 'up')">↑</IconButton>
+            <IconButton size="sm" class="rounded-full hover:bg-zinc-800 disabled:opacity-30" :disabled="busy || rules.indexOf(rule) === rules.length - 1" label="Descer" @click="move(rule, 'down')">↓</IconButton>
             <button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="toggle(rule)">{{ rule.enabled ? 'Desligar' : 'Ligar' }}</button>
             <button type="button" class="btn btn-ghost btn-sm" @click="startEdit(rule)">Editar</button>
             <button type="button" class="grid h-8 w-8 place-items-center rounded-full hover:bg-zinc-800 hover:text-rose-300" title="Apagar" aria-label="Apagar" @click="removing = rule"><Icon name="trash" class="h-4 w-4" /></button>

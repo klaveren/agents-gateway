@@ -289,7 +289,7 @@ function describe(failure: unknown): string {
         <main class="flex min-h-[30rem] min-w-0 flex-1 flex-col @3xl:min-h-0">
           <ThreadView v-if="selected" :key="selected" embedded :agent-id="threadAgent" mode="agent" @removed="removed" />
           <section v-else class="mx-auto flex max-w-xl flex-col gap-3 p-6 text-sm text-zinc-300">
-            <h2 class="text-lg font-semibold text-zinc-100">Construir {{ info.article }}</h2>
+            <h2 class="page-title">Construir {{ info.article }}</h2>
             <p>
               O construtor segue o
               <RouterLink :to="`${base}/protocol`" class="text-emerald-400 underline underline-offset-2">protocolo</RouterLink>
@@ -420,7 +420,7 @@ function describe(failure: unknown): string {
         <template v-if="protocol">
           <section class="rounded-xl border border-zinc-800">
             <header class="flex flex-wrap items-center gap-2 border-b border-zinc-800 px-4 py-2.5">
-              <h2 class="font-semibold">{{ protocol.core.title }}</h2>
+              <h2 class="section-title">{{ protocol.core.title }}</h2>
               <span class="badge badge-ok">do sistema · v{{ protocol.core.version }}</span>
             </header>
             <p class="border-b border-zinc-800 px-4 py-2 text-xs text-zinc-500">Padrão do sistema, não editável. Para acrescentar regras, use o complemento abaixo.</p>
@@ -429,7 +429,7 @@ function describe(failure: unknown): string {
           </section>
 
           <section class="flex flex-col gap-2 rounded-xl border border-zinc-800 p-4">
-            <h2 class="font-semibold">Complemento global</h2>
+            <h2 class="section-title">Complemento global</h2>
             <p class="text-xs text-zinc-500">Vale em todos os projetos e prevalece sobre o protocolo.</p>
             <p v-if="!auth.isAdmin" class="text-xs text-amber-300" data-test="global-readonly">Global: só o administrador do gateway altera.</p>
             <HistoryTabs v-model="addendumTab.global" edit-label="Complemento" />
@@ -461,7 +461,7 @@ function describe(failure: unknown): string {
           </section>
 
           <section v-if="scopeProject" class="flex flex-col gap-2 rounded-xl border border-zinc-800 p-4">
-            <h2 class="font-semibold">Complemento do projeto {{ currentProjectName }}</h2>
+            <h2 class="section-title">Complemento do projeto {{ currentProjectName }}</h2>
             <p class="text-xs text-zinc-500">Vale só neste projeto.</p>
             <HistoryTabs v-model="addendumTab.project" edit-label="Complemento" />
             <HistoryPanel v-if="addendumTab.project === 'history'" kind="protocol" :id="addendumId('project')" @restored="restoredProtocol" />

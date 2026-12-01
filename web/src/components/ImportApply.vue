@@ -190,7 +190,7 @@ const partLabel = (part?: string) => (part === 'record' ? ' (registro)' : part =
 <template>
   <section class="flex flex-col gap-3 rounded-xl border border-emerald-500/30 p-3" data-test="import-apply">
     <header class="flex flex-wrap items-center gap-2">
-      <h2 class="text-sm font-semibold text-zinc-100">Gravar no catálogo: {{ target.label }}</h2>
+      <h2 class="section-title">Gravar no catálogo: {{ target.label }}</h2>
       <span v-if="plan" class="text-xs text-zinc-500">escopo {{ plan.scope }}</span>
       <button type="button" class="btn btn-ghost btn-sm ml-auto" @click="emit('close')">Fechar</button>
     </header>

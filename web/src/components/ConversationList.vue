@@ -14,6 +14,7 @@
   import ListLoading from './list/ListLoading.vue'
   import ListMenu from './list/ListMenu.vue'
   import ListPane from './list/ListPane.vue'
+  import IconButton from './ui/IconButton.vue'
 
   const auth = useAuthStore()
   const router = useRouter()
@@ -118,7 +119,7 @@
               <span class="block">{{ inArchived ? 'Voltar às conversas' : 'Arquivadas' }}</span>
               <span class="block truncate text-xs text-zinc-500">{{ inArchived ? 'A caixa de entrada' : 'As conversas que você guardou' }}</span>
             </span>
-            <span v-if="conversations.archivedCount > 0" class="rounded-full bg-zinc-800 px-1.5 text-[10px] text-zinc-400" data-testid="archived-count">
+            <span v-if="conversations.archivedCount > 0" class="badge-count" data-testid="archived-count">
               {{ conversations.archivedCount }}
             </span>
           </button>
@@ -165,9 +166,9 @@
 
     <p v-if="conversations.actionError" class="m-3 flex items-start gap-2 text-sm text-rose-300" role="alert">
       <span class="min-w-0 flex-1">{{ conversations.actionError }}</span>
-      <button type="button" class="shrink-0 text-zinc-400 hover:text-white" title="Dispensar" @click="conversations.actionError = undefined">
+      <IconButton class="text-zinc-400 hover:text-white" label="Dispensar" @click="conversations.actionError = undefined">
         <Icon name="x" class="h-4 w-4" />
-      </button>
+      </IconButton>
     </p>
     <template v-if="inArchived">
       <ConversationRow

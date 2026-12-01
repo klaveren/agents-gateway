@@ -9,6 +9,7 @@
   import { useConfirm } from '@/composables/useConfirm'
   import { api } from '@/lib/api'
   import { watchLive } from '@/lib/liveChannel'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * ⌨️ O TERMINAL LOCAL, na coluna da conversa: o seu shell de login, como abrir o Terminal do Mac (ver `Local.Terminal`).
@@ -227,14 +228,14 @@
           <span class="font-mono">{{ tab.title }}</span>
           <span class="mk-dim max-w-32 truncate text-[10px]">{{ tab.cwd.split('/').pop() }}</span>
           <span v-if="tab.exited !== undefined" class="mk-dim text-[10px]">(encerrado)</span>
-          <button type="button" class="mk-hover grid h-5 w-5 place-items-center rounded" title="Encerrar" data-test="terminal-tab-close" @click.stop="closeTab(tab.id)">
+          <IconButton size="sm" class="mk-hover rounded" label="Encerrar" data-test="terminal-tab-close" @click.stop="closeTab(tab.id)">
             <Icon name="x" class="h-3 w-3" />
-          </button>
+          </IconButton>
         </div>
       </div>
-      <button v-if="available" type="button" class="mk-muted mk-hover grid h-8 w-8 shrink-0 place-items-center" title="Novo terminal" data-test="terminal-new" @click="openNew">
+      <IconButton v-if="available" class="mk-muted mk-hover" label="Novo terminal" data-test="terminal-new" @click="openNew">
         <Icon name="plus" class="h-4 w-4" />
-      </button>
+      </IconButton>
     </div>
     <div v-if="error" class="mk-notice mk-orange px-3 py-1 text-xs">{{ error }}</div>
     <div ref="stage" class="relative min-h-0 flex-1">

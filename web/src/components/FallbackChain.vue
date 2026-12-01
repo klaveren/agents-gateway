@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { IFallbackStep } from '@/lib/types'
-import { useProtocolsStore } from '@/stores/protocols'
+  import { computed, ref } from 'vue'
+  import type { IFallbackStep } from '@/lib/types'
+  import { useProtocolsStore } from '@/stores/protocols'
+  import IconButton from './ui/IconButton.vue'
 
 /**
  * Os PASSOS de um grupo de modelos, na ordem: onde a conversa começa e para onde vai quando o modelo falha.
@@ -43,9 +44,9 @@ function remove(index: number) {
         <span class="w-5 text-xs text-zinc-500 tabular-nums">{{ index + 1 }}.</span>
         <span class="min-w-0 flex-1 truncate">{{ protocols.providerName(step.provider) }} · <span class="text-zinc-400">{{ step.model }}</span></span>
         <span v-if="isStale(step)" class="text-xs text-amber-300" data-test="step-stale">desabilitado</span>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="index === 0" title="Subir" @click="move(index, -1)">↑</button>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="index === chain.length - 1" title="Descer" @click="move(index, 1)">↓</button>
-        <button type="button" class="btn btn-ghost btn-sm" title="Remover" @click="remove(index)">×</button>
+        <IconButton class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" :disabled="index === 0" label="Subir" @click="move(index, -1)">↑</IconButton>
+        <IconButton class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" :disabled="index === chain.length - 1" label="Descer" @click="move(index, 1)">↓</IconButton>
+        <IconButton class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" label="Remover" @click="remove(index)">×</IconButton>
       </li>
     </ol>
     <p v-if="anyStale" class="text-xs text-amber-300" data-test="stale-warning">Há passo com modelo ou provedor desabilitado: ele sai da sequência ao salvar.</p>

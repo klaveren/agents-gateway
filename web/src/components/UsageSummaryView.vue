@@ -136,8 +136,8 @@
 
       <section v-if="tools.length" class="card" data-test="by-tool">
         <div class="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h2 class="text-sm font-medium text-zinc-300">Por ferramenta</h2>
-          <span class="rounded-full border border-zinc-700 px-2 text-[11px] text-zinc-400">estimativa</span>
+          <h2 class="card-title">Por ferramenta</h2>
+          <span class="badge badge-neutral">estimativa</span>
           <span class="flex items-center gap-1.5 text-xs text-zinc-400">
             <i class="inline-block h-2 w-2 rounded-sm bg-emerald-500/80" />
             Diretos

@@ -20,6 +20,7 @@
   import { useSpeechStore } from '@/stores/speech'
   import { useRefreshHandler } from '@/lib/pullRefresh'
   import { isResolved, useMessagesStore, type IOutgoingReply, type IPersonMessage, type IPersonThread } from '@/stores/messages'
+  import IconButton from '../components/ui/IconButton.vue'
 
   /**
    * 💬 MENSAGENS: o que os agentes escreveram para a pessoa (`notify`), num fio por conversa — como um app de mensagens. A
@@ -381,9 +382,15 @@
     </template>
 
     <template #actions>
-      <button v-if="id" type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label" data-test="message-archive-mobile" @click="archive">
+      <IconButton
+        v-if="id"
+        class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+        :label="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label"
+        data-test="message-archive-mobile"
+        @click="archive"
+      >
         <Icon name="archive" class="h-4 w-4" />
-      </button>
+      </IconButton>
     </template>
 
     <template #detail>
@@ -397,9 +404,9 @@
           <span v-if="current?.pending" class="badge badge-warn font-semibold" data-test="thread-pending-count">
             {{ current.pending }} {{ current.pending === 1 ? 'pendente' : 'pendentes' }}
           </span>
-          <button type="button" class="btn btn-ghost btn-sm" :title="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label" @click="archive">
+          <IconButton class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" :label="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label" @click="archive">
             <Icon name="archive" class="h-4 w-4" />
-          </button>
+          </IconButton>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <div class="mx-auto flex max-w-3xl flex-col gap-3">
@@ -604,14 +611,15 @@
               @keydown="onKey"
               @paste="attachments.onPaste"
             />
-            <button
+            <IconButton
+              size="lg"
               type="submit"
-              class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
+              class="rounded-full bg-emerald-500 text-zinc-950 hover:bg-emerald-400 disabled:opacity-40"
               :disabled="!draft.trim() && !replyFiles.length"
-              title="Enviar"
+              label="Enviar"
             >
               <Icon name="send" class="h-5 w-5" />
-            </button>
+            </IconButton>
           </div>
         </form>
       </section>

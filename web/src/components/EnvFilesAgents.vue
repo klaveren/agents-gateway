@@ -3,6 +3,7 @@
   import { useAgentsStore } from '@/stores/agents'
   import { useProjectsStore } from '@/stores/projects'
   import ConfirmDialog from './ConfirmDialog.vue'
+  import StateBadge from './ui/StateBadge.vue'
 
   /**
    * ⚠️ QUAIS AGENTES do projeto leem os `.env`: a única trava do sistema que cede, um agente por vez (o delegado não herda).
@@ -64,9 +65,9 @@
   <div class="flex flex-col gap-2 rounded-xl border p-3 text-sm" :class="saved.length ? 'border-amber-500/40 bg-amber-500/10' : 'border-zinc-800'" data-test="env-files">
     <div class="flex flex-wrap items-center gap-2">
       <strong class="font-medium text-zinc-100">Arquivos .env</strong>
-      <span class="rounded-full px-2 py-0.5 text-xs" :class="saved.length ? 'bg-amber-500/20 text-amber-200' : 'bg-zinc-800 text-zinc-300'" data-test="env-files-state">
+      <StateBadge :on="saved.length > 0" data-test="env-files-state">
         {{ saved.length ? `${saved.length} agente(s) leem` : 'Fechados para todos' }}
-      </span>
+      </StateBadge>
     </div>
     <p class="text-xs text-zinc-400">
       Marque só o agente que precisa subir a aplicação. Só leitura, e os valores aparecem mascarados na conversa; o agente que ele chamar não herda. Gravar

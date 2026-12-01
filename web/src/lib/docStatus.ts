@@ -24,9 +24,9 @@ export const DOC_STATUS_FILTERS: readonly TDocStatusFilter[] = ['all', 'accepted
 
 /** As classes do selo de cada status (só os que se destacam; a aceita não tem selo). */
 export const DOC_STATUS_BADGE: Partial<Record<TDocStatus, string>> = {
-  proposed: 'bg-sky-500/15 text-sky-300',
-  superseded: 'bg-amber-500/15 text-amber-300',
-  archived: 'bg-zinc-700/50 text-zinc-400',
+  proposed: 'badge-info',
+  superseded: 'badge-warn',
+  archived: 'badge-neutral',
 }
 
 /** O status do documento (ausente = aceita). */

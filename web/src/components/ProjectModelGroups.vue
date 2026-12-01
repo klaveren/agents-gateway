@@ -1,6 +1,7 @@
 <script setup lang="ts">
   import { computed, onMounted, ref } from 'vue'
   import { api } from '@/lib/api'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * 🔁 OS GRUPOS DE FALLBACK DO PROJETO: a ordem em que a conversa tenta os modelos quando um falha (cota, limite, modelo
@@ -198,9 +199,16 @@
             <span v-if="unavailableOf(group, step)" class="shrink-0 text-xs text-amber-300" data-test="step-unavailable">
               indisponível nesta máquina: {{ unavailableOf(group, step) }}
             </span>
-            <button type="button" class="btn btn-ghost btn-sm" title="Subir" :disabled="position === 0" @click="move(index, position, -1)">↑</button>
-            <button type="button" class="btn btn-ghost btn-sm" title="Descer" :disabled="position === group.steps.length - 1" @click="move(index, position, 1)">↓</button>
-            <button type="button" class="btn btn-ghost btn-sm" title="Remover o passo" @click="group.steps.splice(position, 1)">×</button>
+            <IconButton class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" label="Subir" :disabled="position === 0" @click="move(index, position, -1)">↑</IconButton>
+            <IconButton
+              class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
+              label="Descer"
+              :disabled="position === group.steps.length - 1"
+              @click="move(index, position, 1)"
+            >
+              ↓
+            </IconButton>
+            <IconButton class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" label="Remover o passo" @click="group.steps.splice(position, 1)">×</IconButton>
           </li>
         </ol>
         <div class="flex flex-wrap items-center gap-2">
