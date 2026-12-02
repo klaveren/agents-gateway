@@ -275,7 +275,12 @@
         :is="to ? RouterLink : 'button'"
         v-bind="to ? { to } : { type: 'button' }"
         class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors"
-        :class="[active ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60', highlight ? 'ring-1 ring-emerald-500/60' : '']"
+        :class="[
+          active ? 'bg-emerald-500/15' : 'hover:bg-zinc-800/60',
+          highlight ? 'ring-1 ring-emerald-500/60' : '',
+          // 📱 No toque o ⋯ fica sempre à vista: a linha reserva a faixa dele, para ele não cobrir hora e selos.
+          visible.length ? 'max-lg:pr-12 [@media(hover:none)]:pr-12' : '',
+        ]"
         draggable="false"
         data-testid="list-row-link"
         @dragstart.prevent
@@ -313,7 +318,11 @@
       </component>
 
       <!-- Teclado e mouse: o mesmo que o gesto, num menu que aparece com o foco ou o passar do mouse (no toque ele fica sempre à vista, discreto, ao lado do gesto de deslizar). -->
-      <div v-if="visible.length" ref="menuRoot" class="absolute top-1.5 right-1.5">
+      <div
+        v-if="visible.length"
+        ref="menuRoot"
+        class="absolute top-1.5 right-1.5 max-lg:top-1/2 max-lg:-translate-y-1/2 [@media(hover:none)]:top-1/2 [@media(hover:none)]:-translate-y-1/2"
+      >
         <button
           type="button"
           class="grid h-8 w-8 place-items-center rounded-full bg-zinc-900/90 text-zinc-300 opacity-0 group-hover:opacity-100 hover:bg-zinc-800 focus:opacity-100 max-lg:opacity-70 [@media(hover:none)]:opacity-70"
