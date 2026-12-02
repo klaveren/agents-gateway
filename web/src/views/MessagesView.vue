@@ -634,7 +634,8 @@
               </button>
             </span>
           </div>
-          <div class="mx-auto flex max-w-3xl items-end gap-2">
+          <!-- 📱 No celular o "Responder e resolver" desce para uma linha própria: o campo fica com a largura toda. -->
+          <div class="mx-auto flex max-w-3xl flex-wrap items-end gap-2 sm:flex-nowrap">
             <button
               type="button"
               class="grid h-10 w-10 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
@@ -650,7 +651,7 @@
               ref="composer"
               v-model="draft"
               rows="1"
-              class="max-h-[200px] min-h-10 flex-1 resize-none rounded-2xl bg-zinc-800 px-4 py-2.5 text-sm outline-none placeholder:text-zinc-500 focus:ring-1 focus:ring-emerald-500/60"
+              class="max-h-[200px] min-h-10 min-w-0 flex-1 resize-none rounded-2xl bg-zinc-800 px-4 py-2.5 text-sm outline-none placeholder:text-zinc-500 focus:ring-1 focus:ring-emerald-500/60"
               :placeholder="targetMessage ? 'Responder a este pedido…' : current ? `Responder a ${agentName(current.agentId)} (vai para a conversa)` : 'Responder'"
               data-test="message-reply"
               @keydown="onKey"
@@ -659,7 +660,7 @@
             <button
               v-if="canResolveWithReply"
               type="button"
-              class="btn btn-ghost btn-sm shrink-0"
+              class="btn btn-ghost btn-sm shrink-0 max-sm:order-last max-sm:w-full"
               :disabled="!draft.trim() && !replyFiles.length"
               title="Envia a resposta e dá o pedido por resolvido"
               data-test="message-reply-resolve"
