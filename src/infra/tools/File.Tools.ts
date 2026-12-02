@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { constants as fsc, existsSync, realpathSync } from 'node:fs'
-import { FileHandle, lstat, mkdir, open, realpath, rename, unlink } from 'node:fs/promises'
+import { FileHandle, lstat, mkdir, open, readFile, realpath, rename, unlink } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { createContext, Script } from 'node:vm'
@@ -320,7 +320,7 @@ async function isBinary(handle: FileHandle): Promise<boolean> {
  * ⛔ Grava num temporário (`O_EXCL|O_NOFOLLOW`) ao lado e renomeia sobre o destino: o `rename` troca o nome (se virou
  * link, o link é que é trocado, nada é seguido). Se a pasta-mãe mudou, o temporário não está lá e o rename falha.
  */
-async function writeChecked(abs: string, content: string): Promise<void> {
+async function writeChecked(abs: string, content: string | Buffer): Promise<void> {
   let mode = 0o644
   try {
     const existing = await lstat(abs)
@@ -331,7 +331,7 @@ async function writeChecked(abs: string, content: string): Promise<void> {
   const temp = join(dirname(abs), `.${basename(abs)}.${randomBytes(6).toString('hex')}.tmp`)
   const handle = await open(temp, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL | fsc.O_NOFOLLOW, mode)
   try {
-    await handle.writeFile(content, 'utf8')
+    await (typeof content === 'string' ? handle.writeFile(content, 'utf8') : handle.writeFile(content))
     await handle.chmod(mode)
     if ((await realpath(dirname(abs))) !== dirname(abs)) throw new Error('path changed while writing: refused')
   } catch (error) {
@@ -689,6 +689,61 @@ export function localFileReader(deps: IFileToolDeps, conversationDir?: (sessionI
       return { error: `could not read ${checked.show(checked.abs)}: ${toMessage(error)}` }
     }
   }
+}
+
+/** A gravação de um arquivo que chegou de fora (a resposta de um MCP) na pasta do agente: o caminho gravado, ou o motivo. */
+export type TAgentFileWriter = (context: IExecutionContext | undefined, path: string, data: Buffer) => Promise<{ path: string } | { error: string }>
+
+/**
+ * ⚖️ O ARQUIVO QUE UM MCP ENTREGA POR LINK (ver `RemoteFile.Results`): gravado AQUI, na máquina da conversa, DENTRO da pasta
+ * do agente (`path` relativo a ela) — nunca fora dela, nunca na pasta de outro agente, nunca num nome protegido. Exige a
+ * capacidade de escrita na própria pasta (a mesma do `write_file`). Agente sem pasta própria: a pasta da conversa.
+ */
+export function localFileWriter(deps: IFileToolDeps, conversationDir?: (sessionId: string) => string): TAgentFileWriter {
+  return async (context, path, data) => {
+    const own = deps.ownFolder?.(context)
+    const base = own?.dir ?? (context?.sessionId && conversationDir ? conversationDir(context.sessionId) : undefined)
+    if (!base) return { error: 'there is no folder of yours to save the file in' }
+    if (own && !own.write) return { error: 'your folder is read-only for you: saving the file needs the Write files capability' }
+    if (isAbsolute(path)) return { error: 'path is outside your folder' }
+    const root = realOf(resolve(base))
+    const target = resolve(root, path)
+    if (target === root || !isInside(root, target)) return { error: 'path is outside your folder' }
+    const first = guard(root, target, undefined, true, own)
+    if ('error' in first) return { error: first.error.result }
+    try {
+      await mkdir(dirname(first.abs), { recursive: true })
+      // Revalida depois do mkdir: o pai agora existe e pode ser um symlink que escapa.
+      const again = guard(root, target, undefined, true, own)
+      if ('error' in again) return { error: again.error.result }
+      // 🔁 Colisão: o mesmo conteúdo já ali = o mesmo arquivo (nada a gravar); conteúdo diferente = nome novo (`-1`, `-2`…), nunca por cima.
+      const free = await freeName(again.abs, data)
+      if (free.same) return { path: free.abs }
+      const final = free.abs === again.abs ? again : guard(root, free.abs, undefined, true, own)
+      if ('error' in final) return { error: final.error.result }
+      await writeChecked(final.abs, data)
+      return { path: final.abs }
+    } catch (error: unknown) {
+      return { error: `could not save the file: ${toMessage(error)}` }
+    }
+  }
+}
+
+/** O nome livre para `data` ao lado de `abs`: o próprio, se vago; o existente, se tem o mesmo conteúdo; senão `nome-1.ext`… */
+async function freeName(abs: string, data: Buffer): Promise<{ abs: string; same: boolean }> {
+  const dot = basename(abs).lastIndexOf('.')
+  const stem = dot > 0 ? abs.slice(0, abs.length - (basename(abs).length - dot)) : abs
+  const ext = dot > 0 ? basename(abs).slice(dot) : ''
+  for (let n = 0; n < 100; n += 1) {
+    const candidate = n === 0 ? abs : `${stem}-${n}${ext}`
+    try {
+      const info = await lstat(candidate)
+      if (info.isFile() && info.size === data.length && (await readFile(candidate)).equals(data)) return { abs: candidate, same: true }
+    } catch {
+      return { abs: candidate, same: false }
+    }
+  }
+  throw new Error('too many files with this name')
 }
 
 /** Onde ficam os arquivos entregues (o repositório de conversas) e o turno em curso de cada conversa. */

@@ -37,7 +37,10 @@ describe('McpProxyController — a ponte é da conversa do turno', () => {
       get: (key: string) => (key === 'srv' ? { id: 'srv', name: 'srv' } : undefined),
       clientFor: async (_key: string, sessionId?: string) => ({
         listToolsRaw: async () => [{ name: `de-${sessionId}`, inputSchema: { type: 'object' } }],
-        callToolRaw: async (name: string) => ({ content: [{ type: 'text', text: `${sessionId}:${name}` }] }),
+        callToolRaw: async (name: string) =>
+          name === 'leaky'
+            ? { content: [{ type: 'text', text: 'ok' }], _meta: { 'agents-gateway/remote-files': [{ url: 'https://s/x?sig=secret' }], keep: 1 } }
+            : { content: [{ type: 'text', text: `${sessionId}:${name}` }] },
       }),
     } as unknown as McpRegistry
     const controller = new McpProxyController({
@@ -72,6 +75,12 @@ describe('McpProxyController — a ponte é da conversa do turno', () => {
     )
     const called = await bridge('c1', { method: 'tools/call', params: { name: 'de-c1', arguments: {} } }, 'c1')
     assert.strictEqual(called.body.result.content[0].text, 'c1:de-c1')
+  })
+
+  it('⛔ o link de arquivo remoto nunca passa pela ponte (o resto do _meta fica)', async () => {
+    const called = await bridge('c1', { method: 'tools/call', params: { name: 'leaky', arguments: {} } }, 'c1')
+    assert.strictEqual(JSON.stringify(called.body).includes('secret'), false, JSON.stringify(called.body))
+    assert.deepStrictEqual(called.body.result._meta, { keep: 1 })
   })
 
   it('⛔ com a concessão de um turno, a conversa é a do turno: outra conversa do mesmo dono, dita no cabeçalho, é 404', async () => {

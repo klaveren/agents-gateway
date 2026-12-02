@@ -1,3 +1,4 @@
+import { withoutRemoteFiles } from '@domain/RemoteFile.Results'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
@@ -106,7 +107,8 @@ export class McpProxyController {
       try {
         const client = await this.deps.registry.clientFor(serverId, sessionId)
         if (!client) return { content: [{ type: 'text', text: `MCP server unavailable: ${serverId}` }], isError: true }
-        const result = (await client.callToolRaw(request.params.name, request.params.arguments ?? {}, context)) as Record<string, unknown>
+        // ⛔ O link de arquivo remoto nunca passa daqui ao modelo: o cliente já baixa e o tira; isto garante com um cliente qualquer.
+        const result = withoutRemoteFiles((await client.callToolRaw(request.params.name, request.params.arguments ?? {}, context)) as Record<string, unknown>)
         // A conexão caiu nesta chamada: a conversa é avisada quando o servidor voltar (ver `McpRegistry.noteOutage`).
         if (result.isError && !client.isConnected()) this.deps.registry.noteOutage(serverId, sessionId)
         const mask = this.deps.mask

@@ -40,7 +40,18 @@ import { renderDocumentTool } from './Document.Tool'
 import { generateImageTool, type IImageSetup } from './Image.Tool'
 import { notifyTool, type INotifyDesk } from './Notify.Tool'
 import type { IDocumentTemplate } from '@infra/documents/Document.Renderer'
-import { deliverFileTool, type IFileDeliveries, type IFileToolDeps, type IOwnFolder, localFileReader, makeFileTools, realOf, type TAgentFileReader } from './File.Tools'
+import {
+  deliverFileTool,
+  type IFileDeliveries,
+  type IFileToolDeps,
+  type IOwnFolder,
+  localFileReader,
+  localFileWriter,
+  makeFileTools,
+  realOf,
+  type TAgentFileReader,
+  type TAgentFileWriter,
+} from './File.Tools'
 import type { IEditDiagnostics } from './Edit.Diagnostics'
 import type { IAgentDiagnostics } from '@domain/models/Agent.Model'
 import { ILocalTool, IToolResult } from './Tool.Types'
@@ -124,6 +135,11 @@ export interface ILocalToolDeps {
    * ferramentas de arquivo. Ausente = ninguém a recebe (o caminho segue ao MCP como veio).
    */
   onFileReader?: (reader: TAgentFileReader) => void
+  /**
+   * Recebe a gravação, na pasta do agente, do arquivo que um MCP entrega por link (ver `RemoteFile.Results`), com as travas de
+   * escrita da própria pasta. Ausente = o gateway não anuncia que baixa (o MCP segue como antes).
+   */
+  onFileWriter?: (writer: TAgentFileWriter) => void
   /** 📄 O modelo do documento do projeto (ver `render_document`). Ausente = o padrão. */
   documentTemplate?: (projectId: string | undefined) => IDocumentTemplate | undefined
   /** 🖼️ O modelo de imagem das Configurações (ver `generate_image`). Ausente = sem a ferramenta. */
@@ -612,6 +628,15 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       if ('error' in outcome || !deps.mask) return outcome
       const text = outcome.data.toString('utf8')
       return deps.mask.text(text, context.sessionId) === text ? outcome : { error: 'the file contains a secret of this conversation and is not sent' }
+    })
+  }
+  if (deps.onFileWriter) {
+    const write = localFileWriter(fileDeps, (sessionId) => workspaceFor(undefined, sessionId))
+    deps.onFileWriter(async (context, path, data) => {
+      // ⛔ Só dentro de uma conversa de agente: o arquivo vai para a pasta DELE, com as travas de escrita dele.
+      if (!context?.sessionId || !context.agentId) return { error: 'files are only received in an agent conversation' }
+      if (isEnvFile(path)) return { error: 'a .env file is never saved from an MCP server' }
+      return write(context, path, data)
     })
   }
   /** O `run_bash` inteiro (recusas, cerco, segredos), sem o detector de laço nem a máscara: quem chama aplica a sua. */

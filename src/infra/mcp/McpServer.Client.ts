@@ -10,6 +10,8 @@ import { identityHeaders } from '@domain/Agent.Identity'
 import { packageVersion } from '@infra/http/Gateway.About'
 import { egressPolicy, guardedFetch } from '@infra/net/Guarded.Fetch'
 import { fillLocalFiles, ILocalFileField, localFileFields } from '@domain/LocalFile.Arguments'
+import { GATEWAY_FILES_DOWNLOAD, GATEWAY_FILES_HEADER, receiveRemoteFiles, type TRemoteFileFetch } from '@domain/RemoteFile.Results'
+import { createHash } from 'node:crypto'
 
 const CLIENT_INFO = { name: 'agents-gateway', version: packageVersion() }
 
@@ -105,6 +107,13 @@ export class McpServerClient {
    * `_meta` `agents-gateway/local-files` é IGNORADO (o MCP sozinho não escolhe o que sai da máquina) e o caminho segue como veio.
    */
   localFilesAllowed?: () => boolean
+  /**
+   * ⚖️ A gravação, na pasta do agente DESTA máquina, do arquivo que a resposta do MCP entrega por link temporário (ver
+   * `RemoteFile.Results`). Só vale com `localFilesAllowed`; ausente = o gateway não anuncia que baixa. Ligada pelo registro.
+   */
+  remoteFiles?: (context: IExecutionContext | undefined, path: string, data: Buffer) => Promise<{ path: string } | { error: string }>
+  /** O download do link (teste: um falso). Padrão: `downloadLink`, https, sem redirecionar, com teto e prazo. */
+  fetchRemoteFile?: TRemoteFileFetch
 
   constructor(
     public readonly serverUrl: string,
@@ -282,12 +291,13 @@ export class McpServerClient {
         try {
           const prepared = await this.withLocalFiles(this.client, name, args, context)
           if ('error' in prepared) return { content: [{ type: 'text', text: `Local file not sent: ${prepared.error}` }], isError: true }
-          return (await this.withSession(this.client!, (client) => client.callTool({ name, arguments: prepared.args }))) as Record<string, unknown>
+          const response = (await this.withSession(this.client!, (client) => client.callTool({ name, arguments: prepared.args }))) as Record<string, unknown>
+          return await this.withRemoteFiles(response, name, context)
         } catch (error: unknown) {
           return { content: [{ type: 'text', text: `MCP call failed: ${toMessage(error)}` }], isError: true }
         }
       },
-      this.options.identity ? identityHeaders(context) : undefined,
+      this.callHeaders(context),
     )
   }
 
@@ -306,7 +316,8 @@ export class McpServerClient {
         try {
           const prepared = await this.withLocalFiles(client, name, args, context)
           if ('error' in prepared) return { status: 'error', result: `Local file not sent: ${prepared.error}` }
-          const response = await this.withSession(client, (current) => current.callTool({ name, arguments: prepared.args }))
+          const raw = await this.withSession(client, (current) => current.callTool({ name, arguments: prepared.args }))
+          const response = await this.withRemoteFiles(raw as Record<string, unknown>, name, context)
           const text = readText(response.content)
 
           return response.isError ? { status: 'error', result: text || 'Unknown MCP error' } : { status: 'success', result: text }
@@ -314,7 +325,38 @@ export class McpServerClient {
           return { status: 'error', result: `MCP call failed: ${toMessage(error)}` }
         }
       },
-      this.options.identity ? identityHeaders(context) : undefined,
+      this.callHeaders(context),
+    )
+  }
+
+  /**
+   * Os cabeçalhos de uma chamada: a identidade (só no servidor cadastrado para recebê-la) e, no MCP que o admin marcou para
+   * trocar arquivos, o anúncio de que este gateway baixa o arquivo da resposta (`RemoteFile.Results`).
+   */
+  private callHeaders(context?: IExecutionContext): Record<string, string> | undefined {
+    const identity = this.options.identity ? identityHeaders(context) : undefined
+    if (!this.remoteFiles || this.localFilesAllowed?.() !== true || !context?.sessionId || !context.agentId) return identity
+    return { ...identity, [GATEWAY_FILES_HEADER]: GATEWAY_FILES_DOWNLOAD }
+  }
+
+  /**
+   * ⛔ A resposta com os arquivos que ela entrega por link JÁ gravados na pasta do agente desta máquina; o link sai da resposta
+   * sempre, baixado ou não (ver `receiveRemoteFiles`). O log diz o caminho, o tamanho e o MCP — nunca o link.
+   */
+  private async withRemoteFiles<T extends Record<string, unknown>>(response: T, name: string, context?: IExecutionContext): Promise<T> {
+    const write = this.remoteFiles
+    const allowed = !!write && this.localFilesAllowed?.() === true && !!context?.sessionId
+    const label = this.options.label ?? this.serverUrl
+    return receiveRemoteFiles(
+      response,
+      allowed
+        ? {
+            fetch: this.fetchRemoteFile ?? downloadLink(),
+            write: (path, data) => write!(context, path, data),
+            md5: (data) => createHash('md5').update(data).digest('hex'),
+          }
+        : undefined,
+      (file, path) => console.log(`[mcp] arquivo remoto recebido: ${path} (${file.size} bytes) ← ${label}/${name}`),
     )
   }
 
@@ -480,7 +522,8 @@ export class McpServerClient {
   private credentialFetch(): typeof fetch {
     const auth = this.options.auth ?? 'caller'
     const fixed = this.options.fixedHeaders
-    const plain: typeof fetch = this.options.identity ? this.tokenScope.wrapIdentity(this.baseFetch) : this.baseFetch
+    // Os cabeçalhos da chamada (`callHeaders`): a identidade só vai a quem a recebe; o anúncio de download, só ao MCP marcado.
+    const plain: typeof fetch = this.tokenScope.wrapIdentity(this.baseFetch)
     const base: typeof fetch = fixed
       ? (input, init) => {
           const extra = fixed()
@@ -568,6 +611,51 @@ export class McpServerClient {
     const stale = this.client
     this.client = undefined
     if (stale) await stale.close().catch(() => undefined)
+  }
+}
+
+/** O prazo de um download por link (o link mesmo vale poucos minutos). */
+export const REMOTE_FILE_TIMEOUT_MS = 60_000
+
+/**
+ * ⛔ Baixa UM arquivo pelo link temporário que o MCP entregou: só https, SEM seguir redirecionamento, no máximo `maxBytes`
+ * (o tamanho declarado; um byte a mais e para), com prazo. A recusa diz o status ou o código do erro — NUNCA a URL nem a
+ * mensagem crua (que poderia citá-la). A conexão passa pela política de saída SEM `allowPrivate`: o endereço
+ * RESOLVIDO no momento de conectar não pode ser loopback, rede local, link-local nem metadado (a lista de exceções não vale).
+ */
+export function downloadLink(
+  fetcher: typeof fetch = guardedFetch(egressPolicy({ allowPrivate: false, listed: () => false })),
+  timeoutMs = REMOTE_FILE_TIMEOUT_MS,
+): TRemoteFileFetch {
+  return async (url, maxBytes) => {
+    try {
+      if (new URL(url).protocol !== 'https:') return { error: 'the link is not https' }
+      const response = await fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(timeoutMs) })
+      if (!response.ok || !response.body) {
+        await response.body?.cancel().catch(() => undefined)
+        return { error: `the link answered ${response.status}` }
+      }
+      const declared = Number(response.headers.get('content-length'))
+      if (response.headers.has('content-length') && Number.isFinite(declared) && declared > maxBytes) {
+        await response.body.cancel().catch(() => undefined)
+        return { error: `the file is larger than declared (${declared} bytes)` }
+      }
+      const chunks: Buffer[] = []
+      let total = 0
+      for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+        total += chunk.length
+        if (total > maxBytes) return { error: 'the file is larger than declared' }
+        chunks.push(Buffer.from(chunk))
+      }
+      return { data: Buffer.concat(chunks) }
+    } catch (error: unknown) {
+      const said = error instanceof Error ? error.message : ''
+      // As recusas da política de saída citam o host e o endereço: o motivo que sai é genérico.
+      if (said.startsWith('redirecionamento recusado')) return { error: 'the link redirected and redirects are not followed' }
+      if (/aponta para|não resolveu|protocolo não suportado/.test(said)) return { error: 'the link address is not allowed (not a public https address)' }
+      const code = (error as { cause?: { code?: unknown } })?.cause?.code
+      return { error: `download failed (${typeof code === 'string' ? code : error instanceof Error ? error.name : 'error'})` }
+    }
   }
 }
 

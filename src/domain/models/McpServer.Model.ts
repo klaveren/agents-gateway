@@ -152,6 +152,8 @@ export interface IMcpServerConfig {
    * ⛔ Deixa o gateway LER arquivos do projeto do agente e mandá-los a este servidor quando a ferramenta declara `_meta`
    * `agents-gateway/local-files` (ver `LocalFile.Arguments`). É o admin quem marca: o MCP sozinho não escolhe o que sai da
    * máquina. Ausente = não (a declaração é ignorada e o caminho segue como veio).
+   * A MESMA marca vale no sentido inverso: só a este servidor o gateway anuncia que baixa (`x-agents-gateway-files: download`)
+   * e só dele grava, na pasta do agente, o arquivo que a resposta entrega por link (ver `RemoteFile.Results`).
    */
   localFiles?: boolean
   /** Só em `auth: oauth`. */
