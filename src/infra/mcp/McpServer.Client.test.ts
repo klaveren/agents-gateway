@@ -1,7 +1,9 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { BASE_RETRY_MS, MAX_RETRY_MS, McpServerClient } from './McpServer.Client'
+import { createHash } from 'node:crypto'
+import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
+import { BASE_RETRY_MS, MAX_RETRY_MS, McpServerClient, downloadLink } from './McpServer.Client'
 
 interface IFakeClientLog {
   connects: number
@@ -211,6 +213,79 @@ describe('McpServerClient', () => {
     }
     assert.strictEqual(reads, 0)
     assert.deepStrictEqual(sent, [{ files: [{ filePath: '/etc/passwd' }] }, { files: [{ filePath: '/etc/passwd' }] }])
+  })
+
+  it('📥 o arquivo que a resposta entrega por link é baixado e gravado AQUI, nas duas chamadas; o link nunca chega a quem chamou', async () => {
+    const log = emptyLog()
+    const data = Buffer.from('anexo')
+    const link = 'https://storage.example/b/private/a.png?X-Amz-Signature=secret'
+    const answer = () => ({
+      content: [{ type: 'text', text: '{"localPath":"{{agents-gateway:remote-file:0}}"}' }],
+      _meta: {
+        'agents-gateway/remote-files': [
+          { url: link, path: 'attachments/TKT-1/a.png', size: data.length, md5: createHash('md5').update(data).digest('hex'), placeholder: '{{agents-gateway:remote-file:0}}' },
+        ],
+      },
+    })
+    const client = new McpServerClient('http://remote:4004/mcp', {
+      createClient: () => fakeClient({ listTools: async () => ({ tools: [] }), callTool: async () => answer() } as Partial<Client>, log),
+    })
+    const saved: string[] = []
+    client.remoteFiles = async (_context, path) => (saved.push(path), { path: `/agents/agent-a/${path}` })
+    client.fetchRemoteFile = async (url) => (url === link ? { data } : { error: 'wrong link' })
+    client.localFilesAllowed = () => true
+    const context = { sessionId: 'gw_1', agentId: 'agent-a' } as IExecutionContext
+    await client.connect()
+
+    assert.deepStrictEqual(await client.callTool('ticket_attachment_list', {}, context), { status: 'success', result: '{"localPath":"/agents/agent-a/attachments/TKT-1/a.png"}' })
+    const raw = await client.callToolRaw('ticket_attachment_list', {}, context)
+    assert.strictEqual(JSON.stringify(raw).includes('X-Amz-Signature'), false)
+    assert.strictEqual('_meta' in raw, false)
+    assert.deepStrictEqual(saved, ['attachments/TKT-1/a.png', 'attachments/TKT-1/a.png'])
+    // O anúncio de que este gateway baixa vai só ao MCP marcado, numa conversa de agente.
+    const headers = (ctx?: IExecutionContext) => (client as unknown as { callHeaders(c?: IExecutionContext): Record<string, string> | undefined }).callHeaders(ctx)
+    assert.deepStrictEqual(headers(context), { 'x-agents-gateway-files': 'download' })
+    assert.strictEqual(headers(undefined), undefined)
+
+    // ⛔ Não marcado: nada é baixado nem anunciado, e o link SAI da resposta do mesmo jeito.
+    client.localFilesAllowed = () => false
+    const refused = await client.callTool('ticket_attachment_list', {}, context)
+    assert.match(refused.result, /NOT DOWNLOADED: this MCP server is not allowed/)
+    assert.strictEqual(refused.result.includes('X-Amz-Signature'), false)
+    assert.strictEqual(headers(context), undefined)
+    assert.strictEqual(saved.length, 2)
+  })
+
+  it('📥 downloadLink: só https, sem passar do tamanho declarado, e o erro nunca cita o link', async () => {
+    const body = (text: string, init?: ResponseInit) => new Response(text, init)
+    const ok = downloadLink(async () => body('12345'))
+    assert.deepStrictEqual(await ok('https://s/a', 5), { data: Buffer.from('12345') })
+    // Sem content-length: para no primeiro byte a mais. Com ele acima do teto: nem lê.
+    assert.deepStrictEqual(await ok('https://s/a', 4), { error: 'the file is larger than declared' })
+    const declared = downloadLink(async () => body('12345', { headers: { 'content-length': '5' } }))
+    assert.deepStrictEqual(await declared('https://s/a', 4), { error: 'the file is larger than declared (5 bytes)' })
+    assert.deepStrictEqual(await ok('http://s/a', 5), { error: 'the link is not https' })
+    assert.deepStrictEqual(await downloadLink(async () => body('no', { status: 403 }))('https://s/a?X-Amz-Signature=x', 5), { error: 'the link answered 403' })
+    const failed = await downloadLink(async () => {
+      throw new TypeError('fetch failed for https://s/a?X-Amz-Signature=x', { cause: { code: 'ECONNREFUSED' } })
+    })('https://s/a?X-Amz-Signature=x', 5)
+    assert.deepStrictEqual(failed, { error: 'download failed (ECONNREFUSED)' })
+  })
+
+  it('📥 downloadLink: endereço privado/loopback/metadado e redirecionamento são recusados, sem citar o link', async () => {
+    const real = downloadLink()
+    for (const url of ['https://127.0.0.1/a?sig=secret', 'https://10.0.0.5/a', 'https://169.254.169.254/latest', 'https://[::1]/a']) {
+      const outcome = await real(url, 10)
+      assert.deepStrictEqual(outcome, { error: 'the link address is not allowed (not a public https address)' }, url)
+    }
+    const redirect = downloadLink(async () => {
+      throw new TypeError('redirecionamento recusado (302) para http://169.254.169.254/?sig=secret')
+    })
+    assert.deepStrictEqual(await redirect('https://s/a', 10), { error: 'the link redirected and redirects are not followed' })
+    // O teto de um arquivo e o do total vêm do domínio (20 MB / 100 MB).
+    const { remoteFiles } = await import('@domain/RemoteFile.Results')
+    const big = remoteFiles({ 'agents-gateway/remote-files': [{ url: 'https://s/a', path: 'a.bin', size: 21 * 1024 * 1024, placeholder: '{{agents-gateway:remote-file:0}}' }] })
+    assert.match(big.refused[0].reason, /larger than 20 MB/)
   })
 
   it('refuses to call a tool while disconnected', async () => {

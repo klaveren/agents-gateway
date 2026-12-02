@@ -111,6 +111,8 @@ export class McpRegistry {
   private oauth?: { accessToken(serverKey: string, userId: string): Promise<string | undefined> }
   /** A leitura dos arquivos do agente que vão aos MCPs (ver `useLocalFiles`). Ausente = o caminho segue como veio. */
   private localFiles?: McpServerClient['localFiles']
+  /** A gravação dos arquivos que os MCPs entregam por link (ver `useRemoteFiles`). Ausente = o gateway não baixa. */
+  private remoteFiles?: McpServerClient['remoteFiles']
   private reaper?: NodeJS.Timeout
   private monitor?: NodeJS.Timeout
   private ticking?: Promise<void>
@@ -166,6 +168,16 @@ export class McpRegistry {
     this.localFiles = reader
     for (const { client } of this.clients.values()) client.localFiles = reader
     for (const { client } of this.instances.values()) client.localFiles = reader
+  }
+
+  /**
+   * ⚖️ O sentido inverso (ver `RemoteFile.Results`): o arquivo que a resposta de um MCP marcado entrega por link é baixado
+   * AQUI e gravado na pasta do agente desta máquina. Ligada na composição, com as travas de escrita da própria pasta.
+   */
+  useRemoteFiles(writer: McpServerClient['remoteFiles']): void {
+    this.remoteFiles = writer
+    for (const { client } of this.clients.values()) client.remoteFiles = writer
+    for (const { client } of this.instances.values()) client.remoteFiles = writer
   }
 
   session(sessionId: string): { agentId: string; metadata?: Record<string, unknown> } | undefined {
@@ -236,6 +248,7 @@ export class McpRegistry {
     }
 
     client.localFiles = this.localFiles
+    client.remoteFiles = this.remoteFiles
     client.localFilesAllowed = () => this.servers.get(mcpServerKey(config))?.localFiles === true
     const entry: IInstance = {
       client,
@@ -569,6 +582,7 @@ export class McpRegistry {
       onChange: (change) => this.changed(key, change),
     })
     client.localFiles = this.localFiles
+    client.remoteFiles = this.remoteFiles
     client.localFilesAllowed = () => this.servers.get(key)?.localFiles === true
     this.clients.set(slot, { fingerprint, client })
     return client

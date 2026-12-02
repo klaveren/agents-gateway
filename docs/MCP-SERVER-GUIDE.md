@@ -162,7 +162,7 @@ server.registerTool(
 ```
 
 **The declaration alone does nothing.** The gateway honors `_meta` `agents-gateway/local-files`
-only for servers the administrator marked **"Receber arquivos do projeto do agente"** on the MCP screen
+only for servers the administrator marked **"Trocar arquivos com o agente (enviar e receber)"** on the MCP screen
 (`localFiles`, off by default; turning it on counts as a widening in the catalog). An unmarked server
 gets the arguments as they came (the path stays a path, nothing is read): a server cannot decide on
 its own which files leave the machine. Every file sent is written to the gateway log (the path the
@@ -182,3 +182,46 @@ the path, and the path only exists on its own machine. A server on another machi
 path looks at the wrong disk ("file not found" — measured with an agent on a laptop and the server
 on another host). Keep reading the path yourself only as a fallback for gateways that predate this
 declaration, on the same machine.
+
+## 11. A file the server hands back arrives as a file, on the agent's machine
+
+**Rule.** When a tool gives the agent a file (an attachment, an export), do not write it on your disk
+and return the path. Return a short-lived download link in the **result's** `_meta`, outside the text,
+and a placeholder in the text; the gateway downloads it on the machine where the conversation runs and
+saves it in the agent's own folder.
+
+```ts
+return {
+  content: [{ type: 'text', text: JSON.stringify({ items: [{ name: 'a.png', localPath: '{{agents-gateway:remote-file:0}}' }] }) }],
+  _meta: {
+    'agents-gateway/remote-files': [
+      { url: presignedGetUrl, path: 'attachments/TKT-1/a.png', size: 1234, md5: '…', placeholder: '{{agents-gateway:remote-file:0}}' },
+    ],
+  },
+}
+```
+
+**Only when the gateway asks for it.** The gateway sends `x-agents-gateway-files: download` on each
+call to a server marked **"Trocar arquivos com o agente (enviar e receber)"** (`localFiles`, the one switch for both
+directions, same as section 10), from an agent conversation. Without that header, keep your old behavior: an older
+gateway would pass the `_meta` (and the link) along.
+
+What the gateway does with each entry: `url` must be https (no redirect is followed); `path` is
+relative to the agent's folder (1 to 6 parts, no `..`, nothing hidden; if the name is taken by a different
+file, the new one is saved with a `-1`, `-2`… suffix, never over it); `size` is required and the
+download stops at it (20 MB per file, 100 MB per answer); `md5` (hex, optional — an S3 ETag without
+`-`) is checked. It saves with the agent's **write** permission on its own folder (the same gate as
+`write_file`) and replaces the placeholder (as a JSON string fragment) with the absolute path saved,
+or with `NOT DOWNLOADED: <reason>`. The `_meta` key is **always** removed from the result, downloaded
+or not: the link never reaches the model, the conversation or the log (the log line has the saved
+path, the size and the MCP/tool).
+
+**The link is checked before it is fetched.** https only; no redirect is followed; the address the name
+resolves to, at connect time, must be public (loopback, private network, link-local and cloud-metadata
+addresses are refused, with no exception list); 60 s timeout. The same processing applies to the MCP
+proxy used by the Claude/OpenAI SDK lanes, and an unmarked server never gets the header — if it sends
+the key anyway, the gateway drops it and writes `NOT DOWNLOADED` in the placeholder.
+
+**Why.** The link is a credential: whoever has it reads that file until it expires. Keep it short
+(minutes), scoped to one object, and out of the text. The bytes go from the storage straight to the
+agent's machine, without passing through the model or through your server.

@@ -620,6 +620,7 @@ const mcpServerBody = {
     },
     headerName: { type: 'string', description: 'Header for auth: header (default Authorization).' },
     identity: { type: 'boolean', description: 'Send who calls (x-gateway-agent, x-gateway-conversation, x-gateway-project headers). Default false' },
+    localFiles: { type: 'boolean', description: "Exchange files with the agent, both ways: the gateway reads the agent's project files and sends them to this server, AND downloads (https, public address only, no redirect, 20 MB per file, 100 MB per answer) the files the server returns as links in the result `_meta` `agents-gateway/remote-files`, saving them in the agent's folder. Only the servers marked get the `x-agents-gateway-files: download` header. Default false" },
     secret: { type: 'string', description: 'Only on create; later via /secret.' },
     enabled: { type: 'boolean', description: 'Only on update.' },
   },
@@ -647,6 +648,7 @@ const mcpServerSchema = {
     oauthRedirectUri: { type: 'string', description: 'auth oauth: the redirect URI to register at the provider' },
     headerName: { type: 'string' },
     identity: { type: 'boolean' },
+    localFiles: { type: 'boolean', description: 'Exchanges files with the agent, both ways (see the create body)' },
     local: {
       type: 'boolean',
       description:

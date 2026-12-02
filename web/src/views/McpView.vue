@@ -663,10 +663,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 <label class="flex items-start gap-2 text-sm">
             <input id="mcp-new-local-files" v-model="form.localFiles" type="checkbox" class="mt-1 accent-emerald-500" />
             <span>
-              Receber arquivos do projeto do agente
+              Trocar arquivos com o agente (enviar e receber)
               <small class="hint block">
-                O gateway lê o arquivo que o agente indicar (com as permissões de leitura dele) e envia os bytes a este MCP. Marque só em servidor de confiança: sem a marca, o MCP
-                não consegue pedir arquivo nenhum.
+                Enviar: o gateway lê o arquivo que o agente indicar (com as permissões de leitura dele) e manda os bytes a este MCP. Receber: baixa, por link temporário https, o arquivo que o MCP entregar e grava na pasta do agente (com a permissão de escrita dele). Marque só em servidor de confiança: sem a marca, o MCP não pede nem entrega arquivo nenhum.
               </small>
             </span>
           </label>
@@ -839,10 +838,9 @@ import { computed, onMounted, ref, watch } from 'vue'
             <label class="flex items-start gap-2 text-sm">
               <input id="mcp-edit-local-files" v-model="edit.localFiles" type="checkbox" class="mt-1 accent-emerald-500" />
               <span>
-                Receber arquivos do projeto do agente
+                Trocar arquivos com o agente (enviar e receber)
                 <small class="hint block">
-                  O gateway lê o arquivo que o agente indicar (com as permissões de leitura dele) e envia os bytes a este MCP. Marque só em servidor de confiança: sem a marca, o MCP
-                  não consegue pedir arquivo nenhum.
+                  Enviar: o gateway lê o arquivo que o agente indicar (com as permissões de leitura dele) e manda os bytes a este MCP. Receber: baixa, por link temporário https, o arquivo que o MCP entregar e grava na pasta do agente (com a permissão de escrita dele). Marque só em servidor de confiança: sem a marca, o MCP não pede nem entrega arquivo nenhum.
                 </small>
               </span>
             </label>

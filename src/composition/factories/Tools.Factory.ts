@@ -101,6 +101,8 @@ export function makeTools(): ITools {
           ...makeLocalTools({
             // 📎 O arquivo do agente que vai a um MCP sai DESTA máquina como conteúdo, lido com as travas de leitura dele.
             onFileReader: (reader) => mcp.useLocalFiles(reader),
+            // 📥 E o sentido inverso: o arquivo que o MCP entrega por link é baixado AQUI e gravado na pasta do agente.
+            onFileWriter: (writer) => mcp.useRemoteFiles(writer),
             gitGuard: gitGuardOptions,
             docs: makeGuidance(),
             resources: makeGuidance(),
