@@ -125,8 +125,17 @@ function gatewayAdminIds(): string[] {
 }
 
 /** O projeto conectado (ver `ProjectConnection.Service`); a fábrica dele é registrada na composição, sem volta entre as duas. */
-type TConnectedLookup = (projectId: string) => { url: string; localEnv?: Record<string, string>; localMcpEnv?: IProjectMcpVar[] } | undefined
+type TConnectedLookup = (
+  projectId: string,
+) =>
+  | { url: string; localEnv?: Record<string, string>; localMcpEnv?: IProjectMcpVar[]; secrets?: ReadonlyArray<{ kind: string; id: string; name: string; description?: string }> }
+  | undefined
 let connectedProject: TConnectedLookup = () => undefined
+
+/** O projeto conectado de um projeto (ou nada); o resto da composição lê as secretas declaradas por aqui. */
+export function connectedOf(projectId: string): ReturnType<TConnectedLookup> {
+  return connectedProject(projectId)
+}
 
 export function useConnectedProjects(lookup: TConnectedLookup): void {
   connectedProject = lookup

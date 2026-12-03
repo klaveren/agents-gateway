@@ -39,6 +39,11 @@ export interface IResourceSecretsDeps {
   resourceProject?(id: string): string | null | undefined
   /** As variáveis FIXAS da skill ou do command (ver `IResource.env`). Ausente: nenhuma. */
   resourceEnv?(kind: 'skill' | 'command', id: string): Readonly<Record<string, string>> | undefined
+  /**
+   * 🔌 Os nomes que a ORIGEM declara para o agente, skill ou command de um projeto conectado (só os nomes: o valor cada
+   * máquina cadastra). Ausente ou vazio: o recurso não é de projeto conectado.
+   */
+  declared?(scope: TSecretScope, scopeId: string): ReadonlyArray<{ name: string; description?: string }>
   mask?: { register(sessionId: string, secrets: readonly IKnownSecret[]): void }
   now?: () => Date
 }
@@ -72,13 +77,25 @@ export class ResourceSecretsService {
    */
   list(scope: TSecretScope, scopeId: string, project: string = ORIGIN_PROJECT): IResourceSecretView[] {
     const own: IResourceSecretView[] = this.deps.store.list(scope, scopeId, project).map((item) => ({ ...item, configured: true }))
-    if (project === ORIGIN_PROJECT) return own
     const have = new Set(own.map((item) => item.name))
-    const expected = this.deps.store
-      .list(scope, scopeId, ORIGIN_PROJECT)
-      .filter((item) => !have.has(item.name))
-      .map<IResourceSecretView>(({ scope, scopeId, name, description }) => ({ scope, scopeId, name, ...(description ? { description } : {}), configured: false }))
-    return [...own, ...expected].sort((a, b) => a.name.localeCompare(b.name))
+    const expected =
+      project === ORIGIN_PROJECT
+        ? []
+        : this.deps.store
+            .list(scope, scopeId, ORIGIN_PROJECT)
+            .filter((item) => !have.has(item.name))
+            .map<IResourceSecretView>(({ scope, scopeId, name, description }) => ({ scope, scopeId, name, ...(description ? { description } : {}), configured: false }))
+    // 🔌 Projeto conectado: o que a origem declara e esta máquina ainda não cadastrou aparece como "falta cadastrar".
+    for (const item of expected) have.add(item.name)
+    const declared = this.missingDeclared(scope, scopeId, have).map<IResourceSecretView>(({ name, description }) => ({
+      scope,
+      scopeId,
+      name,
+      ...(description ? { description } : {}),
+      configured: false,
+    }))
+    if (project === ORIGIN_PROJECT && !declared.length) return own
+    return [...own, ...expected, ...declared].sort((a, b) => a.name.localeCompare(b.name))
   }
 
   /** Grava a variável: o valor (que só entra) e a descrição. Sem `value`, só a descrição (a variável já existe). */
@@ -258,6 +275,11 @@ export class ResourceSecretsService {
     return mine && conversationProject && conversationProject !== mine ? conversationProject : ORIGIN_PROJECT
   }
 
+  /** Os nomes que a origem declara (projeto conectado) e ainda não têm valor aqui. */
+  private missingDeclared(scope: TSecretScope, scopeId: string, have: ReadonlySet<string>): Array<{ name: string; description?: string }> {
+    return (this.deps.declared?.(scope, scopeId) ?? []).filter((item) => !have.has(item.name))
+  }
+
   /** O projeto em que a conversa roda: o dela; sem ele, o do agente (o global, nenhum). */
   private conversationProjectOf(agentId: string | undefined, conversationProject?: string): string | undefined {
     return conversationProject || (agentId ? (this.deps.agentProject?.(agentId) ?? undefined) : undefined)
@@ -279,6 +301,18 @@ export class ResourceSecretsService {
         names: this.deps.store.list(resource.kind, resource.id, this.projectFor(resource.id, agentId, conversationProject)).map((item) => item.name),
       }))
       .filter((resource) => resource.names.length)
-    return agent.length || resources.length || project.length ? { agent, resources, ...(project.length ? { project } : {}) } : undefined
+    // 🔌 O que a origem declara e esta máquina não cadastrou: o agente sabe e pede com `request_secret` em vez de falhar às cegas.
+    const missing = [
+      ...this.missingDeclared('agent', agentId, new Set(agent)).map((item) => ({ owner: 'agent', name: item.name })),
+      ...usable.flatMap((resource) =>
+        this.missingDeclared(resource.kind, resource.id, new Set(resources.find((item) => item.id === resource.id)?.names ?? [])).map((item) => ({
+          owner: `${resource.kind} ${resource.id}`,
+          name: item.name,
+        })),
+      ),
+    ]
+    return agent.length || resources.length || project.length || missing.length
+      ? { agent, resources, ...(project.length ? { project } : {}), ...(missing.length ? { missing } : {}) }
+      : undefined
   }
 }

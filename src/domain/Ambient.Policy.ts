@@ -42,6 +42,8 @@ export interface IAmbientSecrets {
   /** As secretas do projeto da conversa (valem para todo agente dele, por baixo das suas). */
   project?: string[]
   resources: Array<{ kind: 'skill' | 'command'; id: string; names: string[] }>
+  /** 🔌 Projeto conectado: nomes que a origem declara e esta máquina ainda não cadastrou (`owner` = "agent" ou "skill x"). */
+  missing?: Array<{ owner: string; name: string }>
 }
 
 /**
@@ -134,6 +136,10 @@ function secretsSection(secrets: IAmbientSecrets): string {
   if (secrets.project?.length) lines.push(`- Project: ${secrets.project.map((name) => `\`${name}\``).join(', ')}.`)
   for (const resource of secrets.resources)
     lines.push(`- ${resource.kind === 'skill' ? 'Skill' : 'Command'} ${resource.id} (valid once loaded): ${resource.names.map((name) => `\`${name}\``).join(', ')}.`)
+  if (secrets.missing?.length)
+    lines.push(
+      `- Missing on this machine (declared by the origin project, no value registered here): ${secrets.missing.map((item) => `\`${item.name}\` (${item.owner})`).join(', ')} — ask with \`request_secret\`; do not run commands that need them before.`,
+    )
   return lines.join('\n')
 }
 

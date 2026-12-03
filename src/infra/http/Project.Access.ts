@@ -152,6 +152,8 @@ const CONNECTED_WRITABLE: readonly RegExp[] = [
   // A camada do projeto de um agente global é desta máquina.
   /^\/projects\/:projectId\/agents\/:agentId\/layer$/,
   /^\/catalog\/import\/plan$/,
+  // 🔑 O agente pede a secreta (o valor entra pela pessoa, em Notificações, e fica nesta máquina): não toca o catálogo.
+  /^\/secret-requests$/,
   /^\/permission-requests\/:requestId\/(approve|reject)$/,
   /^\/agents\/:agentId\/(permission-rules|local-tool-requests)$/,
 ]
