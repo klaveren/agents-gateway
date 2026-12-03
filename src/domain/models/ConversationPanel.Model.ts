@@ -333,12 +333,12 @@ export function freshIds(panel: IConversationPanel): string[] {
   return [...freshAnswers(panel).map((question) => question.id), ...freshPlanFeedback(panel.plans ?? []).map((plan) => plan.id)]
 }
 
-/** O board com essas respostas e decisões de plano marcadas como vistas pelo agente. */
-export function markAnswersDelivered(panel: IConversationPanel, ids: readonly string[]): IConversationPanel {
+/** O board com essas respostas e decisões de plano marcadas como vistas pelo agente (`delivered: false` desfaz a marca). */
+export function markAnswersDelivered(panel: IConversationPanel, ids: readonly string[], delivered = true): IConversationPanel {
   return {
     ...panel,
-    questions: panel.questions.map((question) => (ids.includes(question.id) ? { ...question, delivered: true } : question)),
-    plans: (panel.plans ?? []).map((plan) => (ids.includes(plan.id) && plan.feedback ? { ...plan, feedback: { ...plan.feedback, delivered: true } } : plan)),
+    questions: panel.questions.map((question) => (ids.includes(question.id) && question.answeredBy === 'person' ? { ...question, delivered } : question)),
+    plans: (panel.plans ?? []).map((plan) => (ids.includes(plan.id) && plan.feedback?.delivered !== undefined ? { ...plan, feedback: { ...plan.feedback, delivered } } : plan)),
   }
 }
 

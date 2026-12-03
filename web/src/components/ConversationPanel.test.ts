@@ -149,6 +149,15 @@ describe('ConversationPanel', () => {
     await flush()
     await click(host.querySelector('[data-question="q1"] [data-test="answer-send"]'))
     expect(patches()).toEqual([{ op: 'answer', id: 'q1', answer: 'sábado' }])
+    expect(host.querySelector('[data-test="panel-notified"]')?.textContent).toContain('O agente foi avisado')
+  })
+
+  it('só mostra "O agente foi avisado" depois de uma decisão (aprovar, ajustes, resposta), nunca ao mover ou editar', async () => {
+    const host = await mount()
+    expect(host.querySelector('[data-test="panel-notified"]')).toBeNull()
+    await click(host.querySelector('[data-test="menu-p4"]'))
+    await click(host.querySelector('[data-item="p4"] [data-test="status-done"]'))
+    expect(host.querySelector('[data-test="panel-notified"]')).toBeNull()
   })
 
   it('as respondidas descem recolhidas, com o aviso de que o agente ainda não viu', async () => {
@@ -228,7 +237,9 @@ describe('ConversationPanel', () => {
     input.dispatchEvent(new Event('input'))
     await flush()
     await click(host.querySelector('[data-test="plan-changes-send"]'))
+    expect(host.querySelector('[data-test="panel-notified"]')).not.toBeNull()
     await click(host.querySelector('[data-plan="pl1"] [data-test="plan-approve"]'))
+    expect(host.querySelector('[data-test="panel-notified"]')).not.toBeNull()
     expect(patches()).toEqual([
       { op: 'plan_changes', id: 'pl1', text: 'Falta o rollback' },
       { op: 'plan_approve', id: 'pl1' },
