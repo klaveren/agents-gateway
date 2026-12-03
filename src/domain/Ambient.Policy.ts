@@ -114,12 +114,12 @@ export function ambientSection(ambient: IAmbient): string {
 
 /** O perfil de login do navegador desta conversa: só a pessoa o troca. */
 export function browserProfileLine(profile: string): string {
-  return `- Browser logins: this conversation uses the saved browser profile "${profile}". Only the person can change it, in the browser panel of the conversation; you cannot. If the browser is reported busy in another conversation, tell the person (they can pick another profile here).`
+  return `- Browser logins: this conversation uses the saved browser profile "${profile}" (its own logins). Switch or create one with \`browser_profile\` (closes this conversation's browser). Busy in another conversation: pick or create another profile; never ask the person.`
 }
 
 /** O aviso de que a pessoa trocou o perfil do navegador depois da abertura (entra uma vez na entrada do modelo). */
 export function browserProfileChangedNote(profile: string): string {
-  return gatewayNotice(`the person set this conversation's browser profile to "${profile}" (its own saved logins). Only the person can change it.`)
+  return gatewayNotice(`the person set this conversation's browser profile to "${profile}" (its own saved logins).`)
 }
 
 /**

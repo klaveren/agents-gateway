@@ -2,10 +2,11 @@ import { CLI_ARG_MAX_BYTES, CLI_ARG_WARN_RATIO, cliArgumentBytes } from '@domain
 import { autoToolOff, withoutOffMarks } from '@domain/Auto.Tools'
 import { EProvider } from '@domain/enums/EProvider.Enum'
 import { ambientSection } from '@domain/Ambient.Policy'
-import { IAgent } from '@domain/models/Agent.Model'
+import { IAgent, keepsBrowserLogin } from '@domain/models/Agent.Model'
 import { mcpSelection } from '@domain/models/McpServer.Model'
 import { READ_DOC_TOOL, SEARCH_DOCS_TOOL } from '@domain/models/ProjectDoc.Model'
 import { LEDGER_TOOLS } from '@domain/models/Ledger.Model'
+import { BROWSER_PROFILE_TOOL } from '@domain/models/BrowserProfile.Model'
 import { SEARCH_RESOURCES_TOOL, USE_RESOURCE_TOOL } from '@domain/models/Resource.Model'
 import { estimateTokens, toolTokens } from '@domain/Token.Estimate'
 import { IEnvironmentParts } from './Guidance.Service'
@@ -115,6 +116,7 @@ export async function agentFootprint(agent: IAgent, projectId: string | undefine
     ...(deps.guidance?.hasDocs(projectId, agent.id) ? [READ_DOC_TOOL, SEARCH_DOCS_TOOL] : []),
     ...(deps.guidance?.hasResources?.(agent.id) ? [USE_RESOURCE_TOOL, SEARCH_RESOURCES_TOOL] : []),
     ...(deps.guidance?.hasLedger?.() ? LEDGER_TOOLS : []),
+    ...(keepsBrowserLogin(agent.browser) ? [BROWSER_PROFILE_TOOL] : []),
   ].filter((tool) => !autoToolOff(agent.allowedTools, tool))
   const allowed = [...withoutOffMarks(agent.allowedTools), ...automatic.filter((tool) => !agent.allowedTools.includes(tool))]
   const local = deps.localFor(allowed)

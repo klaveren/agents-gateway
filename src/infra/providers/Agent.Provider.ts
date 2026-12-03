@@ -70,6 +70,7 @@ import { IAgentSession } from '@domain/models/AgentSession.Model'
 import { ICreateSessionInput } from '@domain/models/CreateSessionInput.Model'
 import { READ_DOC_TOOL, SEARCH_DOCS_TOOL } from '@domain/models/ProjectDoc.Model'
 import { LEDGER_TOOLS } from '@domain/models/Ledger.Model'
+import { BROWSER_PROFILE_TOOL } from '@domain/models/BrowserProfile.Model'
 import { SEARCH_RESOURCES_TOOL, USE_RESOURCE_TOOL } from '@domain/models/Resource.Model'
 import { PROJECT_METADATA_KEY, REPOSITORY_METADATA_KEY, WORKTREE_METADATA_KEY } from '@domain/Session.Metadata'
 import { resolveReplyLanguage } from '@domain/ReplyLanguage.Policy'
@@ -779,6 +780,12 @@ export class AgentProvider implements IAgentProvider {
 
   private browserProfile?: (agent: IAgent, sessionId?: string) => string | undefined
 
+  /** 🌐 O PRÓPRIO agente trocou o perfil (`browser_profile`): a conversa já o sabe, então o aviso de "a pessoa trocou" não vem. */
+  knowBrowserProfile(sessionId: string, profile: string): void {
+    const record = this.sessions.get(sessionId)
+    if (record) record.browserProfile = profile
+  }
+
   private panels?: IPanelAccess
 
   /** As variáveis secretas (ver `ResourceSecrets.Service`): o ambiente do turno e os nomes do prompt. Ligadas na composição. */
@@ -905,6 +912,8 @@ export class AgentProvider implements IAgentProvider {
       ...(this.panels ? [BOARD_TOOL, PLAN_TOOL] : []),
       // A entrega de arquivo: guarda no mesmo banco do painel.
       ...(this.panels ? [DELIVER_FILE_TOOL] : []),
+      // 🌐 O agente que guarda o login do navegador troca os perfis da própria conversa.
+      ...(keepsBrowserLogin(agent.browser) ? [BROWSER_PROFILE_TOOL] : []),
       // ⚖️ Desligada no cadastro (`off:<ferramenta>`, ver `Auto.Tools`): não vem.
     ].filter((tool) => !agent.allowedTools.includes(tool) && !autoToolOff(agent.allowedTools, tool))
     const marks = agent.allowedTools.some(isAutoToolOff)

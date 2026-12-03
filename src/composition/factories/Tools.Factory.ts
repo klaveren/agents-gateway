@@ -1,3 +1,4 @@
+import { browserProfiles } from '@infra/mcp/BrowserProfiles.Service'
 import { makePersonMessages } from './PersonMessages.Factory'
 import { makeProjects } from './Projects.Factory'
 import { conversationModelFilter } from '@domain/ModelAccess.Policy'
@@ -121,6 +122,8 @@ export function makeTools(): ITools {
             deliveries: deliveryStore(),
             // 💬 O agente escreve para as pessoas (o turno em curso marca o ponto do contexto).
             messages: { send: (input) => makePersonMessages().send(input), resolve: (input) => makePersonMessages().resolveByAgent(input), turnOf: panelStore().turnOf },
+            // 🌐 O agente que guarda o login lista e troca os perfis do navegador da própria conversa.
+            browserProfiles: { profiles: browserProfiles(), closeBrowser: (sessionId) => mcp.closeBrowserOf(sessionId) },
             // 📄 O modelo dos documentos do projeto da conversa: sem organização própria, o nome do projeto.
             documentTemplate: (projectId) => {
               if (!projectId) return undefined
