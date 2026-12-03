@@ -38,16 +38,26 @@ afterEach(() => {
 describe('MoreSheet', () => {
   it('abre a folha com as seções e fecha no botão', async () => {
     const host = await mount()
-    expect(host.querySelector('[data-test="more-sheet"]')).toBeNull()
+    expect(document.body.querySelector('[data-test="more-sheet"]')).toBeNull()
     host.querySelector<HTMLButtonElement>('[data-test="more-button"]')!.click()
     await nextTick()
-    expect(host.querySelector('[data-test="more-section-Projeto"]')).not.toBeNull()
-    expect(host.querySelector('[data-test="more-item-settings"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-test="more-section-Projeto"]')).not.toBeNull()
+    expect(document.body.querySelector('[data-test="more-item-settings"]')).not.toBeNull()
     // os filhos do agrupador saem na mesma lista
-    expect(host.querySelector('[data-test="more-item-providers"]')).not.toBeNull()
-    host.querySelector<HTMLButtonElement>('[data-test="more-close"]')!.click()
+    expect(document.body.querySelector('[data-test="more-item-providers"]')).not.toBeNull()
+    document.body.querySelector<HTMLButtonElement>('[data-test="more-close"]')!.click()
     await nextTick()
-    expect(host.querySelector('[data-test="more-sheet"]')).toBeNull()
+    expect(document.body.querySelector('[data-test="more-sheet"]')).toBeNull()
+  })
+
+  it('⚠️ a folha vai para o body: a barra do celular (backdrop-blur) não vira a referência dos menus fixos dela', async () => {
+    const host = await mount()
+    host.querySelector<HTMLButtonElement>('[data-test="more-button"]')!.click()
+    await nextTick()
+    const sheet = document.body.querySelector('[data-test="more-sheet"]')!
+    expect(sheet).not.toBeNull()
+    expect(host.contains(sheet)).toBe(false)
+    expect(sheet.parentElement).toBe(document.body)
   })
 
   it('acende "Mais" quando a tela ativa mora na folha (inclusive filho de agrupador)', async () => {
@@ -68,6 +78,6 @@ describe('MoreSheet', () => {
     const host = await mount('environment')
     host.querySelector<HTMLButtonElement>('[data-test="more-button"]')!.click()
     await nextTick()
-    expect(host.querySelector('[data-test="more-item-environment"]')!.getAttribute('aria-current')).toBe('page')
+    expect(document.body.querySelector('[data-test="more-item-environment"]')!.getAttribute('aria-current')).toBe('page')
   })
 })
