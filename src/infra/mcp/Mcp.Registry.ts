@@ -415,6 +415,21 @@ export class McpRegistry {
     return { executable, noSandbox: !!playwright?.process?.args.includes('--no-sandbox') || process.getuid?.() === 0, env }
   }
 
+  /**
+   * 🌐 Fecha o navegador desta conversa (o do MCP e o da pessoa) e larga o perfil guardado: o próximo uso abre no perfil
+   * escolhido agora. As instâncias do Playwright dela saem (a próxima chamada relança); as demais ficam.
+   */
+  async closeBrowserOf(sessionId: string): Promise<void> {
+    const victims = [...this.instances.entries()].filter(([key, entry]) => {
+      if (entry.sessionId !== sessionId) return false
+      const config = this.servers.get(key.split('\u0000')[0] ?? '')
+      return !!config?.process && isPlaywrightMcp(config.process.package)
+    })
+    await Promise.all(victims.map(([, entry]) => entry.close().catch(() => undefined)))
+    // O navegador adotado da pessoa só é solto pelo MCP: fecha aqui (nada o usa mais).
+    await liveBrowsers().get(sessionId)?.close()
+  }
+
   /** Encerra as instâncias ociosas (ou todas, de um servidor — `serverId` é a chave). */
   async closeInstances(filter: { serverId?: string; idleOnly?: boolean } = {}): Promise<number> {
     const now = Date.now()

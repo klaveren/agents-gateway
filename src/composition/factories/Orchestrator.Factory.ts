@@ -186,6 +186,7 @@ export function makeOrchestrator(): AgentProvider {
   })
   // 🌐 O perfil de login do navegador da conversa (a escolha da pessoa; `principal` por padrão): o agente só lê.
   provider.useBrowserProfile((agent, sessionId) => (keepsBrowserLogin(agent.browser) ? (sessionId ? browserProfiles().chosen(sessionId) : 'principal') : undefined))
+  browserProfiles().onAgentChoice((sessionId, profile) => provider.knowBrowserProfile(sessionId, profile))
   provider.useSecrets({
     envFor: (agentId, sessionId, project) => makeResourceSecrets().envFor(agentId, sessionId, project),
     // Os nomes das skills e commands que o agente pode carregar: os liberados para ele (o índice do prompt).

@@ -58,7 +58,7 @@ export class BrowserProfileBusyError extends Error {
     readonly profile: string = PRINCIPAL_PROFILE,
   ) {
     super(
-      `O perfil "${profile}" do navegador de ${agentId} (login guardado) está aberto na conversa ${holder}; só uma conversa por vez usa cada perfil. Use aquela conversa, espere ela fechar o navegador, ou peça à pessoa para escolher outro perfil nesta conversa.`,
+      `Browser profile "${profile}" of ${agentId} (saved login) is open in conversation ${holder}; one conversation per profile at a time. Pick or create another profile with \`browser_profile\` (name), or wait for that conversation to close its browser.`,
     )
     this.name = 'BrowserProfileBusyError'
   }
@@ -117,7 +117,7 @@ export class BrowserProfiles {
   }
 
   // 🙋 A ESCOLHA DA PESSOA por conversa: um arquivo do servidor ao lado dos perfis (a pasta de dados é fechada ao agente).
-  // Nunca vem de ferramenta do agente nem do corpo da criação: só `choose`, chamado pela rota da tela.
+  // Nunca vem do corpo da criação: só `choose`, chamado pela rota da tela ou pela ferramenta `browser_profile` (só a própria conversa).
   private choicesFile(): string {
     return join(this.root(), '.choices.json')
   }
@@ -136,8 +136,27 @@ export class BrowserProfiles {
     return profileSlug(this.choices()[sessionId]) ?? PRINCIPAL_PROFILE
   }
 
-  /** Grava a escolha (cria o perfil se for novo). ⛔ Recusa (`false`) com a conversa segurando um perfil agora. */
-  choose(sessionId: string, owner: Pick<IBrowserProfileOwner, 'agentId' | 'projectId'>, profile: string): boolean {
+  /** Quem quer saber de uma troca feita pelo AGENTE (a conversa não deve avisá-lo de algo que ele mesmo fez). */
+  onAgentChoice(listener: (sessionId: string, profile: string) => void): void {
+    this.agentChoiceListener = listener
+  }
+
+  private agentChoiceListener?: (sessionId: string, profile: string) => void
+
+  /** De quem é a conversa (agente, projeto, `keepLogin`), como a composição ligou. */
+  ownerOf(sessionId: string): IBrowserProfileOwner | undefined {
+    try {
+      return this.owner(sessionId)
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Grava a escolha (cria o perfil se for novo). ⛔ Recusa (`false`) com a conversa segurando um perfil agora.
+   * `by: 'agent'`: a troca é do próprio agente (ferramenta `browser_profile`); o ouvinte sabe, e ele não recebe o aviso de "a pessoa trocou".
+   */
+  choose(sessionId: string, owner: Pick<IBrowserProfileOwner, 'agentId' | 'projectId'>, profile: string, by: 'person' | 'agent' = 'person'): boolean {
     const slug = profile === PRINCIPAL_PROFILE ? PRINCIPAL_PROFILE : profileSlug(profile)
     if (!slug) throw new Error('invalid browser profile name')
     if (this.heldBy(sessionId)) return false
@@ -151,6 +170,7 @@ export class BrowserProfiles {
     const tmp = `${this.choicesFile()}.tmp`
     writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 })
     renameSync(tmp, this.choicesFile())
+    if (by === 'agent') this.agentChoiceListener?.(sessionId, slug)
     return true
   }
 

@@ -7683,7 +7683,7 @@ export const OPENAPI_DOCUMENT = {
       put: {
         summary: 'Choose which saved browser profile this conversation uses (`principal` by default; a new name creates the profile). Only the owner, signed in on the screen',
         description:
-          'Each profile keeps its own sign-ins and is held by one conversation at a time. Never reachable by the agent or an access token. Refused while this conversation has its browser open: close it first; the choice applies to the next launch.',
+          'Each profile keeps its own sign-ins and is held by one conversation at a time. The agent can also switch the profile of its own conversation with the `browser_profile` tool (closing the browser); this route stays with the person, never reachable by an access token. Refused while this conversation has its browser open: close it first; the choice applies to the next launch.',
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: { required: true, ...json({ type: 'object', required: ['profile'], properties: { profile: { type: 'string' } } }) },
         responses: {

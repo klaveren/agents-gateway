@@ -86,8 +86,9 @@ describe('BrowserProfiles — o perfil guardado do navegador', () => {
         error instanceof BrowserProfileBusyError &&
         error.holder === 's1' &&
         error.profile === 'principal' &&
-        error.message.includes('O perfil "principal" do navegador de theo') &&
-        error.message.includes('conversa s1'),
+        error.message.includes('Browser profile "principal" of theo') &&
+        error.message.includes('browser_profile') &&
+        error.message.includes('conversation s1'),
     )
     assert.equal(readdirSync(tmp).length, 0)
 
@@ -197,7 +198,7 @@ describe('PersonBrowsers com perfil guardado — a pessoa entra no site e vale p
     await service.open('s1', undefined, theo('alfa'))
     await assert.rejects(
       () => service.open('s2', undefined, theo('alfa')),
-      (error: unknown) => (error as { status?: number }).status === 409 && /conversa s1/.test((error as Error).message),
+      (error: unknown) => (error as { status?: number }).status === 409 && /conversation s1/.test((error as Error).message),
     )
     // A mesma conversa reaproveita o navegador que já tem.
     await service.open('s1', undefined, theo('alfa'))

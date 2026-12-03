@@ -859,6 +859,69 @@ describe('AgentProvider — rules e documentos', () => {
   })
 })
 
+describe('AgentProvider — perfil do navegador (browser_profile)', () => {
+  const setup = (keepLogin: boolean) => {
+    const store = new SessionStore()
+    const seen: { created: string[]; texts: string[] } = { created: [], texts: [] }
+    const adapter: IAgentAdapter = {
+      async createSession(agent, input) {
+        seen.created = agent.allowedTools
+        const record = store.create({
+          agentId: agent.id,
+          provider: EProvider.GOOGLE,
+          protocol: EProvider.GOOGLE,
+          mode: EMode.CHAT,
+          model: input.model ?? 'model-x',
+          tools: false,
+          systemPrompt: agent.systemPrompt,
+          metadata: input.metadata,
+        })
+        return { id: record.id, provider: EProvider.GOOGLE, mode: record.mode, createdAt: record.createdAt }
+      },
+      async *sendMessage(_agent, sessionId, input) {
+        seen.texts.push(input.text)
+        yield { type: 'message.completed', sessionId, timestamp: new Date() } as IAgentEvent
+      },
+      async cancel() {},
+    }
+    const base = SEED.list()[0]
+    const agent = { ...base, ...(keepLogin ? { browser: { keepLogin: true } } : {}) }
+    const directory = { list: () => [agent], get: (id: string) => (id === agent.id ? agent : undefined) }
+    const provider = new AgentProvider(new Map([[adapterKey(EProvider.GOOGLE, EMode.CHAT), adapter]]), store, undefined, directory, undefined, {
+      environmentFor: () => undefined,
+      hasDocs: () => false,
+    })
+    return { provider, seen, agent }
+  }
+
+  it('só quem guarda o login do navegador recebe a ferramenta', async () => {
+    const on = setup(true)
+    await on.provider.createSession({ agentId: on.agent.id })
+    assert.ok(on.seen.created.includes('browser_profile'))
+    const off = setup(false)
+    await off.provider.createSession({ agentId: off.agent.id })
+    assert.ok(!off.seen.created.includes('browser_profile'))
+  })
+
+  it('a troca da pessoa avisa o agente; a troca dele mesmo não', async () => {
+    const { provider, seen, agent } = setup(true)
+    let profile = 'principal'
+    provider.useBrowserProfile(() => profile)
+    const session = await provider.createSession({ agentId: agent.id })
+    const say = async (text: string) => {
+      for await (const _event of provider.sendMessage(session.id, { text })) void _event
+      return seen.texts[seen.texts.length - 1]
+    }
+    await say('um')
+    profile = 'viagem'
+    provider.knowBrowserProfile(session.id, 'viagem')
+    assert.ok(!(await say('dois')).includes('browser profile'))
+    profile = 'outro'
+    assert.match(await say('tres'), /browser profile to "outro"/)
+    assert.ok(!(await say('quatro')).includes('browser profile'))
+  })
+})
+
 describe('AgentProvider — retomar a conversa gravada', () => {
   const agentId = SEED.list()[0].id
   const stored = {

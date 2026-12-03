@@ -39,6 +39,7 @@ import { ITodoItem, todoIssues, todoText, UPDATE_TODOS_TOOL } from '@domain/mode
 import { renderDocumentTool } from './Document.Tool'
 import { generateImageTool, type IImageSetup } from './Image.Tool'
 import { notifyTool, type INotifyDesk } from './Notify.Tool'
+import { browserProfileTool, type IBrowserProfileDesk } from './BrowserProfile.Tool'
 import type { IDocumentTemplate } from '@infra/documents/Document.Renderer'
 import {
   deliverFileTool,
@@ -146,6 +147,8 @@ export interface ILocalToolDeps {
   images?: IImageSetup
   /** 💬 As mensagens para as pessoas (ver `notify`). Ausente = sem a ferramenta. */
   messages?: INotifyDesk
+  /** 🌐 Os perfis guardados do navegador (ver `browser_profile`). Ausente = sem a ferramenta. */
+  browserProfiles?: IBrowserProfileDesk
   /** O balcão das vigias (ver `Watch.Tools`). Ausente = sem `watch_start`, `wake_me`, `watch_list` nem `watch_stop`. */
   watches?: WatchDesk
   /**
@@ -763,6 +766,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     ...(deps.deliveries ? [renderDocumentTool(deps.deliveries, deps.documentTemplate)] : []),
     ...(deps.deliveries && deps.images ? [generateImageTool(deps.deliveries, deps.images)] : []),
     ...(deps.messages ? [notifyTool(deps.messages)] : []),
+    ...(deps.browserProfiles ? [browserProfileTool(deps.browserProfiles)] : []),
     ...(deps.watches ? makeWatchTools(deps.watches) : []),
   ]
   // ⛔ A chamada repetida é recusada antes de rodar (ver `Loop.Policy`); a edição que deu certo ganha o diagnóstico do
