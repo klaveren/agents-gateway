@@ -102,6 +102,8 @@ export const useConnectionsStore = defineStore('connections', () => {
     if (timer) return
     void refresh().catch(() => undefined)
     timer = setInterval(() => void refresh().catch(() => undefined), REFRESH_MS)
+    // Voltou à janela: o valor pode ter sido preenchido em outra tela ou aprovado em Notificações.
+    if (typeof window !== 'undefined') window.addEventListener('focus', () => void refresh().catch(() => undefined))
   }
 
   function put(connection: IProjectConnection): void {

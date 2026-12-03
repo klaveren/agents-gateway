@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { api, ApiError } from '@/lib/api'
 import { type IPermissionRequest, needsOwnScreen, requestsKey } from '@/lib/permissionRequests'
 import { keyedResource } from '@/lib/resource'
+import { useConnectionsStore } from './connections'
 import {
   currentServer,
   debounced,
@@ -148,6 +149,8 @@ export const usePermissionRequestsStore = defineStore('permissionRequests', () =
       body: value === undefined ? { confirm } : { confirm, value },
     })
     put(result.request)
+    // Valor de secreta gravado: a contagem de pendentes do projeto conectado muda.
+    if (value !== undefined) void useConnectionsStore().refresh().catch(() => undefined)
     return result
   }
 

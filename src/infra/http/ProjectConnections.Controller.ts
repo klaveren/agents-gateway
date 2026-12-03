@@ -24,7 +24,7 @@ export interface IProjectConnectionsControllerDeps {
    * valor NESTA máquina e grava as preenchidas na tabela. Ausente: todas aparecem pendentes, e gravar responde 404.
    */
   secrets?: {
-    list(scope: 'agent' | 'skill' | 'command', scopeId: string): ReadonlyArray<{ name: string; configured: boolean }>
+    list(scope: 'agent' | 'skill' | 'command' | 'project', scopeId: string): ReadonlyArray<{ name: string; configured: boolean }>
     save(scope: 'agent' | 'skill' | 'command', scopeId: string, input: { name: string; description?: string; value?: string }, by: string): unknown
   }
 }
@@ -299,6 +299,8 @@ export class ProjectConnectionsController {
         let names: Set<string>
         try {
           names = new Set((this.deps.secrets?.list(kind, id) ?? []).filter((item) => item.configured).map((item) => item.name))
+          // ⚖️ A secreta do PROJETO vale quando a do agente/recurso falta (`envFor`: o projeto fica por baixo): conta como preenchida.
+          for (const item of this.deps.secrets?.list('project', connection.projectId) ?? []) names.add(item.name)
         } catch {
           names = new Set()
         }

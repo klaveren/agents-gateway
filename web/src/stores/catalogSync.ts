@@ -1,6 +1,7 @@
 import { useAgentCatalogStore } from './agentCatalog'
 import { useAgentsStore } from './agents'
 import { useBuilderStore } from './builder'
+import { useConnectionsStore } from './connections'
 import { useDocsStore } from './docs'
 import { useMcpStore } from './mcp'
 import { usePermissionsStore } from './permissions'
@@ -55,6 +56,8 @@ function applyChanges(changes: readonly ICatalogChanged[]): void {
   const ids = (kinds: Set<string> | string) => changes.filter((one) => (typeof kinds === 'string' ? one.kind === kinds : kinds.has(one.kind))).map((one) => one.id)
   const quiet = (work: Promise<unknown>) => void work.catch(() => undefined)
   const catalog = useAgentCatalogStore()
+  // 🔌 O catálogo mudou (inclui a sincronização e o pedido de segredo aprovado): o que falta cadastrar nesta máquina é recontado.
+  quiet(useConnectionsStore().refresh())
 
   const docs = ids(DOC_KINDS)
   if (docs.length) {
