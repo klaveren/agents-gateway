@@ -1608,8 +1608,12 @@
         </button>
       </div>
     </div>
-    <!-- A barra de status, como nos editores: a branch e o quanto ela está à frente/atrás do remoto. -->
-    <footer class="mk-status flex h-6 shrink-0 items-center gap-3 overflow-hidden px-3 text-[11px] whitespace-nowrap" data-test="files-status-bar">
+    <!-- A barra de status, como nos editores: a branch e o quanto ela está à frente/atrás do remoto.
+         📱 No celular ela fica mais alta e desce acima do indicador de início (a área segura), em vez de ficar sob ele. -->
+    <footer
+      class="mk-status flex min-h-6 shrink-0 items-center gap-3 overflow-hidden px-3 pb-[var(--safe-bottom)] text-[11px] whitespace-nowrap max-md:min-h-10 max-md:box-content max-md:text-xs"
+      data-test="files-status-bar"
+    >
       <span v-if="scm?.branch" class="flex items-center gap-1" :title="scm.upstream ? `${scm.branch} → ${scm.upstream}` : scm.branch">
         <Icon name="git" class="h-3.5 w-3.5" />
         {{ scm.branch }}
