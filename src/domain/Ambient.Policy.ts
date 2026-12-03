@@ -30,6 +30,8 @@ export interface IAmbient {
   deprecated?: IDeprecatedTool[]
   /** O agente arma vigia nesta conversa (ver `Watch.Model`): a regra de espera cita as ferramentas. Ausente: só a proibição. */
   watch?: boolean
+  /** O navegador guarda login por perfil (`browser.keepLogin`): o perfil que esta conversa usa (a pessoa escolhe; o agente não troca). */
+  browserProfile?: string
   /** 🖥️ Agente de máquina nesta conversa (ver `IProject.machineAgents`): a pasta de trabalho é só o ponto de partida. */
   machine?: boolean
   /** 🔌 "Agentes alcançam a API deste gateway" está ligado nesta instalação (ver `gatewayReachOn`). Ausente = desligado. */
@@ -90,6 +92,7 @@ export function ambientSection(ambient: IAmbient): string {
   if (ambient.terminal && !ambient.gatewayReach) lines.push(GATEWAY_PORT_LINE)
   if (ambient.talk) lines.push(talkLine())
   for (const tool of ambient.deprecated ?? []) lines.push(deprecationLine(tool))
+  if (ambient.browserProfile) lines.push(browserProfileLine(ambient.browserProfile))
   lines.push(waitLine(ambient))
   if (ambient.panel)
     lines.push(
@@ -107,6 +110,16 @@ export function ambientSection(ambient: IAmbient): string {
     )
   if (ambient.secrets) lines.push('', secretsSection(ambient.secrets))
   return lines.join('\n')
+}
+
+/** O perfil de login do navegador desta conversa: só a pessoa o troca. */
+export function browserProfileLine(profile: string): string {
+  return `- Browser logins: this conversation uses the saved browser profile "${profile}". Only the person can change it, in the browser panel of the conversation; you cannot. If the browser is reported busy in another conversation, tell the person (they can pick another profile here).`
+}
+
+/** O aviso de que a pessoa trocou o perfil do navegador depois da abertura (entra uma vez na entrada do modelo). */
+export function browserProfileChangedNote(profile: string): string {
+  return gatewayNotice(`the person set this conversation's browser profile to "${profile}" (its own saved logins). Only the person can change it.`)
 }
 
 /**

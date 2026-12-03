@@ -85,8 +85,9 @@ describe('BrowserProfiles — o perfil guardado do navegador', () => {
       (error: unknown) =>
         error instanceof BrowserProfileBusyError &&
         error.holder === 's1' &&
-        error.message ===
-          'O navegador de theo (login guardado) está aberto na conversa s1; só uma conversa por vez usa esse perfil. Use aquela conversa, ou espere ela fechar o navegador.',
+        error.profile === 'principal' &&
+        error.message.includes('O perfil "principal" do navegador de theo') &&
+        error.message.includes('conversa s1'),
     )
     assert.equal(readdirSync(tmp).length, 0)
 
@@ -226,5 +227,80 @@ describe('PersonBrowsers com perfil guardado — a pessoa entra no site e vale p
     clock = 6100
     assert.equal(await service.sweep(), 1)
     service.stop()
+  })
+
+  describe('perfis nomeados', () => {
+    it('sem escolha: o principal é o caminho antigo, sem mover nada', () => {
+      const profiles = make({ s1: theo('alfa') })
+      const legacy = join(root, 'theo', 'alfa')
+      mkdirSync(legacy, { recursive: true })
+      writeFileSync(join(legacy, 'Cookies'), 'whatsapp')
+      const profile = profiles.acquire('s1', '/t/1')
+      assert.equal(profile.userDataDir, legacy)
+      assert.equal(readFileSync(join(legacy, 'Cookies'), 'utf8'), 'whatsapp')
+      assert.equal(profiles.chosen('s1'), 'principal')
+      assert.deepEqual(profiles.list('theo', 'alfa'), [{ name: 'principal', holder: 's1' }])
+    })
+
+    it('duas conversas com perfis diferentes abrem ao mesmo tempo; o mesmo perfil continua exclusivo', () => {
+      const profiles = make({ s1: theo('alfa'), s2: theo('alfa'), s3: theo('alfa') })
+      assert.equal(profiles.choose('s2', theo('alfa'), 'Reservas'), true)
+      assert.equal(profiles.choose('s3', theo('alfa'), 'reservas'), true)
+      const a = profiles.acquire('s1', '/t/1')
+      const b = profiles.acquire('s2', '/t/2')
+      assert.equal(a.userDataDir, join(root, 'theo', 'alfa'))
+      assert.equal(b.userDataDir, join(root, 'theo', 'alfa~reservas'))
+      assert.throws(
+        () => profiles.acquire('s3', '/t/3'),
+        (error: unknown) => error instanceof BrowserProfileBusyError && error.holder === 's2' && error.profile === 'reservas' && error.message.includes('"reservas"'),
+      )
+      assert.deepEqual(profiles.list('theo', 'alfa'), [
+        { name: 'principal', holder: 's1' },
+        { name: 'reservas', holder: 's2' },
+      ])
+      b.release()
+      assert.equal(profiles.acquire('s3', '/t/3').userDataDir, b.userDataDir)
+    })
+
+    it('a escolha persiste, recusa com o navegador aberto e nome ruim vira slug ou erro', () => {
+      const profiles = make({ s1: theo('alfa') })
+      assert.equal(profiles.choose('s1', theo('alfa'), 'Reservas & Voos'), true)
+      assert.equal(profiles.chosen('s1'), 'reservas-voos')
+      assert.equal(new BrowserProfiles({ root: () => root }).chosen('s1'), 'reservas-voos')
+      const open = profiles.acquire('s1', '/t/1')
+      assert.equal(profiles.choose('s1', theo('alfa'), 'principal'), false)
+      assert.equal(profiles.chosen('s1'), 'reservas-voos')
+      open.release()
+      assert.equal(profiles.choose('s1', theo('alfa'), 'principal'), true)
+      assert.equal(profiles.chosen('s1'), 'principal')
+      assert.equal(profiles.choose('s1', theo('alfa'), '../../etc'), true)
+      assert.equal(profiles.chosen('s1'), 'etc')
+      assert.equal(existsSync(join(root, 'theo', 'alfa~etc')), true)
+      assert.throws(() => profiles.choose('s1', theo('alfa'), '***'), /invalid/)
+    })
+
+    it('apagar um perfil: recusa em uso, apaga só ele e a conversa volta ao principal', () => {
+      const profiles = make({ s1: theo('alfa'), s2: theo('alfa') })
+      profiles.choose('s2', theo('alfa'), 'reservas')
+      const open = profiles.acquire('s2', '/t/2')
+      writeFileSync(join(open.userDataDir, 'Cookies'), 'x')
+      assert.equal(profiles.remove('theo', 'alfa', 'reservas'), false)
+      assert.equal(existsSync(open.userDataDir), true)
+      open.release()
+      assert.equal(profiles.remove('theo', 'alfa', 'reservas'), true)
+      assert.equal(existsSync(open.userDataDir), false)
+      assert.equal(profiles.chosen('s2'), 'principal')
+      assert.equal(profiles.clear('theo', 'alfa'), true)
+    })
+
+    it('limpar o projeto apaga todos os perfis dele, e nenhum de outro projeto', () => {
+      const profiles = make({ s1: theo('alfa'), s2: theo('beta') })
+      profiles.choose('s1', theo('alfa'), 'reservas')
+      profiles.acquire('s1', '/t/1').release()
+      profiles.acquire('s2', '/t/2').release()
+      assert.equal(profiles.clear('theo', 'alfa'), true)
+      assert.equal(existsSync(join(root, 'theo', 'alfa~reservas')), false)
+      assert.equal(existsSync(join(root, 'theo', 'beta')), true)
+    })
   })
 })

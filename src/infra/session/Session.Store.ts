@@ -51,6 +51,8 @@ export interface ISessionRecord {
   panelSkipped?: boolean
   /** 🔑 Os nomes das variáveis secretas que o agente já conhece (o prompt da abertura e os avisos depois). Ver `secretsChangedNote`. */
   secretNames?: string[]
+  /** O perfil de login do navegador que o agente já sabe que a conversa usa (ver `browserProfileChangedNote`). */
+  browserProfile?: string
   /** As mensagens que esperam o turno rodando (ver `Interjection.Policy`). */
   queued?: string[]
   /**

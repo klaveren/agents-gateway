@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import BrowserProfilePicker from './BrowserProfilePicker.vue'
   import Icon from './Icon.vue'
   import { api, ApiError } from '@/lib/api'
   import { watchLive } from '@/lib/liveChannel'
@@ -489,6 +490,7 @@
         <Icon name="keyboard" class="h-4 w-4" />
       </button>
     </div>
+    <BrowserProfilePicker :session-id="sessionId" :live="live" :interactive="interactive" />
     <div
       ref="screen"
       class="relative min-h-0 flex-1 overflow-hidden border-t bg-zinc-900/50 outline-none"
