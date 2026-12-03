@@ -6,6 +6,7 @@ import { EProvider } from '@domain/enums/EProvider.Enum'
 import { AgentNotFoundError, SessionNotFoundError } from '@domain/errors/Domain.Error'
 import { IAgentEvent } from '@domain/models/AgentEvent.Model'
 import { IAgentProvider } from '@domain/ports/AgentProvider.Port'
+import { emptyPanel, freshIds, IConversationPanel } from '@domain/models/ConversationPanel.Model'
 import { ISession } from '@domain/models/Session.Model'
 import { ToolCatalog } from '@infra/tools/Tool.Catalog'
 import { Request, Response } from 'express'
@@ -890,6 +891,68 @@ describe('AgentController', () => {
         })
         assert.strictEqual(await withCaller(ALICE, () => controller.serverNotice('s-alice', 'aviso')), 'archived')
         assert.deepStrictEqual(calls, [])
+      })
+    })
+
+    describe('aviso das decisões da pessoa no board (`boardNotice`)', () => {
+      const answered = (): IConversationPanel => ({
+        ...emptyPanel(),
+        questions: [{ id: 'q1', text: 'Qual?', answer: 'A', answeredBy: 'person', delivered: false }],
+        plans: [{ id: 'pl1', title: 'T', body: '', steps: [], status: 'approved', version: 1, feedback: { kind: 'approved', by: 'x', at: '', delivered: false } }],
+      })
+      const build = (overrides: Partial<IAgentProvider>, found: unknown = { id: 's-alice', agentId: 'pesquisa-teste', metadata: aliceSession.metadata }) => {
+        let panel = answered()
+        const repository = Object.assign(new NullConversationRepository(), {
+          findSession: async () => found,
+          panel: async () => panel,
+          savePanel: async (_id: string, next: IConversationPanel) => {
+            panel = next
+          },
+        })
+        const controller = controllerWith({ describe: () => aliceSession, ...overrides }, fakeCatalog(), proof, { conversations: repository as never })
+        return { controller, state: () => panel }
+      }
+      const delivered = (panel: IConversationPanel) => [panel.questions[0].delivered, panel.plans[0].feedback?.delivered]
+
+      it('com turno rodando entra na fila e marca como visto (o começo do turno não repete)', async () => {
+        const queued: string[] = []
+        const { controller, state } = build({ enqueue: (_id, text) => queued.push(text) })
+        assert.strictEqual(await withCaller(ALICE, () => controller.boardNotice('s-alice', ['q1', 'pl1'], () => 'aviso')), 'queued')
+        assert.deepStrictEqual([queued, delivered(state()), freshIds(state())], [['aviso'], [true, true], []])
+      })
+
+      it('parada, abre um turno novo como o gateway (o texto é o do aviso)', async () => {
+        const sent: string[] = []
+        const { controller, state } = build({
+          enqueue: () => undefined,
+          sendMessage: async function* (_id, input) {
+            sent.push(input.text)
+            yield { type: 'message.started', sessionId: 's-alice', timestamp: new Date() }
+          },
+        })
+        assert.strictEqual(await withCaller(ALICE, () => controller.boardNotice('s-alice', ['q1'], () => 'aviso')), 'turn')
+        await new Promise((resolve) => setImmediate(resolve))
+        assert.match(sent[0], /aviso$/)
+        assert.deepStrictEqual(delivered(state()), [true, false])
+      })
+
+      it('arquivada: nada entra e a decisão segue para o começo do próximo turno', async () => {
+        const { controller, state } = build({ enqueue: () => 1 }, { id: 's-alice', agentId: 'x', metadata: aliceSession.metadata, archivedAt: new Date() })
+        assert.strictEqual(await withCaller(ALICE, () => controller.boardNotice('s-alice', ['q1', 'pl1'], () => 'aviso')), 'archived')
+        assert.deepStrictEqual(delivered(state()), [false, false])
+      })
+
+      it('quem só olha a conversa de outra pessoa não dispara, e nada é marcado', async () => {
+        const { controller, state } = build({ enqueue: () => 1 })
+        await assert.rejects(withCaller(BOB, () => controller.boardNotice('s-alice', ['q1'], () => 'aviso')))
+        assert.deepStrictEqual(delivered(state()), [false, false])
+      })
+
+      it('o aviso que não entrou desfaz a marca', async () => {
+        const { controller, state } = build({ enqueue: () => undefined })
+        const busy = Object.assign(controller, { serverNotice: async () => Promise.reject(new Error('cheia')) })
+        await assert.rejects(withCaller(ALICE, () => busy.boardNotice('s-alice', ['q1'], () => 'aviso')))
+        assert.deepStrictEqual(delivered(state()), [false, false])
       })
     })
   })

@@ -63,6 +63,7 @@ import { SqliteRemoteUsageRepository } from '@infra/persistence/Sqlite.RemoteUsa
 import { remoteUsageRows } from '@domain/models/RemoteUsage.Model'
 import { mediaUsageRowsOf } from './MediaUsage.Factory'
 import { ProjectConnectionService } from '@application/ProjectConnection.Service'
+import { BoardDecisionNoticeService } from '@application/BoardDecisionNotice.Service'
 import { type INoticeVia, PermissionDecisionNoticeService } from '@application/PermissionDecisionNotice.Service'
 import { catalogItemKey } from '@application/CatalogHistory.Service'
 import { RemoteClient } from '@infra/connect/Remote.Client'
@@ -242,6 +243,11 @@ export function makeController(): AgentController {
     delivery: () => AsyncResource.bind((conversationId: string, render: (via?: INoticeVia) => string) => controller.permissionNotice(conversationId, render)),
   })
   makePermissionRequests().useDecisionListener((request, decider) => notices.decided(request, decider))
+  // ⚖️ A decisão da pessoa no board (plano aprovado, ajustes, resposta) volta à conversa: a entrega é amarrada à requisição dela.
+  const boardNotices = new BoardDecisionNoticeService({
+    delivery: () => AsyncResource.bind((conversationId: string, ids: readonly string[], render: () => string) => controller.boardNotice(conversationId, ids, render)),
+  })
+  controller.useBoardNotices(boardNotices)
   // ⛔ O aviso de uma vigia entra na conversa em nome da conta DONA (a sessão sem senha dela), fora de qualquer requisição:
   // as mesmas regras do `POST …/turns` — só a conversa dela, nunca a de delegação, e nada abre com o gateway drenando.
   useWatchNotice((token, sessionId, text) => withCaller({ token, ...identityFromToken(token) }, () => controller.serverNotice(sessionId, text)))

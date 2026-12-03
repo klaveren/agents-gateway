@@ -4936,7 +4936,7 @@ export const OPENAPI_DOCUMENT = {
       },
       patch: {
         summary:
-          'Change the board (the person): one operation — set_goal, add, update (status, note, links), move, decide, ask, answer; on a plan, `plan_approve` `{ id }` (each step becomes a board item) or `plan_changes` `{ id, text }`. The decision reaches the agent at the start of its next turn',
+          'Change the board (the person): one operation — set_goal, add, update (status, note, links), move, decide, ask, answer; on a plan, `plan_approve` `{ id }` (each step becomes a board item) or `plan_changes` `{ id, text }`. The decision also reaches the agent right away: a gateway notice joins the running turn, or starts a new one (decisions within a few seconds go in one notice)',
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: {
           required: true,

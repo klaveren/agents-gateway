@@ -33,6 +33,14 @@
 
   const panel = ref<IConversationPanel>()
   const error = ref<string>()
+  /** A confirmação de que o agente foi avisado (some sozinha): a decisão da pessoa não pede mais nada. */
+  const notified = ref(false)
+  let notifiedTimer: ReturnType<typeof setTimeout> | undefined
+  function confirmNotified() {
+    notified.value = true
+    clearTimeout(notifiedTimer)
+    notifiedTimer = setTimeout(() => (notified.value = false), 4000)
+  }
   const loading = ref(false)
   const busy = ref(false)
   const menuFor = ref<string>()
@@ -94,7 +102,10 @@
     openPlan.value = id
   }
   async function approve(plan: IPlan) {
-    if (await send({ op: 'plan_approve', id: plan.id })) changesFor.value = undefined
+    if (await send({ op: 'plan_approve', id: plan.id })) {
+      changesFor.value = undefined
+      confirmNotified()
+    }
   }
   async function askChanges(plan: IPlan) {
     const text = changesText.value.trim()
@@ -102,6 +113,7 @@
     if (await send({ op: 'plan_changes', id: plan.id, text })) {
       changesFor.value = undefined
       changesText.value = ''
+      confirmNotified()
     }
   }
   /** O que o menu de um item oferece: os outros estados; um item entregue ou descartado só reabre. */
@@ -164,7 +176,10 @@
   async function answer(id: string) {
     const text = (answers.value[id] ?? '').trim()
     if (!text) return
-    if (await send({ op: 'answer', id, answer: text })) delete answers.value[id]
+    if (await send({ op: 'answer', id, answer: text })) {
+      delete answers.value[id]
+      confirmNotified()
+    }
   }
 
   function editGoal() {
@@ -246,6 +261,7 @@
       </div>
     </header>
 
+    <p v-if="notified" class="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200" role="status" data-test="panel-notified">O agente foi avisado.</p>
     <p v-if="error" class="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-sm text-rose-200" data-test="panel-error">{{ error }}</p>
     <p v-if="!panel && loading" class="text-sm text-zinc-500">Carregando…</p>
     <TabBar v-if="panel" v-model="tab" :items="tabItems" variant="segmented" class="self-stretch" aria-label="Board e planos" />

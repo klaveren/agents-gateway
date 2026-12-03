@@ -2,10 +2,11 @@ import { LiveBrowser, liveBrowsers, TLiveBrowserInput } from '@infra/mcp/LiveBro
 import { browserProfiles, IBrowserProfileOwner } from '@infra/mcp/BrowserProfiles.Service'
 import { PersonBrowsers } from '@infra/mcp/PersonBrowsers.Service'
 import { NOTIFY_TOOL } from '@domain/models/PersonMessage.Model'
+import { boardDecisionOf, type TBoardDecision } from '@application/BoardDecisionNotice.Service'
 import { PersonMessageError, type PersonMessagesService } from '@application/PersonMessages.Service'
 import type { ProjectConnectionService } from '@application/ProjectConnection.Service'
 import { RemoteRequestError } from '@domain/ports/RemoteCatalog.Port'
-import { applyPanelOp, emptyPanel, panelMarkdown, TPanelOp } from '@domain/models/ConversationPanel.Model'
+import { applyPanelOp, emptyPanel, markAnswersDelivered, panelMarkdown, TPanelOp } from '@domain/models/ConversationPanel.Model'
 import { AUDIT_ERROR_LOCAL, AUDIT_STATUS_LOCAL } from './Audit.Controller'
 import type { UsageCapService } from '@application/UsageCap.Service'
 import { usageCaps } from '@domain/Usage.Cap'
@@ -2978,8 +2979,40 @@ export class AgentController {
         throw new HttpError(422, 'validation_error', error instanceof Error ? error.message : String(error))
       }
       await this.usecases.conversations.savePanel(id, next.panel)
+      // ⚖️ A decisão da pessoa (plano aprovado, ajustes, resposta) avisa a conversa sozinha, sem ela digitar.
+      const decision = boardDecisionOf(next.panel, req.body as TPanelOp, 'person')
+      if (decision) this.boardNotices?.decided(id, decision)
       return next.panel
     })
+  }
+
+  /** O ouvinte das decisões do board (ver `BoardDecisionNoticeService`); montado na fábrica. */
+  private boardNotices: { decided(conversationId: string, decision: TBoardDecision): void } | undefined
+
+  useBoardNotices(notices: { decided(conversationId: string, decision: TBoardDecision): void }): void {
+    this.boardNotices = notices
+  }
+
+  /**
+   * O AVISO de decisões do board: só a conversa de quem decidiu (`requireOwnedConversation`: o admin que olha a de outra pessoa
+   * não dispara; conversa que sumiu ou arquivada, nada). Marca as decisões como vistas ANTES, para o começo do turno não as
+   * repetir; se o aviso não entrou, desfaz a marca e o próximo turno as leva.
+   */
+  async boardNotice(conversationId: string, ids: readonly string[], render: () => string): Promise<'queued' | 'turn' | 'archived'> {
+    const repository = this.usecases.conversations
+    if (!repository.panel || !repository.savePanel) throw new HttpError(404, 'not_found', 'Not found')
+    await this.requireOwnedConversation(conversationId)
+    const mark = async (delivered: boolean) =>
+      repository.savePanel!(conversationId, markAnswersDelivered((await repository.panel!(conversationId)) ?? emptyPanel(), ids, delivered))
+    await mark(true)
+    try {
+      const result = await this.serverNotice(conversationId, render())
+      if (result === 'archived') await mark(false)
+      return result
+    } catch (error: unknown) {
+      await mark(false).catch(() => undefined)
+      throw error
+    }
   }
 
   /** `GET /conversations/:id/files`: os arquivos que o agente entregou (ver `ConversationFile.Model`), sem o conteúdo. */
