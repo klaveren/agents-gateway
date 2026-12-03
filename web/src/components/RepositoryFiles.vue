@@ -5,6 +5,7 @@
   import ConfirmDialog from './ConfirmDialog.vue'
   import { useConfirm } from '@/composables/useConfirm'
   import { api, ApiError } from '@/lib/api'
+  import EditorFolderPicker, { type IEditorFolder } from './EditorFolderPicker.vue'
   import '@/styles/monokai.css'
   import IconButton from './ui/IconButton.vue'
 
@@ -14,6 +15,51 @@
    */
   const props = defineProps<{ sessionId: string; running?: boolean; readOnly?: boolean }>()
   const emit = defineEmits<{ close: [] }>()
+
+  /**
+   * 🌳 A PASTA DO EDITOR: a da conversa, ou o checkout principal / uma worktree do MESMO repositório (`?folder=`, que o
+   * servidor só aceita se o git a lista). Lembrada por conversa. Todas as chamadas de arquivo, busca, git e lint levam a escolha.
+   */
+  const folderKey = () => `gw.files.folder.${props.sessionId}`
+  const chosen = ref('')
+  const folders = ref<IEditorFolder[]>([])
+  const selectedId = computed(() => chosen.value || folders.value.find((one) => one.current)?.id || '')
+  const folderNow = computed(() => folders.value.find((one) => one.id === selectedId.value))
+  /** Sem escrita na pasta aberta (a regra do servidor): o editor fica só de leitura e diz isso. */
+  const locked = computed(() => !!props.readOnly || folderNow.value?.writable === false)
+  async function call<T>(path: string, request: Parameters<typeof api>[1] = {}): Promise<T> {
+    return api<T>(path, { ...request, query: { ...request?.query, ...(chosen.value ? { folder: chosen.value } : {}) } })
+  }
+  /** 🆕 Worktrees que a pessoa já viu (a lista, ou o aviso dispensado): o que aparece fora disso gera o aviso. */
+  const seenKey = () => `gw.files.seenFolders.${props.sessionId}`
+  const seen = ref<string[]>([])
+  const fresh = computed(() => folders.value.find((one) => !one.main && !seen.value.includes(one.id) && one.id !== selectedId.value))
+  function markSeen(ids: string[]) {
+    seen.value = [...new Set([...seen.value, ...ids])]
+    remember(seenKey(), JSON.stringify(seen.value))
+  }
+  async function loadFolders() {
+    const result = await api<{ folders: IEditorFolder[] }>(`/sessions/${encodeURIComponent(props.sessionId)}/folders`).catch(() => undefined)
+    if (!result) return
+    folders.value = result.folders
+    // A escolha guardada de uma worktree que sumiu volta para a pasta da conversa.
+    if (chosen.value && !result.folders.some((one) => one.id === chosen.value)) switchFolder('')
+    // A primeira vez que o editor abre a conversa, o que já existe não é novidade.
+    if (!remembered(seenKey(), '')) markSeen(result.folders.map((one) => one.id))
+  }
+  function switchFolder(id: string) {
+    const target = folders.value.find((one) => one.id === id)
+    chosen.value = target?.current ? '' : id
+    remember(folderKey(), chosen.value)
+    if (target) markSeen([target.id])
+    closeAll()
+    results.value = undefined
+    timeline.value = undefined
+    expanded.value = new Set()
+    selectedFolder.value = ''
+    void loadTree()
+  }
+  let folderTimer: ReturnType<typeof setInterval> | undefined
 
   interface IFile {
     path: string
@@ -167,7 +213,7 @@
     if (!search.value.query) return void (results.value = undefined)
     searching.value = true
     try {
-      results.value = await api<{ files: ISearchFile[]; total: number; truncated: boolean }>(`/sessions/${encodeURIComponent(props.sessionId)}/search`, { query: searchParams() })
+      results.value = await call<{ files: ISearchFile[]; total: number; truncated: boolean }>(`/sessions/${encodeURIComponent(props.sessionId)}/search`, { query: searchParams() })
     } catch (failure) {
       notice.value = { tone: 'error', text: failure instanceof Error ? failure.message : 'Não deu para buscar.' }
     } finally {
@@ -188,9 +234,17 @@
     const found = results.value
     if (!found?.total || props.running) return
     const count = `${found.total} ocorrência${found.total === 1 ? '' : 's'} em ${found.files.length} arquivo${found.files.length === 1 ? '' : 's'}`
-    if (!(await ask({ title: `Substituir ${count} por "${search.value.replace}"?`, message: 'Os arquivos são gravados na hora (o git mostra o que mudou).', action: 'Substituir', tone: 'neutral' }))) return
+    if (
+      !(await ask({
+        title: `Substituir ${count} por "${search.value.replace}"?`,
+        message: 'Os arquivos são gravados na hora (o git mostra o que mudou).',
+        action: 'Substituir',
+        tone: 'neutral',
+      }))
+    )
+      return
     try {
-      const done = await api<{ files: number; replacements: number }>(`/sessions/${encodeURIComponent(props.sessionId)}/search/replace`, {
+      const done = await call<{ files: number; replacements: number }>(`/sessions/${encodeURIComponent(props.sessionId)}/search/replace`, {
         method: 'POST',
         body: { ...searchParams(), replace: search.value.replace },
       })
@@ -286,13 +340,13 @@
   const scmBusy = ref(false)
   const scmBase = () => `/sessions/${encodeURIComponent(props.sessionId)}/scm`
   async function loadScm() {
-    scm.value = await api<IScm>(scmBase()).catch(() => scm.value)
+    scm.value = await call<IScm>(scmBase()).catch(() => scm.value)
   }
   async function scmRun(action: 'stage' | 'unstage', paths: string[]) {
     if (props.running) return void (notice.value = { tone: 'error', text: 'O agente está trabalhando. Espere ele terminar.' })
     scmBusy.value = true
     try {
-      scm.value = await api<IScm>(`${scmBase()}/${action}`, { method: 'POST', body: { paths } })
+      scm.value = await call<IScm>(`${scmBase()}/${action}`, { method: 'POST', body: { paths } })
     } catch (failure) {
       notice.value = { tone: 'error', text: failure instanceof Error ? failure.message : 'Não deu.' }
     } finally {
@@ -304,7 +358,7 @@
     scmBusy.value = true
     notice.value = undefined
     try {
-      const result = await api<{ commit: string; state: IScm }>(`${scmBase()}/commit`, { method: 'POST', body: { message: message.value } })
+      const result = await call<{ commit: string; state: IScm }>(`${scmBase()}/commit`, { method: 'POST', body: { message: message.value } })
       scm.value = result.state
       message.value = ''
       notice.value = { tone: 'ok', text: `Commit ${result.commit.slice(0, 7)} feito.` }
@@ -348,7 +402,7 @@
     const path = opened.value?.path
     if (!path || !blameLine) return void (blame.value = undefined)
     const line = blameLine
-    const result = await api<{ blame: typeof blame.value | null }>(`${scmBase()}/blame`, { query: { path, line: String(line) } }).catch(() => undefined)
+    const result = await call<{ blame: typeof blame.value | null }>(`${scmBase()}/blame`, { query: { path, line: String(line) } }).catch(() => undefined)
     if (opened.value?.path === path && blameLine === line) blame.value = result?.blame ?? undefined
   }
   const ago = (seconds: number) => {
@@ -372,7 +426,7 @@
     notice.value = undefined
     const key = commit ? `diff:commit:${commit}:${path}` : `diff:${staged ? 'staged' : 'work'}:${path}`
     try {
-      const diff = await api<{ original: string; modified: string }>(`${scmBase()}/diff`, { query: { path, staged: String(staged), ...(commit ? { commit } : {}) } })
+      const diff = await call<{ original: string; modified: string }>(`${scmBase()}/diff`, { query: { path, staged: String(staged), ...(commit ? { commit } : {}) } })
       const loaded = monaco.value ?? (await import('@/lib/monaco')).monaco
       monaco.value = loaded
       const language = loaded.languages.getLanguages().find((one) => one.extensions?.some((extension) => path.toLowerCase().endsWith(extension)))?.id
@@ -466,14 +520,14 @@
   let editor: MonacoEditor.IStandaloneCodeEditor | undefined
 
   const mobile = window.matchMedia?.('(max-width: 767px)').matches ?? false
-  const editable = computed(() => !props.readOnly && !mobile)
+  const editable = computed(() => !locked.value && !mobile)
   const base = () => `/sessions/${encodeURIComponent(props.sessionId)}/files`
 
   async function loadTree() {
     loadError.value = undefined
     void loadScm()
     try {
-      const result = await api<{ files: string[]; ignored?: string[]; secrets?: string[]; canOpenSecrets?: boolean; truncated: boolean; status?: Record<string, TStatus> }>(base())
+      const result = await call<{ files: string[]; ignored?: string[]; secrets?: string[]; canOpenSecrets?: boolean; truncated: boolean; status?: Record<string, TStatus> }>(base())
       ignored.value = result.ignored ?? []
       secrets.value = new Set(result.secrets ?? [])
       canOpenSecrets.value = !!result.canOpenSecrets
@@ -591,7 +645,9 @@
   async function loadTimeline(path: string | undefined) {
     if (!path || !timelineOpen.value) return
     if (timeline.value?.path === path) return
-    const result = await api<{ commits: Array<{ sha: string; author: string; time: number; subject: string }> }>(`${scmBase()}/history`, { query: { path } }).catch(() => undefined)
+    const result = await call<{ commits: Array<{ sha: string; author: string; time: number; subject: string }> }>(`${scmBase()}/history`, { query: { path } }).catch(
+      () => undefined,
+    )
     if (timelinePath.value === path) timeline.value = { path, commits: result?.commits ?? [] }
   }
   watch([timelinePath, timelineOpen], ([path]) => void loadTimeline(path))
@@ -605,7 +661,7 @@
   const renaming = ref<{ path: string; name: string }>()
   const clipboard = ref<{ path: string; mode: 'cut' | 'copy' }>()
   function openMenu(event: MouseEvent, row: IRow) {
-    if (props.readOnly || !editable.value) return
+    if (locked.value || !editable.value) return
     menu.value = { x: event.clientX, y: event.clientY, path: row.path, folder: row.folder }
   }
   function closeMenu() {
@@ -649,7 +705,7 @@
       }
     }
     try {
-      await api(`${base()}/${mode === 'cut' ? 'rename' : 'copy'}`, { method: 'POST', body: { from: path, to: target } })
+      await call(`${base()}/${mode === 'cut' ? 'rename' : 'copy'}`, { method: 'POST', body: { from: path, to: target } })
       if (mode === 'cut') await closeTabsUnder(path)
       if (folder) expanded.value = new Set([...expanded.value, folder])
       await loadTree()
@@ -694,7 +750,7 @@
     const folder = folderOf(current.path)
     const to = folder ? `${folder}/${name}` : name
     try {
-      await api(`${base()}/rename`, { method: 'POST', body: { from: current.path, to } })
+      await call(`${base()}/rename`, { method: 'POST', body: { from: current.path, to } })
       const wasOpen = tabs.value.some((tab) => tab.key === `file:${current.path}`)
       await closeTabsUnder(current.path)
       await loadTree()
@@ -711,7 +767,7 @@
     const what = folder ? `a pasta ${path} (${inside} arquivo${inside === 1 ? '' : 's'})` : path
     if (!(await ask({ title: `Apagar ${what}?`, message: 'Sai do disco. O que estava commitado o git ainda tem.', action: 'Apagar' }))) return
     try {
-      await api(base(), { method: 'DELETE', query: { path } })
+      await call(base(), { method: 'DELETE', query: { path } })
       await closeTabsUnder(path)
       await loadTree()
       notice.value = { tone: 'ok', text: `${nameOf(path)} excluíd${folder ? 'a' : 'o'}.` }
@@ -722,7 +778,7 @@
 
   /** ⌘X / ⌘C / ⌘V / Delete / Enter (renomear) com uma linha da árvore em foco (o clique nela já a foca). */
   function onTreeKey(event: KeyboardEvent) {
-    if (props.readOnly || !editable.value || renaming.value || creating.value) return
+    if (locked.value || !editable.value || renaming.value || creating.value) return
     const row = (event.target as HTMLElement).closest<HTMLElement>('[data-test="files-row"]')
     const path = row?.title
     if (!path) return
@@ -749,7 +805,7 @@
   const selectedFolder = ref('')
   const creating = ref<{ folder: string; name: string }>()
   function startCreate() {
-    if (props.readOnly || !editable.value) return
+    if (locked.value || !editable.value) return
     const folder = selectedFolder.value || (active.value ? folderOf(active.value.path) : '')
     if (folder) expanded.value = new Set([...expanded.value, ...folder.split('/').map((_, index, parts) => parts.slice(0, index + 1).join('/'))])
     creating.value = { folder, name: '' }
@@ -764,7 +820,7 @@
     const path = current.folder ? `${current.folder}/${name}` : name
     if (files.value.includes(path)) return void (notice.value = { tone: 'error', text: `${path} já existe.` })
     try {
-      await api(base(), { method: 'PUT', body: { path, content: '' } })
+      await call(base(), { method: 'PUT', body: { path, content: '' } })
       await loadTree()
       await open(path)
     } catch (failure) {
@@ -776,7 +832,7 @@
   const dragging = ref<string>()
   const dropTarget = ref<string>()
   function onDragStart(event: DragEvent, row: IRow) {
-    if (props.readOnly || !editable.value) return event.preventDefault()
+    if (locked.value || !editable.value) return event.preventDefault()
     dragging.value = row.path
     event.dataTransfer?.setData('text/plain', row.path)
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
@@ -819,7 +875,7 @@
   async function loadIgnoredFolder(path: string) {
     if (loadedFolders.has(path)) return
     loadedFolders.add(path)
-    const result = await api<{ entries: Array<{ path: string; folder: boolean }> }>(`${base()}/folder`, { query: { path } }).catch(() => undefined)
+    const result = await call<{ entries: Array<{ path: string; folder: boolean }> }>(`${base()}/folder`, { query: { path } }).catch(() => undefined)
     if (!result) return void loadedFolders.delete(path)
     const known = new Set(ignoredLoaded.value.map((entry) => entry.path))
     ignoredLoaded.value = [...ignoredLoaded.value, ...result.entries.filter((entry) => !known.has(entry.path))]
@@ -837,7 +893,7 @@
     const model = buffers.get(`file:${path}`)?.model
     const loaded = monaco.value
     if (!model || !loaded || !LINT_EXT.test(path)) return
-    const result = await api<{
+    const result = await call<{
       status: string
       reason?: string
       messages: Array<{ line: number; column: number; endLine?: number; endColumn?: number; severity: 1 | 2; message: string; ruleId?: string }>
@@ -891,7 +947,7 @@
     let cached = aliasCache.get(tsconfig)
     if (!cached) {
       const { tsconfigAliases } = await import('@/lib/editorExtras')
-      cached = tsconfigAliases(tsconfig, async (file) => (await api<IFile>(base(), { query: { path: file } }).catch(() => undefined))?.content)
+      cached = tsconfigAliases(tsconfig, async (file) => (await call<IFile>(base(), { query: { path: file } }).catch(() => undefined))?.content)
       aliasCache.set(tsconfig, cached)
     }
     return cached
@@ -952,7 +1008,7 @@
     const key = `file:${path}`
     if (tabs.value.some((one) => one.key === key)) return void (await activate(key))
     try {
-      const file = await api<IFile>(base(), { query: { path } })
+      const file = await call<IFile>(base(), { query: { path } })
       if (!file.binary) {
         await ensureEditor()
         const loaded = monaco.value
@@ -977,7 +1033,7 @@
   let prettierSetup: Promise<{ config?: import('prettier').Options; ignore: string[] }> | undefined
   async function readText(path: string): Promise<string | undefined> {
     if (!files.value.includes(path)) return undefined
-    return (await api<IFile>(base(), { query: { path } }).catch(() => undefined))?.content
+    return (await call<IFile>(base(), { query: { path } }).catch(() => undefined))?.content
   }
   function loadPrettierSetup() {
     prettierSetup ??= (async () => {
@@ -1040,7 +1096,7 @@
     const content = editor.getValue()
     try {
       const baseHash = force && conflict.value ? conflict.value.hash : tab.file.hash
-      const saved = await api<IFile>(base(), { method: 'PUT', body: { path: tab.path, content, baseHash } })
+      const saved = await call<IFile>(base(), { method: 'PUT', body: { path: tab.path, content, baseHash } })
       tab.file = { ...saved, content }
       tab.dirty = false
       conflict.value = undefined
@@ -1074,7 +1130,24 @@
     () => {
       closeAll()
       prettierSetup = undefined
+      chosen.value = remembered(folderKey(), '')
+      folders.value = []
+      try {
+        seen.value = JSON.parse(remembered(seenKey(), '[]')) as string[]
+      } catch {
+        seen.value = []
+      }
+      void loadFolders()
       void loadTree()
+    },
+    { immediate: true },
+  )
+  // 🆕 O agente cria worktrees no meio do turno: enquanto ele trabalha, a lista é relida de tempos em tempos (o aviso nunca troca a pasta sozinho).
+  watch(
+    () => props.running,
+    (running) => {
+      clearInterval(folderTimer)
+      folderTimer = running ? setInterval(() => void loadFolders(), 5000) : undefined
     },
     { immediate: true },
   )
@@ -1082,10 +1155,14 @@
   watch(
     () => props.running,
     (running, before) => {
-      if (before && !running) void loadTree()
+      if (before && !running) {
+        void loadTree()
+        void loadFolders()
+      }
     },
   )
   onBeforeUnmount(() => {
+    clearInterval(folderTimer)
     for (const cleanup of extrasCleanup.splice(0)) cleanup()
     clearTimeout(blameTimer)
     closeAll()
@@ -1096,6 +1173,19 @@
 
 <template>
   <div class="monokai flex h-full min-h-0 flex-col" data-test="repository-files">
+    <!-- 🆕 O agente criou uma worktree: um clique abre; nunca troca sozinho (a pessoa pode estar editando). -->
+    <div v-if="fresh" class="mk-border mk-side flex min-h-10 shrink-0 items-center gap-2 border-b px-3 py-1 text-xs" role="status" data-test="files-worktree-banner">
+      <Icon name="git" class="h-3.5 w-3.5 shrink-0" />
+      <span class="min-w-0 flex-1">
+        O agente criou a worktree
+        <strong>{{ fresh.name }}</strong>
+        <template v-if="fresh.branch">(branch {{ fresh.branch }})</template>
+      </span>
+      <button type="button" class="mk-hover min-h-8 shrink-0 rounded px-2 font-medium" data-test="files-worktree-open" @click="switchFolder(fresh.id)">Abrir</button>
+      <IconButton size="sm" class="mk-hover rounded" label="Dispensar o aviso" data-test="files-worktree-dismiss" @click="markSeen([fresh.id])">
+        <Icon name="x" class="h-3 w-3" />
+      </IconButton>
+    </div>
     <div class="flex min-h-0 flex-1">
       <nav
         v-show="sideOpen"
@@ -1111,6 +1201,10 @@
           @pointermove="onSideDrag"
           @pointerup="stopSideDrag"
         />
+        <p v-if="folderNow && folders.length > 1" class="mk-border mk-dim truncate border-b px-3 py-1.5 text-[11px]" :title="folderNow.branch" data-test="files-folder-header">
+          {{ folderNow.main ? `${folderNow.name} (principal)` : folderNow.name }}
+          <template v-if="folderNow.branch">· {{ folderNow.branch }}</template>
+        </p>
         <div class="mk-border flex border-b text-[11px] font-medium tracking-wide uppercase" role="tablist">
           <button type="button" role="tab" class="mk-tab flex-1 py-2" :class="{ 'mk-tab-on': tab === 'files' }" title="Arquivos" data-test="files-tab-files" @click="tab = 'files'">
             <Icon name="folder" class="mx-auto h-4 w-4" />
@@ -1155,7 +1249,7 @@
         <template v-if="tab === 'files'">
           <div class="flex items-center gap-1 p-2">
             <IconButton
-              v-if="!readOnly && editable"
+              v-if="!locked && editable"
               class="mk-hover mk-muted rounded-md"
               :label="`Novo arquivo em ${selectedFolder || (active ? folderOf(active.path) : '') || 'raiz'}/`"
               data-test="files-new"
@@ -1215,7 +1309,7 @@
                 data-test="files-row"
                 @click="((selectedFolder = row.folder ? row.path : folderOf(row.path)), row.folder ? toggle(row.path) : open(row.path))"
                 @contextmenu.prevent="openMenu($event, row)"
-                :draggable="!readOnly && editable"
+                :draggable="!locked && editable"
                 @dragstart="onDragStart($event, row)"
                 @dragover="onDragOver($event, row)"
                 @drop="onDrop($event, row)"
@@ -1332,7 +1426,7 @@
                   <button
                     type="button"
                     class="mk-hover mk-muted h-7 shrink-0 rounded px-2"
-                    :disabled="readOnly || running || !results?.total"
+                    :disabled="locked || running || !results?.total"
                     :title="running ? 'Espere o agente terminar' : 'Substituir tudo'"
                     data-test="search-replace-all"
                     @click="replaceAll"
@@ -1442,7 +1536,7 @@
               rows="2"
               placeholder="Mensagem (⌘Enter para commitar)"
               class="mk-input resize-y rounded-md px-2 py-1.5 text-xs outline-none"
-              :disabled="readOnly"
+              :disabled="locked"
               data-test="scm-message"
               @keydown.meta.enter.prevent="commit"
               @keydown.ctrl.enter.prevent="commit"
@@ -1450,7 +1544,7 @@
             <button
               type="button"
               class="mk-commit h-8 rounded-md text-xs font-medium"
-              :disabled="readOnly || running || scmBusy || !message.trim() || !scm || !(scm.staged.length + scm.changes.length)"
+              :disabled="locked || running || scmBusy || !message.trim() || !scm || !(scm.staged.length + scm.changes.length)"
               :title="running ? 'Commite quando o agente terminar' : scm && !scm.staged.length ? 'Sem nada preparado, commita todas as alterações' : 'Commitar o preparado'"
               data-test="scm-commit"
               @click="commit"
@@ -1470,7 +1564,7 @@
                 <span class="flex-1">{{ group.title }} ({{ group.items.length }})</span>
                 <IconButton
                   size="sm"
-                  v-if="!readOnly"
+                  v-if="!locked"
                   class="mk-hover rounded text-sm leading-5"
                   :label="group.key === 'staged' ? 'Despreparar tudo' : 'Preparar tudo'"
                   :disabled="scmBusy || running"
@@ -1498,7 +1592,7 @@
                 <span class="mk-dim min-w-0 flex-1 truncate text-[10px]">{{ folderOf(item.path) }}</span>
                 <IconButton
                   size="sm"
-                  v-if="!readOnly"
+                  v-if="!locked"
                   class="mk-hover rounded text-sm leading-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
                   :label="group.key === 'staged' ? 'Despreparar' : 'Preparar'"
                   :disabled="scmBusy || running"
@@ -1560,7 +1654,14 @@
             <button type="button" class="mk-hover rounded px-2 py-0.5" data-test="files-take-theirs" @click="takeTheirs">Ficar com a nova</button>
             <button type="button" class="mk-hover rounded px-2 py-0.5" data-test="files-overwrite" @click="save(true)">Sobrescrever</button>
           </template>
-          <button v-else type="button" class="mk-hover grid h-8 min-w-8 place-items-center rounded px-1" title="Fechar o aviso" aria-label="Fechar o aviso" @click="notice = undefined">
+          <button
+            v-else
+            type="button"
+            class="mk-hover grid h-8 min-w-8 place-items-center rounded px-1"
+            title="Fechar o aviso"
+            aria-label="Fechar o aviso"
+            @click="notice = undefined"
+          >
             <Icon name="x" class="h-3 w-3" />
           </button>
         </div>
@@ -1614,11 +1715,24 @@
       class="mk-status flex min-h-6 shrink-0 items-center gap-3 overflow-hidden px-3 pb-[var(--safe-bottom)] text-[11px] whitespace-nowrap max-md:min-h-10 max-md:box-content max-md:text-xs"
       data-test="files-status-bar"
     >
-      <span v-if="scm?.branch" class="flex items-center gap-1" :title="scm.upstream ? `${scm.branch} → ${scm.upstream}` : scm.branch">
+      <EditorFolderPicker
+        v-if="folders.length > 1"
+        :folders="folders"
+        :selected="selectedId"
+        :label="scm?.branch"
+        :detached="!!scm && !scm.branch"
+        :upstream="scm?.upstream"
+        @select="switchFolder"
+      />
+      <span v-else-if="scm?.branch" class="flex items-center gap-1" :title="scm.upstream ? `${scm.branch} → ${scm.upstream}` : scm.branch">
         <Icon name="git" class="h-3.5 w-3.5" />
         {{ scm.branch }}
       </span>
       <span v-else-if="scm" class="mk-dim">HEAD solto</span>
+      <span v-if="folderNow && folders.length > 1" class="mk-dim min-w-0 truncate max-md:hidden" data-test="files-folder-name">
+        {{ folderNow.main ? `${folderNow.name} (principal)` : folderNow.name }}
+      </span>
+      <span v-if="locked && !readOnly" class="mk-badge shrink-0 rounded-full px-2 leading-4" data-test="files-folder-readonly">somente leitura</span>
       <span v-if="scm?.upstream" :title="`${scm.behind} atrás e ${scm.ahead} à frente de ${scm.upstream} (do último fetch)`">↓{{ scm.behind }} ↑{{ scm.ahead }}</span>
       <span
         v-if="view === 'file' && opened && blame"

@@ -703,6 +703,7 @@ function buildRoutes(
     { method: 'get', path: '/sessions/:id/turns/:turn', handler: controller.turnStatus },
     { method: 'get', path: '/sessions/:id/changes', handler: controller.changes },
     { method: 'get', path: '/sessions/:id/files', handler: controller.files },
+    { method: 'get', path: '/sessions/:id/folders', handler: controller.editorFolders },
     { method: 'get', path: '/sessions/:id/files/folder', handler: controller.filesFolder },
     { method: 'get', path: '/terminal', handler: controller.terminalStatus },
     { method: 'post', path: '/terminal', handler: controller.terminalOpen },
