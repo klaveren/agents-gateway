@@ -7657,6 +7657,74 @@ export const OPENAPI_DOCUMENT = {
         },
       },
     },
+    '/sessions/{id}/browser/profiles': {
+      get: {
+        summary: "The agent's saved browser profiles in this conversation's project, which one this conversation uses, and which conversation holds each. Only the owner of the conversation",
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': {
+            description: 'OK',
+            ...json(
+              envelope({
+                type: 'object',
+                properties: {
+                  keepLogin: { type: 'boolean' },
+                  current: { type: 'string' },
+                  profiles: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, holder: { type: 'string' }, holderTitle: { type: 'string' } } } },
+                },
+              }),
+            ),
+          },
+          '404': failures['404'],
+        },
+      },
+    },
+    '/sessions/{id}/browser-profile': {
+      put: {
+        summary: 'Choose which saved browser profile this conversation uses (`principal` by default; a new name creates the profile). Only the owner, signed in on the screen',
+        description:
+          'Each profile keeps its own sign-ins and is held by one conversation at a time. Never reachable by the agent or an access token. Refused while this conversation has its browser open: close it first; the choice applies to the next launch.',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, ...json({ type: 'object', required: ['profile'], properties: { profile: { type: 'string' } } }) },
+        responses: {
+          '200': { description: 'OK', ...json(envelope({ type: 'object', properties: { current: { type: 'string' } } })) },
+          '403': failures['403'],
+          '404': failures['404'],
+          '409': { description: '`browser_in_use` (browser open) or `browser_no_profiles` (the agent does not keep logins)', ...json(failureEnvelope) },
+          '422': { description: '`validation_error`', ...json(failureEnvelope) },
+        },
+      },
+    },
+    '/agents/{agentId}/browser/profiles': {
+      get: {
+        summary: "List the agent's saved browser profiles in a project (`projectId`; absent = conversations without a project). Only who administers the agent",
+        parameters: [
+          { name: 'agentId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'projectId', in: 'query', required: false, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'OK', ...json(envelope({ type: 'object', properties: { profiles: { type: 'array', items: { type: 'object' } } } })) },
+          '403': failures['403'],
+          '404': failures['404'],
+        },
+      },
+    },
+    '/agents/{agentId}/browser/profiles/{profile}': {
+      delete: {
+        summary: "Delete one saved browser profile's sign-ins. Only who administers the agent, signed in on the screen",
+        parameters: [
+          { name: 'agentId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'profile', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'projectId', in: 'query', required: false, schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': { description: 'OK', ...json(envelope({ type: 'object', properties: { deleted: { type: 'boolean' } } })) },
+          '403': failures['403'],
+          '404': failures['404'],
+          '409': { description: '`browser_in_use`: a conversation holds this profile', ...json(failureEnvelope) },
+        },
+      },
+    },
     '/sessions/{id}/browser/viewport': {
       post: {
         summary: 'Size the live browser tab to the viewer (CSS pixels and device scale) while someone watches. Only the owner of the conversation',

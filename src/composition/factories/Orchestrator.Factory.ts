@@ -1,3 +1,5 @@
+import { keepsBrowserLogin } from '@domain/models/Agent.Model'
+import { browserProfiles } from '@infra/mcp/BrowserProfiles.Service'
 import { IProjectModels, readsEnvFiles } from '@domain/models/Project.Model'
 import { isConnectedProject } from '@infra/http/Project.Access'
 import { conversationModelFilter } from '@domain/ModelAccess.Policy'
@@ -182,6 +184,8 @@ export function makeOrchestrator(): AgentProvider {
       return undefined
     }
   })
+  // 🌐 O perfil de login do navegador da conversa (a escolha da pessoa; `principal` por padrão): o agente só lê.
+  provider.useBrowserProfile((agent, sessionId) => (keepsBrowserLogin(agent.browser) ? (sessionId ? browserProfiles().chosen(sessionId) : 'principal') : undefined))
   provider.useSecrets({
     envFor: (agentId, sessionId, project) => makeResourceSecrets().envFor(agentId, sessionId, project),
     // Os nomes das skills e commands que o agente pode carregar: os liberados para ele (o índice do prompt).

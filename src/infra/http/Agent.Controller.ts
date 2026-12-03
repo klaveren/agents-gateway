@@ -1,5 +1,5 @@
 import { LiveBrowser, liveBrowsers, TLiveBrowserInput } from '@infra/mcp/LiveBrowser.Adapter'
-import { browserProfiles, IBrowserProfileOwner } from '@infra/mcp/BrowserProfiles.Service'
+import { browserProfiles, IBrowserProfileOwner, PRINCIPAL_PROFILE, profileSlug } from '@infra/mcp/BrowserProfiles.Service'
 import { PersonBrowsers } from '@infra/mcp/PersonBrowsers.Service'
 import { NOTIFY_TOOL } from '@domain/models/PersonMessage.Model'
 import { boardDecisionOf, type TBoardDecision } from '@application/BoardDecisionNotice.Service'
@@ -114,6 +114,7 @@ import { parseBody, replyToOf, resolveOf } from './Request.Parser'
 import {
   agentBodySchema,
   browserClearSchema,
+  browserProfileSchema,
   createSessionSchema,
   renameConversationSchema,
   channelSchema,
@@ -2156,15 +2157,91 @@ export class AgentController {
     await this.respond(res, async () => {
       const agentId = req.params.agentId as string
       const body = parseBody(browserClearSchema, req.body ?? {})
-      const agent = this.agents.get(agentId)
-      // O global, num projeto: o admin daquele projeto limpa o perfil daquele projeto (o "todos" é do gateway).
-      if (agent && !agent.projectId && body.projectId && !body.all) await requireProjectsAdmin(this.usecases.proof, [body.projectId], 'browserClear')
-      else await this.requireAgentAdmin(agentId, 'browserClear')
-      if (!agent) throw new AgentNotFoundError(agentId)
+      await this.requireBrowserAdmin(agentId, body.projectId || undefined, !!body.all, 'browserClear')
       const projectId = body.all ? null : body.projectId || undefined
       if (!browserProfiles().clear(agentId, projectId))
         throw new HttpError(409, 'browser_in_use', 'The browser of this agent is open; close the conversation browser and try again')
       return { cleared: true }
+    })
+  }
+
+  /** Quem mexe nos logins guardados do agente: o admin dele (no global, num projeto: o admin daquele projeto; o "todos" é do gateway). */
+  private async requireBrowserAdmin(agentId: string, projectId: string | undefined, all: boolean, operation: string): Promise<void> {
+    const agent = this.agents.get(agentId)
+    if (agent && !agent.projectId && projectId && !all) await requireProjectsAdmin(this.usecases.proof, [projectId], operation)
+    else await this.requireAgentAdmin(agentId, operation)
+    if (!agent) throw new AgentNotFoundError(agentId)
+  }
+
+  /** Os perfis do agente no projeto, com a conversa que segura cada um (id e título). */
+  private async profileList(agentId: string, projectId: string | undefined) {
+    const profiles = await Promise.all(
+      browserProfiles()
+        .list(agentId, projectId)
+        .map(async ({ name, holder }) => {
+          if (!holder) return { name }
+          const title = await this.usecases.conversations.findSession(holder).then(
+            (session) => session?.title,
+            () => undefined,
+          )
+          return { name, holder, ...(title ? { holderTitle: title } : {}) }
+        }),
+    )
+    return profiles
+  }
+
+  /** `GET /sessions/:id/browser/profiles` — 🙋 os perfis de login do agente neste projeto e o que esta conversa usa. Só o dono da conversa. */
+  async browserProfilesOfSession(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      const id = req.params.id as string
+      const owner = await this.requireBrowserOwner(id)
+      if (!owner.keepLogin) return { keepLogin: false, current: PRINCIPAL_PROFILE, profiles: [] }
+      return { keepLogin: true, current: browserProfiles().chosen(id), profiles: await this.profileList(owner.agentId, owner.projectId) }
+    })
+  }
+
+  /**
+   * `PUT /sessions/:id/browser-profile` — 🙋 a PESSOA escolhe o perfil de login que esta conversa usa (`principal` ou um nome;
+   * nome novo cria o perfil). ⛔ Só o dono da conversa, entrando pela tela (nunca um token de integração, e o agente não tem
+   * ferramenta para isso). ⚖️ Recusa (409) com o navegador da conversa aberto: feche-o antes; a escolha vale no próximo uso.
+   */
+  async setBrowserProfile(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      if (!fromScreen(res)) throw new HttpError(403, 'forbidden', 'Só o dono da conversa, entrando pela tela, escolhe o perfil do navegador.')
+      const id = req.params.id as string
+      const owner = await this.requireBrowserOwner(id)
+      const body = parseBody(browserProfileSchema, req.body ?? {})
+      const name = body.profile.trim().toLowerCase() === PRINCIPAL_PROFILE ? PRINCIPAL_PROFILE : profileSlug(body.profile)
+      if (!name) throw new HttpError(422, 'validation_error', 'Perfil inválido: use letras e números.')
+      if (!owner.keepLogin) throw new HttpError(409, 'browser_no_profiles', 'Este agente não guarda login do navegador (browser.keepLogin).')
+      if (!browserProfiles().choose(id, owner, name)) throw new HttpError(409, 'browser_in_use', 'O navegador desta conversa está aberto: feche-o e escolha o perfil de novo.')
+      return { current: name, profiles: await this.profileList(owner.agentId, owner.projectId) }
+    })
+  }
+
+  /** `GET /agents/:agentId/browser/profiles?projectId=` — os perfis de login do agente no projeto. Só quem administra o agente. */
+  async browserProfilesOfAgent(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      const agentId = req.params.agentId as string
+      const projectId = typeof req.query.projectId === 'string' && req.query.projectId ? req.query.projectId : undefined
+      await this.requireBrowserAdmin(agentId, projectId, false, 'browserProfiles')
+      return { profiles: await this.profileList(agentId, projectId) }
+    })
+  }
+
+  /** `DELETE /agents/:agentId/browser/profiles/:profile?projectId=` — 🧹 apaga os logins de UM perfil (tela; 409 com ele aberto). */
+  async deleteBrowserProfile(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      if (!fromScreen(res)) throw new HttpError(403, 'forbidden', 'Só quem administra o agente, entrando pela tela, apaga os logins de um perfil.')
+      const agentId = req.params.agentId as string
+      const projectId = typeof req.query.projectId === 'string' && req.query.projectId ? req.query.projectId : undefined
+      await this.requireBrowserAdmin(agentId, projectId, false, 'deleteBrowserProfile')
+      const raw = req.params.profile as string
+      const name = raw === PRINCIPAL_PROFILE ? PRINCIPAL_PROFILE : profileSlug(raw)
+      if (!name) throw new HttpError(422, 'validation_error', 'Perfil inválido.')
+      if (!browserProfiles().remove(agentId, projectId, name))
+        throw new HttpError(409, 'browser_in_use', 'Este perfil está aberto em uma conversa; feche o navegador dela e tente de novo.')
+      return { deleted: true }
     })
   }
 

@@ -293,6 +293,9 @@ export const agentBodySchema = z.object({
   browser: z.object({ keepLogin: z.boolean().optional() }).nullable().optional(),
 })
 
+/** Escolher o perfil de login do navegador da conversa (só a pessoa, pela tela). */
+export const browserProfileSchema = z.object({ profile: z.string().min(1).max(80) })
+
 /** Limpar as sessões guardadas do navegador do agente: as do projeto (ausente = sem projeto) ou, com `all`, todas. */
 export const browserClearSchema = z.object({ projectId: z.string().max(200).nullable().optional(), all: z.boolean().optional() })
 

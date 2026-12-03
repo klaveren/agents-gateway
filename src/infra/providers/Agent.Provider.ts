@@ -14,7 +14,7 @@ export interface IPanelAccess {
 }
 import { DELEGATE_TOOL_NAME, DELEGATED_BY, delegatesOf } from '@domain/models/Delegation.Model'
 import { offers, targetFor } from '@domain/Agent.Policy'
-import { conversationNote, IAmbient, IAmbientSecrets, mcpBackNote, mcpDownNote, secretNamesOf, secretsChangedNote } from '@domain/Ambient.Policy'
+import { browserProfileChangedNote, conversationNote, IAmbient, IAmbientSecrets, mcpBackNote, mcpDownNote, secretNamesOf, secretsChangedNote } from '@domain/Ambient.Policy'
 import { agentFolderAccess, hasTerminal, hasWatch, resolveCapabilities } from '@domain/Capability.Catalog'
 import { COMPACT_REQUEST, compactHandoff, shouldCompact } from '@domain/Compaction.Policy'
 import {
@@ -64,7 +64,7 @@ import { DEFAULT_SETTINGS, IAgentSettings } from '@domain/models/Settings.Model'
 import { IAgentDirectory } from '@domain/ports/AgentRepository.Port'
 import { IProviderDirectory } from '@domain/ports/ProviderRepository.Port'
 import { ISettingsRepository } from '@domain/ports/SettingsRepository.Port'
-import { IAgent, IAgentTarget } from '@domain/models/Agent.Model'
+import { IAgent, IAgentTarget, keepsBrowserLogin } from '@domain/models/Agent.Model'
 import { IAgentEvent, IUsage } from '@domain/models/AgentEvent.Model'
 import { IAgentSession } from '@domain/models/AgentSession.Model'
 import { ICreateSessionInput } from '@domain/models/CreateSessionInput.Model'
@@ -231,7 +231,10 @@ export class AgentProvider implements IAgentProvider {
     })
     // 🔑 Os nomes que o prompt da abertura levou: o turno compara com os de agora (ver `secretsChangedNote`).
     const opened = this.sessions.get(created.id)
-    if (opened) opened.secretNames = secretNamesOf(ambient.secrets)
+    if (opened) {
+      opened.secretNames = secretNamesOf(ambient.secrets)
+      opened.browserProfile = ambient.browserProfile
+    }
     if (admin) {
       this.adminSessions.set(created.id, scope)
       // Sessão que o store já despejou não precisa mais da marca.
@@ -296,7 +299,11 @@ export class AgentProvider implements IAgentProvider {
     const secretsNow = this.secrets ? secretNamesOf(this.secrets.ambientFor(agent, conversationProject)) : undefined
     const secretsNote = secretsNow ? secretsChangedNote(record.secretNames, secretsNow) : ''
     if (secretsNow) record.secretNames = secretsNow
-    const lead = [panelNote, mcpDown.length ? mcpDownNote(mcpDown) : '', mcpBack.length ? mcpBackNote(mcpBack) : '', secretsNote].filter(Boolean).join('\n\n')
+    // 🌐 A pessoa trocou o perfil de login do navegador depois da abertura: o agente fica sabendo, uma vez.
+    const profileNow = this.browserProfile?.(agent, sessionId)
+    const profileNote = profileNow && record.browserProfile && profileNow !== record.browserProfile ? browserProfileChangedNote(profileNow) : ''
+    if (profileNow) record.browserProfile = profileNow
+    const lead = [profileNote, panelNote, mcpDown.length ? mcpDownNote(mcpDown) : '', mcpBack.length ? mcpBackNote(mcpBack) : '', secretsNote].filter(Boolean).join('\n\n')
     const message = lead ? { ...asked, text: `${lead}\n\n${asked.text}` } : asked
     let panelTouched = false
     // ⚖️ O id da conversa vai UMA VEZ por histórico do modelo: no primeiro turno e quando ele recomeça (repasse, compactação,
@@ -762,6 +769,16 @@ export class AgentProvider implements IAgentProvider {
 
   private mcpRecovered?: (sessionId: string) => string[]
 
+  /**
+   * 🌐 O perfil de login do navegador que a PESSOA escolheu para a conversa (`undefined`: o agente não guarda login).
+   * Ligado na composição; o agente só lê (a escolha nunca passa por ferramenta dele).
+   */
+  useBrowserProfile(profile: (agent: IAgent, sessionId?: string) => string | undefined): void {
+    this.browserProfile = profile
+  }
+
+  private browserProfile?: (agent: IAgent, sessionId?: string) => string | undefined
+
   private panels?: IPanelAccess
 
   /** As variáveis secretas (ver `ResourceSecrets.Service`): o ambiente do turno e os nomes do prompt. Ligadas na composição. */
@@ -851,6 +868,7 @@ export class AgentProvider implements IAgentProvider {
       ...(this.panels ? { panel: true } : {}),
       ...(projectId && this.machineOf?.(projectId, agent.id) ? { machine: true } : {}),
       ...(gatewayReachOn() ? { gatewayReach: true } : {}),
+      ...(keepsBrowserLogin(agent.browser) ? { browserProfile: this.browserProfile?.(agent) ?? 'principal' } : {}),
     }
   }
 

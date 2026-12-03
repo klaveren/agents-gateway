@@ -71,6 +71,7 @@ export type TErrorCode =
   | 'browser_unavailable'
   | 'browser_disabled'
   | 'browser_in_use'
+  | 'browser_no_profiles'
   | 'url_blocked'
   | 'not_resumable'
   | 'agent_not_found'

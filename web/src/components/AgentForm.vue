@@ -380,6 +380,41 @@
   /** 🌐 Limpar as sessões guardadas do navegador: as do projeto aberto (ou das conversas sem projeto) ou as de todos. */
   const { dialog: askDialog, ask, answer: askAnswer } = useConfirm()
   const browserClearing = ref(false)
+  /** 🌐 Os perfis de login do agente no projeto aberto (cada um com os próprios logins) e quem os segura agora. */
+  const browserProfiles = ref<Array<{ name: string; holder?: string; holderTitle?: string }>>([])
+  async function loadBrowserProfiles() {
+    if (!props.agent || !form.value.browser?.keepLogin) return (browserProfiles.value = [])
+    try {
+      const query = projects.current ? `?projectId=${encodeURIComponent(projects.current)}` : ''
+      const result = await api<{ profiles: Array<{ name: string; holder?: string; holderTitle?: string }> }>(
+        `/agents/${encodeURIComponent(props.agent.id)}/browser/profiles${query}`,
+      )
+      browserProfiles.value = result?.profiles ?? []
+    } catch {
+      browserProfiles.value = []
+    }
+  }
+  async function deleteBrowserProfile(name: string) {
+    if (!props.agent || browserClearing.value) return
+    if (!(await ask({ title: `Apagar os logins do perfil "${name}"?`, message: 'O agente perde os logins guardados neste perfil.', action: 'Apagar' }))) return
+    browserClearing.value = true
+    browserNote.value = undefined
+    try {
+      const query = projects.current ? `?projectId=${encodeURIComponent(projects.current)}` : ''
+      await api(`/agents/${encodeURIComponent(props.agent.id)}/browser/profiles/${encodeURIComponent(name)}${query}`, { method: 'DELETE' })
+      browserNote.value = 'Logins apagados.'
+    } catch (error: unknown) {
+      browserNote.value =
+        error instanceof ApiError && error.code === 'browser_in_use'
+          ? 'O perfil está aberto numa conversa. Feche o navegador dela e tente de novo.'
+          : error instanceof Error
+            ? error.message
+            : String(error)
+    } finally {
+      browserClearing.value = false
+      await loadBrowserProfiles()
+    }
+  }
   const browserNote = ref<string>()
   async function clearBrowserSessions(all: boolean) {
     if (!props.agent || browserClearing.value) return
@@ -401,6 +436,8 @@
       browserClearing.value = false
     }
   }
+
+  watch(() => [props.agent?.id, form.value.browser?.keepLogin, projects.current], loadBrowserProfiles, { immediate: true })
 
   const DIAGNOSTIC_CHECKS: Array<{ key: 'typecheck' | 'lint' | 'format'; label: string }> = [
     { key: 'typecheck', label: 'Tipos (tsc)' },
@@ -1740,6 +1777,21 @@
                 </button>
                 <span v-if="browserNote" class="text-xs text-zinc-400">{{ browserNote }}</span>
               </div>
+              <ul v-if="browserProfiles.length" class="flex flex-col gap-1" data-test="agent-browser-profiles">
+                <li v-for="profile in browserProfiles" :key="profile.name" class="flex flex-wrap items-center gap-2 text-sm" data-test="agent-browser-profile">
+                  <span class="font-mono">{{ profile.name }}</span>
+                  <span v-if="profile.holder" class="text-xs text-zinc-500">em uso na conversa {{ profile.holderTitle || profile.holder }}</span>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-sm ml-auto"
+                    :disabled="browserClearing || !!profile.holder"
+                    data-test="agent-browser-profile-delete"
+                    @click="deleteBrowserProfile(profile.name)"
+                  >
+                    Apagar logins
+                  </button>
+                </li>
+              </ul>
             </div>
           </fieldset>
         </div>
@@ -2145,7 +2197,9 @@
           <span class="count">cifradas · cada uma é gravada na hora, à parte do Salvar</span>
         </header>
         <div class="p-3">
-          <p v-if="connectedOrigin && agent && !creating" class="mb-2 text-sm text-sky-200" data-test="connected-secrets">Os valores secretos são desta máquina: nunca vêm da origem nem vão para ela.</p>
+          <p v-if="connectedOrigin && agent && !creating" class="mb-2 text-sm text-sky-200" data-test="connected-secrets">
+            Os valores secretos são desta máquina: nunca vêm da origem nem vão para ela.
+          </p>
           <p v-if="sharedFrom && agent && !creating" class="mb-2 text-sm text-sky-200" data-test="shared-secrets">Valores deste projeto (não vêm do projeto de origem)</p>
           <p v-if="projectLayer && agent && !creating" class="mb-2 text-sm text-sky-200" data-test="project-layer-secrets">
             Valores de {{ currentProjectName }}: onde o projeto não definiu, vale o da base.
