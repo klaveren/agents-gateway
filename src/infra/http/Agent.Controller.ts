@@ -76,7 +76,10 @@ import { IProjectSandbox } from '@infra/sandbox/Project.Sandbox'
 import { CALLBACK_METADATA_KEY, declaredMetadata, PROJECT_METADATA_KEY, REPOSITORY_METADATA_KEY, START_COMMIT_METADATA_KEY, WORKTREE_METADATA_KEY } from '@domain/Session.Metadata'
 import { CHANGE_SCOPES, changesOf, fileDiff, headOf, TChangeScope } from '@infra/workspace/Git.Changes'
 import { projectWorkspacePath } from '@infra/adapters/support/Subscription.Workspace'
-import { currentBranch, IWorkFolder, resolveWorkFolder, WorkFolderError } from '@infra/workspace/Work.Folder'
+import { currentBranch, IWorkFolder, listWorktrees, resolveWorkFolder, WorkFolderError } from '@infra/workspace/Work.Folder'
+
+/** O checkout principal, na escolha de pasta do editor (não é nome válido de worktree). */
+const MAIN_FOLDER = '@main'
 import {
   copyRepositoryFile,
   deleteRepositoryFile,
@@ -3329,12 +3332,56 @@ export class AgentController {
     return { secrets: typeof projectId === 'string' && !!userId && this.usecases.projects?.roleOf(projectId, userId) === 'admin' }
   }
 
+  /**
+   * ⛔ A pasta que o EDITOR mostra: a da conversa, ou — com `?folder=` — uma pasta do MESMO repositório que o git lista
+   * (`@main` = o checkout principal; senão o nome da worktree). Nunca um caminho: o nome só vale se `resolveWorkFolder`
+   * o achar em `git worktree list` e conferir o `.git` dele, dentro do projeto. Mesmas regras de arquivo e segredo.
+   */
+  private editorFolder(req: Request, metadata: Record<string, unknown> | undefined): IWorkFolder {
+    const choice = req.query.folder
+    if (choice === undefined || choice === '') return this.conversationFolder(metadata)
+    if (typeof choice !== 'string') throw new HttpError(422, 'validation_error', 'folder: the name of a worktree of this repository')
+    const repository = metadata?.[REPOSITORY_METADATA_KEY]
+    const projectId = metadata?.[PROJECT_METADATA_KEY]
+    if (typeof repository !== 'string' || typeof projectId !== 'string' || !this.usecases.projects?.exists(projectId))
+      throw new HttpError(404, 'not_found', 'Esta conversa não foi aberta num repositório')
+    try {
+      return resolveWorkFolder(this.usecases.projects.folderOf(projectId), repository, choice === MAIN_FOLDER ? undefined : choice)
+    } catch (error: unknown) {
+      throw new HttpError(404, 'not_found', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  /**
+   * `GET /sessions/:id/folders` — 🌳 as pastas do repositório da conversa que o editor pode abrir: o checkout principal e
+   * cada worktree que o git lista (com o branch), marcando a da conversa. Só o dono; sem caminho absoluto na resposta.
+   */
+  async editorFolders(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      const { metadata } = await this.requireOwnedConversation(req.params.id as string)
+      const own = this.conversationFolder(metadata)
+      if (!own.repositoryDir || !own.repository) throw new HttpError(404, 'not_found', 'Esta conversa não foi aberta num repositório')
+      const main = resolveWorkFolder(this.usecases.projects!.folderOf(metadata?.[PROJECT_METADATA_KEY] as string), own.repository)
+      const folders = [{ id: MAIN_FOLDER, name: own.repository, branch: currentBranch(main), main: true, current: !own.worktree, writable: true }]
+      for (const entry of listWorktrees(own.repositoryDir)) {
+        try {
+          const folder = resolveWorkFolder(this.usecases.projects!.folderOf(metadata?.[PROJECT_METADATA_KEY] as string), own.repository, entry.name)
+          if (folder.worktree !== entry.name) continue
+          folders.push({ id: entry.name, name: entry.name, branch: entry.branch ?? currentBranch(folder), main: false, current: own.worktree === entry.name, writable: true })
+        } catch {
+          // worktree fora do projeto ou sem o .git conferido: não é aberta pelo editor
+        }
+      }
+      return { folders }
+    })
+  }
+
   /** `GET /sessions/:id/files/folder?path=` — o que tem numa pasta (um nível): para abrir uma pasta ignorada. Só o dono. */
   async filesFolder(req: Request, res: Response) {
     await this.respond(res, async () => {
       const { metadata } = await this.requireOwnedConversation(req.params.id as string)
       try {
-        return listFolder(this.conversationFolder(metadata), typeof req.query.path === 'string' ? req.query.path : '')
+        return listFolder(this.editorFolder(req, metadata), typeof req.query.path === 'string' ? req.query.path : '')
       } catch (error: unknown) {
         return this.fileFailure(error)
       }
@@ -3361,7 +3408,7 @@ export class AgentController {
     await this.respond(res, async () => {
       const { resolved, metadata } = await this.requireOwnedConversation(req.params.id as string)
       const access = this.fileAccess(resolved, metadata)
-      const dir = this.conversationFolder(metadata)
+      const dir = this.editorFolder(req, metadata)
       const path = typeof req.query.path === 'string' ? req.query.path : undefined
       try {
         return path ? readRepositoryFile(dir, path, access) : { ...(await listRepositoryFiles(dir)), canOpenSecrets: !!access.secrets }
@@ -3380,7 +3427,7 @@ export class AgentController {
       const sessionId = req.params.id as string
       const { resolved, metadata } = await this.requireOwnedConversation(sessionId)
       const access = this.fileAccess(resolved, metadata)
-      const dir = this.conversationFolder(metadata)
+      const dir = this.editorFolder(req, metadata)
       const body = (req.body ?? {}) as { from?: unknown; to?: unknown }
       if (typeof body.from !== 'string' || typeof body.to !== 'string') throw new HttpError(422, 'validation_error', 'from and to are required strings')
       if (this.usecases.live?.snapshot(sessionId)) throw new HttpError(409, 'session_busy', 'The agent is running a turn in this conversation; wait for it to finish')
@@ -3397,7 +3444,7 @@ export class AgentController {
       const sessionId = req.params.id as string
       const { resolved, metadata } = await this.requireOwnedConversation(sessionId)
       const access = this.fileAccess(resolved, metadata)
-      const dir = this.conversationFolder(metadata)
+      const dir = this.editorFolder(req, metadata)
       const path = typeof req.query.path === 'string' ? req.query.path : ''
       if (!path) throw new HttpError(422, 'validation_error', 'path: the file to delete')
       if (this.usecases.live?.snapshot(sessionId)) throw new HttpError(409, 'session_busy', 'The agent is running a turn in this conversation; wait for it to finish')
@@ -3419,7 +3466,7 @@ export class AgentController {
       const sessionId = req.params.id as string
       const { resolved, metadata } = await this.requireOwnedConversation(sessionId)
       const access = this.fileAccess(resolved, metadata)
-      const dir = this.conversationFolder(metadata)
+      const dir = this.editorFolder(req, metadata)
       const body = (req.body ?? {}) as { path?: unknown; content?: unknown; baseHash?: unknown }
       if (typeof body.path !== 'string' || typeof body.content !== 'string') throw new HttpError(422, 'validation_error', 'path and content are required strings')
       if (body.baseHash !== undefined && typeof body.baseHash !== 'string') throw new HttpError(422, 'validation_error', 'baseHash: a string')
@@ -3436,7 +3483,7 @@ export class AgentController {
   async scm(req: Request, res: Response) {
     await this.respond(res, async () => {
       const { metadata } = await this.requireOwnedConversation(req.params.id as string)
-      return scmState(this.conversationFolder(metadata))
+      return scmState(this.editorFolder(req, metadata))
     })
   }
 
@@ -3448,7 +3495,7 @@ export class AgentController {
       const path = typeof req.query.path === 'string' ? req.query.path : ''
       try {
         const commit = typeof req.query.commit === 'string' && req.query.commit ? req.query.commit : undefined
-        return await scmDiff(this.conversationFolder(metadata), path, req.query.staged === 'true' || req.query.staged === '1', commit, access)
+        return await scmDiff(this.editorFolder(req, metadata), path, req.query.staged === 'true' || req.query.staged === '1', commit, access)
       } catch (error: unknown) {
         return this.fileFailure(error)
       }
@@ -3461,7 +3508,7 @@ export class AgentController {
       const { resolved, metadata } = await this.requireOwnedConversation(req.params.id as string)
       const access = this.fileAccess(resolved, metadata)
       try {
-        return { commits: await scmHistory(this.conversationFolder(metadata), String(req.query.path ?? ''), 50, access) }
+        return { commits: await scmHistory(this.editorFolder(req, metadata), String(req.query.path ?? ''), 50, access) }
       } catch (error: unknown) {
         return this.fileFailure(error)
       }
@@ -3491,7 +3538,7 @@ export class AgentController {
       const access = this.fileAccess(resolved, metadata)
       const query = this.searchQuery(req.query as Record<string, unknown>)
       try {
-        return await searchRepository(this.conversationFolder(metadata), query, access)
+        return await searchRepository(this.editorFolder(req, metadata), query, access)
       } catch (error: unknown) {
         return this.fileFailure(error)
       }
@@ -3513,7 +3560,7 @@ export class AgentController {
       const paths = Array.isArray(body.paths) ? body.paths.filter((path): path is string => typeof path === 'string') : undefined
       if (this.usecases.live?.snapshot(sessionId)) throw new HttpError(409, 'session_busy', 'The agent is running a turn in this conversation; wait for it to finish')
       try {
-        return await replaceInRepository(this.conversationFolder(metadata), query, body.replace, paths, access)
+        return await replaceInRepository(this.editorFolder(req, metadata), query, body.replace, paths, access)
       } catch (error: unknown) {
         return this.fileFailure(error)
       }
@@ -3525,7 +3572,7 @@ export class AgentController {
     await this.respond(res, async () => {
       const sessionId = req.params.id as string
       const { metadata } = await this.requireOwnedConversation(sessionId)
-      const folder = this.conversationFolder(metadata)
+      const folder = this.editorFolder(req, metadata)
       const path = String(req.query.path ?? '')
       if (!path || path.startsWith('/') || path.split('/').includes('..')) throw new HttpError(422, 'validation_error', 'path: a relative path inside the repository')
       const projectId = metadata?.[PROJECT_METADATA_KEY] as string
@@ -3544,7 +3591,7 @@ export class AgentController {
       const { resolved, metadata } = await this.requireOwnedConversation(req.params.id as string)
       const access = this.fileAccess(resolved, metadata)
       try {
-        return { blame: (await scmBlame(this.conversationFolder(metadata), String(req.query.path ?? ''), Number(req.query.line), access)) ?? null }
+        return { blame: (await scmBlame(this.editorFolder(req, metadata), String(req.query.path ?? ''), Number(req.query.line), access)) ?? null }
       } catch (error: unknown) {
         return this.fileFailure(error)
       }
@@ -3559,7 +3606,7 @@ export class AgentController {
     await this.respond(res, async () => {
       const sessionId = req.params.id as string
       const { resolved, metadata } = await this.requireOwnedConversation(sessionId)
-      const folder = this.conversationFolder(metadata)
+      const folder = this.editorFolder(req, metadata)
       const action = req.params.action as string
       if (this.usecases.live?.snapshot(sessionId)) throw new HttpError(409, 'session_busy', 'The agent is running a turn in this conversation; wait for it to finish')
       const body = (req.body ?? {}) as { paths?: unknown; message?: unknown }

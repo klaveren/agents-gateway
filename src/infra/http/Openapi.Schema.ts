@@ -620,7 +620,11 @@ const mcpServerBody = {
     },
     headerName: { type: 'string', description: 'Header for auth: header (default Authorization).' },
     identity: { type: 'boolean', description: 'Send who calls (x-gateway-agent, x-gateway-conversation, x-gateway-project headers). Default false' },
-    localFiles: { type: 'boolean', description: "Exchange files with the agent, both ways: the gateway reads the agent's project files and sends them to this server, AND downloads (https, public address only, no redirect, 20 MB per file, 100 MB per answer) the files the server returns as links in the result `_meta` `agents-gateway/remote-files`, saving them in the agent's folder. Only the servers marked get the `x-agents-gateway-files: download` header. Default false" },
+    localFiles: {
+      type: 'boolean',
+      description:
+        "Exchange files with the agent, both ways: the gateway reads the agent's project files and sends them to this server, AND downloads (https, public address only, no redirect, 20 MB per file, 100 MB per answer) the files the server returns as links in the result `_meta` `agents-gateway/remote-files`, saving them in the agent's folder. Only the servers marked get the `x-agents-gateway-files: download` header. Default false",
+    },
     secret: { type: 'string', description: 'Only on create; later via /secret.' },
     enabled: { type: 'boolean', description: 'Only on update.' },
   },
@@ -6587,7 +6591,10 @@ export const OPENAPI_DOCUMENT = {
               },
               reason: { type: 'string', maxLength: 1000, description: 'Why: shown to the administrator who confirms.' },
               dryRun: { type: 'boolean', description: 'Only simulate: returns `{ dryRun, added, removed, applied, pending }` and writes nothing.' },
-              creating: { type: 'boolean', description: 'Internal (`save_agent` of a NEW agent, born with nothing): a whole list that only adds is accepted, with no limit; all of it is pending.' },
+              creating: {
+                type: 'boolean',
+                description: 'Internal (`save_agent` of a NEW agent, born with nothing): a whole list that only adds is accepted, with no limit; all of it is pending.',
+              },
             },
           }),
         },
@@ -6615,7 +6622,8 @@ export const OPENAPI_DOCUMENT = {
           '400': { description: '`delta_required`: a list field came as a whole list. `details.current` has the current lists on this gateway', ...json(failureEnvelope) },
           '404': failures['404'],
           '409': {
-            description: '`too_many_changes`: more than 5 entries (`details.limit`, `details.count`, `details.changes` with what would leave and enter). Or `project_read_only` (connected project)',
+            description:
+              '`too_many_changes`: more than 5 entries (`details.limit`, `details.count`, `details.changes` with what would leave and enter). Or `project_read_only` (connected project)',
             ...json(failureEnvelope),
           },
           '422': failures['422'],
@@ -7225,6 +7233,14 @@ export const OPENAPI_DOCUMENT = {
           'Delete a file or folder of the conversation repository (a folder with a secret or .git inside is refused). Only the owner, never while the agent runs a turn, never a secret or .git',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'path', in: 'query', required: true, schema: { type: 'string' } },
         ],
         responses: {
@@ -7241,6 +7257,14 @@ export const OPENAPI_DOCUMENT = {
           'Without `path`: `{ files, truncated }` (up to 20 000 paths). With `path`: `{ path, content, size, hash }` for text up to 1 MB, or `{ binary: true }`. Secrets (`.env`, `.credentials/`, keys), `.git` and paths outside the folder answer 404.',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'path', in: 'query', required: false, schema: { type: 'string' } },
         ],
         responses: {
@@ -7253,7 +7277,17 @@ export const OPENAPI_DOCUMENT = {
       put: {
         summary: "Save a file of the conversation's repository. Only the owner, never while the agent runs a turn",
         description: '`baseHash`: the `hash` of what was opened (absent for a new file). If the file changed since, 409 `revision_conflict` with `details.current`.',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
+        ],
         requestBody: {
           required: true,
           ...json({ type: 'object', required: ['path', 'content'], properties: { path: { type: 'string' }, content: { type: 'string' }, baseHash: { type: 'string' } } }),
@@ -7267,11 +7301,30 @@ export const OPENAPI_DOCUMENT = {
         },
       },
     },
+    '/sessions/{id}/folders': {
+      get: {
+        summary:
+          'The folders of the conversation repository the editor can open: the main checkout (`@main`) and each worktree git lists, with its branch, which one the conversation was opened in, and whether it is writable. No absolute paths. Only the owner',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          '200': { description: 'OK: `folders` (id, name, branch, main, current, writable)', ...json(envelope({ type: 'object', additionalProperties: true })) },
+          '404': failures['404'],
+        },
+      },
+    },
     '/sessions/{id}/files/folder': {
       get: {
         summary: 'What a folder of the conversation repository holds (one level, names only): to open a folder the .gitignore hides. Only the owner',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'path', in: 'query', required: false, schema: { type: 'string' } },
         ],
         responses: { '200': { description: 'OK: `entries` (path, folder)', ...json(envelope({ type: 'object', additionalProperties: true })) }, '404': failures['404'] },
@@ -7281,7 +7334,17 @@ export const OPENAPI_DOCUMENT = {
       post: {
         summary:
           'Copy a file or folder of the conversation repository (`from`, `to`). Only the owner, never while the agent runs a turn; never a secret, .git or a folder that holds one',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
+        ],
         requestBody: { required: true, ...json({ type: 'object', required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } }) },
         responses: {
           '200': { description: 'OK', ...json(envelope({ type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } })) },
@@ -7294,7 +7357,17 @@ export const OPENAPI_DOCUMENT = {
     '/sessions/{id}/files/rename': {
       post: {
         summary: 'Rename or move (inside the repository) a file or folder of the conversation. Only the owner, never while the agent runs a turn, never a secret or .git',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
+        ],
         requestBody: { required: true, ...json({ type: 'object', required: ['from', 'to'], properties: { from: { type: 'string' }, to: { type: 'string' } } }) },
         responses: {
           '200': { description: 'OK', ...json(envelope({ type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } })) },
@@ -7308,7 +7381,17 @@ export const OPENAPI_DOCUMENT = {
       get: {
         summary:
           "Source control of the conversation's repository: branch, ahead/behind its upstream (as the repository already knows; nothing is fetched), staged and unstaged files (without secrets). Only the owner",
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
+        ],
         responses: { '200': { description: 'OK', ...json(envelope({ type: 'object', additionalProperties: true })) }, '404': failures['404'] },
       },
     },
@@ -7317,6 +7400,14 @@ export const OPENAPI_DOCUMENT = {
         summary: 'The original and the current content of a file, for a side-by-side diff (`staged`: HEAD vs index; otherwise index vs working tree)',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'path', in: 'query', required: true, schema: { type: 'string' } },
           { name: 'staged', in: 'query', required: false, schema: { type: 'boolean' } },
           { name: 'commit', in: 'query', required: false, schema: { type: 'string' } },
@@ -7334,6 +7425,14 @@ export const OPENAPI_DOCUMENT = {
           "ESLint of the conversation's repository on one file (the repository's own eslint and config), inside the conversation agent's sandbox, no network. Only the owner",
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'path', in: 'query', required: true, schema: { type: 'string' } },
         ],
         responses: {
@@ -7349,6 +7448,14 @@ export const OPENAPI_DOCUMENT = {
           "Search the conversation repository's files (git grep, by .gitignore, without secrets): `q`, `case`, `word`, `regex`, `include` and `exclude` globs (comma separated). Only the owner",
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'q', in: 'query', required: true, schema: { type: 'string' } },
           { name: 'case', in: 'query', required: false, schema: { type: 'boolean' } },
           { name: 'word', in: 'query', required: false, schema: { type: 'boolean' } },
@@ -7366,7 +7473,17 @@ export const OPENAPI_DOCUMENT = {
     '/sessions/{id}/search/replace': {
       post: {
         summary: 'Replace in every file the search finds (or only `paths`). Only the owner, never while the agent runs a turn, never a secret',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
+        ],
         requestBody: { required: true, ...json({ type: 'object', required: ['q', 'replace'], additionalProperties: true }) },
         responses: {
           '200': { description: 'OK: how many `files` and `replacements`', ...json(envelope({ type: 'object', additionalProperties: true })) },
@@ -7381,6 +7498,14 @@ export const OPENAPI_DOCUMENT = {
         summary: 'The Timeline of a file: the commits that changed it (following renames), newest first',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'path', in: 'query', required: true, schema: { type: 'string' } },
         ],
         responses: {
@@ -7395,6 +7520,14 @@ export const OPENAPI_DOCUMENT = {
         summary: 'Who last changed a line of a file (author, time, commit summary), or `uncommitted`',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'path', in: 'query', required: true, schema: { type: 'string' } },
           { name: 'line', in: 'query', required: true, schema: { type: 'integer', minimum: 1 } },
         ],
@@ -7411,6 +7544,14 @@ export const OPENAPI_DOCUMENT = {
           '`stage` / `unstage` (`paths`) or `commit` (`message`; with nothing staged, commits every change). Only the owner, never while the agent runs a turn; the commit carries the account name and e-mail, runs no hook and never includes a secret',
         parameters: [
           { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          {
+            name: 'folder',
+            in: 'query',
+            required: false,
+            description:
+              'The editor folder: `@main` (the main checkout) or the name of a worktree of the conversation repository, only if git lists it. Absent = the conversation folder',
+            schema: { type: 'string' },
+          },
           { name: 'action', in: 'path', required: true, schema: { type: 'string', enum: ['stage', 'unstage', 'commit'] } },
         ],
         requestBody: { required: true, ...json({ type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, message: { type: 'string' } } }) },
