@@ -23,6 +23,7 @@ import ResourceFiles from '@/components/ResourceFiles.vue'
 import ShareProjects from '@/components/ShareProjects.vue'
 import SharedBadge from '@/components/SharedBadge.vue'
 import SecretVariables from '@/components/SecretVariables.vue'
+import { CONNECTED_MISSING } from '@/lib/connectedSecrets'
 import TriggersEditor from '@/components/TriggersEditor.vue'
 import BuildTabs from '@/components/BuildTabs.vue'
 import { pendingDraft } from '@/lib/builder'
@@ -553,8 +554,9 @@ function onInvalid(event: Event) {
               <span class="count">cifradas · cada uma é gravada na hora, à parte do Salvar</span>
             </header>
             <div class="p-3">
+              <p v-if="connectedOrigin" class="mb-2 text-sm text-sky-200" data-test="connected-secrets">Os valores secretos são desta máquina: nunca vêm da origem nem vão para ela.</p>
               <p v-if="sharedFrom" class="mb-2 text-sm text-sky-200" data-test="shared-secrets">Valores deste projeto (não vêm do projeto de origem)</p>
-              <SecretVariables :base-path="`/resources/${encodeURIComponent(loaded.id)}`" :project="secretsProject" :scope-label="kind === 'command' ? 'deste command (valem depois que ele é carregado na conversa)' : 'desta skill (valem depois que ela é carregada na conversa)'" />
+              <SecretVariables :base-path="`/resources/${encodeURIComponent(loaded.id)}`" :project="secretsProject" :missing-note="connectedOrigin ? CONNECTED_MISSING : undefined" :scope-label="kind === 'command' ? 'deste command (valem depois que ele é carregado na conversa)' : 'desta skill (valem depois que ela é carregada na conversa)'" />
             </div>
           </section>
         </div>

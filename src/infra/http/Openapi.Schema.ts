@@ -4984,7 +4984,7 @@ export const OPENAPI_DOCUMENT = {
     '/secret-requests': {
       post: {
         summary:
-          'An agent asks for a SECRET VARIABLE by name: a pending request (kind `secret`) in Notifications; the administrator types the value on the screen when approving (`value` on the approve body). Administrators only',
+          'An agent asks for a SECRET VARIABLE by name: a pending request (kind `secret`) in Notifications; the administrator types the value on the screen when approving (`value` on the approve body). Administrators only. Works in a CONNECTED project too: secret values are of THIS machine (never synced from or to the origin); the list of an agent/skill/command also shows the names the origin declares and this machine has not registered (`configured: false`)',
         requestBody: {
           required: true,
           ...json({

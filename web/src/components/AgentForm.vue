@@ -46,6 +46,7 @@
   import AgentSchedules from './AgentSchedules.vue'
   import AgentLedger from './AgentLedger.vue'
   import SecretVariables from './SecretVariables.vue'
+  import { CONNECTED_MISSING } from '@/lib/connectedSecrets'
   import ShareProjects from './ShareProjects.vue'
   import { scopeLabel, sharedFromOf } from '@/lib/guidance'
   import AgentModelGroup from './AgentModelGroup.vue'
@@ -2144,6 +2145,7 @@
           <span class="count">cifradas · cada uma é gravada na hora, à parte do Salvar</span>
         </header>
         <div class="p-3">
+          <p v-if="connectedOrigin && agent && !creating" class="mb-2 text-sm text-sky-200" data-test="connected-secrets">Os valores secretos são desta máquina: nunca vêm da origem nem vão para ela.</p>
           <p v-if="sharedFrom && agent && !creating" class="mb-2 text-sm text-sky-200" data-test="shared-secrets">Valores deste projeto (não vêm do projeto de origem)</p>
           <p v-if="projectLayer && agent && !creating" class="mb-2 text-sm text-sky-200" data-test="project-layer-secrets">
             Valores de {{ currentProjectName }}: onde o projeto não definiu, vale o da base.
@@ -2152,7 +2154,7 @@
             v-if="agent && !creating && (!globalLocked || projectLayer)"
             :base-path="`/agents/${encodeURIComponent(agent.id)}`"
             :project="sharedFrom || projectLayer ? projects.current : undefined"
-            :missing-note="projectLayer ? 'Sem valor neste projeto: vale o da base.' : undefined"
+            :missing-note="projectLayer ? 'Sem valor neste projeto: vale o da base.' : connectedOrigin ? CONNECTED_MISSING : undefined"
             scope-label="deste agente (sempre disponíveis para ele)"
           />
           <p v-else-if="globalLocked" class="text-sm text-zinc-400">Só quem administra o gateway cadastra variável secreta de agente global.</p>

@@ -91,6 +91,14 @@ describe('ProjectConnections — as variáveis que o projeto pede', () => {
     assert.strictEqual(store.value('agent', 'zeus', 'EFI_CLIENT_ID'), 'id-123')
   })
 
+  it('a secreta do PROJETO com o mesmo nome conta como preenchida (o ambiente a usa quando a do agente falta)', async () => {
+    secrets.save('project', 'logiccus', { name: 'EFI_CLIENT_SECRET', value: 'do-projeto' }, 'ana')
+    const read = await call(ANA, 'get')
+    assert.ok(status(read.body!.result).includes('skill/efi/EFI_CLIENT_SECRET=true'))
+    secrets.remove('project', 'logiccus', 'EFI_CLIENT_SECRET')
+    assert.ok(status((await call(ANA, 'get')).body!.result).includes('skill/efi/EFI_CLIENT_SECRET=false'))
+  })
+
   it('⛔ só na tela, só quem administra o projeto, e só nome que o projeto pede', async () => {
     assert.strictEqual((await call(ANA, 'setSecrets', { values: { EFI_CLIENT_SECRET: 's' } }, false)).status, 403)
     // Quem não administra o projeto ouve 404, como se a conexão não existisse.

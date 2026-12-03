@@ -38,7 +38,7 @@ const AGENT: IAgentDetail = {
   ...({} as object),
 }
 
-async function mount(agent: IAgentDetail, extra: (path: string, init?: { method?: string; body?: unknown }) => unknown = () => undefined, connected?: string) {
+async function mount(agent: IAgentDetail, extra: (path: string, init?: { method?: string; body?: unknown }) => unknown = () => undefined, connected?: string, hash = '') {
   const pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().isAdmin = true
@@ -67,6 +67,7 @@ async function mount(agent: IAgentDetail, extra: (path: string, init?: { method?
       { path: '/model-groups', component: { render: () => h('div') } },
     ],
   })
+  if (hash) await router.push(`/${hash}`)
   const host = document.createElement('div')
   document.body.appendChild(host)
   app = createApp({ render: () => h(AgentForm, { agent, creating: false }) })
@@ -289,5 +290,26 @@ describe('AgentForm — navegador (manter o login)', () => {
     await click(document.querySelector('[role=alertdialog] button.btn:last-child'))
     expect(calls.filter((call) => call.path === '/agents/a1/browser/clear').at(-1)?.init).toEqual({ method: 'POST', body: { all: true } })
     expect(host.textContent).toContain('O navegador está aberto numa conversa')
+  })
+})
+
+describe('AgentForm — projeto conectado: variáveis secretas desta máquina', () => {
+  it('a secreta que a origem declara e falta aqui avisa, e o cadastro segue editável', async () => {
+    const { host } = await mount(
+      { ...AGENT, projectId: 'logiccus' },
+      (path) =>
+        path === '/agents/a1/secrets'
+          ? [{ scope: 'agent', scopeId: 'a1', name: 'NEXTCLOUD_APP_PASSWORD', configured: false }]
+          : path.startsWith('/projects/logiccus')
+            ? { id: 'logiccus', name: 'logiccus', docs: [], members: [] }
+            : undefined,
+      'logiccus',
+      '#variaveis',
+    )
+    expect(host.querySelector('[data-test="connected-secrets"]')).not.toBeNull()
+    expect(host.querySelector('[data-test="secret-missing"]')?.textContent).toContain('Falta cadastrar nesta máquina')
+    const change = host.querySelector<HTMLButtonElement>('[data-test="secret-change"]')!
+    expect(change.textContent).toContain('Definir valor')
+    expect(change.closest('fieldset[disabled]')).toBeNull()
   })
 })

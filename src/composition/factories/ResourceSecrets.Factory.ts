@@ -1,4 +1,4 @@
-import { makeProjects } from './Projects.Factory'
+import { connectedOf, makeProjects } from './Projects.Factory'
 import { makeTools } from './Tools.Factory'
 import { ResourceSecretsService } from '@application/ResourceSecrets.Service'
 import { DEFAULT_DB_PATH } from '@infra/persistence/Sqlite.ConversationRepository'
@@ -33,6 +33,11 @@ export function makeResourceSecrets(): ResourceSecretsService {
     },
     resourceProject: (id) => (makeGuidance().resourceKindOf(id) ? (makeGuidance().resource(id).projectId ?? null) : undefined),
     resourceEnv: (kind, id) => (makeGuidance().resourceKindOf(id) === kind ? makeGuidance().resource(id).env : undefined),
+    declared: (scope, scopeId) => {
+      if (scope !== 'agent' && scope !== 'skill' && scope !== 'command') return []
+      const home = scope === 'agent' ? makeAgents().get(scopeId)?.projectId : makeGuidance().resourceKindOf(scopeId) ? makeGuidance().resource(scopeId).projectId : undefined
+      return (home ? connectedOf(home)?.secrets : undefined)?.filter((item) => item.kind === scope && item.id === scopeId) ?? []
+    },
     mask: makeSecretMasker(),
   })
   return instance

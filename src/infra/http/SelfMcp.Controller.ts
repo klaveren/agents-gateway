@@ -701,7 +701,7 @@ export function registerTools(
     'list_secret_names',
     {
       description:
-        "SECRET VARIABLES of an agent, skill or command: names, descriptions, change dates; never the value. In your commands' environment as `$NAME` (agent ones always; skill/command ones after you load it). Use in commands; never print.",
+        "SECRET VARIABLES of an agent, skill or command: names, descriptions, change dates; never the value. In your commands' environment as `$NAME` (agent ones always; skill/command ones after you load it). Use in commands; never print. `configured: false` = the name is declared (e.g. by the origin of a connected project) but has no value on THIS machine: ask with request_secret.",
       inputSchema: { scope: z.enum(['agent', 'resource']).describe('resource = skill or command'), id: z.string().describe('The agent id or the skill/command id.') },
       annotations: { readOnlyHint: true },
     },
