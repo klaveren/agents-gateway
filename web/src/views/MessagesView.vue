@@ -331,8 +331,6 @@
     }
   }
 
-  /** "Responder e resolver": há um pedido ainda em aberto a que a resposta vai (o escolhido, ou o do item de pedido). */
-  const canResolveWithReply = computed(() => (targetMessage.value ? targetMessage.value.status !== 'resolved' : !!current.value?.requestId && (current.value.open ?? 1) > 0))
 
   const snippet = (text: string) => text.replace(/\s+/g, ' ').slice(0, 140)
 </script>
@@ -687,17 +685,6 @@
               @keydown="onKey"
               @paste="attachments.onPaste"
             />
-            <button
-              v-if="canResolveWithReply"
-              type="button"
-              class="btn btn-ghost btn-sm shrink-0 max-sm:order-last max-sm:w-full"
-              :disabled="!draft.trim() && !replyFiles.length"
-              title="Envia a resposta e dá o pedido por resolvido"
-              data-test="message-reply-resolve"
-              @click="send(true)"
-            >
-              Responder e resolver
-            </button>
             <IconButton
               size="lg"
               type="submit"
