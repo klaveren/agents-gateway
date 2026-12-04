@@ -111,7 +111,6 @@ export const useMessagesStore = defineStore('messages', () => {
   const ownThreads = ref<IPersonThread[]>([])
   const unread = ref(0)
   const pending = ref(0)
-  const archived = ref(false)
   const loaded = ref(false)
   /** O item aberto: o id dele, a conversa de origem e as mensagens só dele. */
   const open = ref<{ key: string; conversationId: string; messages: IPersonMessage[] }>()
@@ -136,15 +135,17 @@ export const useMessagesStore = defineStore('messages', () => {
   }
 
   async function readRemote(serverId: string, name: string): Promise<void> {
-    const [read, names] = await Promise.all([
-      remoteRead<{ threads: IPersonThread[]; unread: number; pending?: number }>(serverId, `/messages${archived.value ? '?archived=1' : ''}`),
+    // 🗂️ A caixa e as arquivadas juntas: os filtros (Pendentes, Resolvidos, Todos, Arquivadas) são feitos na tela.
+    const [read, stored, names] = await Promise.all([
+      remoteRead<{ threads: IPersonThread[]; unread: number; pending?: number }>(serverId, '/messages'),
+      remoteRead<{ threads: IPersonThread[] }>(serverId, '/messages?archived=1'),
       remoteProjectNames(serverId),
     ])
     if (read.state !== 'ok' || !read.result) {
       remote.value = { ...remote.value, [serverId]: { ...(remote.value[serverId] ?? { threads: [], unread: 0, pending: 0 }), name, state: read.state } }
       return
     }
-    const items = read.result.threads.map((thread) => ({
+    const items = [...read.result.threads, ...(stored.result?.threads ?? [])].map((thread) => ({
       ...thread,
       id: remoteKey(serverId, thread.id),
       server: { id: serverId, name, current: false, projectName: (thread.projectId && names[thread.projectId]) || thread.projectId },
@@ -195,8 +196,12 @@ export const useMessagesStore = defineStore('messages', () => {
   async function load(): Promise<void> {
     // 🌐 Os outros servidores vão por conta própria: a caixa daqui não espera por eles.
     void loadRemote().catch(() => undefined)
-    const result = await api<{ threads: IPersonThread[]; unread: number; pending?: number }>('/messages', { query: archived.value ? { archived: 1 } : {} })
-    ownThreads.value = result.threads
+    // 🗂️ A caixa e as arquivadas juntas (ver `readRemote`): "Todos" é tudo, e cada filtro tem a sua contagem.
+    const [result, stored] = await Promise.all([
+      api<{ threads: IPersonThread[]; unread: number; pending?: number }>('/messages'),
+      api<{ threads: IPersonThread[] }>('/messages', { query: { archived: 1 } }),
+    ])
+    ownThreads.value = [...result.threads, ...stored.threads].sort((a, b) => b.last.createdAt.localeCompare(a.last.createdAt))
     unread.value = result.unread
     pending.value = result.pending ?? 0
     loaded.value = true
@@ -313,7 +318,7 @@ export const useMessagesStore = defineStore('messages', () => {
       patchRemote(origin.serverId, (entry) => ({
         pending: result.pending,
         threads: entry.threads.map((thread) =>
-          thread.id === threadId ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0 } : thread,
+          thread.id === threadId ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0, archived: result.status === 'resolved' } : thread,
         ),
       }))
     } else pending.value = result.pending
@@ -335,7 +340,8 @@ export const useMessagesStore = defineStore('messages', () => {
     }
     if (!origin.serverId)
       ownThreads.value = ownThreads.value.map((thread) =>
-        thread.id === messageId ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0 } : thread,
+        // O pedido resolvido vai às arquivadas (e o reaberto volta), como no servidor.
+        thread.id === messageId ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0, archived: result.status === 'resolved' } : thread,
       )
   }
 
@@ -343,17 +349,12 @@ export const useMessagesStore = defineStore('messages', () => {
     const origin = splitRemoteKey(key)
     if (origin.serverId) {
       const done = await remoteWrite<{ unread: number }>(origin.serverId, 'PUT', `/messages/${encodeURIComponent(origin.id)}/archive`, { archived: value })
-      patchRemote(origin.serverId, (entry) => ({ unread: done.unread, threads: entry.threads.filter((thread) => thread.id !== key) }))
+      patchRemote(origin.serverId, (entry) => ({ unread: done.unread, threads: entry.threads.map((thread) => (thread.id === key ? { ...thread, archived: value } : thread)) }))
       return
     }
     const result = await api<{ unread: number }>(`/messages/${encodeURIComponent(key)}/archive`, { method: 'PUT', body: { archived: value } })
     unread.value = result.unread
-    ownThreads.value = ownThreads.value.filter((thread) => thread.id !== key)
-  }
-
-  async function showArchived(value: boolean): Promise<void> {
-    archived.value = value
-    await load()
+    ownThreads.value = ownThreads.value.map((thread) => (thread.id === key ? { ...thread, archived: value } : thread))
   }
 
   /** O stream avisou: uma mensagem chegou (ou foi lida em outro aparelho). O fio aberto também se relê. */
@@ -394,7 +395,6 @@ export const useMessagesStore = defineStore('messages', () => {
     serverStates,
     loadRemote,
     pending,
-    archived,
     loaded,
     open,
     waiting,
@@ -405,7 +405,6 @@ export const useMessagesStore = defineStore('messages', () => {
     dismissOutgoing,
     setStatus,
     archive,
-    showArchived,
     changed,
     reset,
   }

@@ -72,9 +72,10 @@ beforeEach(() => {
   reads.clear()
   writes.length = 0
   listener = undefined
-  vi.mocked(api).mockImplementation((async (path: string) => {
+  vi.mocked(api).mockImplementation((async (path: string, init?: { query?: Record<string, unknown> }) => {
     if (path === '/permission-requests') return [request('r1')]
-    if (path === '/messages') return { threads: [thread('t1', '2026-12-01T09:00:00Z')], unread: 2 }
+    // A caixa e as arquivadas: aqui nada arquivado.
+    if (path === '/messages') return init?.query?.archived ? { threads: [], unread: 2 } : { threads: [thread('t1', '2026-12-01T09:00:00Z')], unread: 2 }
     return {}
   }) as never)
 })
@@ -163,7 +164,8 @@ describe('mensagens de vários servidores', () => {
     await store.reply('b::t1', 'oi de volta')
     expect(writes.some((write) => write.path === '/messages/t1/reply' && (write.body as { message: string }).message === 'oi de volta')).toBe(true)
     await store.archive('b::t1')
-    expect(store.threads.map((item) => item.id)).toEqual(['t1'])
+    // Arquivado continua na lista (os filtros da tela o põem nas Arquivadas), com a marca.
+    expect(store.threads.find((item) => item.id === 'b::t1')?.archived).toBe(true)
     expect(api).not.toHaveBeenCalledWith(expect.stringContaining('/messages/t1/'), expect.anything())
   })
 })

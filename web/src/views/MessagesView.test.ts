@@ -35,7 +35,11 @@ async function mount(id?: string, threads: unknown[] = [thread], fio: unknown[] 
     calls.push({ path, init })
     if (path in extra) return extra[path]
     if (path === '/agents') return [{ id: 'zeus', name: 'Zeus', providers: [] }]
-    if (path === '/messages') return { threads, unread: 1, pending: 2 }
+    // A loja lê a caixa e as arquivadas: cada chamada leva só o seu lado.
+    if (path === '/messages') {
+      const stored = !!(init?.query as Record<string, unknown> | undefined)?.archived
+      return { threads: (threads as Array<{ archived?: boolean }>).filter((item) => !!item.archived === stored), unread: 1, pending: 2 }
+    }
     if (path.endsWith('/archive')) return { unread: 1 }
     if (path === '/messages/s1') return { messages: fio }
     if (path.endsWith('/status')) return { status: (init?.body as { status: string }).status, pending: 1 }
@@ -242,7 +246,13 @@ describe('Mensagens', () => {
     document.querySelector<HTMLButtonElement>('[data-action=menu-archive]')!.click()
     await flush()
     expect(calls.find((call) => call.path === '/messages/s1/archive')?.init).toMatchObject({ method: 'PUT', body: { archived: true } })
+    // Arquivado sai dos Pendentes e entra nas Arquivadas (Todos mostra tudo).
+    host.querySelector<HTMLButtonElement>('[data-test="filter-open"]')!.click()
+    await flush()
     expect(host.querySelectorAll('[data-testid=list-row-link]')).toHaveLength(0)
+    host.querySelector<HTMLButtonElement>('[data-test="filter-archived"]')!.click()
+    await flush()
+    expect(host.querySelectorAll('[data-testid=list-row-link]')).toHaveLength(1)
   })
 
   it('"Arquivar resolvidas" (no menu ao lado da busca) leva o pedido resolvido e o aviso lido; pendente, respondido e não lido ficam', async () => {
@@ -344,25 +354,26 @@ describe('Mensagens', () => {
       const { host, calls } = await mount('m1', [{ ...item, pending: 0, open: 0 }], [], { ...served, '/messages/m1': { messages: [done, person] } })
       expect(host.querySelector('[data-test="thread-status"]')?.textContent).toContain('Resolvido · pelo agente')
       expect(host.querySelector('[data-test="thread-resolve"]')).toBeNull()
+      expect(host.querySelector('[data-test="thread-archive"]')?.textContent).toContain('Arquivar')
       host.querySelector<HTMLButtonElement>('[data-test="thread-reopen"]')!.click()
       await flush()
       expect(calls.find((call) => call.path === '/messages/m1/m1/status')?.init).toMatchObject({ method: 'PUT', body: { status: 'pending' } })
-      expect(host.querySelector('[data-test="thread-archive"]')?.textContent).toContain('Arquivar')
     })
 
-    it('🔎 Pendentes e Todos leem a caixa; Resolvidos lê as arquivadas (o pedido resolvido vai para lá sozinho)', async () => {
+    it('🔎 os filtros sobre a caixa e as arquivadas juntas: Todos é tudo, cada um com a sua contagem', async () => {
       const open = { ...item, id: 'm2', requestId: 'm2', title: 'Em aberto', open: 1, last: { ...agentMessage, id: 'm2' } }
-      const closed = { ...item, id: 'm3', requestId: 'm3', title: 'Fechado', pending: 0, open: 0, last: { ...agentMessage, id: 'm3' } }
+      const closed = { ...item, id: 'm3', requestId: 'm3', title: 'Fechado', pending: 0, open: 0, archived: true, last: { ...agentMessage, id: 'm3' } }
       const { host, calls } = await mount(undefined, [open, closed])
+      expect(calls.some((call) => call.path === '/messages' && (call.init?.query as Record<string, unknown> | undefined)?.archived === 1)).toBe(true)
       const rows = () => [...host.querySelectorAll('[data-testid=list-row-link]')].map((row) => row.getAttribute('href'))
+      const count = (id: string) => host.querySelector(`[data-test="filter-${id}"]`)?.textContent?.replace(/\D/g, '')
+      expect([count('open'), count('resolved'), count('all'), count('archived')]).toEqual(['1', '1', '2', '1'])
       expect(rows()).toEqual(['/messages/m2', '/messages/m3'])
       host.querySelector<HTMLButtonElement>('[data-test="filter-open"]')!.click()
       await flush()
       expect(rows()).toEqual(['/messages/m2'])
-      expect(host.querySelector('[data-test="filter-resolved"]')?.textContent?.trim()).toBe('Resolvidos')
       host.querySelector<HTMLButtonElement>('[data-test="filter-resolved"]')!.click()
       await flush()
-      expect(calls.some((call) => call.path === '/messages' && (call.init?.query as Record<string, unknown> | undefined)?.archived === 1)).toBe(true)
       expect(rows()).toEqual(['/messages/m3'])
     })
 
