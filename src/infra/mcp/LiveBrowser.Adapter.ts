@@ -207,6 +207,12 @@ export class LiveBrowser {
   private readonly pages = new Map<string, ITarget>()
   private current?: string
   private attached?: { targetId: string; sessionId: string }
+  /**
+   * 🔍 O zoom da página na tela (`pageScaleFactor` do quadro). ⚖️ A página mais larga que o painel (o Facebook monta 980px num
+   * painel de 640) aparece reduzida: o ponto da imagem não é o ponto da página. O mouse e a seta usam o ponto da página
+   * (o da imagem dividido pelo zoom); sem isso, o clique caía fora do campo, o foco não ia, e o texto digitado se perdia.
+   */
+  private pageScale = 1
   private readonly listeners = new Set<TLiveBrowserListener>()
   private last?: ILiveBrowserFrame
   private viewport?: ILiveBrowserViewport
@@ -335,7 +341,8 @@ export class LiveBrowser {
       case 'Page.screencastFrame': {
         if (!this.attached || message.sessionId !== this.attached.sessionId) return
         void this.send('Page.screencastFrameAck', { sessionId: params.sessionId }, message.sessionId).catch(() => undefined)
-        const metadata = (params.metadata ?? {}) as { deviceWidth?: number; deviceHeight?: number }
+        const metadata = (params.metadata ?? {}) as { deviceWidth?: number; deviceHeight?: number; pageScaleFactor?: number }
+        if (typeof metadata.pageScaleFactor === 'number' && metadata.pageScaleFactor > 0) this.pageScale = metadata.pageScaleFactor
         const page = this.current ? this.pages.get(this.current) : undefined
         this.last = { data: String(params.data), url: page?.url, title: page?.title, width: metadata.deviceWidth, height: metadata.deviceHeight }
         for (const listener of this.listeners) listener({ type: 'frame', frame: this.last })
@@ -448,6 +455,8 @@ export class LiveBrowser {
     const target = this.attached
     if (!target) throw new Error('nobody is watching this browser')
     const sid = target.sessionId
+    // 🔍 O ponto da imagem vira o da página (ver `pageScale`).
+    if ('x' in event && 'y' in event) event = { ...event, x: event.x / this.pageScale, y: event.y / this.pageScale }
     // ⏱️ Cada comando de entrada com tempo limite curto: um evento que a aba não confirma não trava os seguintes.
     const command = (method: string, params: Record<string, unknown>) => this.send(method, params, sid, INPUT_TIMEOUT_MS)
     const mouse = (params: Record<string, unknown>) => command('Input.dispatchMouseEvent', params)
@@ -511,14 +520,18 @@ export class LiveBrowser {
   async inspect(x: number, y: number, options: { shot?: boolean } = {}): Promise<ILiveBrowserElement | undefined> {
     const target = this.attached
     if (!target) throw new Error('nobody is watching this browser')
-    const result = (await this.send('Runtime.evaluate', { expression: INSPECT(Math.round(x), Math.round(y)), returnByValue: true }, target.sessionId)) as {
+    const scale = this.pageScale
+    const result = (await this.send('Runtime.evaluate', { expression: INSPECT(Math.round(x / scale), Math.round(y / scale)), returnByValue: true }, target.sessionId)) as {
       result?: { value?: (ILiveBrowserElement & { view?: { width: number; height: number; scrollX: number; scrollY: number } }) | null }
     }
     const found = result.result?.value
     if (!found) return undefined
-    const { view, ...element } = found
+    const { view, ...inPage } = found
+    // O retângulo volta no ponto da imagem (a tela desenha o destaque sobre ela); o recorte do print fica no da página.
+    const { rect } = inPage
+    const element = { ...inPage, rect: { x: rect.x * scale, y: rect.y * scale, width: rect.width * scale, height: rect.height * scale } }
     if (!options.shot || !view) return element
-    const clip = visibleClip(element.rect, view)
+    const clip = visibleClip(rect, view)
     if (!clip) return element
     const shot = (await this.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 1 } }, target.sessionId).catch(() => undefined)) as
       { data?: string } | undefined
