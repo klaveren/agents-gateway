@@ -323,17 +323,10 @@ describe('Mensagens', () => {
       expect(host.querySelector('[data-test="thread-pending"]')).toBeNull()
     })
 
-    it('✅ Responder e resolver manda resolve: true na mesma rota; o botão some quando o pedido já está resolvido', async () => {
-      const { host, calls } = await mount('m1', [{ ...item, open: 1 }], [], served)
-      const box = host.querySelector<HTMLTextAreaElement>('[data-test="message-reply"]')!
-      const button = host.querySelector<HTMLButtonElement>('[data-test="message-reply-resolve"]')!
-      expect(button.disabled).toBe(true)
-      box.value = 'Feito, pode fechar.'
-      box.dispatchEvent(new Event('input'))
-      await nextTick()
-      button.click()
-      await flush()
-      expect(calls.find((call) => call.path === '/messages/m1/reply')?.init).toMatchObject({ method: 'POST', body: { message: 'Feito, pode fechar.', resolve: true } })
+    it('✅ resolver fica só no cabeçalho do item: a caixa de resposta não tem mais "Responder e resolver"', async () => {
+      const { host } = await mount('m1', [{ ...item, open: 1 }], [], served)
+      expect(host.querySelector('[data-test="message-reply-resolve"]')).toBeNull()
+      expect(host.querySelector('[data-test="thread-resolve"]')).not.toBeNull()
     })
 
     it('✅ o selo verde "Resolvido" diz quem resolveu e quando; a linha mostra o estado resolvido', async () => {
