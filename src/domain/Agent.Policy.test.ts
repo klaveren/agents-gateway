@@ -175,6 +175,16 @@ describe('agentIssues', () => {
       assert.match(messages(wild)[0], /invalid cross-project delegation/, wild)
     assert.match(messages('agent:logiccus/zeus')[0], /unknown agent to delegate to: logiccus\/zeus/)
     assert.match(messages('agent:pessoal/maya')[0], /is the project of this agent/)
+    // 🔌 Agente de projeto conectado: a ponte é da origem (o projeto pode nem existir aqui) e não se confere de novo.
+    const connected = { ...withBridge, connected: (projectId: string) => projectId === 'pessoal' }
+    assert.deepStrictEqual(
+      agentIssues(agent({ id: 'assistente', projectId: 'pessoal', allowedTools: ['agent:henrique/clara'] }), connected).filter((issue) => issue.field === 'allowedTools'),
+      [],
+    )
+    assert.match(
+      agentIssues(agent({ id: 'assistente', projectId: 'pessoal', allowedTools: ['agent:henrique/*'] }), connected).find((issue) => issue.field === 'allowedTools')?.message ?? '',
+      /invalid cross-project delegation/,
+    )
     // Sem a ponte ligada (as regras não sabem de outros projetos), nenhuma vale.
     assert.match(agentIssues(agent({ allowedTools: ['agent:logiccus/maya'] }), rules).find((issue) => issue.field === 'allowedTools')?.message ?? '', /not available here/)
   })

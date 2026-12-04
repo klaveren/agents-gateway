@@ -199,6 +199,9 @@ export function agentIssues(agent: IAgent, rules: IAgentRules): IAgentIssue[] {
         const cross = parseCrossTarget(target)
         if (!cross) issue('allowedTools', `invalid cross-project delegation (use agent:<projectId>/<agentId>, exact ids, no wildcard): ${tool}`)
         else if (cross.projectId === agent.projectId) issue('allowedTools', `${cross.projectId} is the project of this agent: use agent:${cross.agentId}`)
+        // 🔌 Agente de projeto CONECTADO: a ponte aponta para um projeto da ORIGEM (que pode não existir aqui) e foi conferida
+        // lá. Como o grupo de modelos, não se confere de novo: senão o agente nem entra na atualização do catálogo.
+        else if (connected) continue
         else {
           const problem = rules.crossTargetIssue ? rules.crossTargetIssue(cross.projectId, cross.agentId) : 'cross-project delegation is not available here'
           if (problem) issue('allowedTools', problem)
