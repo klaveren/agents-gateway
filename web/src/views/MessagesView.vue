@@ -98,31 +98,35 @@
   const agentName = (id: string) => agents.byId.get(id)?.name ?? id
   const agentProvider = (id: string) => agents.byId.get(id)?.providers?.[0]?.id ?? ''
   /**
-   * 🔎 Pendentes / Resolvidos / Todos / Arquivadas. ⚖️ O pedido resolvido vai sozinho às arquivadas, então "Resolvidos" lê
-   * as arquivadas (só os pedidos sem nada em aberto) e "Arquivadas" mostra todas elas; Pendentes e Todos são a caixa.
-   * A contagem aparece nos filtros da lista carregada (a da caixa ou a das arquivadas).
+   * 🔎 Pendentes / Resolvidos / Todos / Arquivadas, sobre a caixa e as arquivadas juntas (a loja traz as duas).
+   * Pendentes: na caixa e com algo em aberto. Resolvidos: o pedido sem nada em aberto (resolvido vai sozinho às arquivadas).
+   * Todos: tudo. Arquivadas: só as arquivadas. Cada filtro com a sua contagem.
    */
   const FILTERS = [
-    { id: 'open', label: 'Pendentes', archived: false },
-    { id: 'resolved', label: 'Resolvidos', archived: true },
-    { id: 'all', label: 'Todos', archived: false },
-    { id: 'archived', label: 'Arquivadas', archived: true },
+    { id: 'open', label: 'Pendentes' },
+    { id: 'resolved', label: 'Resolvidos' },
+    { id: 'all', label: 'Todos' },
+    { id: 'archived', label: 'Arquivadas' },
   ] as const
   type TFilter = (typeof FILTERS)[number]['id']
-  const filter = ref<TFilter>(messages.archived ? 'archived' : 'all')
+  const filter = ref<TFilter>('all')
   const isDone = (thread: IPersonThread) => !!thread.requestId && thread.open === 0
   const searched = computed(() => {
     const term = search.value.trim().toLowerCase()
     return term ? messages.threads.filter((thread) => `${agentName(thread.agentId)} ${thread.title ?? ''} ${thread.last.body}`.toLowerCase().includes(term)) : messages.threads
   })
-  const applyFilter = (id: TFilter, list: IPersonThread[]) => (id === 'open' ? list.filter((thread) => !isDone(thread)) : id === 'resolved' ? list.filter(isDone) : list)
-  const filterArchived = (id: TFilter) => FILTERS.find((item) => item.id === id)!.archived
-  /** A contagem só da lista carregada; a do outro lado fica sem número até a pessoa ir lá. */
-  const filterCount = (id: TFilter) => (filterArchived(id) === messages.archived ? applyFilter(id, searched.value).length : undefined)
+  const applyFilter = (id: TFilter, list: IPersonThread[]) =>
+    id === 'open'
+      ? list.filter((thread) => !thread.archived && !isDone(thread))
+      : id === 'resolved'
+        ? list.filter(isDone)
+        : id === 'archived'
+          ? list.filter((thread) => thread.archived)
+          : list
+  const filterCount = (id: TFilter) => applyFilter(id, searched.value).length
   const shown = computed(() => applyFilter(filter.value, searched.value))
-  async function chooseFilter(id: TFilter): Promise<void> {
+  function chooseFilter(id: TFilter): void {
     filter.value = id
-    if (filterArchived(id) !== messages.archived) await messages.showArchived(filterArchived(id))
   }
   /** O item aberto (`id` da rota): um pedido ou os avisos de uma conversa. */
   const listed = computed(() => messages.threads.find((thread) => thread.id === props.id))
@@ -163,7 +167,7 @@
    * arquiva sozinho) foi para o outro lado. Os botões fazem o contrário do estado: Resolver/Reabrir, Arquivar/Desarquivar.
    */
   const request = computed(() => (current.value?.requestId ? fio.value.find((message) => message.id === current.value?.requestId) : undefined))
-  const itemArchived = computed(() => (listed.value ? messages.archived : !!current.value && !messages.archived))
+  const itemArchived = computed(() => !!current.value?.archived)
   const requestOf = (message: IPersonMessage) => (message.replyTo ? fio.value.find((candidate) => candidate.id === message.replyTo) : undefined)
 
   function replyTo(message: IPersonMessage) {
@@ -303,7 +307,7 @@
 
   /** 🗂️ Arquiva (ou devolve à caixa) direto da lista, sem abrir o fio; o aberto fecha junto. */
   async function archiveThread(key: string) {
-    await messages.archive(key, !messages.archived)
+    await messages.archive(key, !messages.threads.find((thread) => thread.id === key)?.archived)
     if (key === props.id) await router.push('/messages')
   }
 
@@ -319,7 +323,7 @@
   }
 
   /** As resolvidas da caixa, de uma vez: pedido ainda em aberto (pendente ou só respondido) e aviso não lido ficam. */
-  const resolvedThreads = computed(() => (messages.archived ? [] : shown.value.filter(isResolved)))
+  const resolvedThreads = computed(() => searched.value.filter((thread) => !thread.archived && isResolved(thread)))
   const archivingResolved = ref(false)
   async function archiveResolved() {
     archivingResolved.value = true
@@ -340,7 +344,7 @@
     <template #list>
       <ListPane
         v-model="search"
-        :title="messages.archived ? 'Arquivadas' : 'Mensagens'"
+        :title="filter === 'archived' ? 'Arquivadas' : 'Mensagens'"
         search-placeholder="Buscar por agente ou assunto…"
         search-testid="messages-search"
         data-test="messages-list"
@@ -402,7 +406,7 @@
               @click="chooseFilter(item.id)"
             >
               {{ item.label }}
-              <span v-if="filterCount(item.id) !== undefined" class="text-zinc-500">{{ filterCount(item.id) }}</span>
+              <span class="text-zinc-500">{{ filterCount(item.id) }}</span>
             </button>
           </span>
         </template>
@@ -411,7 +415,7 @@
           :text="
             searched.length
               ? 'Nenhuma mensagem com esse filtro.'
-              : messages.archived
+              : filter === 'archived'
                 ? 'Nenhuma mensagem arquivada.'
                 : 'Nenhuma mensagem. Quando um agente precisar de você, ela aparece aqui.'
           "
@@ -421,7 +425,7 @@
           :key="thread.id"
           :thread="thread"
           :active="thread.id === id"
-          :archived="messages.archived"
+          :archived="!!thread.archived"
           :name="agentName(thread.agentId)"
           :provider="agentProvider(thread.agentId)"
           :speaking="speech.current?.thread === thread.id"
