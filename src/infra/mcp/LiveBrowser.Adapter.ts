@@ -100,7 +100,8 @@ const START_TIMEOUT_MS = 15_000
 const CALL_TIMEOUT_MS = 30_000
 /** ⏱️ A entrada da pessoa (clique, tecla, rolagem) é curta: passou disto, a tela segue para o próximo evento. */
 export const INPUT_TIMEOUT_MS = 4_000
-const SCREENCAST = { format: 'jpeg', quality: 85, maxWidth: 1280, maxHeight: 900, everyNthFrame: 1 }
+/** 🎞️ JPEG 70: o quadro fica ~40% menor que no 85, sem diferença visível no painel; na rede lenta, é o que pesa. */
+const SCREENCAST = { format: 'jpeg', quality: 70, maxWidth: 1280, maxHeight: 900, everyNthFrame: 1 }
 
 /** O pacote é o Playwright MCP (`@playwright/mcp`, com ou sem versão). */
 export const isPlaywrightMcp = (spec: string | undefined): boolean => !!spec && /^@playwright\/mcp(@|$)/.test(spec)

@@ -79,4 +79,21 @@ describe('SseStream', () => {
 
     assert.strictEqual(ends, 1)
   })
+
+  it('🚦 congestionada enquanto o buffer não sai; onDrain roda no drain (uma vez) ou, sem ele, em 1 s', async (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] })
+    const { EventEmitter } = await import('node:events')
+    const emitter = new EventEmitter()
+    const res = Object.assign(emitter, { writableNeedDrain: true, writableLength: 200_000, write: () => false, setHeader() {}, end() {} }) as unknown as Response
+    const stream = new SseStream(res, { heartbeatMs: 0 })
+    assert.strictEqual(stream.congested(), true)
+    let runs = 0
+    stream.onDrain(() => runs++)
+    emitter.emit('drain')
+    emitter.emit('drain')
+    assert.strictEqual(runs, 1)
+    stream.onDrain(() => runs++)
+    context.mock.timers.tick(1000)
+    assert.strictEqual(runs, 2)
+  })
 })

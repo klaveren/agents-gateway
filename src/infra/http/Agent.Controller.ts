@@ -346,10 +346,18 @@ function gaveUp(res: Response): boolean {
 interface IInboxStream {
   owner: string
   emit: (type: string, data: object) => void
+  /** O controle de vazão da conexão (ver `SseStream.congested`): o vídeo do navegador espera ela andar. */
+  flow?: IStreamFlow
   following?: string
   unfollow?: () => void
   /** Os canais ligados (`browser:<conversa>`, `terminal:<id>`): a conferência que vale para cada um e como parar. */
   channels: Map<string, { recheck: () => Promise<void>; stop: () => void }>
+}
+
+/** 🚦 A vazão de uma conexão SSE: atrasada agora? E o aviso de quando andar. */
+interface IStreamFlow {
+  congested: () => boolean
+  onDrain: (fn: () => void) => void
 }
 
 /** O teto de canais ligados num stream da caixa de entrada. */
@@ -1859,7 +1867,7 @@ export class AgentController {
     stream.open()
     // O id deste stream: é por ele que a tela pede o turno ao vivo da conversa aberta (`followTurn`), sem outra conexão.
     const streamId = randomUUID()
-    const inbox: IInboxStream = { owner: key, emit: (type, data) => stream.emit(type, data), channels: new Map() }
+    const inbox: IInboxStream = { owner: key, emit: (type, data) => stream.emit(type, data), flow: stream, channels: new Map() }
     this.inboxStreams.set(streamId, inbox)
     stream.emit('stream.ready', { streamId })
 
@@ -2007,7 +2015,7 @@ export class AgentController {
       let entry: { recheck: () => Promise<void>; stop: () => void }
       if (channel.startsWith('browser:')) {
         await this.requireLiveAccess(target)
-        entry = { recheck: async () => void (await this.requireLiveAccess(target)), stop: this.watchBrowser(target, emit) }
+        entry = { recheck: async () => void (await this.requireLiveAccess(target)), stop: this.watchBrowser(target, emit, inbox.flow) }
       } else {
         await this.requireLocalTerminal(req, res)
         const stop = localTerminals().watch(target, (event) => {
@@ -2030,11 +2038,29 @@ export class AgentController {
     })
   }
 
-  /** Os quadros do navegador ao vivo de uma conversa (o mesmo do `/sessions/:id/browser` e do canal `browser:`). */
-  private watchBrowser(sessionId: string, emit: (type: string, data: object) => void): () => void {
+  /**
+   * Os quadros do navegador ao vivo de uma conversa (o mesmo do `/sessions/:id/browser` e do canal `browser:`).
+   * 🚦 Com `flow`: conexão atrasada não empilha quadro. Fica só o último, e ele sai quando a conexão andar; a tela mostra o
+   * agora, não uma fila de quadros velhos (era o atraso de segundos na rede lenta).
+   */
+  private watchBrowser(sessionId: string, emit: (type: string, data: object) => void, flow?: IStreamFlow): () => void {
+    let latest: object | undefined
+    let waiting = false
+    const sendFrame = (frame: object) => {
+      if (!flow?.congested()) return emit('browser.frame', frame)
+      latest = frame
+      if (waiting) return
+      waiting = true
+      flow.onDrain(() => {
+        waiting = false
+        const next = latest
+        latest = undefined
+        if (next) sendFrame(next)
+      })
+    }
     return liveBrowsers().watch(sessionId, (event) =>
       event.type === 'frame'
-        ? emit('browser.frame', event.frame)
+        ? sendFrame(event.frame)
         : event.type === 'tabs'
           ? emit('browser.tabs', { tabs: event.tabs, current: event.current })
           : emit('browser.state', { live: event.live }),
@@ -2100,7 +2126,7 @@ export class AgentController {
     const stream = new SseStream(res)
     stream.open()
     stream.comment('ready')
-    const unwatch = this.watchBrowser(sessionId, (type, data) => stream.emit(type, data))
+    const unwatch = this.watchBrowser(sessionId, (type, data) => stream.emit(type, data), stream)
 
     this.guardStream(
       res,
