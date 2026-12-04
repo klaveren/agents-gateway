@@ -15,7 +15,7 @@ export interface ILiveBrowserFrame {
 
 /** O que a pessoa faz na tela, em pixels CSS da aba (a gaveta já mede no tamanho da aba). */
 export type TLiveBrowserInput =
-  | { type: 'click'; x: number; y: number; button?: 'left' | 'right' | 'middle'; clickCount?: number; modifiers?: number }
+  | { type: 'click'; x: number; y: number; button?: 'left' | 'right' | 'middle'; clickCount?: number; modifiers?: number; probe?: boolean }
   | { type: 'move'; x: number; y: number }
   | { type: 'wheel'; x: number; y: number; deltaX: number; deltaY: number }
   | { type: 'key'; key: string; code?: string; keyCode?: number; text?: string; modifiers?: number }
@@ -462,7 +462,8 @@ export class LiveBrowser {
     const mouse = (params: Record<string, unknown>) => command('Input.dispatchMouseEvent', params)
     switch (event.type) {
       case 'move':
-        await mouse({ type: 'mouseMoved', x: event.x, y: event.y })
+        // 🖱️ Sem esperar, como a rolagem: o movimento só serve ao passar do mouse, e esperar por ele atrasava o clique seguinte.
+        void mouse({ type: 'mouseMoved', x: event.x, y: event.y }).catch(() => undefined)
         return
       case 'click': {
         const button = event.button ?? 'left'
@@ -475,7 +476,8 @@ export class LiveBrowser {
         })
         await mouse({ type: 'mousePressed', x: event.x, y: event.y, button, clickCount, modifiers })
         await mouse({ type: 'mouseReleased', x: event.x, y: event.y, button, clickCount, modifiers })
-        return { editable: await this.focusedEditable(sid) }
+        // ⌨️ Só no toque (`probe`) a tela precisa saber se o clique caiu num campo: no computador, a resposta sai na hora.
+        return event.probe ? { editable: await this.focusedEditable(sid) } : {}
       }
       case 'wheel':
         // 🛞 Sem esperar: o CDP só confirma a rolagem depois que o compositor a desenha, e a aba sem desenhar (em segundo
