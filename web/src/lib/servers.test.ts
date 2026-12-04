@@ -37,6 +37,20 @@ describe('servers — a ponte do app do Mac', () => {
     expect(serverList.value?.servers.map((server) => server.name)).toEqual(['Este Mac', 'Servidor 4'])
   })
 
+  it('aggregate: a tela de um servidor salvo junta os outros no app novo; no antigo, só a deste Mac', async () => {
+    install(async () => ({ ...LIST, current: 's4', manage: false, aggregate: true }))
+    await loadServers()
+    expect(serverList.value?.aggregate).toBe(true)
+    forgetServers()
+    install(async () => ({ ...LIST, current: 's4', manage: false }))
+    await loadServers()
+    expect(serverList.value?.aggregate).toBe(false)
+    forgetServers()
+    install(async () => LIST)
+    await loadServers()
+    expect(serverList.value?.aggregate).toBe(true)
+  })
+
   it('a recusa do app chega como erro, com o motivo, e a lista fica como estava', async () => {
     install(async (message) => {
       if (message.op === 'add') throw new Error('Esse endereço já está cadastrado.')

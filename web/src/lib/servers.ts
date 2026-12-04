@@ -21,6 +21,8 @@ export interface IServerList {
   current: string
   /** A tela pode cadastrar e remover (é a deste Mac). */
   manage: boolean
+  /** A tela pode juntar projetos e mensagens dos outros servidores (a deste Mac e, no app novo, a de um servidor salvo). */
+  aggregate: boolean
   servers: IServer[]
 }
 
@@ -41,7 +43,7 @@ function parse(reply: unknown): IServerList | undefined {
   const value = reply as Partial<IServerList> | undefined
   if (!value || typeof value.current !== 'string' || !Array.isArray(value.servers)) return undefined
   const servers = value.servers.filter((server): server is IServer => typeof server?.id === 'string' && typeof server?.name === 'string')
-  return { current: value.current, manage: value.manage === true, servers }
+  return { current: value.current, manage: value.manage === true, aggregate: value.aggregate === true || value.manage === true, servers }
 }
 
 const list = ref<IServerList>()

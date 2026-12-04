@@ -513,8 +513,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
    * servidores da lista (ou este Mac): endereço livre nunca. Responde `{ status, body }`; sem login, 401; fora do ar, 0.
    */
   private func serverRequest(_ body: [String: Any], from page: URL, replyHandler: @escaping (Any?, String?) -> Void) {
-    // ⛔ Só a tela deste Mac fala com outro servidor (leitura e escrita): a de um servidor salvo não ganha nada dos demais.
-    guard isHome(page) else { return replyHandler(nil, "recusado: só a tela deste Mac fala com os outros servidores") }
+    // ⚖️ A tela deste Mac e a de um servidor SALVO (quem chama já passou por `callerIsOurs`) falam com os outros servidores,
+    // cada um com o login que a janela guarda dele: é a mesma pessoa vendo o que o próprio token dela vê em cada servidor.
+    // ⛔ Seguem valendo a lista fechada de rotas e de campos (`BridgePolicy`) e os servidores da lista; endereço livre nunca.
     let method = (body["method"] as? String ?? "").uppercased()
     let path = body["path"] as? String ?? ""
     let id = body["serverId"] as? String ?? ""
@@ -641,8 +642,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
   }
 
   /// A ponte da tela (`window.webkit.messageHandlers.gatewayServers`): listar, trocar, cadastrar, remover.
-  /// ⛔ Só o quadro principal de uma tela nossa fala com ela; a de outro servidor só lista os nomes e troca pelo id —
-  /// cadastrar, remover e ver endereço é da tela deste Mac.
+  /// ⛔ Só o quadro principal de uma tela nossa fala com ela; a de outro servidor lista os nomes, troca pelo id e junta
+  /// projetos e mensagens dos outros (cada um pelo próprio login) — cadastrar, remover e ver endereço é da tela deste Mac.
   func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
     let origin = message.frameInfo.securityOrigin
     let host = origin.host.contains(":") && !origin.host.hasPrefix("[") ? "[\(origin.host)]" : origin.host
@@ -658,8 +659,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       guard let id = body["id"] as? String, show(id, project: body["project"] as? String) else { return replyHandler(nil, "Servidor não encontrado.") }
     case "projects":
       // Os projetos dos OUTROS servidores (o da janela, a própria tela já tem): pelo login que a janela guarda de cada um.
-      // ⛔ Só a tela deste Mac enxerga os outros servidores.
-      guard manages else { return replyHandler(nil, "recusado: só a tela deste Mac lista os outros servidores") }
+      // Vale também na tela de um servidor salvo: a lista de projetos e de mensagens não some ao trocar de servidor.
       return otherProjects(excluding: server(of: page)?.id ?? Self.localId) { replyHandler(["servers": $0], nil) }
     case "request":
       return serverRequest(body, from: page, replyHandler: replyHandler)
@@ -675,7 +675,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
     var rows: [[String: Any]] = [["id": Self.localId, "name": Self.localName, "local": true]]
     rows += servers.map { manages ? ["id": $0.id, "name": $0.name, "url": $0.url.absoluteString] : ["id": $0.id, "name": $0.name] }
-    replyHandler(["current": server(of: page)?.id ?? Self.localId, "manage": manages, "servers": rows], nil)
+    // `aggregate`: a tela pode juntar projetos e mensagens dos outros servidores (a deste Mac e a de um servidor salvo).
+    replyHandler(["current": server(of: page)?.id ?? Self.localId, "manage": manages, "aggregate": true, "servers": rows], nil)
   }
 
   // MARK: navegação: os gateways (o daqui e os cadastrados) aqui; o resto no navegador
