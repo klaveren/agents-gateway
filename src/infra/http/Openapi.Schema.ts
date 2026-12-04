@@ -28,6 +28,7 @@ const failureEnvelope = {
         'validation_error',
         'agent_not_found',
         'session_not_found',
+        'conversation_deleted',
         'mode_not_supported',
         'tools_not_supported',
         'adapter_not_found',

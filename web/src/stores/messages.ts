@@ -289,7 +289,10 @@ export const useMessagesStore = defineStore('messages', () => {
           })
         : await api<{ queued: boolean }>(`/messages/${encodeURIComponent(key)}/reply`, { method: 'POST', body })
     } catch (failure) {
-      patchOutgoing(item.id, { state: 'failed', error: failure instanceof Error ? failure.message : String(failure) })
+      // 🗑️ A conversa da mensagem foi apagada: o motivo em português e o que fazer, no lugar do erro cru.
+      const gone = failure instanceof ApiError && failure.code === 'conversation_deleted'
+      const reason = gone ? 'a conversa desta mensagem foi apagada. Resolva ou arquive o item.' : failure instanceof Error ? failure.message : String(failure)
+      patchOutgoing(item.id, { state: 'failed', error: reason })
       throw failure
     }
     patchOutgoing(item.id, { state: 'sent', queued: result.queued, agentsBefore: agentCount(key) })

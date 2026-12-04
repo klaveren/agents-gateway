@@ -2940,6 +2940,14 @@ export class AgentController {
       return await this.usecases.getSession.execute(conversationId)
     } catch (error: unknown) {
       const stored = this.usecases.resumeSession ? await this.usecases.conversations.findSession(conversationId).catch(() => undefined) : undefined
+      // 🗑️ A conversa foi APAGADA (ou nunca foi gravada): a mensagem segue na caixa, mas não há para onde a resposta ir.
+      // Antes vazava o "Session not found" cru; agora o motivo, e a tela diz o que fazer (resolver ou arquivar o item).
+      if (!stored && this.usecases.resumeSession)
+        throw new HttpError(
+          410,
+          'conversation_deleted',
+          'The conversation of this message no longer exists (it was deleted), so it cannot receive replies. Resolve or archive the item.',
+        )
       if (!stored) throw error
       const view = await adminView(this.usecases.proof)
       // 🧵 A mensagem pode ter vindo de um subagente: a conversa dele volta como filha da mãe (a pessoa responde a ele).
