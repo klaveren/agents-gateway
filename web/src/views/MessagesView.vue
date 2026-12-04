@@ -97,21 +97,33 @@
 
   const agentName = (id: string) => agents.byId.get(id)?.name ?? id
   const agentProvider = (id: string) => agents.byId.get(id)?.providers?.[0]?.id ?? ''
-  // 🔎 Pendentes / Resolvidos / Todos: resolvido é o pedido sem nada em aberto (aviso e pedido aberto são "pendentes").
+  /**
+   * 🔎 Pendentes / Resolvidos / Todos / Arquivadas. ⚖️ O pedido resolvido vai sozinho às arquivadas, então "Resolvidos" lê
+   * as arquivadas (só os pedidos sem nada em aberto) e "Arquivadas" mostra todas elas; Pendentes e Todos são a caixa.
+   * A contagem aparece nos filtros da lista carregada (a da caixa ou a das arquivadas).
+   */
   const FILTERS = [
-    { id: 'open', label: 'Pendentes' },
-    { id: 'resolved', label: 'Resolvidos' },
-    { id: 'all', label: 'Todos' },
+    { id: 'open', label: 'Pendentes', archived: false },
+    { id: 'resolved', label: 'Resolvidos', archived: true },
+    { id: 'all', label: 'Todos', archived: false },
+    { id: 'archived', label: 'Arquivadas', archived: true },
   ] as const
-  const filter = ref<(typeof FILTERS)[number]['id']>('all')
+  type TFilter = (typeof FILTERS)[number]['id']
+  const filter = ref<TFilter>(messages.archived ? 'archived' : 'all')
   const isDone = (thread: IPersonThread) => !!thread.requestId && thread.open === 0
   const searched = computed(() => {
     const term = search.value.trim().toLowerCase()
     return term ? messages.threads.filter((thread) => `${agentName(thread.agentId)} ${thread.title ?? ''} ${thread.last.body}`.toLowerCase().includes(term)) : messages.threads
   })
-  const filterCount = (id: (typeof FILTERS)[number]['id']) =>
-    id === 'all' ? searched.value.length : searched.value.filter((thread) => isDone(thread) === (id === 'resolved')).length
-  const shown = computed(() => (filter.value === 'all' ? searched.value : searched.value.filter((thread) => isDone(thread) === (filter.value === 'resolved'))))
+  const applyFilter = (id: TFilter, list: IPersonThread[]) => (id === 'open' ? list.filter((thread) => !isDone(thread)) : id === 'resolved' ? list.filter(isDone) : list)
+  const filterArchived = (id: TFilter) => FILTERS.find((item) => item.id === id)!.archived
+  /** A contagem só da lista carregada; a do outro lado fica sem número até a pessoa ir lá. */
+  const filterCount = (id: TFilter) => (filterArchived(id) === messages.archived ? applyFilter(id, searched.value).length : undefined)
+  const shown = computed(() => applyFilter(filter.value, searched.value))
+  async function chooseFilter(id: TFilter): Promise<void> {
+    filter.value = id
+    if (filterArchived(id) !== messages.archived) await messages.showArchived(filterArchived(id))
+  }
   /** O item aberto (`id` da rota): um pedido ou os avisos de uma conversa. */
   const listed = computed(() => messages.threads.find((thread) => thread.id === props.id))
   // O item resolvido sai da caixa (vai às arquivadas) com ele aberto: o cabeçalho segue com o último estado conhecido.
@@ -348,12 +360,11 @@
             <span v-if="pushError" class="text-rose-300">{{ pushError }}</span>
           </div>
         </template>
-        <!-- O menu de três pontos: arquivar as resolvidas e ver as arquivadas. -->
+        <!-- O menu de três pontos: arquivar as resolvidas (as arquivadas ficam nos filtros). -->
         <template #actions>
-          <ListMenu heading="Mensagens" :active="messages.archived" testid="messages-menu">
+          <ListMenu v-if="resolvedThreads.length" heading="Mensagens" testid="messages-menu">
             <template #default="{ pick }">
               <button
-                v-if="resolvedThreads.length"
                 type="button"
                 role="menuitem"
                 class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800 disabled:opacity-50"
@@ -368,20 +379,6 @@
                 </span>
                 <span class="badge badge-neutral" data-test="resolved-count">{{ resolvedThreads.length }}</span>
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-zinc-800"
-                :class="messages.archived ? 'text-emerald-300' : 'text-zinc-200'"
-                data-test="archived-toggle"
-                @click="pick(() => messages.showArchived(!messages.archived))"
-              >
-                <Icon name="archive" class="h-4 w-4 shrink-0 text-zinc-400" />
-                <span class="min-w-0 flex-1">
-                  <span class="block">{{ messages.archived ? 'Voltar à caixa de entrada' : 'Arquivadas' }}</span>
-                  <span class="block truncate text-xs text-zinc-500">{{ messages.archived ? 'As mensagens em aberto' : 'As mensagens que você guardou' }}</span>
-                </span>
-              </button>
             </template>
           </ListMenu>
         </template>
@@ -394,10 +391,10 @@
               class="chip shrink-0"
               :class="{ on: filter === item.id }"
               :data-test="`filter-${item.id}`"
-              @click="filter = item.id"
+              @click="chooseFilter(item.id)"
             >
               {{ item.label }}
-              <span class="text-zinc-500">{{ filterCount(item.id) }}</span>
+              <span v-if="filterCount(item.id) !== undefined" class="text-zinc-500">{{ filterCount(item.id) }}</span>
             </button>
           </span>
         </template>
