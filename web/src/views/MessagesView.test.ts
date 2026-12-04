@@ -289,7 +289,8 @@ describe('Mensagens', () => {
 
   it('na tela estreita o fio aberto também arquiva (pela barra de cima)', async () => {
     const { host } = await mount('s1')
-    expect(host.querySelector('[data-test="message-archive-mobile"]')).not.toBeNull()
+    expect(host.querySelector('[data-test="thread-header"]')?.className).not.toContain('max-lg:hidden')
+    expect(host.querySelector('[data-test="thread-archive"]')).not.toBeNull()
   })
 
   describe('📌 cada pedido é um item', () => {
@@ -354,7 +355,7 @@ describe('Mensagens', () => {
       const { host, calls } = await mount('m1', [{ ...item, pending: 0, open: 0 }], [], { ...served, '/messages/m1': { messages: [done, person] } })
       expect(host.querySelector('[data-test="thread-status"]')?.textContent).toContain('Resolvido · pelo agente')
       expect(host.querySelector('[data-test="thread-resolve"]')).toBeNull()
-      expect(host.querySelector('[data-test="thread-archive"]')?.textContent).toContain('Arquivar')
+      expect(host.querySelector('[data-test="thread-archive"]')?.getAttribute('title')).toBe('Arquivar')
       host.querySelector<HTMLButtonElement>('[data-test="thread-reopen"]')!.click()
       await flush()
       expect(calls.find((call) => call.path === '/messages/m1/m1/status')?.init).toMatchObject({ method: 'PUT', body: { status: 'pending' } })

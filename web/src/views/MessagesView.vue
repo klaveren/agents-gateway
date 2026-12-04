@@ -435,33 +435,16 @@
       </ListPane>
     </template>
 
-    <template #actions>
-      <span v-if="id && request?.status" class="badge shrink-0" :class="STATUS[request.status].css" data-test="thread-status-mobile">{{ STATUS[request.status].label }}</span>
-      <button
-        v-if="id && request?.status"
-        type="button"
-        class="btn btn-ghost btn-sm shrink-0"
-        data-test="thread-resolve-mobile"
-        @click="setStatus(request, request.status === 'resolved' ? 'pending' : 'resolved')"
-      >
-        {{ request.status === 'resolved' ? 'Reabrir' : 'Resolver' }}
-      </button>
-      <IconButton
-        v-if="id"
-        class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-        :label="itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label"
-        data-test="message-archive-mobile"
-        @click="archive"
-      >
-        <Icon name="archive" class="h-4 w-4" />
-      </IconButton>
-    </template>
 
     <template #detail>
       <section v-if="id" class="flex h-full min-h-0 flex-col" data-test="message-detail">
-        <header class="flex items-center gap-3 border-b border-zinc-800/80 px-4 py-3 max-lg:hidden">
-          <AgentAvatar v-if="current" :name="agentName(current.agentId)" :provider="agentProvider(current.agentId)" size="sm" />
-          <span class="min-w-0 flex-1">
+        <!--
+          O cabeçalho do item. 📱 Na tela estreita o título já está na barra de cima: aqui fica a linha de baixo, só com o
+          estado e as ações (Resolver/Reabrir, Arquivar/Desarquivar). As ações são só o ícone, com o nome no tooltip.
+        -->
+        <header class="flex flex-wrap items-center gap-2 border-b border-zinc-800/80 px-4 py-2 lg:gap-3 lg:py-3" data-test="thread-header">
+          <AgentAvatar v-if="current" class="max-lg:hidden" :name="agentName(current.agentId)" :provider="agentProvider(current.agentId)" size="sm" />
+          <span class="min-w-0 flex-1 max-lg:hidden">
             <span class="block truncate font-medium">{{ current?.title || (current ? agentName(current.agentId) : '') }}</span>
             <span v-if="current" class="block truncate text-xs text-zinc-500">{{ agentName(current.agentId) }}{{ current.projectId ? ` · ${current.projectId}` : '' }}</span>
           </span>
@@ -470,18 +453,27 @@
           </span>
           <span v-if="request?.status && !(request.status === 'pending' && current?.pending)" class="badge shrink-0" :class="STATUS[request.status].css" data-test="thread-status">{{ statusLabel(request) }}</span>
           <span v-if="itemArchived" class="badge badge-neutral shrink-0" data-test="thread-archived">Arquivado</span>
+          <span class="flex-1 lg:hidden" />
           <button
             v-if="request?.status"
             type="button"
-            class="btn btn-ghost btn-sm shrink-0"
+            class="btn btn-ghost btn-sm shrink-0 px-2"
+            :title="request.status === 'resolved' ? 'Reabrir' : 'Resolver'"
+            :aria-label="request.status === 'resolved' ? 'Reabrir' : 'Resolver'"
             :data-test="request.status === 'resolved' ? 'thread-reopen' : 'thread-resolve'"
             @click="setStatus(request, request.status === 'resolved' ? 'pending' : 'resolved')"
           >
-            {{ request.status === 'resolved' ? 'Reabrir' : 'Resolver' }}
+            <Icon :name="request.status === 'resolved' ? 'refresh' : 'check'" class="h-4 w-4" />
           </button>
-          <button type="button" class="btn btn-ghost btn-sm shrink-0" data-test="thread-archive" @click="archive">
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm shrink-0 px-2"
+            :title="itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label"
+            :aria-label="itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label"
+            data-test="thread-archive"
+            @click="archive"
+          >
             <Icon name="archive" class="h-4 w-4" />
-            {{ itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label }}
           </button>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
