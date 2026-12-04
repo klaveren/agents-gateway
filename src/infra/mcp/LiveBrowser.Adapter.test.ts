@@ -99,6 +99,29 @@ describe('LiveBrowser.input — nenhum evento trava a entrada da tela', () => {
     )
   })
 
+  it('🪟 o clique que a aba em segundo plano não confirma põe a aba na frente e tenta de novo', async (context) => {
+    context.mock.timers.enable({ apis: ['setTimeout'] })
+    let front = false
+    const { browser, sent } = fakeBrowser((method) => {
+      if (method === 'Page.bringToFront') front = true
+      return method !== 'Input.dispatchMouseEvent' || front
+    })
+    const pending = browser.input({ type: 'click', x: 5, y: 6 })
+    await new Promise((resolve) => setImmediate(resolve))
+    context.mock.timers.tick(INPUT_TIMEOUT_MS)
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve))
+    await pending
+    const methods = sent.map((one) => (one.method === 'Input.dispatchMouseEvent' ? `${one.method}:${one.params.type}` : one.method))
+    assert.deepStrictEqual(methods.slice(0, 5), [
+      'Input.dispatchMouseEvent:mouseMoved',
+      'Target.activateTarget',
+      'Page.bringToFront',
+      'Emulation.setFocusEmulationEnabled',
+      'Input.dispatchMouseEvent:mouseMoved',
+    ])
+    assert.ok(methods.includes('Input.dispatchMouseEvent:mousePressed'))
+  })
+
   it('comando de entrada sem resposta rejeita no tempo limite e libera o id', async (context) => {
     context.mock.timers.enable({ apis: ['setTimeout'] })
     const { browser, calls } = fakeBrowser(() => false)
