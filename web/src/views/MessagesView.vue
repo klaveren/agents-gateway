@@ -157,6 +157,13 @@
   /** O turno do contexto: o da última mensagem do agente (é ali que ele precisou da pessoa). */
   const targetMessage = computed(() => fio.value.find((message) => message.id === replyTarget.value))
   const shownFio = fio
+  /**
+   * 🏷️ O ESTADO DO ITEM NO CABEÇALHO: o pedido do item (status e quem resolveu) e se ele está arquivado. ⚖️ Arquivado: o
+   * item listado está na lista carregada (a da caixa ou a das arquivadas); o que saiu da lista com ele aberto (resolver
+   * arquiva sozinho) foi para o outro lado. Os botões fazem o contrário do estado: Resolver/Reabrir, Arquivar/Desarquivar.
+   */
+  const request = computed(() => (current.value?.requestId ? fio.value.find((message) => message.id === current.value?.requestId) : undefined))
+  const itemArchived = computed(() => (listed.value ? messages.archived : !!current.value && !messages.archived))
   const requestOf = (message: IPersonMessage) => (message.replyTo ? fio.value.find((candidate) => candidate.id === message.replyTo) : undefined)
 
   function replyTo(message: IPersonMessage) {
@@ -287,7 +294,7 @@
 
   async function archive() {
     if (!props.id) return
-    await messages.archive(props.id, !messages.archived)
+    await messages.archive(props.id, !itemArchived.value)
     await router.push('/messages')
   }
 
@@ -424,10 +431,20 @@
     </template>
 
     <template #actions>
+      <span v-if="id && request?.status" class="badge shrink-0" :class="STATUS[request.status].css" data-test="thread-status-mobile">{{ STATUS[request.status].label }}</span>
+      <button
+        v-if="id && request?.status"
+        type="button"
+        class="btn btn-ghost btn-sm shrink-0"
+        data-test="thread-resolve-mobile"
+        @click="setStatus(request, request.status === 'resolved' ? 'pending' : 'resolved')"
+      >
+        {{ request.status === 'resolved' ? 'Reabrir' : 'Resolver' }}
+      </button>
       <IconButton
         v-if="id"
         class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-        :label="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label"
+        :label="itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label"
         data-test="message-archive-mobile"
         @click="archive"
       >
@@ -446,9 +463,21 @@
           <span v-if="current?.pending" class="badge badge-warn font-semibold" data-test="thread-pending-count">
             {{ current.pending }} {{ current.pending === 1 ? 'pendente' : 'pendentes' }}
           </span>
-          <IconButton class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" :label="messages.archived ? ACTIONS.archive.undo : ACTIONS.archive.label" @click="archive">
+          <span v-if="request?.status && !(request.status === 'pending' && current?.pending)" class="badge shrink-0" :class="STATUS[request.status].css" data-test="thread-status">{{ statusLabel(request) }}</span>
+          <span v-if="itemArchived" class="badge badge-neutral shrink-0" data-test="thread-archived">Arquivado</span>
+          <button
+            v-if="request?.status"
+            type="button"
+            class="btn btn-ghost btn-sm shrink-0"
+            :data-test="request.status === 'resolved' ? 'thread-reopen' : 'thread-resolve'"
+            @click="setStatus(request, request.status === 'resolved' ? 'pending' : 'resolved')"
+          >
+            {{ request.status === 'resolved' ? 'Reabrir' : 'Resolver' }}
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm shrink-0" data-test="thread-archive" @click="archive">
             <Icon name="archive" class="h-4 w-4" />
-          </IconButton>
+            {{ itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label }}
+          </button>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <div class="mx-auto flex max-w-3xl flex-col gap-3">

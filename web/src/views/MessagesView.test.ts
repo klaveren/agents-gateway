@@ -345,6 +345,17 @@ describe('Mensagens', () => {
       expect(host.querySelector('[data-test="message-reply-resolve"]')).toBeNull()
     })
 
+    it('🏷️ o cabeçalho mostra o estado do pedido e o botão contrário: Resolvido → Reabrir; Arquivado → Desarquivar', async () => {
+      const done = { ...pending, status: 'resolved', resolvedBy: 'agent', resolvedAt: '2026-11-19T12:00:00Z' }
+      const { host, calls } = await mount('m1', [{ ...item, pending: 0, open: 0 }], [], { ...served, '/messages/m1': { messages: [done, person] } })
+      expect(host.querySelector('[data-test="thread-status"]')?.textContent).toContain('Resolvido · pelo agente')
+      expect(host.querySelector('[data-test="thread-resolve"]')).toBeNull()
+      host.querySelector<HTMLButtonElement>('[data-test="thread-reopen"]')!.click()
+      await flush()
+      expect(calls.find((call) => call.path === '/messages/m1/m1/status')?.init).toMatchObject({ method: 'PUT', body: { status: 'pending' } })
+      expect(host.querySelector('[data-test="thread-archive"]')?.textContent).toContain('Arquivar')
+    })
+
     it('🔎 Pendentes e Todos leem a caixa; Resolvidos lê as arquivadas (o pedido resolvido vai para lá sozinho)', async () => {
       const open = { ...item, id: 'm2', requestId: 'm2', title: 'Em aberto', open: 1, last: { ...agentMessage, id: 'm2' } }
       const closed = { ...item, id: 'm3', requestId: 'm3', title: 'Fechado', pending: 0, open: 0, last: { ...agentMessage, id: 'm3' } }
