@@ -62,6 +62,16 @@ describe('PersonMessagesService', () => {
     assert.strictEqual(service.unread('u_bia'), 1, 'ler é de cada um')
   })
 
+  it('🔒 o assunto do item é o primeiro título: a resposta do agente com outro título não o troca', async () => {
+    const { service } = build()
+    await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', title: 'Relatório da semana', body: 'Segue.' })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', title: 'Outro assunto', body: 'Mais um ponto.' })
+    await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', body: 'Sem título.' })
+    const titles = service.threads('u_ana').map((thread) => thread.title)
+    assert.deepStrictEqual(titles, ['Relatório da semana'])
+  })
+
   it('⛔ subconversa (delegação) não manda mensagem à pessoa, nem aviso: reporta a quem delegou', async () => {
     const { service, events } = build()
     for (const level of ['info', 'attention'])

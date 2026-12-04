@@ -117,8 +117,9 @@ export class SqlitePersonMessageRepository implements IPersonMessageRepository {
         if (isOpen(message)) current.open = (current.open ?? 0) + 1
       }
       const thread = threads.get(key)!
-      // O assunto do item: o título mais recente que o agente deu (no pedido, o dele).
-      if (!thread.title && message.title) thread.title = message.title
+      // 🔒 O assunto do item é o PRIMEIRO título dado (no pedido, o dele): uma vez criado, não muda. As linhas vêm da mais
+      // nova para a mais antiga, então o último título visto aqui é o mais antigo; o título de uma resposta não o troca.
+      if (message.title) thread.title = message.title
     }
     return [...threads.values()].filter((thread) => thread.archived === !!options.archived)
   }
