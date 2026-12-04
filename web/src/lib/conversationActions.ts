@@ -6,6 +6,7 @@ import type { IWatchItem } from '@/lib/types'
  * ⚖️ Padrão da tela: "Apagar" destrói o dado; "Remover" só tira de uma lista ou vínculo. O destrutivo vem por último, em vermelho.
  */
 export const CONVERSATION_ACTIONS = {
+  search: { label: 'Pesquisar', icon: 'search' },
   rename: { label: 'Renomear', icon: 'pencil' },
   copyId: { label: 'Copiar ID', done: 'ID copiado', icon: 'copy' },
   cancelTimers: { label: 'Cancelar despertadores', icon: 'clock' },

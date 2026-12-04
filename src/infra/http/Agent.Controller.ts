@@ -1,3 +1,4 @@
+import { SEARCH_LIMIT, searchTurns } from '@domain/ConversationSearch.Policy'
 import { LiveBrowser, liveBrowsers, TLiveBrowserInput } from '@infra/mcp/LiveBrowser.Adapter'
 import { browserProfiles, IBrowserProfileOwner, PRINCIPAL_PROFILE, profileSlug } from '@infra/mcp/BrowserProfiles.Service'
 import { PersonBrowsers } from '@infra/mcp/PersonBrowsers.Service'
@@ -450,6 +451,7 @@ export class AgentController {
     this.listConversations = this.listConversations.bind(this)
     this.conversationStats = this.conversationStats.bind(this)
     this.getConversationTurns = this.getConversationTurns.bind(this)
+    this.searchConversation = this.searchConversation.bind(this)
     this.getConversationTodos = this.getConversationTodos.bind(this)
     this.listWatches = this.listWatches.bind(this)
     this.listHostApprovals = this.listHostApprovals.bind(this)
@@ -2460,6 +2462,22 @@ export class AgentController {
       },
       { message: 'Turns listed' },
     )
+  }
+
+  /**
+   * `GET /conversations/:id/search?q=` — 🔎 a frase nos pedidos e nas respostas da conversa inteira (sem acento e sem caixa),
+   * do turno mais recente ao mais antigo, até 50 achados. Quem pode ler os turnos pode buscar; o que se vê é o mesmo dos turnos.
+   */
+  async searchConversation(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      const id = req.params.id as string
+      const query = typeof req.query?.q === 'string' ? req.query.q.slice(0, 200) : ''
+      const { conversation, admin } = await this.requireConversationAccess(id)
+      const view = this.viewFor(admin)
+      const turns = (await this.usecases.conversations.listTurns(id)).map((turn) => ({ ...turn, ...toTurnDto(turn, conversation, view) }))
+      const hits = searchTurns(turns, query)
+      return { sessionId: id, query, hits: hits.map((hit) => ({ ...hit, at: hit.at.toISOString() })), ...(hits.length >= SEARCH_LIMIT ? { truncated: true } : {}) }
+    })
   }
 
   /** A lista de tarefas da conversa (a do `update_todos`). Dono ou administrador; qualquer outro recebe 404. */

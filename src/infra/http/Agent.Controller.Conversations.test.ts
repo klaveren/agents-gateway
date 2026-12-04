@@ -407,6 +407,21 @@ describe('AgentController — conversas, monitor e compartilhamento', () => {
     })
   })
 
+  describe('GET /conversations/:id/search', () => {
+    const search = (id: string, q: string) => (res: Response, controller: AgentController) => controller.searchConversation(request({ params: { id }, query: { q } }), res)
+
+    it('🔎 o dono acha a frase nos pedidos (sem acento e sem caixa); outra pessoa, 404', async () => {
+      const { controller } = await setup()
+      const out = await call(ALICE, (res) => search('a1', 'ESTOQUE')(res, controller))
+      assert.strictEqual(out.status, 200)
+      assert.deepStrictEqual(
+        out.body!.result.hits.map((hit: { index: number; role: string; match: string }) => [hit.index, hit.role, hit.match]),
+        [[0, 'person', 'estoque']],
+      )
+      assert.strictEqual((await call(BOB, (res) => search('a1', 'estoque')(res, controller))).status, 404)
+    })
+  })
+
   describe('GET /conversations/:id/turns', () => {
     const turns = (id: string) => (res: Response, controller: AgentController) => controller.getConversationTurns(request({ params: { id } }), res)
 

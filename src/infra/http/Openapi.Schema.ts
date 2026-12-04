@@ -6902,6 +6902,47 @@ export const OPENAPI_DOCUMENT = {
         },
       },
     },
+    '/conversations/{id}/search': {
+      get: {
+        summary:
+          'Search a phrase in the requests and replies of the whole conversation (case- and accent-insensitive), newest turn first, up to 50 hits. Who can read the turns can search.',
+        parameters: [
+          { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'q', in: 'query', required: true, schema: { type: 'string', maxLength: 200 }, description: 'The phrase.' },
+        ],
+        responses: {
+          '200': {
+            description: 'OK',
+            ...json(
+              envelope({
+                type: 'object',
+                properties: {
+                  sessionId: { type: 'string' },
+                  query: { type: 'string' },
+                  hits: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        index: { type: 'integer', description: 'The turn.' },
+                        at: { type: 'string', format: 'date-time' },
+                        role: { type: 'string', enum: ['person', 'agent'], description: '`person`: the request; `agent`: the reply.' },
+                        before: { type: 'string' },
+                        match: { type: 'string' },
+                        after: { type: 'string' },
+                      },
+                    },
+                  },
+                  truncated: { type: 'boolean', description: 'There are more hits than the 50 returned.' },
+                },
+              }),
+            ),
+          },
+          '401': failures['401'],
+          '404': failures['404'],
+        },
+      },
+    },
     '/conversations/{id}/todos': {
       get: {
         summary: 'The task list of a conversation (kept by the agent with the `update_todos` tool). The owner or an administrator; anyone else gets 404',

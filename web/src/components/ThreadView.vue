@@ -203,6 +203,13 @@
    * Na captura: valem também dentro do editor e da caixa de mensagem (nenhum deles usa essas teclas).
    */
   function onShortcut(event: KeyboardEvent) {
+    // 🔎 ⌘F / Ctrl+F: a pesquisa da conversa no lugar da do navegador. Dentro do editor de arquivos (Monaco) fica a dele.
+    const find = (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f'
+    if (find && !props.embedded && header.value?.id && !(event.target instanceof Element && event.target.closest('.monaco-editor'))) {
+      event.preventDefault()
+      event.stopPropagation()
+      return void openSearch()
+    }
     if (!props.embedded && event.ctrlKey && !event.metaKey && !event.altKey && event.code === 'Backquote' && terminalAvailable.value) {
       event.preventDefault()
       event.stopPropagation()
@@ -221,6 +228,23 @@
     event.stopPropagation()
     action()
   }
+  /** 🔎 A faixa de pesquisa da conversa (⌘F ou o menu ⋯ → Pesquisar). */
+  const SearchPanel = defineAsyncComponent(() => import('./SearchPanel.vue'))
+  const searchOpen = ref(false)
+  const searchPanel = ref<{ focus: () => Promise<void> }>()
+  async function openSearch(): Promise<void> {
+    searchOpen.value = true
+    await nextTick()
+    // O componente é carregado sob demanda: na primeira vez ele ainda não montou; o `mounted` foca.
+    await searchPanel.value?.focus()
+  }
+  function searchGo(index: number): void {
+    void goToTurn(index)
+  }
+  watch(
+    () => header.value?.id,
+    () => (searchOpen.value = false),
+  )
   onMounted(() => window.addEventListener('keydown', onShortcut, true))
   onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut, true))
 
@@ -888,6 +912,16 @@
                   {{ header.shared ? ACTIONS.share.undo : ACTIONS.share.label }}
                 </button>
                 <button
+                  v-if="header?.id"
+                  role="menuitem"
+                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                  data-test="thread-menu-search"
+                  @click="fromMenu(openSearch)"
+                >
+                  <Icon :name="ACTIONS.search.icon" class="h-4 w-4 text-zinc-400" />
+                  {{ ACTIONS.search.label }}
+                </button>
+                <button
                   v-if="canRename"
                   role="menuitem"
                   class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
@@ -952,6 +986,7 @@
       <DelegationsPanel v-if="children.length" :items="children" :show-cost="projects.manages" />
       <!-- Logo abaixo das delegações: o que a conversa espera fica no alto, junto do que ela pediu a outros. -->
       <WatchesPanel v-if="thread.watches.length" :items="thread.watches" :stop="thread.stopWatch" />
+      <SearchPanel v-if="searchOpen && header?.id" ref="searchPanel" :session-id="header.id" @go="searchGo" @close="searchOpen = false" @vue:mounted="searchPanel?.focus()" />
 
       <div v-if="compactNotice && thread.session?.compactNext" class="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
         {{ compactNotice }}
