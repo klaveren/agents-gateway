@@ -189,6 +189,8 @@
   const context = ref<ITurn[]>()
   const contextError = ref<string>()
   const contextLimit = ref(2)
+  /** 🏷️ O título da conversa de onde veio o pedido (a resposta dos turnos já o traz): fica claro de qual conversa é. */
+  const contextTitle = ref<string>()
   async function loadContext() {
     context.value = undefined
     contextError.value = undefined
@@ -196,10 +198,11 @@
     // E só depois de a lista chegar: é nela que se sabe se o item é da origem (a rota aberta direto não sabe antes).
     if (!messages.loaded || origin.value || elsewhere.value || !conversationId.value || turn.value === undefined) return
     try {
-      const history = await api<{ turns: ITurn[] }>(`/conversations/${encodeURIComponent(conversationId.value)}/turns`, {
+      const history = await api<{ turns: ITurn[]; conversation?: { title?: string } }>(`/conversations/${encodeURIComponent(conversationId.value)}/turns`, {
         query: { limit: contextLimit.value, before: turn.value + 1 },
       })
       context.value = history.turns
+      contextTitle.value = history.conversation?.title
     } catch {
       contextError.value = 'Sem acesso ao histórico desta conversa.'
     }
@@ -499,6 +502,7 @@
               </a>
             </section>
             <section v-else-if="turn !== undefined && !elsewhere" class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3" data-test="message-context">
+              <p v-if="contextTitle" class="mb-1 text-sm font-medium text-zinc-200" data-test="message-context-title">{{ contextTitle }}</p>
               <div class="mb-2 flex items-center gap-2 text-xs text-zinc-500">
                 <span>Na conversa, até o momento em que {{ current ? agentName(current.agentId) : 'o agente' }} escreveu</span>
                 <RouterLink :to="{ path: `/c/${conversationId}`, query: { turn: String(turn) } }" class="ml-auto text-emerald-300 hover:underline" data-test="message-open-turn">
