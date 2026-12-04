@@ -52,8 +52,11 @@
     { to: '/errors', key: 'errors', label: 'Erros', hint: 'Ferramentas e turnos que falharam, por período', icon: 'warn' },
   ]
 
-  /** 📱 Na barra do celular ficam os 4 destinos do dia a dia; o resto (e os Logs) mora na folha "Mais". */
-  const BAR_KEYS = ['inbox', 'messages', 'usage', 'agents']
+  /**
+   * 📱 Na barra do celular: Projeto, Conversas, Mensagens, Uso, Mais e Conta (o projeto primeiro, a conta por último). O resto
+   * (Agentes incluído) e os Logs moram na folha "Mais".
+   */
+  const BAR_KEYS = ['inbox', 'messages', 'usage']
   const moreSections = computed<IMoreSection[]>(() => {
     const rest: IRailMenuItem[] = links.value
       .filter((link) => !BAR_KEYS.includes(link.key))
@@ -64,10 +67,11 @@
 
 <template>
   <nav
-    class="fixed inset-x-0 bottom-0 z-30 flex shrink-0 items-stretch border-t border-zinc-800/80 bg-zinc-900/95 pb-[max(var(--safe-bottom),0.5rem)] backdrop-blur md:static md:w-[52px] md:flex-col md:items-center md:gap-1 md:border-t-0 md:border-r md:bg-zinc-900/60 md:py-2.5 md:pb-2.5 md:backdrop-blur-none"
+    class="fixed inset-x-0 bottom-0 z-30 flex shrink-0 items-stretch border-t border-zinc-800/80 bg-zinc-900/95 pb-[max(var(--safe-bottom),0.5rem)] md:static md:w-[52px] md:flex-col md:items-center md:gap-1 md:border-t-0 md:border-r md:bg-zinc-900/60 md:py-2.5 md:pb-2.5"
   >
-    <!-- 📱 No celular são 4 destinos + "Mais": cabem na largura, sem rolagem de lado. No computador, `md:contents` some com esta camada. -->
+    <!-- 📱 No celular: Projeto, 3 destinos, "Mais" e Conta; cabem na largura, sem rolagem de lado. No computador, `md:contents` some com esta camada. -->
     <div class="flex min-w-0 flex-1 items-stretch md:contents">
+      <div v-if="auth.user" class="flex min-w-0 flex-1 md:hidden" data-test="bar-project"><ProjectSwitcher placement="up" /></div>
       <div v-if="auth.user" class="mb-2 hidden md:block"><ProjectSwitcher placement="side" /></div>
       <div
         v-else
@@ -93,7 +97,8 @@
           {{ link.badge > 99 ? '99+' : link.badge }}
         </span>
       </RouterLink>
-      <MoreSheet v-if="moreSections.length || auth.user" :sections="moreSections" :active="section" :signed-in="!!auth.user" />
+      <MoreSheet v-if="moreSections.length" :sections="moreSections" :active="section" />
+      <div v-if="auth.user" class="flex min-w-0 flex-1 md:hidden" data-test="bar-account"><AccountMenu placement="up" /></div>
       <div v-if="auth.isAdmin" class="hidden md:block"><RailMenu title="Logs" icon="shield" :items="AUDIT_ITEMS" placement="side" :active="section" /></div>
       <RouterLink
         v-if="!auth.user && auth.localAccounts"

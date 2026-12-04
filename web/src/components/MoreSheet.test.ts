@@ -23,7 +23,7 @@ async function mount(active?: string) {
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', component: { render: () => null } }] })
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp({ render: () => h(MoreSheet, { sections: SECTIONS, active, signedIn: true }) })
+  app = createApp({ render: () => h(MoreSheet, { sections: SECTIONS, active }) })
   app.use(createPinia()).use(router).mount(host)
   await nextTick()
   return host
