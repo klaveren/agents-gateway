@@ -112,7 +112,7 @@ export class PersonBrowsers {
     // 🌐 O agente que guarda o login: a pessoa entra no site AQUI e vale para ele (o mesmo perfil do MCP).
     let profile
     try {
-      profile = (this.options.profiles ?? browserProfiles()).acquire(sessionId, temp, owner)
+      profile = await (this.options.profiles ?? browserProfiles()).acquireReclaiming(sessionId, temp, owner)
     } catch (error: unknown) {
       // O login guardado está aberto em outra conversa: nunca uma cópia (a identidade do aparelho duplicaria).
       if (error instanceof BrowserProfileBusyError) throw new HttpError(409, 'browser_in_use', error.message)

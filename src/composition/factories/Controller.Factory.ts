@@ -1,3 +1,4 @@
+import { browserProfiles } from '@infra/mcp/BrowserProfiles.Service'
 import { makeProviderVoices } from './ProviderVoices.Factory'
 import { makePersonMessages } from './PersonMessages.Factory'
 import { conversationModelFilter } from '@domain/ModelAccess.Policy'
@@ -215,6 +216,8 @@ export function makeController(): AgentController {
   useImportTurns((conversationId, message) => AsyncResource.bind(() => controller.serverTurn(conversationId, message)))
   // ⏳ Conversa com vigia ativa não perde o navegador por ociosidade (o poller do agente na página depende dele).
   makeTools().mcp.useKeepAlive((sessionId) => makeWatches().hasActive(sessionId))
+  // 🌐 Perfil guardado preso a uma conversa parada: quem precisa dele o toma na hora (ver `acquireReclaiming`).
+  browserProfiles().useReclaim((holder) => makeTools().mcp.releaseIdleBrowser(holder))
   // A resposta de uma delegação que chegou depois do turno da mãe vira um turno novo dela, com as regras do `POST …/turns`.
   makeTools()
     .delegation.get()

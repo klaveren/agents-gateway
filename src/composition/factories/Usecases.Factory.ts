@@ -178,6 +178,7 @@ export function makeUsecases() {
     }
   })
   // 🌐 O perfil guardado do navegador: o agente da conversa liga `browser.keepLogin`; um por agente e projeto da conversa.
+  browserProfiles().useRunning((id) => agentProvider.describe(id).status === 'running')
   browserProfiles().useOwner((id) => {
     const live = agentProvider.describe(id)
     const project = live.metadata?.[PROJECT_METADATA_KEY]

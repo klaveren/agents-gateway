@@ -4,14 +4,16 @@ import type { ILocalTool, IToolResult } from './Tool.Types'
 
 /** O que a ferramenta usa: os perfis guardados e fechar o navegador da conversa (larga o perfil em uso). */
 export interface IBrowserProfileDesk {
-  profiles: Pick<BrowserProfiles, 'ownerOf' | 'chosen' | 'list' | 'choose'>
+  profiles: Pick<BrowserProfiles, 'ownerOf' | 'chosen' | 'list' | 'choose' | 'isRunning'>
   closeBrowser(sessionId: string): Promise<void>
+  /** Larga o navegador de uma conversa parada (`false`: a tela dela está aberta nele). */
+  releaseIdle(sessionId: string): Promise<boolean>
 }
 
 /**
  * 🌐 `browser_profile`: o agente que guarda o login lista os perfis dele no projeto, cria um e troca o desta conversa (a tela
  * mostra a mesma escolha). ⛔ Só a conversa em curso, só o agente e o projeto dela; nunca apaga (isso é da tela). ⚖️ Um perfil por
- * conversa por vez: o que outra conversa segura é recusado; trocar fecha o navegador desta (o próximo uso abre no perfil novo).
+ * conversa por vez: o que outra conversa segura com turno rodando é recusado (parada, é largado na hora); trocar fecha o navegador desta (o próximo uso abre no perfil novo).
  */
 export function browserProfileTool(desk: IBrowserProfileDesk): ILocalTool {
   return {
@@ -20,7 +22,7 @@ export function browserProfileTool(desk: IBrowserProfileDesk): ILocalTool {
     description:
       'Saved browser logins of this agent in this project. No name: lists profiles (which this conversation uses, which another conversation holds). ' +
       "With name: uses that profile in this conversation, creating it if new; closes this conversation's open browser (pages are lost; next browser use opens in it). " +
-      'A profile held by another conversation cannot be used: pick or create another. Cannot delete profiles.',
+      'A profile in use by a running turn of another conversation cannot be used: pick or create another. One held by an idle conversation is taken over. Cannot delete profiles.',
     inputSchema: {
       type: 'object',
       properties: { name: { type: 'string', description: `Profile to use or create (letters, numbers, "-"); "${PRINCIPAL_PROFILE}" is the default one` } },
@@ -44,8 +46,14 @@ export function browserProfileTool(desk: IBrowserProfileDesk): ILocalTool {
       const name = raw.toLowerCase() === PRINCIPAL_PROFILE ? PRINCIPAL_PROFILE : profileSlug(raw)
       if (!name) return { status: 'error', result: 'Invalid profile name: use letters and numbers.' }
       const taken = desk.profiles.list(owner.agentId, owner.projectId).find((info) => info.name === name)
-      if (taken?.holder && taken.holder !== sessionId)
-        return { status: 'error', result: `Profile "${name}" is open in conversation ${taken.holder}; pick or create another profile with ${BROWSER_PROFILE_TOOL}.` }
+      if (taken?.holder && taken.holder !== sessionId) {
+        const running = desk.profiles.isRunning(taken.holder)
+        if (running || !(await desk.releaseIdle(taken.holder)))
+          return {
+            status: 'error',
+            result: `Profile "${name}" is in use by ${running ? 'a running turn' : 'the open browser panel'} in conversation ${taken.holder}; pick or create another profile with ${BROWSER_PROFILE_TOOL}.`,
+          }
+      }
       if (name === current) return { status: 'success', result: `This conversation already uses profile "${name}".` }
       try {
         await desk.closeBrowser(sessionId)
