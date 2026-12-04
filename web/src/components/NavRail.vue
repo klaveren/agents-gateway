@@ -12,7 +12,7 @@
   import ProjectMenu from './ProjectMenu.vue'
   import ResourcesMenu from './ResourcesMenu.vue'
   import MoreSheet, { type IMoreSection } from './MoreSheet.vue'
-  import { DOC_ITEMS, PROJECT_ITEMS, PROJECT_MEMBER_ITEMS, RESOURCE_ITEMS, SYSTEM_ITEMS } from './navItems'
+  import { AGENTS_ITEM, DOC_ITEMS, PROJECT_ITEMS, PROJECT_MEMBER_ITEMS, RESOURCE_ITEMS, SYSTEM_ITEMS } from './navItems'
   import SystemMenu from './SystemMenu.vue'
 
   const route = useRoute()
@@ -54,15 +54,17 @@
    * quinto da tela. Os mesmos links; Perfil e Sair ficam no menu da conta, e o que é do sistema (Usuários,
    * Modelos, MCPs, Pacotes, Configuração), no menu Sistema.
    */
-  const links = computed<Array<{ to: string; key: string; label: string; short?: string; icon: 'inbox' | 'chart' | 'agents' | 'bell'; badge: number }>>(() => [
+  const links = computed<Array<{ to: string; key: string; label: string; short?: string; icon: 'inbox' | 'chart' | 'agents' | 'bell'; badge: number; desktopOnly?: boolean }>>(() => [
     { to: '/', key: 'inbox', label: 'Conversas', short: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
     ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
     ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
-    ...(projects.manages ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0 }] : []),
+    // 📱 No celular, Agentes vai para o "Mais": a barra fica Projeto, Conversas, Mensagens, Uso, Mais e Conta.
+    ...(projects.manages ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0, desktopOnly: true }] : []),
   ])
 
   /** 📱 O que a folha "Mais" da barra do celular lista: os mesmos itens dos menus do trilho, com a mesma regra de quem vê o quê. */
   const moreSections = computed<IMoreSection[]>(() => [
+    ...(projects.manages ? [{ title: 'Agentes', items: [AGENTS_ITEM] }] : []),
     ...(projectMenu.value ? [{ title: 'Projeto', items: (projects.manages ? PROJECT_ITEMS : PROJECT_MEMBER_ITEMS).filter((item) => item.key !== 'mcp' || !auth.isAdmin) }] : []),
     ...(projects.manages
       ? [
@@ -76,10 +78,14 @@
 
 <template>
   <nav
-    class="fixed inset-x-0 bottom-0 z-30 flex shrink-0 items-stretch border-t border-zinc-800/80 bg-zinc-900/95 pb-[max(var(--safe-bottom),0.5rem)] backdrop-blur md:static md:w-[52px] md:flex-col md:items-center md:gap-1 md:border-t-0 md:border-r md:bg-zinc-900/60 md:py-2.5 md:pb-2.5 md:backdrop-blur-none"
+    class="fixed inset-x-0 bottom-0 z-30 flex shrink-0 items-stretch border-t border-zinc-800/80 bg-zinc-900/95 pb-[max(var(--safe-bottom),0.5rem)] md:static md:w-[52px] md:flex-col md:items-center md:gap-1 md:border-t-0 md:border-r md:bg-zinc-900/60 md:py-2.5 md:pb-2.5"
   >
-    <!-- 📱 No celular são 4 destinos + "Mais": cabem na largura, sem rolagem de lado. No computador, `md:contents` some com esta camada. -->
+    <!--
+      📱 No celular: Projeto, Conversas, Mensagens, Uso, Mais e Conta (o projeto primeiro, a conta por último). Cabem na largura,
+      sem rolagem de lado. No computador, `md:contents` some com esta camada.
+    -->
     <div class="flex min-w-0 flex-1 items-stretch md:contents">
+      <div v-if="auth.user" class="flex min-w-0 flex-1 md:hidden" data-test="bar-project"><ProjectSwitcher placement="up" /></div>
       <!-- O seletor de projeto no lugar do logo: o projeto atual recorta o resto da tela. -->
       <div v-if="auth.user" class="mb-2 hidden md:block"><ProjectSwitcher placement="side" /></div>
       <div
@@ -95,7 +101,7 @@
         :to="link.to"
         :title="link.label"
         class="relative flex min-h-12 min-w-0 flex-1 flex-col items-center md:min-w-0 gap-1 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
-        :class="section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'"
+        :class="[section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200', link.desktopOnly ? 'max-md:hidden' : '']"
       >
         <Icon :name="link.icon" class="h-[22px] w-[22px] md:h-[18px] md:w-[18px]" />
         <span class="max-w-full truncate md:hidden">{{ link.short ?? link.label }}</span>
@@ -103,7 +109,8 @@
           {{ link.badge > 99 ? '99+' : link.badge }}
         </span>
       </RouterLink>
-      <MoreSheet v-if="moreSections.length || auth.user" :sections="moreSections" :active="section" :signed-in="!!auth.user" />
+      <MoreSheet v-if="moreSections.length" :sections="moreSections" :active="section" />
+      <div v-if="auth.user" class="flex min-w-0 flex-1 md:hidden" data-test="bar-account"><AccountMenu placement="up" /></div>
       <!-- No computador, os menus abrem para o lado do trilho. -->
       <div v-if="projectMenu" class="hidden md:block"><ProjectMenu placement="side" :active="section" /></div>
       <div v-if="projects.manages" class="hidden md:block"><ResourcesMenu placement="side" :active="section" /></div>

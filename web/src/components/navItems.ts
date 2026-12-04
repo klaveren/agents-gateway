@@ -1,6 +1,9 @@
 /** Os itens dos menus de navegação: o trilho (RailMenu) e a folha "Mais" do celular leem a mesma lista. */
 import type { IRailMenuItem } from './RailMenu.vue'
 
+/** 📱 Agentes no "Mais" do celular (no computador é um item do trilho). */
+export const AGENTS_ITEM: IRailMenuItem = { to: '/agents', key: 'agents', label: 'Agentes', hint: 'Os agentes do projeto', icon: 'agents' }
+
 export const PROJECT_ITEMS: IRailMenuItem[] = [
   { to: '/project', key: 'project-settings', label: 'Configurações', hint: 'Nome, membros, serviços do ambiente e leitura dos .env', icon: 'settings' },
   { to: '/environment', key: 'environment', label: 'Ambiente', hint: 'O que toda conversa do projeto recebe', icon: 'folder' },

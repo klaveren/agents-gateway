@@ -1,10 +1,8 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
-  import AccountMenu from './AccountMenu.vue'
   import Icon from './Icon.vue'
   import type { IRailMenuItem } from './RailMenu.vue'
-  import ProjectSwitcher from './ProjectSwitcher.vue'
 
   export interface IMoreSection {
     title: string
@@ -16,7 +14,7 @@
    * Sistema…), com o seletor de projeto e a conta no topo. Acende quando a tela aberta mora aqui dentro: quem está em
    * Configuração nunca fica sem destino aceso na barra. Só aparece abaixo de `md` (acima dele, os menus do trilho).
    */
-  const props = defineProps<{ sections: readonly IMoreSection[]; active?: string; signedIn: boolean }>()
+  const props = defineProps<{ sections: readonly IMoreSection[]; active?: string }>()
   const open = ref(false)
   const route = useRoute()
   watch(
@@ -58,10 +56,8 @@
           @keydown.esc="open = false"
         >
           <div class="flex shrink-0 items-center justify-between border-b border-zinc-800 px-2">
-            <div class="flex min-w-0 flex-1 items-stretch">
-              <div v-if="signedIn" class="flex w-24 shrink-0"><ProjectSwitcher placement="up" /></div>
-              <div v-if="signedIn" class="flex w-20 shrink-0"><AccountMenu placement="up" /></div>
-            </div>
+            <!-- O projeto e a conta ficam na própria barra (o primeiro e o último item): aqui, só o título. -->
+            <h2 class="px-2 text-sm font-medium text-zinc-300">Mais</h2>
             <button
               type="button"
               class="grid h-11 w-11 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
