@@ -122,6 +122,14 @@ describe('LiveBrowser.input — nenhum evento trava a entrada da tela', () => {
     assert.ok(methods.includes('Input.dispatchMouseEvent:mousePressed'))
   })
 
+  it('🔍 página reduzida no painel (zoom < 1): o clique vai ao ponto da página, não ao da imagem', async () => {
+    const { browser, sent } = fakeBrowser(() => true)
+    ;(browser as unknown as { pageScale: number }).pageScale = 0.5
+    await browser.input({ type: 'click', x: 100, y: 200 })
+    const pressed = sent.find((one) => one.params.type === 'mousePressed')!
+    assert.deepStrictEqual([pressed.params.x, pressed.params.y], [200, 400])
+  })
+
   it('comando de entrada sem resposta rejeita no tempo limite e libera o id', async (context) => {
     context.mock.timers.enable({ apis: ['setTimeout'] })
     const { browser, calls } = fakeBrowser(() => false)
