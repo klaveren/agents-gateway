@@ -373,10 +373,23 @@ export class LiveBrowser {
       if (this.current !== want || !this.listeners.size) return void (await this.send('Target.detachFromTarget', { sessionId }).catch(() => undefined))
       this.attached = { targetId: want, sessionId }
       await this.send('Page.enable', {}, sessionId)
+      await this.bringToFront(want, sessionId)
       await this.applyViewport(sessionId)
     } catch {
       // A aba fechou no meio: a próxima mudança tenta de novo.
     }
+  }
+
+  /**
+   * 🪟 A aba MOSTRADA vira a da frente. ⛔ Aba em segundo plano não processa o mouse: o `Input.dispatchMouseEvent` fica sem
+   * resposta (o "did not answer in 4000 ms" no log) e a pessoa não consegue clicar nem digitar. Isso acontecia quando o
+   * agente abria outra aba (o WhatsApp na frente, o Facebook na tela). O foco emulado faz a página se achar focada mesmo
+   * com a janela do navegador sem foco do sistema.
+   */
+  private async bringToFront(targetId: string, sessionId: string): Promise<void> {
+    await this.send('Target.activateTarget', { targetId }, undefined, INPUT_TIMEOUT_MS).catch(() => undefined)
+    await this.send('Page.bringToFront', {}, sessionId, INPUT_TIMEOUT_MS).catch(() => undefined)
+    await this.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId, INPUT_TIMEOUT_MS).catch(() => undefined)
   }
 
   /**
@@ -446,7 +459,11 @@ export class LiveBrowser {
         const button = event.button ?? 'left'
         const clickCount = event.clickCount ?? 1
         const modifiers = event.modifiers ?? 0
-        await mouse({ type: 'mouseMoved', x: event.x, y: event.y, modifiers })
+        // 🪟 O agente pode ter posto outra aba na frente depois que a tela ligou nesta: o mouse precisa dela na frente.
+        await mouse({ type: 'mouseMoved', x: event.x, y: event.y, modifiers }).catch(async () => {
+          await this.bringToFront(target.targetId, sid)
+          await mouse({ type: 'mouseMoved', x: event.x, y: event.y, modifiers })
+        })
         await mouse({ type: 'mousePressed', x: event.x, y: event.y, button, clickCount, modifiers })
         await mouse({ type: 'mouseReleased', x: event.x, y: event.y, button, clickCount, modifiers })
         return { editable: await this.focusedEditable(sid) }
