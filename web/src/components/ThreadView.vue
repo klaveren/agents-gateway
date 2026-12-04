@@ -64,7 +64,7 @@
   const renaming = ref(false)
   const renameDraft = ref('')
   const renameError = ref<string>()
-  const renameInput = ref<HTMLInputElement>()
+  const renameInput = ref<HTMLTextAreaElement>()
   async function startRename(): Promise<void> {
     renameDraft.value = header.value?.title ?? ''
     renameError.value = undefined
@@ -674,19 +674,21 @@
           <Icon name="back" class="h-5 w-5" />
         </RouterLink>
         <AgentAvatar :name="agentName ?? '?'" :provider="currentProvider || 'claude'" size="sm" />
-        <div class="min-w-0">
-          <input
+        <div class="min-w-0" :class="{ 'flex-1': renaming }">
+          <!-- Caixa de várias linhas: o título inteiro fica à vista ao editar. Enter grava (título não tem quebra de linha). -->
+          <textarea
             v-if="renaming"
             ref="renameInput"
             v-model="renameDraft"
-            class="input h-7 w-full py-0 font-medium"
+            class="input w-full resize-none py-1 font-medium leading-snug"
+            rows="3"
             maxlength="120"
             aria-label="Título da conversa"
             data-test="thread-title-input"
             @keydown.enter.prevent="saveTitle"
             @keydown.esc.prevent="renaming = false"
             @blur="saveTitle"
-          />
+          ></textarea>
           <button
             v-else-if="canRename"
             type="button"
