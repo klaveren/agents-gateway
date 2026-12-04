@@ -300,7 +300,7 @@ function parseBrowserInput(body: unknown): TLiveBrowserInput | undefined {
     case 'click': {
       const button = raw.button === 'right' || raw.button === 'middle' ? raw.button : 'left'
       const clickCount = Math.min(3, Math.max(1, num(raw.clickCount) ?? 1))
-      return x === undefined || y === undefined ? undefined : { type: 'click', x, y, button, clickCount, modifiers }
+      return x === undefined || y === undefined ? undefined : { type: 'click', x, y, button, clickCount, modifiers, ...(raw.probe === true ? { probe: true } : {}) }
     }
     case 'wheel': {
       const deltaX = num(raw.deltaX) ?? 0

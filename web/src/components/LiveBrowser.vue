@@ -120,6 +120,7 @@
     if (!props.interactive || !live.value) return
     queue = queue.then(() => {
       if (event === pendingWheel) pendingWheel = undefined
+      if (event === pendingMove) pendingMove = undefined
       const controller = new AbortController()
       let timer: ReturnType<typeof setTimeout> | undefined
       const expired = new Promise<void>((resolve) => {
@@ -263,6 +264,7 @@
           button: event.button === 2 ? 'right' : event.button === 1 ? 'middle' : 'left',
           clickCount: Math.min(3, event.detail || 1),
           modifiers: modifiers(event),
+          ...(touchOnly ? { probe: true } : {}),
         },
         (result) => {
           if (touchOnly) wantsKeyboard.value = !!result?.editable
@@ -270,6 +272,11 @@
       )
   }
 
+  /**
+   * 🖱️ O movimento que ainda espera a vez na fila: o próximo só troca o ponto dele. Antes, cada movimento entrava na fila
+   * (um pedido por vez) e o clique esperava atrás de todos, na rede lenta, segundos.
+   */
+  let pendingMove: { type: 'move'; x: number; y: number } | undefined
   let lastMove = 0
   function onMove(event: MouseEvent) {
     if (picking.value) return void hoverPick(event)
@@ -277,7 +284,12 @@
     if (now - lastMove < 80) return
     lastMove = now
     const at = point(event)
-    if (at) send({ type: 'move', ...at })
+    if (!at) return
+    if (pendingMove) Object.assign(pendingMove, at)
+    else {
+      pendingMove = { type: 'move', ...at }
+      send(pendingMove)
+    }
   }
 
   /** 🛞 A rolagem que ainda espera a vez na fila: a próxima soma nela em vez de entrar atrás. */
