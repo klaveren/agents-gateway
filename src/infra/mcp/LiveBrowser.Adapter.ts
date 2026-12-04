@@ -36,6 +36,8 @@ export interface ILiveBrowserElement {
   html: string
   url?: string
   rect: { x: number; y: number; width: number; height: number }
+  /** 📸 O print do elemento (PNG em base64), só no clique: recortado à parte dele que está na tela. */
+  image?: string
 }
 
 /** Roda NA PÁGINA: o elemento em (x, y), com um seletor curto (id, ou o caminho com `:nth-of-type`). */
@@ -53,8 +55,24 @@ const INSPECT = (x: number, y: number) => `(() => {
   const box = el.getBoundingClientRect()
   const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('alt') || '').trim().replace(/\\s+/g, ' ').slice(0, 300)
   const html = el.outerHTML.length > 1500 ? el.outerHTML.slice(0, 1500) + '…' : el.outerHTML
-  return { tag: el.tagName.toLowerCase(), selector: path.join(' > '), text, html, url: location.href, rect: { x: box.x, y: box.y, width: box.width, height: box.height } }
+  return { tag: el.tagName.toLowerCase(), selector: path.join(' > '), text, html, url: location.href, rect: { x: box.x, y: box.y, width: box.width, height: box.height }, view: { width: innerWidth, height: innerHeight, scrollX, scrollY } }
 })()`
+
+/**
+ * 📸 O recorte do print: o retângulo do elemento cortado à tela (o que se vê), em coordenadas da página (o `clip` do
+ * `Page.captureScreenshot` conta a partir do topo do documento, então soma a rolagem). Nada visível: `undefined`.
+ */
+export function visibleClip(
+  rect: { x: number; y: number; width: number; height: number },
+  view: { width: number; height: number; scrollX: number; scrollY: number },
+): { x: number; y: number; width: number; height: number } | undefined {
+  const left = Math.max(0, rect.x)
+  const top = Math.max(0, rect.y)
+  const right = Math.min(view.width, rect.x + rect.width)
+  const bottom = Math.min(view.height, rect.y + rect.height)
+  if (right - left < 1 || bottom - top < 1) return undefined
+  return { x: left + view.scrollX, y: top + view.scrollY, width: right - left, height: bottom - top }
+}
 
 /** O tamanho da aba enquanto alguém olha: o da gaveta, para o site renderizar no layout dela. */
 export interface ILiveBrowserViewport {
@@ -469,14 +487,25 @@ export class LiveBrowser {
     }
   }
 
-  /** 🎯 O elemento sob o ponto (pixels CSS da aba). `undefined`: nada ali. */
-  async inspect(x: number, y: number): Promise<ILiveBrowserElement | undefined> {
+  /**
+   * 🎯 O elemento sob o ponto (pixels CSS da aba). `undefined`: nada ali. `shot`: com o print dele (o clique, não o passar
+   * do mouse). ⚖️ Sem teto de tamanho: o print é a parte do elemento que está NA TELA (quem escolhe quer mostrar um ponto).
+   */
+  async inspect(x: number, y: number, options: { shot?: boolean } = {}): Promise<ILiveBrowserElement | undefined> {
     const target = this.attached
     if (!target) throw new Error('nobody is watching this browser')
     const result = (await this.send('Runtime.evaluate', { expression: INSPECT(Math.round(x), Math.round(y)), returnByValue: true }, target.sessionId)) as {
-      result?: { value?: ILiveBrowserElement | null }
+      result?: { value?: (ILiveBrowserElement & { view?: { width: number; height: number; scrollX: number; scrollY: number } }) | null }
     }
-    return result.result?.value ?? undefined
+    const found = result.result?.value
+    if (!found) return undefined
+    const { view, ...element } = found
+    if (!options.shot || !view) return element
+    const clip = visibleClip(element.rect, view)
+    if (!clip) return element
+    const shot = (await this.send('Page.captureScreenshot', { format: 'png', clip: { ...clip, scale: 1 } }, target.sessionId).catch(() => undefined)) as
+      { data?: string } | undefined
+    return shot?.data ? { ...element, image: shot.data } : element
   }
 
   watch(listener: TLiveBrowserListener): () => void {

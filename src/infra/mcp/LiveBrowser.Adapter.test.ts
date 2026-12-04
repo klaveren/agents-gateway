@@ -10,6 +10,7 @@ import {
   liveBrowserEnabled,
   takesExternalBrowser,
   TLiveBrowserListener,
+  visibleClip,
 } from './LiveBrowser.Adapter'
 
 describe('LiveBrowser — o navegador da conversa que a tela vê', () => {
@@ -120,5 +121,18 @@ describe('LiveBrowser.input — nenhum evento trava a entrada da tela', () => {
     context.mock.timers.tick(INPUT_TIMEOUT_MS)
     await new Promise((resolve) => setImmediate(resolve))
     assert.strictEqual(calls.size, 0)
+  })
+})
+
+describe('visibleClip — o recorte do print do elemento escolhido', () => {
+  const view = { width: 800, height: 600, scrollX: 0, scrollY: 1000 }
+  it('elemento inteiro na tela: o retângulo dele, na coordenada da página (soma a rolagem)', () => {
+    assert.deepStrictEqual(visibleClip({ x: 10, y: 20, width: 100, height: 50 }, view), { x: 10, y: 1020, width: 100, height: 50 })
+  })
+  it('maior que a tela: só a parte visível, sem outro teto', () => {
+    assert.deepStrictEqual(visibleClip({ x: -50, y: -200, width: 2000, height: 3000 }, view), { x: 0, y: 1000, width: 800, height: 600 })
+  })
+  it('fora da tela: nada', () => {
+    assert.strictEqual(visibleClip({ x: 0, y: 700, width: 100, height: 50 }, view), undefined)
   })
 })

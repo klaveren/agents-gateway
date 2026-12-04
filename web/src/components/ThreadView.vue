@@ -143,7 +143,10 @@
   )
   /** 🎯 O elemento escolhido com a seta do navegador vai para o fim da caixa de mensagem. */
   const composerAppend = ref<string>()
-  function pickElement(element: { tag: string; selector: string; text?: string; html: string; url?: string }) {
+  /** 📸 O print do elemento escolhido entra nos anexos da caixa, junto com o texto. */
+  const composerFile = ref<IOutgoingFile>()
+  function pickElement(element: { tag: string; selector: string; text?: string; html: string; url?: string; image?: string }) {
+    if (element.image) composerFile.value = { name: `elemento-${new Date().toISOString().slice(11, 19).replaceAll(':', '')}.png`, mimeType: 'image/png', data: element.image }
     const fence = '```'
     composerAppend.value = [
       `Elemento no navegador${element.url ? ` (${element.url})` : ''}:`,
@@ -1037,6 +1040,8 @@
         :restore="thread.leftover"
         :append="composerAppend"
         @appended="composerAppend = undefined"
+        :attach-file="composerFile"
+        @attached="composerFile = undefined"
         :draft-key="thread.sessionId"
         :suggestion="thread.nextSuggestion"
         @send="send"

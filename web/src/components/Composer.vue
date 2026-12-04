@@ -23,11 +23,13 @@
     restore?: string
     /** Texto que entra no FIM da caixa (o elemento escolhido no navegador ao vivo). */
     append?: string
+    /** 📸 Arquivo que entra nos anexos da caixa (o print do elemento escolhido). */
+    attachFile?: IOutgoingFile
     draftKey?: string
     suggestion?: string
   }>()
   /** `settle(false)`: o envio falhou — o texto e os anexos voltam para a caixa. */
-  const emit = defineEmits<{ send: [text: string, files: IOutgoingFile[], settle: (ok: boolean) => void]; stop: []; restored: []; appended: [] }>()
+  const emit = defineEmits<{ send: [text: string, files: IOutgoingFile[], settle: (ok: boolean) => void]; stop: []; restored: []; appended: []; attached: [] }>()
 
   const text = ref('')
   const area = ref<HTMLTextAreaElement>()
@@ -90,6 +92,14 @@
       if (!append) return
       text.value = text.value ? `${text.value}\n\n${append}` : append
       emit('appended')
+    },
+  )
+  watch(
+    () => props.attachFile,
+    (file) => {
+      if (!file) return
+      files.value.push(file)
+      emit('attached')
     },
   )
   watch(
