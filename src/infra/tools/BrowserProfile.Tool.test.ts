@@ -19,8 +19,20 @@ function setup(owners: Record<string, IBrowserProfileOwner> = { s1: theo, s2: th
   profiles.useOwner((id) => owners[id])
   const open = new Map<string, IBrowserProfile>()
   const closed: string[] = []
+  const running = new Set<string>()
+  const panels = new Set<string>()
+  const watches = new Set<string>()
+  profiles.useRunning((id) => running.has(id))
   const tool = browserProfileTool({
     profiles,
+    releaseIdle: async (id) => {
+      if (panels.has(id)) return 'the open browser panel'
+      if (watches.has(id)) return 'an active watch'
+      closed.push(id)
+      open.get(id)?.release()
+      open.delete(id)
+      return undefined
+    },
     closeBrowser: async (id) => {
       closed.push(id)
       open.get(id)?.release()
@@ -29,7 +41,7 @@ function setup(owners: Record<string, IBrowserProfileOwner> = { s1: theo, s2: th
   })
   const openBrowser = (id: string) => open.set(id, profiles.acquire(id, '/tmp/x'))
   const run = (id: string, args: Record<string, unknown> = {}) => tool.execute(args, { sessionId: id, agentId: 'theo' } as never)
-  return { profiles, tool, run, closed, openBrowser }
+  return { profiles, tool, run, closed, openBrowser, running, panels, watches }
 }
 
 describe('browser_profile', () => {
@@ -66,11 +78,12 @@ describe('browser_profile', () => {
   })
 
   it('perfil de OUTRA conversa: recusa, diz para usar outro, e não fecha o navegador desta', async () => {
-    const { run, profiles, closed, openBrowser } = setup()
+    const { run, profiles, closed, openBrowser, running } = setup()
     openBrowser('s1') // principal, segurado por s1
+    running.add('s1')
     const refused = await run('s2', { name: 'principal' })
     assert.strictEqual(refused.status, 'error')
-    assert.match(refused.result, /open in conversation s1/)
+    assert.match(refused.result, /running turn in conversation s1/)
     assert.match(refused.result, /browser_profile/)
     assert.deepStrictEqual(closed, [])
     assert.strictEqual(profiles.chosen('s2'), 'principal')
@@ -105,5 +118,34 @@ describe('browser_profile', () => {
     const { run, profiles } = setup()
     assert.strictEqual((await run('s1', { name: '***' })).status, 'error')
     assert.strictEqual(profiles.chosen('s1'), 'principal')
+  })
+
+  it('o dono PARADO: o perfil é largado na hora e a conversa o usa', async () => {
+    const { run, profiles, closed, openBrowser } = setup()
+    openBrowser('s1')
+    const done = await run('s2', { name: 'principal' })
+    assert.strictEqual(done.status, 'success')
+    assert.deepStrictEqual(closed, ['s1'])
+    assert.ok(!profiles.heldBy('s1'))
+  })
+
+  it('o dono parado, mas com a tela aberta no navegador: recusa e não fecha', async () => {
+    const { run, closed, openBrowser, panels } = setup()
+    openBrowser('s1')
+    panels.add('s1')
+    const refused = await run('s2', { name: 'principal' })
+    assert.strictEqual(refused.status, 'error')
+    assert.match(refused.result, /open browser panel/)
+    assert.deepStrictEqual(closed, [])
+  })
+
+  it('o dono parado, mas com vigia ativa: recusa e não fecha', async () => {
+    const { run, closed, openBrowser, watches } = setup()
+    openBrowser('s1')
+    watches.add('s1')
+    const refused = await run('s2', { name: 'principal' })
+    assert.strictEqual(refused.status, 'error')
+    assert.match(refused.result, /active watch/)
+    assert.deepStrictEqual(closed, [])
   })
 })

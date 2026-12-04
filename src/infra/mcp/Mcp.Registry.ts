@@ -53,6 +53,9 @@ const MINUTE = 60_000
 /** A chave da instância única de um processo `shared`. */
 const SHARED = '*'
 const maxInstances = () => Number.parseInt(process.env.MCP_CONTAINER_MAX ?? '', 10) || 10
+/** ⏳ Sem turno e sem uso do navegador por este tempo, o perfil guardado que a conversa segura é largado (`BROWSER_IDLE_RELEASE_MS` no teste). */
+export const BROWSER_IDLE_RELEASE_MS = 10 * MINUTE
+const idleBrowserMs = () => Number.parseInt(process.env.BROWSER_IDLE_RELEASE_MS ?? '', 10) || BROWSER_IDLE_RELEASE_MS
 const idleMs = () => (Number.parseInt(process.env.MCP_CONTAINER_IDLE_MINUTES ?? '', 10) || 15) * MINUTE
 
 /** A cadência padrão do monitor dos MCPs (segundos). */
@@ -379,7 +382,7 @@ export class McpRegistry {
     if (!executable) return undefined
     try {
       // 🌐 O agente que guarda o login usa o perfil dele no projeto (ver `BrowserProfiles`); o resto, o temporário de sempre.
-      const profile = this.profiles.acquire(sessionId, join(cwd, '.browser'))
+      const profile = await this.profiles.acquireReclaiming(sessionId, join(cwd, '.browser'))
       let browser: LiveBrowser
       try {
         browser = await LiveBrowser.launch({ executable, userDataDir: profile.userDataDir, noSandbox: proc.args.includes('--no-sandbox'), env })
@@ -428,6 +431,37 @@ export class McpRegistry {
     await Promise.all(victims.map(([, entry]) => entry.close().catch(() => undefined)))
     // O navegador adotado da pessoa só é solto pelo MCP: fecha aqui (nada o usa mais).
     await liveBrowsers().get(sessionId)?.close()
+  }
+
+  /**
+   * ⚖️ Larga o navegador de uma conversa PARADA. Devolve o motivo de NÃO largar (tela aberta nele, vigia ativa que depende
+   * dele) ou `undefined` ao largar. Quem chama já conferiu que não há turno rodando. O próximo uso reabre no mesmo perfil.
+   */
+  async releaseIdleBrowser(sessionId: string): Promise<string | undefined> {
+    if ((liveBrowsers().get(sessionId)?.watchers ?? 0) > 0) return 'the open browser panel'
+    if (this.safeKeepAlive(sessionId)) return 'an active watch'
+    await this.closeBrowserOf(sessionId)
+    return undefined
+  }
+
+  /**
+   * ⏳ O perfil guardado que a conversa parada segura sai sozinho: sem turno, sem tela aberta, sem vigia e sem uso do navegador
+   * por `idleBrowserMs()`. Devolve quantas conversas largou.
+   */
+  async releaseIdleBrowsers(): Promise<number> {
+    const now = Date.now()
+    let released = 0
+    for (const sessionId of this.profiles.heldSessions()) {
+      if (this.profiles.isRunning(sessionId) || this.safeKeepAlive(sessionId)) continue
+      const live = liveBrowsers().get(sessionId)
+      if ((live?.watchers ?? 0) > 0) continue
+      const used = [...this.instances.values()].filter((entry) => entry.sessionId === sessionId).map((entry) => entry.lastUsed)
+      if (live) used.push(live.touchedAt)
+      if (now - Math.max(0, ...used) < idleBrowserMs()) continue
+      await this.closeBrowserOf(sessionId).catch(() => undefined)
+      released++
+    }
+    return released
   }
 
   /** Encerra as instâncias ociosas (ou todas, de um servidor — `serverId` é a chave). */
@@ -533,7 +567,7 @@ export class McpRegistry {
 
   private startReaper(): void {
     if (this.reaper) return
-    this.reaper = setInterval(() => void this.closeInstances({ idleOnly: true }), MINUTE)
+    this.reaper = setInterval(() => void this.closeInstances({ idleOnly: true }).then(() => this.releaseIdleBrowsers()), MINUTE)
     this.reaper.unref()
   }
 

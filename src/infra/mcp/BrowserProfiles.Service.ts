@@ -56,9 +56,10 @@ export class BrowserProfileBusyError extends Error {
     readonly agentId: string,
     readonly holder: string,
     readonly profile: string = PRINCIPAL_PROFILE,
+    why: string = 'a running turn',
   ) {
     super(
-      `Browser profile "${profile}" of ${agentId} (saved login) is open in conversation ${holder}; one conversation per profile at a time. Pick or create another profile with \`browser_profile\` (name), or wait for that conversation to close its browser.`,
+      `Browser profile "${profile}" of ${agentId} (saved login) is in use by ${why} in conversation ${holder}. Pick or create another profile with \`browser_profile\` (name), or wait.`,
     )
     this.name = 'BrowserProfileBusyError'
   }
@@ -86,12 +87,52 @@ export class BrowserProfiles {
   /** Cada perfil guardado aberto (pela pasta): quem o segura (a conversa), quantos usos ela tem, e de quem é. */
   private readonly busy = new Map<string, { sessionId: string; count: number; agentId: string; project: string; profile: string }>()
   private owner: (sessionId: string) => IBrowserProfileOwner | undefined = () => undefined
+  private running: (sessionId: string) => boolean = () => true
+  private reclaim?: (holder: string) => Promise<string | undefined>
 
   constructor(private readonly options: IBrowserProfilesOptions = {}) {}
 
   /** De quem é cada conversa (agente, projeto, `keepLogin`). Ligado na composição; ausente, todo perfil é temporário. */
   useOwner(owner: (sessionId: string) => IBrowserProfileOwner | undefined): void {
     this.owner = owner
+  }
+
+  /** Se a conversa está rodando um turno agora (o navegador dela nunca fecha nem é tomado). Sem ligação, vale "rodando". */
+  useRunning(running: (sessionId: string) => boolean): void {
+    this.running = running
+  }
+
+  /** Fecha o navegador de uma conversa PARADA que segura um perfil. `undefined`: largou; texto: por que não (tela aberta, vigia ativa). Ligado na composição. */
+  useReclaim(reclaim: (holder: string) => Promise<string | undefined>): void {
+    this.reclaim = reclaim
+  }
+
+  isRunning(sessionId: string): boolean {
+    try {
+      return this.running(sessionId)
+    } catch {
+      return true
+    }
+  }
+
+  /** As conversas que seguram algum perfil guardado agora. */
+  heldSessions(): string[] {
+    return [...new Set([...this.busy.values()].map((held) => held.sessionId))]
+  }
+
+  /**
+   * Como `acquire`, mas com o perfil preso a uma conversa que NÃO roda turno: larga o navegador dela na hora e tenta de novo.
+   * Recusa (`BrowserProfileBusyError`) com o turno do dono rodando, a tela dele aberta no navegador ou uma vigia ativa.
+   */
+  async acquireReclaiming(sessionId: string, temp: string, known?: IBrowserProfileOwner): Promise<IBrowserProfile> {
+    try {
+      return this.acquire(sessionId, temp, known)
+    } catch (error: unknown) {
+      if (!(error instanceof BrowserProfileBusyError) || !this.reclaim || this.isRunning(error.holder)) throw error
+      const refusal = await this.reclaim(error.holder)
+      if (refusal) throw new BrowserProfileBusyError(error.agentId, error.holder, error.profile, refusal)
+      return this.acquire(sessionId, temp, known)
+    }
   }
 
   private root(): string {

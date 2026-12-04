@@ -123,7 +123,11 @@ export function makeTools(): ITools {
             // 💬 O agente escreve para as pessoas (o turno em curso marca o ponto do contexto).
             messages: { send: (input) => makePersonMessages().send(input), resolve: (input) => makePersonMessages().resolveByAgent(input), turnOf: panelStore().turnOf },
             // 🌐 O agente que guarda o login lista e troca os perfis do navegador da própria conversa.
-            browserProfiles: { profiles: browserProfiles(), closeBrowser: (sessionId) => mcp.closeBrowserOf(sessionId) },
+            browserProfiles: {
+              profiles: browserProfiles(),
+              closeBrowser: (sessionId) => mcp.closeBrowserOf(sessionId),
+              releaseIdle: (sessionId) => mcp.releaseIdleBrowser(sessionId),
+            },
             // 📄 O modelo dos documentos do projeto da conversa: sem organização própria, o nome do projeto.
             documentTemplate: (projectId) => {
               if (!projectId) return undefined

@@ -305,3 +305,28 @@ describe('PersonBrowsers com perfil guardado — a pessoa entra no site e vale p
     })
   })
 })
+
+describe('BrowserProfiles — tomar o perfil de quem está parado', () => {
+  it('dono parado: largado na hora; dono rodando: recusa; tela aberta: recusa', async () => {
+    const profiles = make({ s1: theo('alfa'), s2: theo('alfa') })
+    const running = new Set<string>()
+    const panels = new Set<string>()
+    let held = profiles.acquire('s1', '/t/1')
+    profiles.useRunning((id) => running.has(id))
+    profiles.useReclaim(async (holder) => {
+      if (panels.has(holder)) return 'the open browser panel'
+      held.release()
+      return undefined
+    })
+    running.add('s1')
+    await assert.rejects(profiles.acquireReclaiming('s2', '/t/2'), (error: unknown) => error instanceof BrowserProfileBusyError && /running turn/.test(error.message))
+    running.clear()
+    panels.add('s1')
+    await assert.rejects(profiles.acquireReclaiming('s2', '/t/2'), (error: unknown) => error instanceof BrowserProfileBusyError && /browser panel/.test(error.message))
+    panels.clear()
+    const taken = await profiles.acquireReclaiming('s2', '/t/2')
+    assert.equal(taken.kind, 'fixed')
+    assert.ok(profiles.heldBy('s2') && !profiles.heldBy('s1'))
+    held = taken
+  })
+})
