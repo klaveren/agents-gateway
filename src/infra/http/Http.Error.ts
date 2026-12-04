@@ -93,6 +93,7 @@ export type TErrorCode =
   | 'invalid_credentials'
   | 'login_locked'
   | 'session_not_found'
+  | 'conversation_deleted'
   | 'session_busy'
   | 'draining'
   | 'queue_full'

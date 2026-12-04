@@ -97,6 +97,28 @@ describe('Mensagens (integração)', () => {
     else assert.deepStrictEqual([sent.status, thread.at(-1)?.from, thread.at(-1)?.body], [202, 'person', 'Sexta'])
   })
 
+  it('🗑️ responder a mensagem de conversa apagada: 410 conversation_deleted, e a resposta não entra no fio', async () => {
+    const now = new Date()
+    await controller.conversations.saveSession({
+      id: 'gw_apagada',
+      agentId: 'zeus',
+      provider: 'claude',
+      mode: 'agent',
+      model: 'm',
+      createdAt: now,
+      updatedAt: now,
+      turns: 1,
+      usage: {},
+      metadata: { owner: { id: memberId, email: 'ana@x.test' } },
+    })
+    await makePersonMessages().send({ sessionId: 'gw_apagada', agentId: 'zeus', to: 'owner', body: 'Viu o e-mail?' })
+    await controller.conversations.deleteSession('gw_apagada', 'ana@x.test')
+    const sent = await call('/messages/gw_apagada/reply', { method: 'POST', token: member, body: { message: 'Vi sim' } })
+    assert.deepStrictEqual([sent.status, (sent.body as { code?: string }).code], [410, 'conversation_deleted'])
+    const thread = (await call('/messages/gw_apagada', { token: member })).body.result.messages as Array<{ body: string }>
+    assert.notStrictEqual(thread.at(-1)?.body, 'Vi sim')
+  })
+
   it('💬 responder depois de um reinício: a conversa só gravada é retomada (antes, "Session not found")', async () => {
     await call('/providers/claude/models', { method: 'POST', token: admin, body: { modelId: 'claude-sonnet-5' } })
     await call('/providers/claude/models', { method: 'PUT', token: admin, body: { modelId: 'claude-sonnet-5', enabled: true } })
