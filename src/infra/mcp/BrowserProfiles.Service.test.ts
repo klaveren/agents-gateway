@@ -309,6 +309,8 @@ describe('PersonBrowsers com perfil guardado — a pessoa entra no site e vale p
 describe('BrowserProfiles — tomar o perfil de quem está parado', () => {
   it('dono parado: largado na hora; dono rodando: recusa; tela aberta: recusa', async () => {
     const profiles = make({ s1: theo('alfa'), s2: theo('alfa') })
+    profiles.choose('s1', theo('alfa'), 'reservas')
+    profiles.choose('s2', theo('alfa'), 'reservas')
     const running = new Set<string>()
     const panels = new Set<string>()
     let held = profiles.acquire('s1', '/t/1')
@@ -328,5 +330,24 @@ describe('BrowserProfiles — tomar o perfil de quem está parado', () => {
     assert.equal(taken.kind, 'fixed')
     assert.ok(profiles.heldBy('s2') && !profiles.heldBy('s1'))
     held = taken
+  })
+
+  it('o principal nunca é tomado, nem de conversa parada', async () => {
+    const profiles = make({ s1: theo('alfa'), s2: theo('alfa') })
+    const held = profiles.acquire('s1', '/t/1')
+    let reclaimed = 0
+    profiles.useRunning(() => false)
+    profiles.useReclaim(async () => {
+      reclaimed++
+      held.release()
+      return undefined
+    })
+    await assert.rejects(
+      profiles.acquireReclaiming('s2', '/t/2'),
+      (error: unknown) => error instanceof BrowserProfileBusyError && error.profile === 'principal' && /never taken/.test(error.message),
+    )
+    assert.equal(reclaimed, 0)
+    assert.ok(profiles.heldBy('s1'))
+    held.release()
   })
 })

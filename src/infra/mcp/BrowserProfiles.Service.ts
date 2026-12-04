@@ -123,12 +123,15 @@ export class BrowserProfiles {
   /**
    * Como `acquire`, mas com o perfil preso a uma conversa que NÃO roda turno: larga o navegador dela na hora e tenta de novo.
    * Recusa (`BrowserProfileBusyError`) com o turno do dono rodando, a tela dele aberta no navegador ou uma vigia ativa.
+   * ⛔ O `principal` nunca é tomado: é o do dia a dia (o WhatsApp da Clara fica nele). Só os perfis com nome saem sob demanda.
    */
   async acquireReclaiming(sessionId: string, temp: string, known?: IBrowserProfileOwner): Promise<IBrowserProfile> {
     try {
       return this.acquire(sessionId, temp, known)
     } catch (error: unknown) {
       if (!(error instanceof BrowserProfileBusyError) || !this.reclaim || this.isRunning(error.holder)) throw error
+      if (error.profile === PRINCIPAL_PROFILE)
+        throw new BrowserProfileBusyError(error.agentId, error.holder, error.profile, 'another conversation (the principal profile is never taken from one)')
       const refusal = await this.reclaim(error.holder)
       if (refusal) throw new BrowserProfileBusyError(error.agentId, error.holder, error.profile, refusal)
       return this.acquire(sessionId, temp, known)
