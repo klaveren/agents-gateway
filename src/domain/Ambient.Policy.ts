@@ -114,7 +114,7 @@ export function ambientSection(ambient: IAmbient): string {
 
 /** O perfil de login do navegador desta conversa: só a pessoa o troca. */
 export function browserProfileLine(profile: string): string {
-  return `- Browser logins: this conversation uses the saved browser profile "${profile}" (its own logins). Switch or create one with \`browser_profile\` (closes this conversation's browser). Busy means in use by a running turn in another conversation: pick or create another profile; never ask the person. Idle browsers close after 10 min and reopen in the same profile (logins stay).`
+  return `- Browser logins: this conversation uses the saved browser profile "${profile}" (its own logins). Switch or create one with \`browser_profile\` (closes this conversation's browser). Busy means in use by another conversation ("principal" is never taken from one; a named profile only while that conversation runs a turn): pick or create another profile; never ask the person. Idle browsers close after 15 min and reopen in the same profile (logins stay).`
 }
 
 /** O aviso de que a pessoa trocou o perfil do navegador depois da abertura (entra uma vez na entrada do modelo). */

@@ -54,7 +54,7 @@ const MINUTE = 60_000
 const SHARED = '*'
 const maxInstances = () => Number.parseInt(process.env.MCP_CONTAINER_MAX ?? '', 10) || 10
 /** ⏳ Sem turno e sem uso do navegador por este tempo, o perfil guardado que a conversa segura é largado (`BROWSER_IDLE_RELEASE_MS` no teste). */
-export const BROWSER_IDLE_RELEASE_MS = 10 * MINUTE
+export const BROWSER_IDLE_RELEASE_MS = 15 * MINUTE
 const idleBrowserMs = () => Number.parseInt(process.env.BROWSER_IDLE_RELEASE_MS ?? '', 10) || BROWSER_IDLE_RELEASE_MS
 const idleMs = () => (Number.parseInt(process.env.MCP_CONTAINER_IDLE_MINUTES ?? '', 10) || 15) * MINUTE
 
