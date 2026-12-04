@@ -41,7 +41,7 @@ async function mount(id?: string, threads: unknown[] = [thread], fio: unknown[] 
     if (path.endsWith('/status')) return { status: (init?.body as { status: string }).status, pending: 1 }
     if (path === '/messages/s1/read') return { unread: 0 }
     if (path === '/messages/s1/reply') return { queued: false }
-    if (path === '/conversations/s1/turns') return { turns: [{ index: 3, request: 'Sobe a migração', text: 'Preciso de acesso ao banco.' }] }
+    if (path === '/conversations/s1/turns') return { turns: [{ index: 3, request: 'Sobe a migração', text: 'Preciso de acesso ao banco.' }], conversation: { title: 'Migração do banco' } }
     return {}
   }) as never)
   setActivePinia(createPinia())
@@ -77,6 +77,7 @@ describe('Mensagens', () => {
     const turns = calls.find((call) => call.path === '/conversations/s1/turns')
     expect(turns?.init).toMatchObject({ query: { before: 5 } })
     expect(host.querySelector('[data-test="message-context"]')?.textContent).toContain('Sobe a migração')
+    expect(host.querySelector('[data-test="message-context-title"]')?.textContent).toBe('Migração do banco')
     expect(host.querySelector('[data-test="message-open-turn"]')?.getAttribute('href')).toBe('/c/s1?turn=4')
     expect(host.querySelector('[data-test="message-agent"] .prose-agent strong')?.textContent).toBe('banco')
   })
