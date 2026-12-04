@@ -25,6 +25,8 @@
     html: string
     url?: string
     rect: { x: number; y: number; width: number; height: number }
+    /** 📸 O print do elemento (PNG em base64), quando escolhido. */
+    image?: string
   }
 
   /** ⏱️ Quanto um pedido de entrada pode demorar antes de a fila seguir sem ele. */
@@ -210,10 +212,10 @@
   const picking = ref(false)
   const hover = ref<{ left: number; top: number; width: number; height: number; label: string }>()
   let inspectAt = 0
-  async function inspect(event: MouseEvent): Promise<IPickedElement | undefined> {
+  async function inspect(event: MouseEvent, shot = false): Promise<IPickedElement | undefined> {
     const at = point(event)
     if (!at) return undefined
-    const result = await api<{ element: IPickedElement | null }>(`${base()}/inspect`, { method: 'POST', body: at }).catch(() => undefined)
+    const result = await api<{ element: IPickedElement | null }>(`${base()}/inspect`, { method: 'POST', body: { ...at, ...(shot ? { shot: true } : {}) } }).catch(() => undefined)
     return result?.element ?? undefined
   }
   async function hoverPick(event: MouseEvent) {
@@ -234,7 +236,7 @@
     }
   }
   async function choose(event: MouseEvent) {
-    const element = await inspect(event)
+    const element = await inspect(event, true)
     picking.value = false
     hover.value = undefined
     if (element) emit('pick', element)

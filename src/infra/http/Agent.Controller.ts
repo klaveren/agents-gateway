@@ -2302,15 +2302,16 @@ export class AgentController {
     }
   }
 
-  /** `POST /sessions/:id/browser/inspect` — 🎯 o elemento em `x`, `y` (a seta da barra do navegador). */
+  /** `POST /sessions/:id/browser/inspect { x, y, shot? }` — 🎯 o elemento em `x`, `y` (a seta da barra do navegador); `shot`: com o print. */
   async browserInspect(req: Request, res: Response) {
     try {
-      const body = (req.body ?? {}) as { x?: unknown; y?: unknown }
+      const body = (req.body ?? {}) as { x?: unknown; y?: unknown; shot?: unknown }
       if (typeof body.x !== 'number' || typeof body.y !== 'number' || !Number.isFinite(body.x) || !Number.isFinite(body.y)) {
         throw new HttpError(422, 'validation_error', 'x and y are required numbers')
       }
       const browser = await this.requireOwnBrowser(req.params.id as string)
-      res.json(ok({ element: (await browser.inspect(body.x, body.y)) ?? null }))
+      // 📸 `shot: true` (o clique): o elemento vem com o print dele.
+      res.json(ok({ element: (await browser.inspect(body.x, body.y, { shot: body.shot === true })) ?? null }))
     } catch (error: unknown) {
       this.sendFailure(res, error, '[AgentController.browserInspect]')
     }
