@@ -85,11 +85,21 @@ describe('McpRegistry — perfil guardado de conversa parada', () => {
     fake.touchedAt = OLD()
     fake.watchers = 1
     assert.equal(await registry.releaseIdleBrowsers(), 0)
-    assert.equal(await registry.releaseIdleBrowser('idle-4'), false)
+    assert.equal(await registry.releaseIdleBrowser('idle-4'), 'the open browser panel')
     assert.equal(fake.closed, 0)
     assert.ok(profiles.heldBy('idle-4'))
     fake.watchers = 0
-    assert.equal(await registry.releaseIdleBrowser('idle-4'), true)
+    assert.equal(await registry.releaseIdleBrowser('idle-4'), undefined)
     assert.ok(!profiles.heldBy('idle-4'))
+  })
+
+  it('vigia ativa: nem o prazo nem a soltura sob demanda largam', async () => {
+    const { registry, profiles, fake } = setup('idle-5')
+    registry.useKeepAlive(() => true)
+    fake.touchedAt = OLD()
+    assert.equal(await registry.releaseIdleBrowsers(), 0)
+    assert.equal(await registry.releaseIdleBrowser('idle-5'), 'an active watch')
+    assert.equal(fake.closed, 0)
+    assert.ok(profiles.heldBy('idle-5'))
   })
 })

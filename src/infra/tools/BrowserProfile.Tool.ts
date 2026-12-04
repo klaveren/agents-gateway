@@ -6,8 +6,8 @@ import type { ILocalTool, IToolResult } from './Tool.Types'
 export interface IBrowserProfileDesk {
   profiles: Pick<BrowserProfiles, 'ownerOf' | 'chosen' | 'list' | 'choose' | 'isRunning'>
   closeBrowser(sessionId: string): Promise<void>
-  /** Larga o navegador de uma conversa parada (`false`: a tela dela está aberta nele). */
-  releaseIdle(sessionId: string): Promise<boolean>
+  /** Larga o navegador de uma conversa parada: `undefined` largou; texto: o motivo de não largar (tela aberta, vigia ativa). */
+  releaseIdle(sessionId: string): Promise<string | undefined>
 }
 
 /**
@@ -47,11 +47,11 @@ export function browserProfileTool(desk: IBrowserProfileDesk): ILocalTool {
       if (!name) return { status: 'error', result: 'Invalid profile name: use letters and numbers.' }
       const taken = desk.profiles.list(owner.agentId, owner.projectId).find((info) => info.name === name)
       if (taken?.holder && taken.holder !== sessionId) {
-        const running = desk.profiles.isRunning(taken.holder)
-        if (running || !(await desk.releaseIdle(taken.holder)))
+        const refusal = desk.profiles.isRunning(taken.holder) ? 'a running turn' : await desk.releaseIdle(taken.holder)
+        if (refusal)
           return {
             status: 'error',
-            result: `Profile "${name}" is in use by ${running ? 'a running turn' : 'the open browser panel'} in conversation ${taken.holder}; pick or create another profile with ${BROWSER_PROFILE_TOOL}.`,
+            result: `Profile "${name}" is in use by ${refusal} in conversation ${taken.holder}; pick or create another profile with ${BROWSER_PROFILE_TOOL}.`,
           }
       }
       if (name === current) return { status: 'success', result: `This conversation already uses profile "${name}".` }

@@ -434,13 +434,14 @@ export class McpRegistry {
   }
 
   /**
-   * ⚖️ Larga o navegador de uma conversa PARADA (a tela dela fechada): `false` com a tela aberta nele. Quem chama já conferiu
-   * que não há turno rodando. O próximo uso reabre no mesmo perfil (o login guardado fica).
+   * ⚖️ Larga o navegador de uma conversa PARADA. Devolve o motivo de NÃO largar (tela aberta nele, vigia ativa que depende
+   * dele) ou `undefined` ao largar. Quem chama já conferiu que não há turno rodando. O próximo uso reabre no mesmo perfil.
    */
-  async releaseIdleBrowser(sessionId: string): Promise<boolean> {
-    if ((liveBrowsers().get(sessionId)?.watchers ?? 0) > 0) return false
+  async releaseIdleBrowser(sessionId: string): Promise<string | undefined> {
+    if ((liveBrowsers().get(sessionId)?.watchers ?? 0) > 0) return 'the open browser panel'
+    if (this.safeKeepAlive(sessionId)) return 'an active watch'
     await this.closeBrowserOf(sessionId)
-    return true
+    return undefined
   }
 
   /**

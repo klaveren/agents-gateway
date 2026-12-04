@@ -88,7 +88,7 @@ export class BrowserProfiles {
   private readonly busy = new Map<string, { sessionId: string; count: number; agentId: string; project: string; profile: string }>()
   private owner: (sessionId: string) => IBrowserProfileOwner | undefined = () => undefined
   private running: (sessionId: string) => boolean = () => true
-  private reclaim?: (holder: string) => Promise<boolean>
+  private reclaim?: (holder: string) => Promise<string | undefined>
 
   constructor(private readonly options: IBrowserProfilesOptions = {}) {}
 
@@ -102,8 +102,8 @@ export class BrowserProfiles {
     this.running = running
   }
 
-  /** Fecha o navegador de uma conversa PARADA que segura um perfil (devolve `true` se largou). Ligado na composição. */
-  useReclaim(reclaim: (holder: string) => Promise<boolean>): void {
+  /** Fecha o navegador de uma conversa PARADA que segura um perfil. `undefined`: largou; texto: por que não (tela aberta, vigia ativa). Ligado na composição. */
+  useReclaim(reclaim: (holder: string) => Promise<string | undefined>): void {
     this.reclaim = reclaim
   }
 
@@ -122,14 +122,15 @@ export class BrowserProfiles {
 
   /**
    * Como `acquire`, mas com o perfil preso a uma conversa que NÃO roda turno: larga o navegador dela na hora e tenta de novo.
-   * Recusa (`BrowserProfileBusyError`) só com o turno do dono rodando, ou a tela dele aberta no navegador.
+   * Recusa (`BrowserProfileBusyError`) com o turno do dono rodando, a tela dele aberta no navegador ou uma vigia ativa.
    */
   async acquireReclaiming(sessionId: string, temp: string, known?: IBrowserProfileOwner): Promise<IBrowserProfile> {
     try {
       return this.acquire(sessionId, temp, known)
     } catch (error: unknown) {
       if (!(error instanceof BrowserProfileBusyError) || !this.reclaim || this.isRunning(error.holder)) throw error
-      if (!(await this.reclaim(error.holder))) throw new BrowserProfileBusyError(error.agentId, error.holder, error.profile, 'the open browser panel')
+      const refusal = await this.reclaim(error.holder)
+      if (refusal) throw new BrowserProfileBusyError(error.agentId, error.holder, error.profile, refusal)
       return this.acquire(sessionId, temp, known)
     }
   }

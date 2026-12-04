@@ -21,15 +21,17 @@ function setup(owners: Record<string, IBrowserProfileOwner> = { s1: theo, s2: th
   const closed: string[] = []
   const running = new Set<string>()
   const panels = new Set<string>()
+  const watches = new Set<string>()
   profiles.useRunning((id) => running.has(id))
   const tool = browserProfileTool({
     profiles,
     releaseIdle: async (id) => {
-      if (panels.has(id)) return false
+      if (panels.has(id)) return 'the open browser panel'
+      if (watches.has(id)) return 'an active watch'
       closed.push(id)
       open.get(id)?.release()
       open.delete(id)
-      return true
+      return undefined
     },
     closeBrowser: async (id) => {
       closed.push(id)
@@ -39,7 +41,7 @@ function setup(owners: Record<string, IBrowserProfileOwner> = { s1: theo, s2: th
   })
   const openBrowser = (id: string) => open.set(id, profiles.acquire(id, '/tmp/x'))
   const run = (id: string, args: Record<string, unknown> = {}) => tool.execute(args, { sessionId: id, agentId: 'theo' } as never)
-  return { profiles, tool, run, closed, openBrowser, running, panels }
+  return { profiles, tool, run, closed, openBrowser, running, panels, watches }
 }
 
 describe('browser_profile', () => {
@@ -134,6 +136,16 @@ describe('browser_profile', () => {
     const refused = await run('s2', { name: 'principal' })
     assert.strictEqual(refused.status, 'error')
     assert.match(refused.result, /open browser panel/)
+    assert.deepStrictEqual(closed, [])
+  })
+
+  it('o dono parado, mas com vigia ativa: recusa e não fecha', async () => {
+    const { run, closed, openBrowser, watches } = setup()
+    openBrowser('s1')
+    watches.add('s1')
+    const refused = await run('s2', { name: 'principal' })
+    assert.strictEqual(refused.status, 'error')
+    assert.match(refused.result, /active watch/)
     assert.deepStrictEqual(closed, [])
   })
 })

@@ -314,9 +314,9 @@ describe('BrowserProfiles — tomar o perfil de quem está parado', () => {
     let held = profiles.acquire('s1', '/t/1')
     profiles.useRunning((id) => running.has(id))
     profiles.useReclaim(async (holder) => {
-      if (panels.has(holder)) return false
+      if (panels.has(holder)) return 'the open browser panel'
       held.release()
-      return true
+      return undefined
     })
     running.add('s1')
     await assert.rejects(profiles.acquireReclaiming('s2', '/t/2'), (error: unknown) => error instanceof BrowserProfileBusyError && /running turn/.test(error.message))
