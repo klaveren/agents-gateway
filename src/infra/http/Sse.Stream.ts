@@ -53,6 +53,30 @@ export class SseStream {
     this.res.write(`id: ${this.sequence}\nevent: ${type}\ndata: ${JSON.stringify({ type, ...(data as object) })}\n\n`)
   }
 
+  /**
+   * 🚦 A conexão está atrasada: o que foi escrito ainda não saiu (o cliente lê mais devagar do que se escreve). Quem manda
+   * quadros de vídeo (o navegador ao vivo) espera o `drain` em vez de empilhar: senão a tela mostra o passado, segundos atrás.
+   */
+  congested(limitBytes = 64 * 1024): boolean {
+    return !this.closed && (this.res.writableNeedDrain || this.res.writableLength > limitBytes)
+  }
+
+  /** Roda quando o que estava empilhado saiu (uma vez); sem `drain` em 1 s, roda assim mesmo (nunca prende o último quadro). */
+  onDrain(fn: () => void): void {
+    if (this.closed) return
+    let done = false
+    const run = () => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      this.res.off('drain', run)
+      if (!this.closed) fn()
+    }
+    const timer = setTimeout(run, 1000)
+    timer.unref?.()
+    this.res.once('drain', run)
+  }
+
   comment(text: string): void {
     if (this.closed) return
     this.res.write(`: ${text}\n\n`)
