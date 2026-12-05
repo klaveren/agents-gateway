@@ -67,11 +67,6 @@
     :actions="actions"
     data-testid="thread-row"
   >
-    <template #title-extra>
-      <span v-if="thread.requestId && resolved" class="badge badge-ok" data-test="thread-resolved">Resolvido</span>
-      <span v-if="speaking" class="badge badge-ok" title="Lendo em voz alta agora" data-test="thread-speaking">🔊 lendo</span>
-      <span v-if="thread.origin" class="badge badge-info" :title="thread.origin.url" data-test="thread-origin">{{ thread.origin.projectId }} · servidor</span>
-    </template>
     <template #meta>
       <span v-if="serverTag" class="block truncate text-[11px] text-indigo-300" data-test="thread-server">{{ serverTag }}</span>
     </template>
@@ -80,10 +75,29 @@
       <template v-else>{{ name }}:</template>
       {{ snippet(thread.last.body) }}
     </template>
-    <template #trailing>
-      <span v-if="thread.pending" class="badge badge-warn font-semibold" data-test="thread-pending">
+    <!--
+      🏷️ Os selos numa linha embaixo, no tamanho dos ícones da lista de conversas: ao lado do título (longo) eles tiravam
+      espaço dele e sumiam cortados.
+    -->
+    <template v-if="thread.pending || (thread.requestId && resolved) || speaking || thread.origin" #badges>
+      <span v-if="thread.pending" class="tag bg-amber-500/15 font-semibold text-amber-300" data-test="thread-pending">
         {{ thread.pending }} {{ thread.pending === 1 ? 'pendente' : 'pendentes' }}
       </span>
+      <span v-if="thread.requestId && resolved" class="tag bg-emerald-500/15 text-emerald-300" data-test="thread-resolved">Resolvido</span>
+      <span v-if="speaking" class="tag bg-emerald-500/15 text-emerald-300" title="Lendo em voz alta agora" data-test="thread-speaking">🔊 lendo</span>
+      <span v-if="thread.origin" class="tag bg-sky-500/15 text-sky-300" :title="thread.origin.url" data-test="thread-origin">{{ thread.origin.projectId }} · servidor</span>
     </template>
   </ListRow>
 </template>
+
+<style scoped>
+  .tag {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    padding: 0 0.4rem;
+    font-size: 11px;
+    line-height: 1rem;
+    white-space: nowrap;
+  }
+</style>
