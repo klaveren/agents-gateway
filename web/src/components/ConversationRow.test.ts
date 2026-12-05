@@ -436,4 +436,15 @@ describe('ConversationRow: o que roda em segundo plano', () => {
     const quiet = await mount(ConversationRow, rowProps())
     expect(quiet.querySelector('[data-test="row-activity"]')).toBeNull()
   })
+
+  it('📋 planos esperando (1/3, em âmbar) e os itens do quadro em andamento', async () => {
+    const host = await mount(ConversationRow, rowProps({ activity: { agents: 0, processes: 0, watches: 0, plans: { waiting: 1, total: 3 }, doing: 4 } }))
+    const badges = [...host.querySelectorAll<HTMLElement>('[data-activity]')]
+    expect(badges.map((badge) => [badge.dataset.activity, badge.textContent?.trim()])).toEqual([
+      ['plans', '1/3'],
+      ['doing', '4'],
+    ])
+    expect(badges[0].className).toContain('text-amber-300')
+    expect(badges[1].title).toBe('Quadro: 4 itens em andamento')
+  })
 })

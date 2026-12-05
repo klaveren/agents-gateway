@@ -36,6 +36,18 @@
       found.processes
         ? { key: 'processes', icon: 'bolt' as const, count: found.processes, title: `${plural(found.processes, 'processo rodando', 'processos rodando')} em segundo plano` }
         : undefined,
+      found.plans
+        ? {
+            key: 'plans',
+            icon: 'doc' as const,
+            count: `${found.plans.waiting}/${found.plans.total}`,
+            title: `${plural(found.plans.waiting, 'plano esperando', 'planos esperando')} a sua aprovação, de ${found.plans.total}`,
+            tone: 'text-amber-300',
+          }
+        : undefined,
+      found.doing
+        ? { key: 'doing', icon: 'list' as const, count: String(found.doing), title: `Quadro: ${plural(found.doing, 'item em andamento', 'itens em andamento')}` }
+        : undefined,
       found.watches
         ? {
             key: 'watches',
@@ -229,9 +241,16 @@
     <!-- O que está rodando (vigias, despertadores, processos): numa linha própria, para a prévia não ser cortada. -->
     <template v-if="badges.length" #badges>
       <span class="contents" data-test="row-activity">
-        <span v-for="badge in badges" :key="badge.key" class="flex items-center gap-0.5 text-[11px] text-sky-300" :title="badge.title" :data-activity="badge.key">
+        <span
+          v-for="badge in badges"
+          :key="badge.key"
+          class="flex items-center gap-0.5 text-[11px]"
+          :class="'tone' in badge && badge.tone ? badge.tone : 'text-sky-300'"
+          :title="badge.title"
+          :data-activity="badge.key"
+        >
           <Icon :name="badge.icon" class="h-3.5 w-3.5" />
-          <span v-if="badge.count > 1">{{ badge.count }}</span>
+          <span v-if="typeof badge.count === 'string' || badge.count > 1">{{ badge.count }}</span>
         </span>
       </span>
     </template>

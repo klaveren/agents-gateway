@@ -2569,7 +2569,7 @@ export class AgentController {
         const parent = session.metadata?.delegatedBy
         if (typeof parent === 'string' && session.status === 'running') waitingOn.set(parent, (waitingOn.get(parent) ?? 0) + 1)
       }
-      const activity: Record<string, { watches: number; processes: number; agents: number }> = {}
+      const activity: Record<string, { watches: number; processes: number; agents: number; plans?: { waiting: number; total: number }; doing?: number }> = {}
       for (const id of ids) {
         const owned = await this.requireOwnedConversation(id).then(
           () => true,
@@ -2579,7 +2579,13 @@ export class AgentController {
         const watches = (this.usecases.watches?.list(id, 50) ?? []).filter((watch) => watch.status === 'active').length
         const processes = this.usecases.processes?.(id) ?? 0
         const agents = waitingOn.get(id) ?? 0
-        if (watches || processes || agents) activity[id] = { watches, processes, agents }
+        // 📋 Os planos esperando aprovação (`review`, de quantos: o selo 1/3) e os itens do quadro em andamento (`doing`).
+        const panel = await this.usecases.conversations.panel?.(id).catch(() => undefined)
+        const plans = (panel?.plans ?? []).filter((plan) => plan.status !== 'dropped')
+        const waiting = plans.filter((plan) => plan.status === 'review').length
+        const doing = (panel?.items ?? []).filter((item) => item.status === 'doing').length
+        const planned = waiting ? { waiting, total: plans.length } : undefined
+        if (watches || processes || agents || planned || doing) activity[id] = { watches, processes, agents, ...(planned ? { plans: planned } : {}), ...(doing ? { doing } : {}) }
       }
       return activity
     })
