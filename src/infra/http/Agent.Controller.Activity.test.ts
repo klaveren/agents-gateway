@@ -25,6 +25,7 @@ describe('AgentController — GET /conversations/activity', () => {
   const live: Record<string, { status: string; metadata: Record<string, unknown> }> = {
     a1: { status: 'idle', metadata: mine },
     a2: { status: 'idle', metadata: mine },
+    a3: { status: 'idle', metadata: mine },
     filha1: { status: 'running', metadata: { ...mine, delegatedBy: 'a2' } },
     filha2: { status: 'running', metadata: { ...mine, delegatedBy: 'a2' } },
     filha3: { status: 'idle', metadata: { ...mine, delegatedBy: 'a2' } },
@@ -79,5 +80,19 @@ describe('AgentController — GET /conversations/activity', () => {
       a1: { watches: 1, processes: 2, agents: 0 },
       a2: { watches: 0, processes: 0, agents: 2 },
     })
+  })
+
+  it('📋 planos esperando aprovação (de quantos) e o quadro (entregues de quantos) entram; quadro todo entregue, não', async () => {
+    const item = (id: string, status: string) => ({ id, title: id, status, createdAt: '', updatedAt: '' })
+    const plan = (id: string, status: string) => ({ id, title: id, status, steps: [], createdAt: '', updatedAt: '' })
+    await conversations.savePanel!('a3', {
+      items: [item('i1', 'done'), item('i2', 'queued'), item('i3', 'dropped')],
+      decisions: [],
+      questions: [],
+      plans: [plan('p1', 'review'), plan('p2', 'approved'), plan('p3', 'dropped')],
+      history: [],
+    } as never)
+    const { body } = await call('a3')
+    assert.deepStrictEqual(body?.result, { a3: { watches: 0, processes: 0, agents: 0, plans: { waiting: 1, total: 2 }, board: { done: 1, total: 2 } } })
   })
 })

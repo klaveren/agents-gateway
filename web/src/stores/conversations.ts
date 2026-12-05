@@ -21,6 +21,10 @@ export interface IConversationActivity {
   processes: number
   /** Outros agentes trabalhando num pedido dela (a conversa filha rodando). */
   agents: number
+  /** 📋 Planos esperando aprovação, de quantos (só quando há algum esperando). */
+  plans?: { waiting: number; total: number }
+  /** 📋 Itens do quadro entregues, de quantos (só enquanto falta entregar algum). */
+  board?: { done: number; total: number }
 }
 
 /** De quanto em quanto tempo a lista relê o que roda em segundo plano (vigia e processo acabam e voltam sem aviso). */
