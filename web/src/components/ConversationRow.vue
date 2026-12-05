@@ -45,13 +45,8 @@
             tone: 'text-amber-300',
           }
         : undefined,
-      found.board
-        ? {
-            key: 'board',
-            icon: 'list' as const,
-            count: `${found.board.done}/${found.board.total}`,
-            title: `Quadro: ${found.board.done} de ${found.board.total} ${found.board.total === 1 ? 'item entregue' : 'itens entregues'}`,
-          }
+      found.doing
+        ? { key: 'doing', icon: 'list' as const, count: String(found.doing), title: `Quadro: ${plural(found.doing, 'item em andamento', 'itens em andamento')}` }
         : undefined,
       found.watches
         ? {

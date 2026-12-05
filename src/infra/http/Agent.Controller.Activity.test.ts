@@ -82,17 +82,17 @@ describe('AgentController — GET /conversations/activity', () => {
     })
   })
 
-  it('📋 planos esperando aprovação (de quantos) e o quadro (entregues de quantos) entram; quadro todo entregue, não', async () => {
+  it('📋 planos esperando aprovação (de quantos) e os itens do quadro em andamento entram', async () => {
     const item = (id: string, status: string) => ({ id, title: id, status, createdAt: '', updatedAt: '' })
     const plan = (id: string, status: string) => ({ id, title: id, status, steps: [], createdAt: '', updatedAt: '' })
     await conversations.savePanel!('a3', {
-      items: [item('i1', 'done'), item('i2', 'queued'), item('i3', 'dropped')],
+      items: [item('i1', 'done'), item('i2', 'doing'), item('i3', 'queued'), item('i4', 'doing')],
       decisions: [],
       questions: [],
       plans: [plan('p1', 'review'), plan('p2', 'approved'), plan('p3', 'dropped')],
       history: [],
     } as never)
     const { body } = await call('a3')
-    assert.deepStrictEqual(body?.result, { a3: { watches: 0, processes: 0, agents: 0, plans: { waiting: 1, total: 2 }, board: { done: 1, total: 2 } } })
+    assert.deepStrictEqual(body?.result, { a3: { watches: 0, processes: 0, agents: 0, plans: { waiting: 1, total: 2 }, doing: 2 } })
   })
 })

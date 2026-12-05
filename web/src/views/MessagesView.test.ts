@@ -346,6 +346,9 @@ describe('Mensagens', () => {
       const badge = host.querySelector('[data-test="message-status-resolved"]')!
       expect(badge.className).toContain('badge-ok')
       expect(badge.textContent).toContain('Resolvido · pelo agente')
+      // A lista abre nos Pendentes: a linha resolvida está nos Resolvidos.
+      host.querySelector<HTMLButtonElement>('[data-test="filter-resolved"]')!.click()
+      await flush()
       expect(host.querySelector('[data-test="thread-resolved"]')).not.toBeNull()
       expect(host.querySelector('[data-test="message-reply-resolve"]')).toBeNull()
     })
@@ -369,6 +372,10 @@ describe('Mensagens', () => {
       const rows = () => [...host.querySelectorAll('[data-testid=list-row-link]')].map((row) => row.getAttribute('href'))
       const count = (id: string) => host.querySelector(`[data-test="filter-${id}"]`)?.textContent?.replace(/\D/g, '')
       expect([count('open'), count('resolved'), count('all'), count('archived')]).toEqual(['1', '1', '2', '1'])
+      // Abre nos Pendentes.
+      expect(rows()).toEqual(['/messages/m2'])
+      host.querySelector<HTMLButtonElement>('[data-test="filter-all"]')!.click()
+      await flush()
       expect(rows()).toEqual(['/messages/m2', '/messages/m3'])
       host.querySelector<HTMLButtonElement>('[data-test="filter-open"]')!.click()
       await flush()

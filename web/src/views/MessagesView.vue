@@ -109,7 +109,8 @@
     { id: 'archived', label: 'Arquivadas' },
   ] as const
   type TFilter = (typeof FILTERS)[number]['id']
-  const filter = ref<TFilter>('all')
+  // Abre nos Pendentes: é o que pede ação.
+  const filter = ref<TFilter>('open')
   const isDone = (thread: IPersonThread) => !!thread.requestId && thread.open === 0
   const searched = computed(() => {
     const term = search.value.trim().toLowerCase()

@@ -23,8 +23,8 @@ export interface IConversationActivity {
   agents: number
   /** 📋 Planos esperando aprovação, de quantos (só quando há algum esperando). */
   plans?: { waiting: number; total: number }
-  /** 📋 Itens do quadro entregues, de quantos (só enquanto falta entregar algum). */
-  board?: { done: number; total: number }
+  /** 📋 Itens do quadro em andamento (só quando há algum). */
+  doing?: number
 }
 
 /** De quanto em quanto tempo a lista relê o que roda em segundo plano (vigia e processo acabam e voltam sem aviso). */
