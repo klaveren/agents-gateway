@@ -19,4 +19,9 @@ export interface IPersonMessageRepository {
   setStatus(recipientId: string, conversationId: string, messageId: string, status: TPersonMessageStatus, at: Date, by?: 'agent' | 'person'): number
   /** Os destinatários de um fio (a resposta de um vai para a conversa; os outros veem no fio deles). */
   recipientsOf(conversationId: string): string[]
+  /**
+   * 📤 Tudo o que circulou nas mensagens de um AGENTE (o que ele mandou e as respostas das pessoas), em ordem, no projeto
+   * `projectId` (`null` = sem projeto) e, se vier, só na conversa `conversationId` e a partir de `since`.
+   */
+  byAgent(agentId: string, options: { projectId: string | null; conversationId?: string; since?: Date }): IPersonMessage[]
 }

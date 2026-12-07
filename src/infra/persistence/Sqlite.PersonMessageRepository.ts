@@ -192,6 +192,20 @@ export class SqlitePersonMessageRepository implements IPersonMessageRepository {
   recipientsOf(conversationId: string): string[] {
     return (this.db.prepare('SELECT DISTINCT recipient_id FROM person_messages WHERE conversation_id = ?').all(conversationId) as TRow[]).map((row) => String(row.recipient_id))
   }
+
+  byAgent(agentId: string, options: { projectId: string | null; conversationId?: string; since?: Date }): IPersonMessage[] {
+    const where = ['agent_id = ?', options.projectId === null ? 'project_id IS NULL' : 'project_id = ?']
+    const params: string[] = [agentId, ...(options.projectId === null ? [] : [options.projectId])]
+    if (options.conversationId) {
+      where.push('conversation_id = ?')
+      params.push(options.conversationId)
+    }
+    if (options.since) {
+      where.push('created_at >= ?')
+      params.push(options.since.toISOString())
+    }
+    return (this.db.prepare(`SELECT * FROM person_messages WHERE ${where.join(' AND ')} ORDER BY created_at ASC, rowid ASC`).all(...params) as TRow[]).map(toMessage)
+  }
 }
 
 function toMessage(row: TRow): IPersonMessage {

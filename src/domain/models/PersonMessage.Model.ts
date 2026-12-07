@@ -10,6 +10,30 @@
  */
 export const NOTIFY_TOOL = 'notify'
 
+/** 📤 O agente lê o que ELE mandou pelo `notify` (os pedidos, o estado em cada pessoa e a última resposta). */
+export const LIST_NOTIFY_TOOL = 'list_notify'
+
+/** O filtro do `list_notify`: `open` = pendente ou respondido (ainda não resolvido). */
+export const SENT_STATUS_FILTERS = ['open', 'pending', 'answered', 'resolved', 'all'] as const
+export type TSentStatusFilter = (typeof SENT_STATUS_FILTERS)[number]
+
+/** Um envio do agente, uma vez só (as cópias de cada destinatário juntas). */
+export interface ISentNotify {
+  /** O id a usar no `notify` (`replyTo`, `resolve`). */
+  id: string
+  conversationId: string
+  title?: string
+  /** O começo do texto. */
+  excerpt: string
+  level: TPersonMessageLevel
+  createdAt: string
+  /** No pedido: o estado geral — `pending` se alguém ainda não respondeu, `answered` se todos responderam e falta resolver. */
+  status?: TPersonMessageStatus
+  recipients: Array<{ name: string; status?: TPersonMessageStatus }>
+  /** A última resposta de uma pessoa a este pedido. */
+  lastReply?: { by: string; at: string; excerpt: string }
+}
+
 export const PERSON_MESSAGE_LEVELS = ['info', 'attention', 'urgent'] as const
 export type TPersonMessageLevel = (typeof PERSON_MESSAGE_LEVELS)[number]
 

@@ -121,7 +121,12 @@ export function makeTools(): ITools {
             panels: panelStore(),
             deliveries: deliveryStore(),
             // 💬 O agente escreve para as pessoas (o turno em curso marca o ponto do contexto).
-            messages: { send: (input) => makePersonMessages().send(input), resolve: (input) => makePersonMessages().resolveByAgent(input), turnOf: panelStore().turnOf },
+            messages: {
+              send: (input) => makePersonMessages().send(input),
+              resolve: (input) => makePersonMessages().resolveByAgent(input),
+              sent: (input) => makePersonMessages().sentByAgent(input),
+              turnOf: panelStore().turnOf,
+            },
             // 🌐 O agente que guarda o login lista e troca os perfis do navegador da própria conversa.
             browserProfiles: {
               profiles: browserProfiles(),

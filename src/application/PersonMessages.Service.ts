@@ -4,6 +4,7 @@ import {
   IPersonMessageFile,
   IPersonThread,
   isRequestKey,
+  ISentNotify,
   isRequestLevel,
   messageKeyOf,
   NOTIFY_TOOL,
@@ -11,6 +12,7 @@ import {
   PERSON_MESSAGE_LIMITS,
   TPersonMessageLevel,
   TPersonMessageStatus,
+  TSentStatusFilter,
 } from '@domain/models/PersonMessage.Model'
 import type { IConversationEvents } from '@domain/ports/ConversationEvents.Port'
 import type { IPersonMessageRepository } from '@domain/ports/PersonMessageRepository.Port'
@@ -399,6 +401,84 @@ export class PersonMessagesService {
   private archiveIfResolved(recipientId: string, key: string): void {
     const requests = this.deps.repository.item(recipientId, key).filter((message) => message.from === 'agent' && !!message.status)
     if (requests.length && requests.every((message) => message.status === 'resolved')) this.deps.repository.setArchived(recipientId, key, true, this.now())
+  }
+
+  /**
+   * 📤 O QUE O AGENTE MANDOU (`list_notify`): os pedidos dele no projeto da conversa (sem projeto, os sem projeto), um por
+   * envio, com o estado em cada pessoa e a última resposta. ⛔ Só o que ESTE agente mandou: o de outro agente, a caixa da
+   * pessoa e outro projeto não aparecem. `info` põe também os avisos comuns (sem estado).
+   */
+  async sentByAgent(input: {
+    sessionId: string
+    agentId: string
+    status?: TSentStatusFilter
+    since?: Date
+    onlyThisConversation?: boolean
+    info?: boolean
+    limit?: number
+  }): Promise<{ items: ISentNotify[]; more: number }> {
+    const conversation = await this.deps.conversation(input.sessionId)
+    if (!conversation) throw new PersonMessageError('this conversation was not found')
+    const messages = this.deps.repository.byAgent(input.agentId, {
+      projectId: conversation.projectId ?? null,
+      ...(input.onlyThisConversation ? { conversationId: input.sessionId } : {}),
+      ...(input.since ? { since: input.since } : {}),
+    })
+    const names = new Map(this.deps.accounts().map((account) => [account.id, account.name || account.email]))
+    const nameOf = (id: string | undefined) => (id ? (names.get(id) ?? id) : 'someone')
+    const excerpt = (text: string, size: number) => {
+      const flat = text.replace(/\s+/g, ' ').trim()
+      return flat.length > size ? `${flat.slice(0, size)}…` : flat
+    }
+    // Um envio = as cópias de cada destinatário (mesma conversa, hora, texto e nível). As respostas a um pedido seguem o id da cópia.
+    const sends = new Map<string, IPersonMessage[]>()
+    const replies = new Map<string, IPersonMessage>()
+    for (const message of messages) {
+      if (message.from === 'person') {
+        if (message.replyTo) replies.set(message.replyTo, message)
+        continue
+      }
+      const request = !!message.status
+      // A resposta do agente a um pedido (`replyTo`, info) faz parte do item do pedido, não é um envio novo.
+      if (!request && (!input.info || message.replyTo)) continue
+      const key = `${message.conversationId}|${message.createdAt.getTime()}|${message.level}|${message.body}`
+      sends.set(key, [...(sends.get(key) ?? []), message])
+    }
+    const wanted = input.status ?? 'open'
+    const items: ISentNotify[] = []
+    for (const copies of sends.values()) {
+      const first = copies[0]
+      const statuses = copies.map((copy) => copy.status).filter((status): status is TPersonMessageStatus => !!status)
+      const status: TPersonMessageStatus | undefined = !statuses.length
+        ? undefined
+        : statuses.includes('pending')
+          ? 'pending'
+          : statuses.includes('answered')
+            ? 'answered'
+            : 'resolved'
+      if (status) {
+        if (wanted === 'open' && status === 'resolved') continue
+        if (wanted !== 'open' && wanted !== 'all' && wanted !== status) continue
+      } else if (wanted !== 'all' && wanted !== 'open') continue
+      const reply = copies
+        .map((copy) => replies.get(copy.id))
+        .filter((found): found is IPersonMessage => !!found)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]
+      items.push({
+        id: first.id,
+        conversationId: first.conversationId,
+        ...(first.title ? { title: first.title } : {}),
+        excerpt: excerpt(first.body, 200),
+        level: first.level,
+        createdAt: first.createdAt.toISOString(),
+        ...(status ? { status } : {}),
+        recipients: copies.map((copy) => ({ name: nameOf(copy.recipientId), ...(copy.status ? { status: copy.status } : {}) })),
+        ...(reply ? { lastReply: { by: nameOf(reply.authorId ?? reply.recipientId), at: reply.createdAt.toISOString(), excerpt: excerpt(reply.body, 300) } } : {}),
+      })
+    }
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    const limit = Math.min(Math.max(Math.trunc(input.limit ?? 20), 1), 100)
+    return { items: items.slice(0, limit), more: Math.max(items.length - limit, 0) }
   }
 
   /** Lê um item (o id de um pedido ou de uma conversa: aí, os avisos dela). */

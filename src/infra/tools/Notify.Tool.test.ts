@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
-import { notifyTool, type INotifyDesk } from './Notify.Tool'
+import { listNotifyTool, notifyTool, type INotifyDesk } from './Notify.Tool'
 
 const context = { sessionId: 's1', agentId: 'zeus' } as never
 
@@ -31,5 +31,21 @@ describe('notify: resolve', () => {
     assert.strictEqual(refused.status, 'error')
     assert.match(String(refused.result), /not a request of yours/)
     assert.strictEqual((await tool.execute({}, context)).status, 'error')
+  })
+})
+
+describe('list_notify', () => {
+  it('passa o agente e a conversa da própria ferramenta e os filtros; recusa status e data inválidos', async () => {
+    const calls: unknown[] = []
+    const tool = listNotifyTool({
+      send: async () => [],
+      sent: async (input) => (calls.push(input), { items: [], more: 0 }),
+    })
+    const done = await tool.execute({ status: 'resolved', since: '2026-12-01', conversation: 'this', limit: 5 }, context)
+    assert.deepStrictEqual([done.status, done.result], ['success', 'Nothing found with these filters.'])
+    assert.deepStrictEqual(calls[0], { sessionId: 's1', agentId: 'zeus', status: 'resolved', since: new Date('2026-12-01'), onlyThisConversation: true, limit: 5 })
+    assert.strictEqual((await tool.execute({ status: 'aberto' }, context)).status, 'error')
+    assert.strictEqual((await tool.execute({ since: 'ontem' }, context)).status, 'error')
+    assert.strictEqual((await tool.execute({}, undefined)).status, 'error')
   })
 })
