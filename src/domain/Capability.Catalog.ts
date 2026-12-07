@@ -1,6 +1,6 @@
 import { RENDER_DOCUMENT_TOOL } from './models/Document.Model'
 import { GENERATE_IMAGE_TOOL } from './models/Image.Model'
-import { NOTIFY_TOOL } from './models/PersonMessage.Model'
+import { LIST_NOTIFY_TOOL, NOTIFY_TOOL } from './models/PersonMessage.Model'
 import { EMode } from './enums/EMode.Enum'
 import { EProvider } from './enums/EProvider.Enum'
 import { UPDATE_TODOS_TOOL } from './models/ConversationTodo.Model'
@@ -122,9 +122,9 @@ export const CAPABILITIES: readonly ICapability[] = [
     id: 'notify',
     label: 'Notificar pessoas',
     description:
-      'O agente escreve para os admins do projeto, para a dona da conversa ou para uma pessoa do projeto, na tela Mensagens (e no celular). A resposta volta para a conversa.',
+      'O agente escreve para os admins do projeto, para a dona da conversa ou para uma pessoa do projeto, na tela Mensagens (e no celular). A resposta volta para a conversa. Ele também lista o que ele mesmo mandou, com o estado de cada pedido.',
     risk: 'session',
-    local: [NOTIFY_TOOL],
+    local: [NOTIFY_TOOL, LIST_NOTIFY_TOOL],
     runs: {},
   },
   {

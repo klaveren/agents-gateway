@@ -502,4 +502,64 @@ describe('Mensagens: resolver pelo agente e responder e resolver', () => {
     assert.strictEqual(service.threads('u_ana').length, 1)
     assert.strictEqual(service.pending('u_ana'), 1)
   })
+  describe('📤 sentByAgent (list_notify)', () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+    it('⚖️ um item por pedido, estado por pessoa e a última resposta; open esconde o resolvido', async () => {
+      const { service } = build()
+      await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', title: 'Subir?', body: 'Posso subir a 72?', level: 'attention' })
+      await tick()
+      await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'owner', title: 'Acesso', body: 'Preciso do token.', level: 'urgent' })
+      await tick()
+      await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', body: 'Terminei a migração.' })
+      const [subir] = service.threads('u_ana').filter((thread) => thread.title === 'Subir?')
+      service.reply('u_ana', subir.id, 'Pode subir.', 'Ana')
+      const listed = await service.sentByAgent({ sessionId: 'gw_alfa', agentId: 'zeus' })
+      assert.deepStrictEqual(
+        listed.items.map((item) => [item.title, item.status, item.recipients.map((r) => `${r.name}:${r.status}`).join(','), item.lastReply?.excerpt]),
+        [
+          ['Acesso', 'pending', 'Caio:pending', undefined],
+          ['Subir?', 'pending', 'Ana:answered,Bia:pending', 'Pode subir.'],
+        ],
+      )
+      assert.strictEqual(listed.items[1].lastReply?.by, 'Ana')
+      const acesso = listed.items[0]
+      service.resolveByAgent({ sessionId: 'gw_alfa', agentId: 'zeus', messageId: acesso.id })
+      assert.deepStrictEqual(
+        (await service.sentByAgent({ sessionId: 'gw_alfa', agentId: 'zeus' })).items.map((item) => item.title),
+        ['Subir?'],
+      )
+      assert.deepStrictEqual(
+        (await service.sentByAgent({ sessionId: 'gw_alfa', agentId: 'zeus', status: 'resolved' })).items.map((item) => item.title),
+        ['Acesso'],
+      )
+      const all = await service.sentByAgent({ sessionId: 'gw_alfa', agentId: 'zeus', status: 'all', info: true })
+      assert.strictEqual(all.items.length, 3, 'com info, o aviso entra uma vez (não uma por admin)')
+    })
+
+    it('⛔ só o que ESTE agente mandou, só no projeto da conversa', async () => {
+      const { service } = build()
+      await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'admins', body: 'Do Zeus.', level: 'attention' })
+      await service.send({ sessionId: 'gw_alfa', agentId: 'maya', to: 'admins', body: 'Da Maya.', level: 'attention' })
+      await service.send({ sessionId: 'gw_solta', agentId: 'maya', to: 'owner', body: 'Sem projeto.', level: 'attention' })
+      assert.deepStrictEqual(
+        (await service.sentByAgent({ sessionId: 'gw_alfa', agentId: 'maya' })).items.map((item) => item.excerpt),
+        ['Da Maya.'],
+      )
+      assert.deepStrictEqual(
+        (await service.sentByAgent({ sessionId: 'gw_solta', agentId: 'maya' })).items.map((item) => item.excerpt),
+        ['Sem projeto.'],
+      )
+    })
+
+    it('🔢 limite e o que sobrou', async () => {
+      const { service } = build()
+      for (const n of [1, 2, 3]) {
+        await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'owner', body: `Pedido ${n}`, level: 'attention' })
+        await tick()
+      }
+      const listed = await service.sentByAgent({ sessionId: 'gw_alfa', agentId: 'zeus', limit: 2 })
+      assert.deepStrictEqual([listed.items.map((item) => item.excerpt), listed.more], [['Pedido 3', 'Pedido 2'], 1])
+    })
+  })
 })

@@ -38,7 +38,7 @@ import { builderKindOf, PROPOSE_DRAFT_TOOL } from '@domain/Builder.Agents'
 import { ITodoItem, todoIssues, todoText, UPDATE_TODOS_TOOL } from '@domain/models/ConversationTodo.Model'
 import { renderDocumentTool } from './Document.Tool'
 import { generateImageTool, type IImageSetup } from './Image.Tool'
-import { notifyTool, type INotifyDesk } from './Notify.Tool'
+import { listNotifyTool, notifyTool, type INotifyDesk } from './Notify.Tool'
 import { browserProfileTool, type IBrowserProfileDesk } from './BrowserProfile.Tool'
 import type { IDocumentTemplate } from '@infra/documents/Document.Renderer'
 import {
@@ -765,7 +765,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     ...(deps.deliveries ? [deliverFileTool(fileDeps, deps.deliveries, (sessionId) => workspaceFor(undefined, sessionId))] : []),
     ...(deps.deliveries ? [renderDocumentTool(deps.deliveries, deps.documentTemplate)] : []),
     ...(deps.deliveries && deps.images ? [generateImageTool(deps.deliveries, deps.images)] : []),
-    ...(deps.messages ? [notifyTool(deps.messages)] : []),
+    ...(deps.messages ? [notifyTool(deps.messages), ...(deps.messages.sent ? [listNotifyTool(deps.messages)] : [])] : []),
     ...(deps.browserProfiles ? [browserProfileTool(deps.browserProfiles)] : []),
     ...(deps.watches ? makeWatchTools(deps.watches) : []),
   ]

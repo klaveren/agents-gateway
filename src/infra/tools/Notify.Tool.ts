@@ -1,4 +1,4 @@
-import { NOTIFY_TOOL, PERSON_MESSAGE_LEVELS } from '@domain/models/PersonMessage.Model'
+import { ISentNotify, LIST_NOTIFY_TOOL, NOTIFY_TOOL, PERSON_MESSAGE_LEVELS, SENT_STATUS_FILTERS, TSentStatusFilter } from '@domain/models/PersonMessage.Model'
 import type { ILocalTool, IToolResult } from './Tool.Types'
 
 /** O que a ferramenta usa: mandar (o serviço) e o turno em curso da conversa (o ponto do contexto). */
@@ -7,6 +7,16 @@ export interface INotifyDesk {
   /** Dá por resolvido um pedido do próprio agente (ver `PersonMessagesService.resolveByAgent`). */
   resolve?(input: { sessionId: string; agentId: string; messageId: string; note?: string }): { resolved: boolean; id: string }
   turnOf?(sessionId: string): number | undefined
+  /** 📤 O que o agente mandou (ver `PersonMessagesService.sentByAgent`). Ausente = sem o `list_notify`. */
+  sent?(input: {
+    sessionId: string
+    agentId: string
+    status?: TSentStatusFilter
+    since?: Date
+    onlyThisConversation?: boolean
+    info?: boolean
+    limit?: number
+  }): Promise<{ items: ISentNotify[]; more: number }>
 }
 
 /**
@@ -72,6 +82,61 @@ export function notifyTool(desk: INotifyDesk): ILocalTool {
         return { status: 'success', result: `Sent to ${names.join(', ')}. Their reply, if any, will arrive in this conversation as a message from them.` }
       } catch (error: unknown) {
         return { status: 'error', result: `Could not send: ${error instanceof Error ? error.message : String(error)}` }
+      }
+    },
+  }
+}
+
+/**
+ * 📤 `list_notify`: o agente lê o que ELE mandou com `notify` — os pedidos no projeto da conversa, o estado em cada pessoa
+ * e a última resposta. Serve para conciliar: não repetir pedido vivo e fechar (`notify` com `resolve`) o que já foi feito.
+ * ⛔ Só os envios deste agente; a caixa da pessoa e os de outros agentes ficam de fora.
+ */
+export function listNotifyTool(desk: INotifyDesk): ILocalTool {
+  return {
+    origin: 'local',
+    name: LIST_NOTIFY_TOOL,
+    description:
+      `List what YOU sent with ${NOTIFY_TOOL} in this project: each request once, its status per person (pending, answered, resolved) and the latest reply. ` +
+      `Use it before asking again (do not repeat a live request) and to find requests you already handled (close them with ${NOTIFY_TOOL} resolve). ` +
+      'Only your own messages; other agents and the people inbox are not listed.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: [...SENT_STATUS_FILTERS], description: 'open (default: pending or answered), pending, answered, resolved or all' },
+        since: { type: 'string', description: 'Only sent on or after this date (ISO, e.g. 2026-12-01)' },
+        conversation: { type: 'string', enum: ['any', 'this'], description: 'any (default: every conversation of this project) or this conversation only' },
+        info: { type: 'boolean', description: 'Also list plain info messages (no status); only with status all or open' },
+        limit: { type: 'number', description: 'Max items, newest first (default 20, max 100)' },
+      },
+      required: [],
+      additionalProperties: false,
+    },
+    async execute(args, context): Promise<IToolResult> {
+      const sessionId = context?.sessionId
+      if (!sessionId || !context?.agentId) return { status: 'error', result: `${LIST_NOTIFY_TOOL} only works inside a conversation.` }
+      if (!desk.sent) return { status: 'error', result: 'Listing is not available here.' }
+      const status = typeof args.status === 'string' && (SENT_STATUS_FILTERS as readonly string[]).includes(args.status) ? (args.status as TSentStatusFilter) : undefined
+      if (args.status !== undefined && !status) return { status: 'error', result: `status must be one of: ${SENT_STATUS_FILTERS.join(', ')}` }
+      let since: Date | undefined
+      if (typeof args.since === 'string' && args.since.trim()) {
+        since = new Date(args.since.trim())
+        if (Number.isNaN(since.getTime())) return { status: 'error', result: 'since must be a date (ISO, e.g. 2026-12-01)' }
+      }
+      try {
+        const { items, more } = await desk.sent({
+          sessionId,
+          agentId: context.agentId,
+          ...(status ? { status } : {}),
+          ...(since ? { since } : {}),
+          ...(args.conversation === 'this' ? { onlyThisConversation: true } : {}),
+          ...(args.info === true ? { info: true } : {}),
+          ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
+        })
+        if (!items.length) return { status: 'success', result: 'Nothing found with these filters.' }
+        return { status: 'success', result: JSON.stringify(more ? { items, more } : { items }) }
+      } catch (error: unknown) {
+        return { status: 'error', result: `Could not list: ${error instanceof Error ? error.message : String(error)}` }
       }
     },
   }
