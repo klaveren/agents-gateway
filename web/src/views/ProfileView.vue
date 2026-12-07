@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import AccessTokens from '@/components/AccessTokens.vue'
+import InboxGrants from '@/components/InboxGrants.vue'
 import OpenSessions from '@/components/OpenSessions.vue'
 import { ApiError } from '@/lib/api'
 import type { TVoiceLevel } from '@/lib/speech'
@@ -222,6 +223,8 @@ async function changePassword() {
             </div>
           </form>
         </section>
+
+        <InboxGrants />
 
         <OpenSessions />
 

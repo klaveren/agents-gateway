@@ -17,6 +17,20 @@ export const LIST_NOTIFY_TOOL = 'list_notify'
 export const SENT_STATUS_FILTERS = ['open', 'pending', 'answered', 'resolved', 'all'] as const
 export type TSentStatusFilter = (typeof SENT_STATUS_FILTERS)[number]
 
+/** 📬 Um item da caixa de uma pessoa que liberou a leitura ao agente (`list_notify` com `inbox`). */
+export interface IInboxItem {
+  id: string
+  conversationId: string
+  /** O agente que escreveu (pode ser outro que o que lê). */
+  agentId: string
+  title?: string
+  /** No item de pedido: `pending`, `answered` (respondido, falta resolver) ou `resolved`. Aviso comum: sem estado. */
+  status?: TPersonMessageStatus
+  unread: number
+  archived: boolean
+  last: { from: 'agent' | 'person'; at: string; excerpt: string }
+}
+
 /** Um envio do agente, uma vez só (as cópias de cada destinatário juntas). */
 export interface ISentNotify {
   /** O id a usar no `notify` (`replyTo`, `resolve`). */

@@ -22,6 +22,13 @@ const SCHEMA = `
     archived_at      TEXT
   );
   CREATE INDEX IF NOT EXISTS person_messages_thread ON person_messages (recipient_id, conversation_id, created_at);
+  CREATE TABLE IF NOT EXISTS inbox_grants (
+    user_id     TEXT NOT NULL,
+    agent_id    TEXT NOT NULL,
+    project_id  TEXT NOT NULL,
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (user_id, agent_id, project_id)
+  );
 `
 
 type TRow = Record<string, unknown>
@@ -191,6 +198,20 @@ export class SqlitePersonMessageRepository implements IPersonMessageRepository {
 
   recipientsOf(conversationId: string): string[] {
     return (this.db.prepare('SELECT DISTINCT recipient_id FROM person_messages WHERE conversation_id = ?').all(conversationId) as TRow[]).map((row) => String(row.recipient_id))
+  }
+
+  inboxGrants(userId: string): Array<{ agentId: string; projectId: string; createdAt: Date }> {
+    return (this.db.prepare('SELECT * FROM inbox_grants WHERE user_id = ? ORDER BY created_at ASC').all(userId) as TRow[]).map((row) => ({
+      agentId: String(row.agent_id),
+      projectId: String(row.project_id),
+      createdAt: new Date(String(row.created_at)),
+    }))
+  }
+
+  setInboxGrant(userId: string, agentId: string, projectId: string, granted: boolean, at: Date): void {
+    if (granted)
+      this.db.prepare('INSERT OR IGNORE INTO inbox_grants (user_id, agent_id, project_id, created_at) VALUES (?, ?, ?, ?)').run(userId, agentId, projectId, at.toISOString())
+    else this.db.prepare('DELETE FROM inbox_grants WHERE user_id = ? AND agent_id = ? AND project_id = ?').run(userId, agentId, projectId)
   }
 
   byAgent(agentId: string, options: { projectId: string | null; conversationId?: string; since?: Date }): IPersonMessage[] {

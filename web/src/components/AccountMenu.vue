@@ -119,6 +119,16 @@
         Sessões abertas
       </RouterLink>
       <RouterLink
+        :to="{ path: '/profile', hash: '#inbox-grants' }"
+        role="menuitem"
+        class="flex items-center gap-2.5 px-3 py-2.5 text-zinc-200 hover:bg-zinc-800"
+        data-test="inbox-grants-item"
+        @click="open = false"
+      >
+        <Icon name="inbox" class="h-4 w-4 text-zinc-400" />
+        Agentes que leem minha caixa
+      </RouterLink>
+      <RouterLink
         v-if="projects.managesAny"
         to="/notifications"
         role="menuitem"

@@ -487,6 +487,9 @@ export class AgentController {
     this.replyMessage = this.replyMessage.bind(this)
     this.replyAs = this.replyAs.bind(this)
     this.setMessageStatus = this.setMessageStatus.bind(this)
+    this.listInboxGrants = this.listInboxGrants.bind(this)
+    this.grantInbox = this.grantInbox.bind(this)
+    this.revokeInbox = this.revokeInbox.bind(this)
     this.conversationActivity = this.conversationActivity.bind(this)
     this.renameConversation = this.renameConversation.bind(this)
     this.listErrors = this.listErrors.bind(this)
@@ -2882,6 +2885,59 @@ export class AgentController {
   }
 
   /** `PUT /messages/:conversationId/archive { archived }` — 💬 arquiva (ou desarquiva) o fio; mensagem nova o reabre. */
+  /** 📬 Os agentes que leem a MINHA caixa (cada um num projeto). Só a de quem está logado. */
+  async listInboxGrants(_req: Request, res: Response) {
+    await this.respond(res, async () => {
+      const { service, recipientId } = await this.messagesOf()
+      return {
+        grants: service.inboxGrants(recipientId).map((grant) => ({
+          agentId: grant.agentId,
+          agentName: this.agents.get(grant.agentId)?.name ?? grant.agentId,
+          projectId: grant.projectId,
+          createdAt: grant.createdAt.toISOString(),
+        })),
+      }
+    })
+  }
+
+  /**
+   * 📬 Libero a um agente a leitura da MINHA caixa, num projeto meu. ⛔ O dono é sempre quem está logado: não há como
+   * liberar a caixa de outra pessoa. O projeto tem de ser da pessoa e o agente tem de atender nele.
+   */
+  async grantInbox(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      const { service, recipientId } = await this.messagesOf()
+      const body = (req.body ?? {}) as { agentId?: unknown; projectId?: unknown }
+      const agentId = typeof body.agentId === 'string' ? body.agentId.trim() : ''
+      const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : ''
+      if (!agentId || !projectId)
+        throw new HttpError(422, 'validation_error', 'agentId and projectId are required', [
+          ...(agentId ? [] : [{ field: 'agentId', message: 'required' }]),
+          ...(projectId ? [] : [{ field: 'projectId', message: 'required' }]),
+        ])
+      const caller = this.callerOf(await this.requireCaller())
+      this.requireProject(caller, projectId)
+      const agent = this.agents.get(agentId)
+      if (!agent || !this.agentVisible(agent, caller, projectId)) throw new AgentNotFoundError(agentId)
+      try {
+        service.setInboxGrant(recipientId, agentId, projectId, true)
+      } catch (error: unknown) {
+        if (error instanceof PersonMessageError) throw new HttpError(422, 'validation_error', error.message, [{ field: error.field ?? 'projectId', message: error.message }])
+        throw error
+      }
+      return { agentId, projectId }
+    })
+  }
+
+  /** 📬 Tiro a leitura da MINHA caixa de um agente num projeto. */
+  async revokeInbox(req: Request, res: Response) {
+    await this.respond(res, async () => {
+      const { service, recipientId } = await this.messagesOf()
+      service.setInboxGrant(recipientId, req.params.agentId as string, req.params.projectId as string, false)
+      return { removed: true }
+    })
+  }
+
   async archiveMessages(req: Request, res: Response) {
     await this.respond(res, async () => {
       const { service, recipientId, email } = await this.messagesOf()

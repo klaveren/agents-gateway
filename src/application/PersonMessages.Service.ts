@@ -4,6 +4,7 @@ import {
   IPersonMessageFile,
   IPersonThread,
   isRequestKey,
+  IInboxItem,
   ISentNotify,
   isRequestLevel,
   messageKeyOf,
@@ -479,6 +480,77 @@ export class PersonMessagesService {
     items.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     const limit = Math.min(Math.max(Math.trunc(input.limit ?? 20), 1), 100)
     return { items: items.slice(0, limit), more: Math.max(items.length - limit, 0) }
+  }
+
+  /** 📬 Os agentes que leem a caixa da pessoa (cada um num projeto). */
+  inboxGrants(userId: string): Array<{ agentId: string; projectId: string; createdAt: Date }> {
+    return this.deps.repository.inboxGrants(userId)
+  }
+
+  /**
+   * 📬 A PESSOA libera (ou tira) a leitura da PRÓPRIA caixa a um agente, num projeto dela. ⛔ Só ela: o `userId` é sempre o de
+   * quem está logado (a rota não aceita outro), então nem um admin libera a caixa de outra pessoa. Quem chama confere que o
+   * agente atende naquele projeto.
+   */
+  setInboxGrant(userId: string, agentId: string, projectId: string, granted: boolean): void {
+    if (granted && !this.deps.members(projectId).some((member) => member.userId === userId)) throw new PersonMessageError('you are not a member of this project', 'projectId')
+    this.deps.repository.setInboxGrant(userId, agentId, projectId, granted, this.now())
+  }
+
+  /**
+   * 📬 A CAIXA DE UMA PESSOA lida pelo agente (`list_notify` com `inbox`). ⛔ Só com a liberação DELA a este agente, no
+   * projeto da conversa, e só os itens desse projeto; ela tem de seguir no projeto. Sem projeto na conversa, não há leitura.
+   */
+  async inboxForAgent(input: {
+    sessionId: string
+    agentId: string
+    person: string
+    status?: TSentStatusFilter
+    since?: Date
+    info?: boolean
+    limit?: number
+  }): Promise<{ person: string; items: IInboxItem[]; more: number }> {
+    const conversation = await this.deps.conversation(input.sessionId)
+    if (!conversation) throw new PersonMessageError('this conversation was not found')
+    const projectId = conversation.projectId
+    if (!projectId) throw new PersonMessageError('reading an inbox works only in a project conversation')
+    const wanted = input.person.trim().toLowerCase()
+    const matches = this.deps.accounts().filter((account) => !account.disabled && (account.email.toLowerCase() === wanted || account.name.trim().toLowerCase() === wanted))
+    const person = matches.length === 1 ? matches[0] : undefined
+    const refused = `${input.person} has not let you read their inbox in this project (only they can, in their profile)`
+    if (!person) throw new PersonMessageError(matches.length > 1 ? `more than one person is called "${input.person}": use the e-mail` : refused, 'inbox')
+    const granted =
+      this.deps.repository.inboxGrants(person.id).some((grant) => grant.agentId === input.agentId && grant.projectId === projectId) &&
+      this.deps.members(projectId).some((member) => member.userId === person.id)
+    if (!granted) throw new PersonMessageError(refused, 'inbox')
+    const excerpt = (text: string) => {
+      const flat = text.replace(/\s+/g, ' ').trim()
+      return flat.length > 200 ? `${flat.slice(0, 200)}…` : flat
+    }
+    const want = input.status ?? 'open'
+    const items: IInboxItem[] = []
+    for (const thread of [...this.threads(person.id), ...this.threads(person.id, true)]) {
+      if (thread.projectId !== projectId) continue
+      if (input.since && thread.last.createdAt < input.since) continue
+      const status: TPersonMessageStatus | undefined = thread.requestId ? (thread.pending ? 'pending' : thread.open ? 'answered' : 'resolved') : undefined
+      if (status) {
+        if (want === 'open' && status === 'resolved') continue
+        if (want !== 'open' && want !== 'all' && want !== status) continue
+      } else if (!input.info || (want === 'open' ? thread.archived : want !== 'all')) continue
+      items.push({
+        id: thread.id,
+        conversationId: thread.conversationId,
+        agentId: thread.agentId,
+        ...(thread.title ? { title: thread.title } : {}),
+        ...(status ? { status } : {}),
+        unread: thread.unread,
+        archived: thread.archived,
+        last: { from: thread.last.from, at: thread.last.createdAt.toISOString(), excerpt: excerpt(thread.last.body) },
+      })
+    }
+    items.sort((a, b) => b.last.at.localeCompare(a.last.at))
+    const limit = Math.min(Math.max(Math.trunc(input.limit ?? 20), 1), 100)
+    return { person: person.name || person.email, items: items.slice(0, limit), more: Math.max(items.length - limit, 0) }
   }
 
   /** Lê um item (o id de um pedido ou de uma conversa: aí, os avisos dela). */

@@ -1,4 +1,4 @@
-import { ISentNotify, LIST_NOTIFY_TOOL, NOTIFY_TOOL, PERSON_MESSAGE_LEVELS, SENT_STATUS_FILTERS, TSentStatusFilter } from '@domain/models/PersonMessage.Model'
+import { IInboxItem, ISentNotify, LIST_NOTIFY_TOOL, NOTIFY_TOOL, PERSON_MESSAGE_LEVELS, SENT_STATUS_FILTERS, TSentStatusFilter } from '@domain/models/PersonMessage.Model'
 import type { ILocalTool, IToolResult } from './Tool.Types'
 
 /** O que a ferramenta usa: mandar (o serviço) e o turno em curso da conversa (o ponto do contexto). */
@@ -17,6 +17,16 @@ export interface INotifyDesk {
     info?: boolean
     limit?: number
   }): Promise<{ items: ISentNotify[]; more: number }>
+  /** 📬 A caixa de uma pessoa que liberou a leitura a este agente (ver `PersonMessagesService.inboxForAgent`). */
+  inbox?(input: {
+    sessionId: string
+    agentId: string
+    person: string
+    status?: TSentStatusFilter
+    since?: Date
+    info?: boolean
+    limit?: number
+  }): Promise<{ person: string; items: IInboxItem[]; more: number }>
 }
 
 /**
@@ -99,7 +109,7 @@ export function listNotifyTool(desk: INotifyDesk): ILocalTool {
     description:
       `List what YOU sent with ${NOTIFY_TOOL} in this project: each request once, its status per person (pending, answered, resolved) and the latest reply. ` +
       `Use it before asking again (do not repeat a live request) and to find requests you already handled (close them with ${NOTIFY_TOOL} resolve). ` +
-      'Only your own messages; other agents and the people inbox are not listed.',
+      "Only your own messages by default. With inbox = e-mail or name of a person, lists THAT person's Messages inbox in this project (items from any agent: status, unread, last message) — only if they allowed you in their profile.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -108,6 +118,7 @@ export function listNotifyTool(desk: INotifyDesk): ILocalTool {
         conversation: { type: 'string', enum: ['any', 'this'], description: 'any (default: every conversation of this project) or this conversation only' },
         info: { type: 'boolean', description: 'Also list plain info messages (no status); only with status all or open' },
         limit: { type: 'number', description: 'Max items, newest first (default 20, max 100)' },
+        inbox: { type: 'string', description: 'E-mail or name of a person who allowed you to read their inbox (this project only)' },
       },
       required: [],
       additionalProperties: false,
@@ -115,7 +126,6 @@ export function listNotifyTool(desk: INotifyDesk): ILocalTool {
     async execute(args, context): Promise<IToolResult> {
       const sessionId = context?.sessionId
       if (!sessionId || !context?.agentId) return { status: 'error', result: `${LIST_NOTIFY_TOOL} only works inside a conversation.` }
-      if (!desk.sent) return { status: 'error', result: 'Listing is not available here.' }
       const status = typeof args.status === 'string' && (SENT_STATUS_FILTERS as readonly string[]).includes(args.status) ? (args.status as TSentStatusFilter) : undefined
       if (args.status !== undefined && !status) return { status: 'error', result: `status must be one of: ${SENT_STATUS_FILTERS.join(', ')}` }
       let since: Date | undefined
@@ -123,6 +133,26 @@ export function listNotifyTool(desk: INotifyDesk): ILocalTool {
         since = new Date(args.since.trim())
         if (Number.isNaN(since.getTime())) return { status: 'error', result: 'since must be a date (ISO, e.g. 2026-12-01)' }
       }
+      const person = typeof args.inbox === 'string' ? args.inbox.trim() : ''
+      if (person) {
+        if (!desk.inbox) return { status: 'error', result: 'Reading an inbox is not available here.' }
+        try {
+          const read = await desk.inbox({
+            sessionId,
+            agentId: context.agentId,
+            person,
+            ...(status ? { status } : {}),
+            ...(since ? { since } : {}),
+            ...(args.info === true ? { info: true } : {}),
+            ...(typeof args.limit === 'number' ? { limit: args.limit } : {}),
+          })
+          if (!read.items.length) return { status: 'success', result: `Nothing in ${read.person}'s inbox with these filters.` }
+          return { status: 'success', result: JSON.stringify(read.more ? read : { person: read.person, items: read.items }) }
+        } catch (error: unknown) {
+          return { status: 'error', result: `Could not read: ${error instanceof Error ? error.message : String(error)}` }
+        }
+      }
+      if (!desk.sent) return { status: 'error', result: 'Listing is not available here.' }
       try {
         const { items, more } = await desk.sent({
           sessionId,
