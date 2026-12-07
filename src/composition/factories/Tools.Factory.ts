@@ -125,6 +125,7 @@ export function makeTools(): ITools {
               send: (input) => makePersonMessages().send(input),
               resolve: (input) => makePersonMessages().resolveByAgent(input),
               sent: (input) => makePersonMessages().sentByAgent(input),
+              inbox: (input) => makePersonMessages().inboxForAgent(input),
               turnOf: panelStore().turnOf,
             },
             // 🌐 O agente que guarda o login lista e troca os perfis do navegador da própria conversa.

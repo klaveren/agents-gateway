@@ -49,3 +49,24 @@ describe('list_notify', () => {
     assert.strictEqual((await tool.execute({}, undefined)).status, 'error')
   })
 })
+
+describe('list_notify: inbox', () => {
+  it('com inbox, lê a caixa da pessoa pelo balcão; a recusa volta como erro', async () => {
+    const calls: unknown[] = []
+    const tool = listNotifyTool({
+      send: async () => [],
+      sent: async () => ({ items: [], more: 0 }),
+      inbox: async (input) => {
+        calls.push(input)
+        if (input.person === 'bia') throw new Error('bia has not let you read their inbox in this project')
+        return { person: 'Ana', items: [], more: 0 }
+      },
+    })
+    const done = await tool.execute({ inbox: ' ana@x.test ', status: 'all' }, context)
+    assert.deepStrictEqual([done.status, done.result], ['success', "Nothing in Ana's inbox with these filters."])
+    assert.deepStrictEqual(calls[0], { sessionId: 's1', agentId: 'zeus', person: 'ana@x.test', status: 'all' })
+    const refused = await tool.execute({ inbox: 'bia' }, context)
+    assert.strictEqual(refused.status, 'error')
+    assert.match(String(refused.result), /has not let you read/)
+  })
+})

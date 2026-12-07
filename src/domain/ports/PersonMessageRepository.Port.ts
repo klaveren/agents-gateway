@@ -23,5 +23,8 @@ export interface IPersonMessageRepository {
    * 📤 Tudo o que circulou nas mensagens de um AGENTE (o que ele mandou e as respostas das pessoas), em ordem, no projeto
    * `projectId` (`null` = sem projeto) e, se vier, só na conversa `conversationId` e a partir de `since`.
    */
+  /** 📬 As liberações da pessoa: os agentes que leem a caixa dela, cada um num projeto. Só ela as muda. */
+  inboxGrants(userId: string): Array<{ agentId: string; projectId: string; createdAt: Date }>
+  setInboxGrant(userId: string, agentId: string, projectId: string, granted: boolean, at: Date): void
   byAgent(agentId: string, options: { projectId: string | null; conversationId?: string; since?: Date }): IPersonMessage[]
 }

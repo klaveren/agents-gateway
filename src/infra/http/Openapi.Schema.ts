@@ -6278,6 +6278,36 @@ export const OPENAPI_DOCUMENT = {
         },
       },
     },
+    '/inbox-grants': {
+      get: {
+        summary:
+          'The agents the signed-in person allowed to read THEIR Messages inbox (`list_notify` with `inbox`), each in one project: `{ grants: [{ agentId, agentName, projectId, createdAt }] }`. Only the person changes them; no administrator grants someone else\'s inbox',
+        responses: {
+          '200': { description: 'OK: `{ grants }`', ...json(envelope({ type: 'object' })) },
+          '401': { description: 'Not signed in', content: { 'application/json': { schema: failureEnvelope } } },
+        },
+      },
+      put: {
+        summary:
+          'Allow an agent to read the signed-in person\'s inbox, items of one project only. Body `{ agentId, projectId }`: the project must be one the person uses (else 404) and the agent must serve in it (else 404); 422 when a field is missing or the person is not a member',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { agentId: { type: 'string' }, projectId: { type: 'string' } } } } } },
+        responses: {
+          '200': { description: 'OK: `{ agentId, projectId }`', ...json(envelope({ type: 'object' })) },
+          '404': { description: 'Unknown project or agent for this person', content: { 'application/json': { schema: failureEnvelope } } },
+          '422': { description: 'Missing field or not a member', content: { 'application/json': { schema: failureEnvelope } } },
+        },
+      },
+    },
+    '/inbox-grants/{projectId}/{agentId}': {
+      delete: {
+        summary: 'Take back the reading of the signed-in person\'s inbox from an agent in a project (no-op when there was none)',
+        parameters: [
+          { name: 'projectId', in: 'path', required: true, schema: { type: 'string' } },
+          { name: 'agentId', in: 'path', required: true, schema: { type: 'string' } },
+        ],
+        responses: { '200': { description: 'OK: `{ removed: true }`', ...json(envelope({ type: 'object' })) } },
+      },
+    },
     '/messages': {
       get: {
         summary:

@@ -562,4 +562,32 @@ describe('Mensagens: resolver pelo agente e responder e resolver', () => {
       assert.deepStrictEqual([listed.items.map((item) => item.excerpt), listed.more], [['Pedido 3', 'Pedido 2'], 1])
     })
   })
+  describe('📬 inboxForAgent (list_notify com inbox)', () => {
+    it('⛔ sem a liberação da própria pessoa, recusa; com ela, lê só os itens do projeto da conversa', async () => {
+      const { service } = build()
+      await service.send({ sessionId: 'gw_alfa', agentId: 'zeus', to: 'Ana', title: 'Do Zeus', body: 'Aprova?', level: 'attention' })
+      await service.send({ sessionId: 'gw_alfa', agentId: 'atlas', to: 'Ana', body: 'Aviso do Atlas.' })
+      await service.send({ sessionId: 'gw_solta', agentId: 'zeus', to: 'owner', body: 'Fora do projeto.', level: 'attention' })
+      await assert.rejects(service.inboxForAgent({ sessionId: 'gw_alfa', agentId: 'maya', person: 'ana@x.test' }), /has not let you read/)
+      service.setInboxGrant('u_ana', 'maya', 'alfa', true)
+      const read = await service.inboxForAgent({ sessionId: 'gw_alfa', agentId: 'maya', person: 'Ana' })
+      assert.deepStrictEqual(
+        read.items.map((item) => [item.agentId, item.title, item.status]),
+        [['zeus', 'Do Zeus', 'pending']],
+      )
+      const all = await service.inboxForAgent({ sessionId: 'gw_alfa', agentId: 'maya', person: 'Ana', status: 'all', info: true })
+      assert.strictEqual(all.items.length, 2, 'o aviso entra com info; o de fora do projeto nunca')
+      await assert.rejects(service.inboxForAgent({ sessionId: 'gw_alfa', agentId: 'zeus', person: 'Ana' }), /has not let you read/, 'a liberação é por agente')
+      await assert.rejects(service.inboxForAgent({ sessionId: 'gw_alfa', agentId: 'maya', person: 'Bia' }), /has not let you read/, 'e por pessoa')
+      await assert.rejects(service.inboxForAgent({ sessionId: 'gw_solta', agentId: 'maya', person: 'Ana' }), /only in a project conversation/)
+      service.setInboxGrant('u_ana', 'maya', 'alfa', false)
+      await assert.rejects(service.inboxForAgent({ sessionId: 'gw_alfa', agentId: 'maya', person: 'Ana' }), /has not let you read/, 'revogada, para de ler')
+    })
+
+    it('⛔ só libera em projeto de que a pessoa é membro', () => {
+      const { service } = build()
+      assert.throws(() => service.setInboxGrant('u_root', 'maya', 'alfa', true), PersonMessageError)
+      assert.deepStrictEqual(service.inboxGrants('u_root'), [])
+    })
+  })
 })
