@@ -136,6 +136,8 @@ interface ISnapshot {
   todos: ITodoItem[]
   watches: IWatchItem[]
   aux: IThreadAux
+  /** O turno que rodava quando a pessoa saiu (a mensagem dela e o que já tinha saído): volta com a conversa. */
+  pending?: IPendingTurn
 }
 
 /** O histórico gravado como a rota devolve (com janela, `hasMore` diz se há turno antes do primeiro). */
@@ -222,6 +224,7 @@ export const useThreadStore = defineStore('thread', () => {
       todos: [...todos.value],
       watches: [...watches.value],
       aux: { ...aux.value },
+      ...((sending.value || following.value) && pending.value ? { pending: copyPending(pending.value) } : {}),
     })
     while (visited.size > CACHE_LIMIT) visited.delete(visited.keys().next().value as string)
   }
@@ -241,6 +244,11 @@ export const useThreadStore = defineStore('thread', () => {
   let generation = 0
   /** Sessão que nasceu num envio que falhou depois: a próxima tentativa que der certo ainda tem de trocar a rota. */
   let unrouted: string | undefined
+  /**
+   * O turno em curso voltou do guardado (ver `remember`): fica na tela até o acompanhamento mandar o de verdade
+   * (`turn.started`) ou até o histórico mostrar que ele já foi gravado. Sem isso, a mensagem enviada sumia por uns segundos.
+   */
+  let restored = false
 
   /**
    * Passa para outra conversa: derruba o stream em andamento e invalida o que ele ainda entregar. `switching`: vai abrir
@@ -274,7 +282,9 @@ export const useThreadStore = defineStore('thread', () => {
     header.value = known ?? cached?.header
     agentId.value = cached?.agentId
     draft.value = undefined
-    pending.value = undefined
+    pending.value = cached?.pending ? copyPending(cached.pending) : undefined
+    restored = !!cached?.pending
+    const cachedLast = cached?.turns.at(-1)?.index ?? -1
     // ⚖️ Conversa já visitada: aparece na hora, como estava; o servidor confirma por trás (`revalidate`). A primeira visita carrega do zero.
     turns.value = cached ? [...cached.turns] : []
     windowed.value = !options.all
@@ -314,7 +324,11 @@ export const useThreadStore = defineStore('thread', () => {
         return
       }
       if (cached && !notFound) mergeHistory(history)
-      else {
+      // O turno guardado já foi gravado enquanto a pessoa estava fora: o histórico o trouxe, o pendente sai.
+      if (restored && (turns.value.at(-1)?.index ?? -1) > cachedLast) {
+        restored = false
+        pending.value = undefined
+      } else {
         turns.value = history.turns
         hasOlder.value = history.hasMore === true
       }
@@ -575,6 +589,7 @@ export const useThreadStore = defineStore('thread', () => {
     }
     if (sending.value || frame.sessionId !== sessionId.value) return
     if (frame.type === 'turn.started') {
+      restored = false
       const turn: IPendingTurn = { request: frame.turn.request, files: 0, text: '', reasoning: '', tools: [], warnings: [], interjections: [], aborted: false }
       followed = turn
       following.value = true
@@ -588,6 +603,12 @@ export const useThreadStore = defineStore('thread', () => {
       void loadWatches()
     } else if (frame.type === 'turn.event' && followed) {
       applyEvent(followed, frame.event)
+    } else if ((frame.type === 'turn.finished' || frame.type === 'turn.idle') && !followed && restored) {
+      // O turno guardado acabou antes de o acompanhamento mandá-lo: a releitura o traz, e só então o pendente sai.
+      restored = false
+      void refresh().finally(() => {
+        if (!following.value && !sending.value) pending.value = undefined
+      })
     } else if ((frame.type === 'turn.finished' || frame.type === 'turn.idle') && followed) {
       followed = undefined
       following.value = false
@@ -875,4 +896,9 @@ function sessionState(live: ISessionState): ISessionState {
     ...(live.compactNext ? { compactNext: true } : {}),
     ...(live.compactsItself ? { compactsItself: true } : {}),
   }
+}
+
+/** Cópia do turno em curso (as listas também: o guardado não muda com o que chega depois). */
+function copyPending(turn: IPendingTurn): IPendingTurn {
+  return { ...turn, tools: turn.tools.map((tool) => ({ ...tool })), warnings: [...turn.warnings], interjections: [...turn.interjections] }
 }
