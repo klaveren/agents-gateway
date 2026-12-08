@@ -70,6 +70,21 @@ export function switchServer(id: string, project?: string): Promise<void> {
   return ask({ op: 'switch', id, ...(project ? { project } : {}) })
 }
 
+/**
+ * 🗂️ Abre uma ABA NOVA do app (Cmd+clique no menu de projetos): no servidor `id`, já no projeto. A aba em que se está não muda.
+ * Fora do app (ou app antigo, sem a operação), devolve `false` e quem chamou segue como um clique normal.
+ */
+export async function openTab(id: string, project?: string): Promise<boolean> {
+  const native = bridge()
+  if (!native) return false
+  try {
+    await native.postMessage({ op: 'openTab', id, ...(project ? { project } : {}) })
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Os projetos de um OUTRO servidor, como o app os leu com o login que a janela guarda de lá. */
 export interface IServerProjects {
   id: string

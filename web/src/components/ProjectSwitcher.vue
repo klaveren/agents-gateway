@@ -4,7 +4,7 @@
   import { initials } from '@/lib/format'
   import { PALETTES } from '@/lib/projectColors'
   import { useBelowTrigger, usePopover } from '@/lib/popover'
-  import { loadOtherProjects, loadServers, otherServerProjects, serverList, switchServer } from '@/lib/servers'
+  import { loadOtherProjects, loadServers, openTab, otherServerProjects, serverList, switchServer } from '@/lib/servers'
   import { watch } from 'vue'
   import { useAuthStore } from '@/stores/auth'
   import { useProjectsStore } from '@/stores/projects'
@@ -47,6 +47,15 @@
     if (id === serverList.value?.current && project) return void (await projects.select(project))
     // A falha de abrir é do app, que avisa na janela; aqui só sobra o servidor que saiu da lista, e não há o que mostrar.
     await switchServer(id, project).catch(() => undefined)
+  }
+
+  /** 🗂️ Cmd+clique num projeto (no app do Mac): abre numa aba nova, e esta fica onde está. Fora do app, é o clique normal. */
+  async function pick(event: MouseEvent, entry: { serverId?: string; project: { id: string } }) {
+    if (event.metaKey && serverList.value) {
+      open.value = false
+      if (await openTab(entry.serverId ?? serverList.value.current, entry.project.id)) return
+    }
+    return entry.serverId ? go(entry.serverId, entry.project.id) : choose(entry.project.id)
   }
 
   /**
@@ -123,10 +132,11 @@
           type="button"
           :role="entry.serverId ? 'menuitem' : 'menuitemradio'"
           :aria-checked="entry.serverId ? undefined : entry.project.id === projects.current"
+          :title="serverList ? 'Cmd+clique: abrir numa aba nova' : undefined"
           class="flex w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-zinc-800"
           :class="!entry.serverId && entry.project.id === projects.current ? 'text-emerald-300' : 'text-zinc-200'"
           :data-test="entry.serverId ? 'other-project-item' : undefined"
-          @click="entry.serverId ? go(entry.serverId, entry.project.id) : choose(entry.project.id)"
+          @click="pick($event, entry)"
         >
           <!-- 🎨 As iniciais na cor do projeto: dá para achar o projeto pela cor. Sem cor, o cinza de antes. -->
           <span

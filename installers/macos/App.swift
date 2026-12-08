@@ -10,9 +10,24 @@ import WebKit
 import AVFoundation
 import UserNotifications
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply, AVAudioPlayerDelegate, UNUserNotificationCenterDelegate {
-  private var window: NSWindow!
-  private var web: WKWebView!
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, NSMenuDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandlerWithReply, AVAudioPlayerDelegate, UNUserNotificationCenterDelegate, NSWindowDelegate {
+  /// 🗂️ UMA ABA = uma janela do Mac com a tela dela, o servidor que está nela e o título. O Mac junta numa janela só as abas
+  /// do mesmo grupo (`tabbingIdentifier`, ver `BridgePolicy.tabGroup`). O login é um só: todas usam o mesmo armazenamento.
+  private final class Tab {
+    let window: NSWindow
+    let web: WKWebView
+    var server = AppDelegate.localId
+    var titleWatch: NSKeyValueObservation?
+    init(window: NSWindow, web: WKWebView) {
+      self.window = window
+      self.web = web
+    }
+  }
+  private var tabs: [Tab] = []
+  /// A aba da frente (a última que ficou ativa): é nela que o menu, o Início e a troca de servidor agem.
+  private var front: Tab?
+  private var window: NSWindow! { (front ?? tabs.first)?.window }
+  private var web: WKWebView! { (front ?? tabs.first)?.web }
   private var home: URL?
   /// O servidor deste Mac está parado: a janela não tenta abrir a tela dele.
   private var stopped = false
@@ -35,26 +50,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     loadServers()
     buildMenu()
     setupVoice()
-    let settings = WKWebViewConfiguration()
-    settings.websiteDataStore = .default()
-    // 🔊 A voz das mensagens toca sem clique (o áudio chega pelo stream): a janela é do próprio gateway, não um site qualquer.
-    settings.mediaTypesRequiringUserActionForPlayback = []
-    settings.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "gatewayServers")
-    web = WKWebView(frame: .zero, configuration: settings)
-    web.navigationDelegate = self
-    web.uiDelegate = self
-    web.allowsBackForwardNavigationGestures = true
-
-    window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 860),
-                      styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-    window.title = "Agents Gateway"
-    window.minSize = NSSize(width: 720, height: 520)
-    window.contentView = web
-    window.center()
-    window.setFrameAutosaveName("AgentsGatewayMain")
-    window.isReleasedWhenClosed = false
-    web.loadHTMLString(Self.waiting, baseURL: nil)
-    window.makeKeyAndOrderFront(nil)
+    let first = makeTab(group: BridgePolicy.tabGroup(path: "/"))
+    front = first
+    first.window.center()
+    first.window.setFrameAutosaveName("AgentsGatewayMain")
+    first.web.loadHTMLString(Self.waiting, baseURL: nil)
+    first.window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
 
     // ⌥ Option segurado ao abrir, ou sem pasta ainda: pergunta a pasta de trabalho.
@@ -307,7 +308,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
   private static let localId = "local"
   private static let localName = "Este Mac"
   private var servers: [Server] = []
-  private var current = AppDelegate.localId
+  /// O servidor da aba da frente (cada aba tem o seu).
+  private var current: String {
+    get { (front ?? tabs.first)?.server ?? Self.localId }
+    set { (front ?? tabs.first)?.server = newValue }
+  }
   private let serverMenu = NSMenu(title: "Servidor")
 
   private func loadServers() {
@@ -425,7 +430,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       rebuildServerMenu()
       return true
     }
-    guard let base = id == Self.localId ? home : servers.first(where: { $0.id == id })?.url else { return false }
+    guard let url = address(id, project: project, path: path) else { return false }
+    web.load(URLRequest(url: url))
+    return true
+  }
+
+  /// O endereço da tela de um servidor (`id`), já no projeto e no caminho pedidos. `nil`: servidor que não existe.
+  private func address(_ id: String, project: String? = nil, path: String? = nil) -> URL? {
+    guard let base = id == Self.localId ? home : servers.first(where: { $0.id == id })?.url else { return nil }
     // Com projeto: a tela de lá abre já nele (`?project=`, que ela lê e tira do endereço).
     var url = base
     // Com caminho (já codificado): abre direto nele, como a mensagem que o ícone da voz leu.
@@ -437,8 +449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       parts.queryItems = [URLQueryItem(name: "project", value: project)]
       url = parts.url ?? url
     }
-    web.load(URLRequest(url: url))
-    return true
+    return url
   }
 
   /// ⛔ A ponte nunca segue redirecionamento: o cookie e o `X-CSRF` só vão ao endereço pedido, não a outro que o servidor aponte.
@@ -464,7 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     if let home, currentId != Self.localId, !stopped { targets.append((Self.localId, Self.localName, home)) }
     targets += servers.filter { $0.id != currentId }.map { ($0.id, $0.name, $0.url) }
     guard !targets.isEmpty else { return done([]) }
-    web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+    WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
       let group = DispatchGroup()
       var rows = [[String: Any]](repeating: [:], count: targets.count)
       for (index, target) in targets.enumerated() {
@@ -534,7 +545,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       payload = encoded
     }
     let host = base.host?.lowercased() ?? ""
-    web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+    WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
       let mine = cookies.filter { $0.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) == host }
       guard !mine.isEmpty else { return DispatchQueue.main.async { replyHandler(["status": 401, "body": ["error": "login"]], nil) } }
       var request = URLRequest(url: url, timeoutInterval: 15)
@@ -619,9 +630,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     // ⛔ Só endereço da web troca o servidor da janela: o `blob:` e o `about:` são da tela que os abriu, e sem isto a tela de
     // outro servidor passaria por "Este Mac" no título.
     guard let scheme = webView.url?.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
-    let shown = server(of: webView.url)
-    current = shown?.id ?? Self.localId
-    window.title = shown.map { "Agents Gateway — \($0.name)" } ?? "Agents Gateway"
+    guard let tab = tab(of: webView) else { return }
+    tab.server = server(of: webView.url)?.id ?? Self.localId
+    retitle(tab)
     rebuildServerMenu()
   }
 
@@ -638,7 +649,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     alert.informativeText = "\(server.url.absoluteString)\n\(failure.localizedDescription)"
     alert.addButton(withTitle: "Tentar de novo")
     alert.addButton(withTitle: "Cancelar")
-    if alert.runModal() == .alertFirstButtonReturn { web.load(URLRequest(url: url)) }
+    if alert.runModal() == .alertFirstButtonReturn { webView.load(URLRequest(url: url)) }
   }
 
   /// A ponte da tela (`window.webkit.messageHandlers.gatewayServers`): listar, trocar, cadastrar, remover.
@@ -657,6 +668,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       break
     case "switch":
       guard let id = body["id"] as? String, show(id, project: body["project"] as? String) else { return replyHandler(nil, "Servidor não encontrado.") }
+    case "openTab":
+      // 🗂️ Cmd+clique num projeto: aba nova no servidor e no projeto pedidos, na tela em que a pessoa está.
+      guard let id = body["id"] as? String else { return replyHandler(nil, "Servidor não encontrado.") }
+      let source = message.webView.flatMap { tab(of: $0) }
+      if id == Self.localId, stopped {
+        openTab(html: Self.stoppedPage, group: BridgePolicy.tabGroup(path: "/"), from: source)
+        return replyHandler(["opened": true], nil)
+      }
+      let path = BridgePolicy.tabPath(path: message.webView?.url?.path ?? "/")
+      guard let url = address(id, project: body["project"] as? String, path: String(path.dropFirst())) else { return replyHandler(nil, "Servidor não encontrado.") }
+      openTab(url: url, group: BridgePolicy.tabGroup(path: path), from: source)
+      return replyHandler(["opened": true], nil)
     case "projects":
       // Os projetos dos OUTROS servidores (o da janela, a própria tela já tem): pelo login que a janela guarda de cada um.
       // Vale também na tela de um servidor salvo: a lista de projetos e de mensagens não some ao trocar de servidor.
@@ -679,6 +702,124 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     replyHandler(["current": server(of: page)?.id ?? Self.localId, "manage": manages, "aggregate": true, "servers": rows], nil)
   }
 
+  // MARK: abas: uma janela do Mac por aba, agrupadas pela tela
+
+  @discardableResult
+  private func makeTab(group: String) -> Tab {
+    let settings = WKWebViewConfiguration()
+    settings.websiteDataStore = .default()
+    // 🔊 A voz das mensagens toca sem clique (o áudio chega pelo stream): a janela é do próprio gateway, não um site qualquer.
+    settings.mediaTypesRequiringUserActionForPlayback = []
+    settings.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "gatewayServers")
+    let web = WKWebView(frame: .zero, configuration: settings)
+    web.navigationDelegate = self
+    web.uiDelegate = self
+    web.allowsBackForwardNavigationGestures = true
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1320, height: 860),
+                          styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+    window.title = "Agents Gateway"
+    window.minSize = NSSize(width: 720, height: 520)
+    window.contentView = web
+    window.isReleasedWhenClosed = false
+    window.tabbingMode = .preferred
+    window.tabbingIdentifier = group
+    window.delegate = self
+    let tab = Tab(window: window, web: web)
+    // O título da aba é o da página ("Conversas · Logiccus"), que muda sem navegação nova (troca de projeto).
+    tab.titleWatch = web.observe(\.title, options: [.new]) { [weak self, weak tab] _, _ in
+      DispatchQueue.main.async { if let self, let tab { self.retitle(tab) } }
+    }
+    tabs.append(tab)
+    return tab
+  }
+
+  private func tab(of web: WKWebView) -> Tab? { tabs.first { $0.web === web } }
+
+  /// "<título da página>", e o nome do servidor quando não é este Mac.
+  private func retitle(_ tab: Tab) {
+    let page = tab.web.title.flatMap { $0.isEmpty ? nil : $0 } ?? "Agents Gateway"
+    let name = tab.server == Self.localId ? nil : servers.first { $0.id == tab.server }?.name
+    tab.window.title = name.map { "\(page) — \($0)" } ?? page
+  }
+
+  /// Abre uma aba nova no grupo: junto das abas dele, se já houver uma janela do grupo; senão, numa janela nova.
+  private func openTab(url: URL? = nil, html: String? = nil, group: String, from source: Tab?) {
+    let tab = makeTab(group: group)
+    if let sibling = tabs.last(where: { $0 !== tab && $0.window.tabbingIdentifier == group && $0.window.isVisible }) {
+      sibling.window.addTabbedWindow(tab.window, ordered: .above)
+    } else if let source, source.window.isVisible {
+      tab.window.setFrame(source.window.frame.offsetBy(dx: 28, dy: -28), display: false)
+    } else {
+      tab.window.center()
+    }
+    if let url { tab.web.load(URLRequest(url: url)) } else if let html { tab.web.loadHTMLString(html, baseURL: nil) }
+    tab.window.makeKeyAndOrderFront(nil)
+  }
+
+  /// O projeto da aba (o que a tela guarda para ELA), para a aba nova abrir no mesmo. Só o formato de id passa.
+  private func projectOf(_ web: WKWebView, done: @escaping (String?) -> Void) {
+    web.evaluateJavaScript("sessionStorage.getItem('gw.project') || localStorage.getItem('gw.project')") { value, _ in
+      done((value as? String).flatMap { Self.isProjectId($0) ? $0 : nil })
+    }
+  }
+
+  /// O link do gateway aberto com Cmd (ou por `window.open`): aba nova no grupo da tela de destino. No mesmo servidor, ela
+  /// herda o projeto da aba de origem (a menos que o link já diga qual).
+  private func openLink(_ url: URL, from web: WKWebView) {
+    let source = tab(of: web)
+    let sameServer = BridgePolicy.origin(of: url) == BridgePolicy.origin(of: web.url)
+    projectOf(web) { project in
+      var target = url
+      if sameServer, let project, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.queryItems?.contains(where: { $0.name == "project" }) != true {
+        parts.queryItems = (parts.queryItems ?? []) + [URLQueryItem(name: "project", value: project)]
+        target = parts.url ?? url
+      }
+      self.openTab(url: target, group: BridgePolicy.tabGroup(path: url.path), from: source)
+    }
+  }
+
+  /// ⌘T (e o "+" da barra de abas): aba nova na mesma janela, na mesma tela e no mesmo projeto.
+  @objc private func newTab(_ sender: Any?) {
+    guard let source = front ?? tabs.first else { return }
+    let group = source.window.tabbingIdentifier
+    guard let url = source.web.url, url.host != nil, isOurs(url), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+      if !(stopped && current == Self.localId), let url = address(current) { openTab(url: url, group: group, from: source) } else { openTab(html: stopped ? Self.stoppedPage : Self.waiting, group: group, from: source) }
+      return
+    }
+    projectOf(source.web) { project in
+      parts.percentEncodedPath = BridgePolicy.tabPath(path: url.path)
+      parts.queryItems = project.map { [URLQueryItem(name: "project", value: $0)] }
+      parts.fragment = nil
+      self.openTab(url: parts.url ?? url, group: group, from: source)
+    }
+  }
+
+  @objc func newWindowForTab(_ sender: Any?) { newTab(sender) }
+
+  func windowDidBecomeKey(_ notification: Notification) {
+    guard let window = notification.object as? NSWindow, let tab = tabs.first(where: { $0.window === window }) else { return }
+    front = tab
+    rebuildServerMenu()
+  }
+
+  /// ⚖️ A ÚLTIMA aba não fecha de verdade: some, como a janela de antes (o ícone segue lendo e o Dock a traz de volta).
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    guard tabs.count > 1 else {
+      sender.orderOut(nil)
+      return false
+    }
+    return true
+  }
+
+  func windowWillClose(_ notification: Notification) {
+    guard let window = notification.object as? NSWindow, tabs.count > 1, let index = tabs.firstIndex(where: { $0.window === window }) else { return }
+    let tab = tabs.remove(at: index)
+    tab.titleWatch?.invalidate()
+    tab.web.configuration.userContentController.removeScriptMessageHandler(forName: "gatewayServers", contentWorld: .page)
+    tab.web.stopLoading()
+    if front === tab { front = tabs.last }
+  }
+
   // MARK: navegação: os gateways (o daqui e os cadastrados) aqui; o resto no navegador
 
   /// ⛔ Só a origem EXATA (esquema, host e porta) do servidor deste Mac ou de um salvo abre na janela: outra porta em
@@ -695,6 +836,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
   func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
     if action.shouldPerformDownload { return decisionHandler(.download) }
+    // 🗂️ Cmd+clique num link do gateway: aba nova (a tela trata o clique normal; com Cmd, o link segue para cá).
+    if action.navigationType == .linkActivated, action.modifierFlags.contains(.command), let url = action.request.url, isOurs(url), url.host != nil {
+      openLink(url, from: webView)
+      return decisionHandler(.cancel)
+    }
     if let url = action.request.url, !isOurs(url), action.targetFrame?.isMainFrame != false {
       openOutside(url)
       return decisionHandler(.cancel)
@@ -707,10 +853,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     decisionHandler(disposition.lowercased().hasPrefix("attachment") || !response.canShowMIMEType ? .download : .allow)
   }
 
-  /// `window.open` e `target=_blank`: o do gateway na mesma janela; o de fora, no navegador.
+  /// `window.open` e `target=_blank`: o do gateway numa aba nova; o de fora, no navegador.
   func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
     if let url = action.request.url {
-      if isOurs(url) { webView.load(action.request) } else { openOutside(url) }
+      if isOurs(url), url.host != nil { openLink(url, from: webView) } else if isOurs(url) { webView.load(action.request) } else { openOutside(url) }
     }
     return nil
   }
@@ -831,10 +977,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     main.addItem(holder)
     rebuildServerMenu()
     submenu("Janela", [
+      item("Nova aba", #selector(newTab(_:)), "t", target: self),
+      .separator(),
       item("Minimizar", #selector(NSWindow.performMiniaturize(_:)), "m"),
       item("Fechar", #selector(NSWindow.performClose(_:)), "w"),
     ])
     NSApp.mainMenu = main
+    // O menu Janela é o do Mac: ele põe ali as abas, "Mostrar barra de abas" e a lista de janelas.
+    NSApp.windowsMenu = main.items.last?.submenu
   }
 
   // MARK: voz (estado)
@@ -1144,7 +1294,7 @@ extension AppDelegate {
   /// ⚖️ O conjunto de ouvintes segue `servers`, o servidor deste Mac e o login da janela. Quem não mudou (mesmo endereço e
   /// mesmo cookie) segue como está, sem perder o instante de conexão.
   fileprivate func rebuildListeners() {
-    guard web != nil else { return }
+    guard !tabs.isEmpty else { return }
     var targets: [(id: String, name: String, url: URL)] = []
     if let home, !stopped { targets.append((Self.localId, Self.localName, home)) }
     targets += servers.map { ($0.id, $0.name, $0.url) }
@@ -1158,7 +1308,7 @@ extension AppDelegate {
       },
       enabled: { [weak self] in self?.voiceOn ?? false },
       event: { [weak self] serverId, serverName, type, data in self?.forwardEvent(serverId: serverId, serverName: serverName, type: type, data: data) })
-    web.configuration.websiteDataStore.httpCookieStore.getAllCookies { cookies in
+    WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
       DispatchQueue.main.async {
         var next: [String: VoiceListener] = [:]
         for target in targets {
@@ -1184,13 +1334,16 @@ extension AppDelegate {
   /// `current` diz se é o servidor da janela (a tela já tem o fluxo próprio dele).
   fileprivate func forwardEvent(serverId: String, serverName: String, type: String, data: Any) {
     // ⛔ Só a tela deste Mac ou a do servidor salvo da janela recebe; e só o que a web usa (sem o conteúdo do evento).
-    guard let web, let pageUrl = web.url else { return }
-    let page = BridgePolicy.origin(of: pageUrl)
-    let shown = server(of: pageUrl) != nil ? page : nil
-    guard BridgePolicy.mayReceiveEvents(page: page, home: home.flatMap { BridgePolicy.origin(of: $0) }, current: shown) else { return }
-    let payload: [String: Any] = ["serverId": serverId, "serverName": serverName, "type": type, "current": serverId == current]
-    guard let json = try? JSONSerialization.data(withJSONObject: payload), let text = String(data: json, encoding: .utf8) else { return }
-    web.evaluateJavaScript("window.__gatewayServerEvent?.(\(text))", completionHandler: nil)
+    // 🗂️ Cada aba confere a própria página: a deste Mac, ou a do servidor salvo que está NELA.
+    for tab in tabs {
+      guard let pageUrl = tab.web.url else { continue }
+      let page = BridgePolicy.origin(of: pageUrl)
+      let shown = server(of: pageUrl) != nil ? page : nil
+      guard BridgePolicy.mayReceiveEvents(page: page, home: home.flatMap { BridgePolicy.origin(of: $0) }, current: shown) else { continue }
+      let payload: [String: Any] = ["serverId": serverId, "serverName": serverName, "type": type, "current": serverId == tab.server]
+      guard let json = try? JSONSerialization.data(withJSONObject: payload), let text = String(data: json, encoding: .utf8) else { continue }
+      tab.web.evaluateJavaScript("window.__gatewayServerEvent?.(\(text))", completionHandler: nil)
+    }
   }
 
   fileprivate func updateVoiceIcon() {
