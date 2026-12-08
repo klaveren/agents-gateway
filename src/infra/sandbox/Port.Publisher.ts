@@ -100,7 +100,9 @@ export function hostPortBusy(port: number, timeoutMs = 300): Promise<boolean> {
 /** Separa as portas liberadas: as ocupadas no host são de cliente (encaminhador); as livres, o comando publica. */
 export async function splitLocalPorts(ports: readonly number[], busy: (port: number) => Promise<boolean> = hostPortBusy): Promise<{ client: number[]; publish: number[] }> {
   const unique = [...new Set(ports)]
-  const marks = await Promise.all(unique.map((port) => busy(port)))
+  // Porta fora da faixa não publica: segue para o encaminhador, que a descarta como sempre.
+  const valid = (port: number) => Number.isInteger(port) && port > 0 && port < 65536
+  const marks = await Promise.all(unique.map((port) => (valid(port) ? busy(port) : Promise.resolve(true))))
   return { client: unique.filter((_, index) => marks[index]), publish: unique.filter((_, index) => !marks[index]) }
 }
 

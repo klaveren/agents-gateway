@@ -31,6 +31,8 @@ describe('porta local publicada (Linux)', () => {
   it('porta ocupada no host é de cliente; a livre, o comando publica', async () => {
     const split = await splitLocalPorts([4000, 7099, 4000], async (port) => port === 4000)
     assert.deepStrictEqual(split, { client: [4000], publish: [7099] })
+    // Fora da faixa nem pergunta ao host: vai ao encaminhador, que a descarta.
+    assert.deepStrictEqual(await splitLocalPorts([70000, 0]), { client: [70000, 0], publish: [] })
   })
 
   it('o auxiliar entra no prelúdio junto dos encaminhadores e morre com o comando (o mesmo trap)', () => {
