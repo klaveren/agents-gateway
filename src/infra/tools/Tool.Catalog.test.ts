@@ -182,4 +182,19 @@ describe('ToolCatalog — a listagem do MCP falhou', () => {
     const [server] = await new ToolCatalog(mcp(), [], undefined, undefined, permissions).mcpServersFor(['mcp:agents/*'])
     assert.deepStrictEqual(server?.tools, [])
   })
+
+  it('↻ queda passageira: acorda o servidor e lista de novo antes de fechar tudo', async () => {
+    // A primeira listagem volta vazia (a queda); a segunda, com tudo.
+    let lists = 0
+    const flaky = fakeMcpRegistry([
+      {
+        id: 'agents',
+        get tools() {
+          return ++lists > 1 ? [mcpTool('story_start'), mcpTool('story_block')] : []
+        },
+      },
+    ])
+    const [server] = await new ToolCatalog(flaky, [], undefined, undefined, permissions).mcpServersFor(['mcp:agents/*'])
+    assert.deepStrictEqual(server?.tools, ['story_start'])
+  })
 })
