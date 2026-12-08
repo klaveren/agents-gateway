@@ -192,4 +192,46 @@ describe('a conversa já visitada abre do que está guardado e se atualiza por t
     thread.reset()
     inbox.reset()
   })
+
+  it('a mensagem enviada e a resposta parcial voltam com a conversa, sem esperar o acompanhamento; gravado o turno, o pendente sai', async () => {
+    const frames: ISseFrame[] = []
+    let wake: (() => void) | undefined
+    vi.mocked(openStream).mockImplementation(async () => new ReadableStream())
+    vi.mocked(readSse).mockImplementation(async function* () {
+      while (true) {
+        const next = frames.shift()
+        if (next) yield next
+        else await new Promise<void>((resolve) => (wake = resolve))
+      }
+    })
+    const inbox = useConversationsStore()
+    inbox.subscribe(false)
+    frames.push({ data: { type: 'stream.ready', streamId: 's1' } })
+    wake?.()
+    await tick()
+
+    const server = { A: [turn('A', 0)], B: [turn('B', 0)] }
+    const control = serve(server)
+    const thread = useThreadStore()
+    await thread.open('A')
+    frames.push({ data: { type: 'turn.started', sessionId: 'A', turn: { request: 'minha mensagem', events: [{ type: 'text.delta', payload: { text: 'parcial' } }] } } })
+    wake?.()
+    await tick()
+    expect(thread.pending).toMatchObject({ request: 'minha mensagem', text: 'parcial' })
+
+    // Saiu e voltou: o servidor demora e o acompanhamento ainda não mandou nada; a mensagem continua na tela.
+    await thread.open('B')
+    const release = control.hold('A')
+    const reopening = thread.open('A')
+    expect(thread.pending).toMatchObject({ request: 'minha mensagem', text: 'parcial' })
+
+    // Enquanto estava fora o turno terminou e foi gravado: o histórico o traz e o pendente sai.
+    server.A.push(turn('A', 1, 'resposta inteira'))
+    release()
+    await reopening
+    expect(thread.turns.map((item) => item.text)).toEqual(['r0', 'resposta inteira'])
+    expect(thread.pending).toBeUndefined()
+    thread.reset()
+    inbox.reset()
+  })
 })
