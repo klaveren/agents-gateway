@@ -128,4 +128,25 @@ enum BridgePolicy {
     }
     return (true, output)
   }
+
+  // MARK: abas
+
+  /// 🗂️ O GRUPO da aba, pelo primeiro trecho do caminho: o Mac junta numa janela só as abas do mesmo grupo
+  /// (`tabbingIdentifier`). Conversas (a caixa, a conversa, as mensagens), Agentes, e o resto é Configurações.
+  static func tabGroup(path: String) -> String {
+    let first = path.split(separator: "/", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+    switch first {
+    case "", "c", "new", "messages": return "conversations"
+    case "agents": return "agents"
+    default: return "settings"
+    }
+  }
+
+  /// O caminho com que a aba NOVA abre, a partir do da aba de origem: a tela dela, sem a conversa ou o item abertos
+  /// (outro projeto não tem aquela conversa). Conversas abre a caixa (`/`); as outras, a raiz da tela (`/agents`).
+  static func tabPath(path: String) -> String {
+    let first = path.split(separator: "/", omittingEmptySubsequences: true).first.map(String.init) ?? ""
+    if tabGroup(path: path) == "conversations" { return first == "messages" ? "/messages" : "/" }
+    return "/" + first
+  }
 }

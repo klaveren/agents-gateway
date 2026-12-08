@@ -11,6 +11,18 @@ let saved = [URL(string: "https://gw.exemplo.com/")!, URL(string: "http://192.16
 let own = BridgePolicy.ownOrigins(home: home, saved: saved)
 let allow = { (method: String, path: String) in BridgePolicy.routeAllowed(method: method, path: path) }
 
+// Abas: o grupo e o caminho da aba nova
+check(BridgePolicy.tabGroup(path: "/") == "conversations", "a caixa é Conversas")
+check(BridgePolicy.tabGroup(path: "/c/gw_1") == "conversations", "a conversa é Conversas")
+check(BridgePolicy.tabGroup(path: "/messages/gw_1") == "conversations", "as mensagens são Conversas")
+check(BridgePolicy.tabGroup(path: "/agents/zeus") == "agents", "agente é Agentes")
+check(BridgePolicy.tabGroup(path: "/settings") == "settings", "configurações")
+check(BridgePolicy.tabGroup(path: "/models/x") == "settings", "o resto é Configurações")
+check(BridgePolicy.tabPath(path: "/c/gw_1") == "/", "a aba nova de uma conversa abre a caixa")
+check(BridgePolicy.tabPath(path: "/messages/gw_1") == "/messages", "a de mensagens abre a lista")
+check(BridgePolicy.tabPath(path: "/agents/zeus") == "/agents", "a de um agente abre a lista de agentes")
+check(BridgePolicy.tabPath(path: "/models/x") == "/models", "a de configurações abre a raiz da tela")
+
 // Origem
 check(!BridgePolicy.opensInside(URL(string: "http://localhost:9999/x"), own: own), "localhost:9999 não é nosso")
 check(!BridgePolicy.opensInside(URL(string: "http://127.0.0.1:3210/"), own: own), "127.0.0.1 não é o host de home")

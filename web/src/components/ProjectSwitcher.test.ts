@@ -127,6 +127,27 @@ describe('ProjectSwitcher — o servidor, no app do Mac', () => {
     expect(post).toHaveBeenCalledWith({ op: 'switch', id: 's4', project: 'beta' })
   })
 
+  it('🗂️ no app, Cmd+clique num projeto abre uma aba nova (daqui ou de outro servidor) e esta aba não troca', async () => {
+    const post = vi.fn(async (message: Record<string, unknown>) =>
+      message.op === 'projects'
+        ? { servers: [{ id: 's4', name: 'Servidor 4', state: 'ok', projects: [{ id: 'beta', name: 'Beta' }] }] }
+        : { current: 'local', manage: true, servers: SERVERS },
+    )
+    ;(globalThis as TWindow).webkit = { messageHandlers: { gatewayServers: { postMessage: post } } }
+    const host = await mount()
+    await openMenu(host)
+    host.querySelector<HTMLElement>('[data-test="other-project-item"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
+    await flush()
+    expect(post).toHaveBeenCalledWith({ op: 'openTab', id: 's4', project: 'beta' })
+    expect(post).not.toHaveBeenCalledWith(expect.objectContaining({ op: 'switch' }))
+    await openMenu(host)
+    const here = [...host.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find((item) => item.textContent?.includes('Alfa'))!
+    here.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }))
+    await flush()
+    expect(post).toHaveBeenCalledWith({ op: 'openTab', id: 'local', project: 'alfa' })
+    expect(useProjectsStore().current).toBe('alfa')
+  })
+
   it('os projetos daqui e dos outros servidores saem em ordem alfabética; o mesmo nome fica junto, pelo servidor', async () => {
     const post = vi.fn(async (message: Record<string, unknown>) =>
       message.op === 'projects'
