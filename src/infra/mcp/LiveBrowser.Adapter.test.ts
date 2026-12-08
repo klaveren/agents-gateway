@@ -82,6 +82,29 @@ describe('LiveBrowser.input — nenhum evento trava a entrada da tela', () => {
     return { browser, sent, calls: inner.calls }
   }
 
+  it('⚡ o lote manda todas as teclas antes de qualquer confirmação, na ordem, e devolve o tempo', async () => {
+    // A aba só confirma depois que TODAS as metades chegaram: com espera por tecla, o lote nunca terminaria.
+    const pending: Array<() => void> = []
+    const { browser, sent } = fakeBrowser(() => false)
+    const inner = browser as unknown as { ws: { send(raw: string): void }; onMessage(raw: string): void }
+    const original = inner.ws.send
+    inner.ws.send = (raw: string) => {
+      original(raw)
+      const { id } = JSON.parse(raw) as { id: number }
+      pending.push(() => inner.onMessage(JSON.stringify({ id, result: {} })))
+    }
+    const batch = browser.inputBatch(['s', 'e', 'n', 'h', 'a'].map((key) => ({ type: 'key' as const, key, text: key })))
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepStrictEqual(
+      sent.map((one) => `${String(one.params.type)}:${String(one.params.key)}`),
+      ['s', 'e', 'n', 'h', 'a'].flatMap((key) => [`keyDown:${key}`, `keyUp:${key}`]),
+    )
+    for (const answer of pending) answer()
+    const result = await batch
+    assert.strictEqual(result.results.length, 5)
+    assert.strictEqual(typeof result.ms, 'number')
+  })
+
   it('a rolagem responde na hora, mesmo que a aba nunca confirme', async () => {
     const { browser, sent } = fakeBrowser((_method, params) => params.type !== 'mouseWheel')
     const started = Date.now()

@@ -29,8 +29,10 @@
     image?: string
   }
 
-  /** ⏱️ Quanto um pedido de entrada pode demorar antes de a fila seguir sem ele. */
+  /** ⏱️ Quanto um lote de entrada pode demorar antes de o seguinte sair sem ele. */
   const INPUT_TIMEOUT_MS = 5000
+  /** O maior lote de uma vez (o servidor aceita até 200). */
+  const MAX_BATCH = 200
 
   const live = ref<boolean>()
   /** 🗂️ As abas do navegador do agente; clicar mostra outra (o agente segue na dele). */
@@ -112,29 +114,56 @@
   })
 
   /**
-   * 🖱️ A entrada vai em fila: a ordem do clique e das teclas é a da pessoa. ⏱️ Cada pedido tem tempo limite: um que não
-   * volta é cancelado e a fila segue — nenhum evento isolado trava a interação.
+   * 🖱️ A entrada vai em LOTES, na ordem da pessoa: um pedido no ar por vez, e o que ela faz enquanto ele está no ar segue
+   * junto no próximo. Antes era um pedido por tecla, cada um esperando o anterior voltar: com a aba lenta, 15 teclas viravam
+   * 1 minuto. ⏱️ Cada lote tem tempo limite: um que não volta é cancelado e o seguinte sai — nada trava a interação.
    */
-  let queue = Promise.resolve()
+  let buffered: Array<{ event: Record<string, unknown>; then?: (result: { editable?: boolean } | undefined) => void }> = []
+  let flying = false
   function send(event: Record<string, unknown>, then?: (result: { editable?: boolean } | undefined) => void) {
     if (!props.interactive || !live.value) return
-    queue = queue.then(() => {
-      if (event === pendingWheel) pendingWheel = undefined
-      if (event === pendingMove) pendingMove = undefined
-      const controller = new AbortController()
-      let timer: ReturnType<typeof setTimeout> | undefined
-      const expired = new Promise<void>((resolve) => {
-        timer = setTimeout(() => {
-          controller.abort()
-          resolve()
-        }, INPUT_TIMEOUT_MS)
-      })
-      const request = api<{ editable?: boolean }>(`${base()}/input`, { method: 'POST', body: event, signal: controller.signal }).then(
-        (result) => then?.(result),
-        () => undefined,
-      )
-      return Promise.race([request, expired]).finally(() => clearTimeout(timer))
+    buffered.push({ event, then })
+    void flush()
+  }
+  async function flush() {
+    if (flying || !buffered.length) return
+    const batch = buffered.splice(0, MAX_BATCH)
+    // O movimento e a rolagem acumulados saem neste lote: os próximos começam outro.
+    for (const item of batch) {
+      if (item.event === pendingWheel) pendingWheel = undefined
+      if (item.event === pendingMove) pendingMove = undefined
+    }
+    flying = true
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    // O tempo limite vence mesmo o pedido que ignora o cancelamento.
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        controller.abort()
+        reject(new Error('timeout'))
+      }, INPUT_TIMEOUT_MS)
     })
+    const started = performance.now()
+    try {
+      const reply = await Promise.race([
+        api<{ results?: Array<{ editable?: boolean } | undefined>; ms?: number }>(`${base()}/input`, {
+          method: 'POST',
+          body: { events: batch.map((item) => item.event) },
+          signal: controller.signal,
+        }),
+        expired,
+      ])
+      batch.forEach((item, index) => item.then?.(reply.results?.[index] ?? undefined))
+      // 📏 A medição: o lote inteiro (ida, aba e volta) e a parte da aba. Acima de 1 s, vai para o console.
+      const total = Math.round(performance.now() - started)
+      if (total >= 1000) console.warn(`[navegador ao vivo] ${batch.length} evento(s): ${total} ms no total, ${reply.ms ?? '?'} ms no servidor`)
+    } catch {
+      // Lote perdido (tempo esgotado ou erro): os seguintes saem mesmo assim.
+    } finally {
+      clearTimeout(timer)
+      flying = false
+      void flush()
+    }
   }
 
   /**

@@ -116,7 +116,31 @@ describe('LiveBrowser — teclado com acento, ç e IME', () => {
     vi
       .mocked(api)
       .mock.calls.filter(([path]) => path === '/sessions/s1/browser/input')
-      .map(([, options]) => (options as { body: unknown }).body)
+      .flatMap(([, options]) => (options as { body: { events?: unknown[] } }).body.events ?? [(options as { body: unknown }).body])
+  const batches = () =>
+    vi
+      .mocked(api)
+      .mock.calls.filter(([path]) => path === '/sessions/s1/browser/input')
+      .map(([, options]) => ((options as { body: { events: unknown[] } }).body.events ?? []).length)
+
+  it('⚡ o que se digita com um lote no ar segue junto no próximo: um pedido por vez, nunca um por tecla', async () => {
+    const field = await mountLive()
+    let release!: () => void
+    vi.mocked(api).mockImplementation(((path: string) =>
+      path === '/sessions/s1/browser/input' ? new Promise((resolve) => (release = () => resolve({ done: true }))) : Promise.resolve({})) as never)
+    for (const letter of ['s', 'e', 'n', 'h', 'a']) {
+      field.value = letter
+      field.dispatchEvent(new InputEvent('input', { data: letter }))
+    }
+    await flush()
+    expect(batches()).toEqual([1])
+    release()
+    await flush()
+    expect(batches()).toEqual([1, 4])
+    expect(inputs()).toEqual(['s', 'e', 'n', 'h', 'a'].map((text) => ({ type: 'text', text })))
+    release()
+    await flush()
+  })
 
   it('acento por composição (tecla morta) chega como texto "á", uma vez', async () => {
     const field = await mountLive()
@@ -187,7 +211,7 @@ describe('LiveBrowser — rolar com o dedo no celular', () => {
     vi
       .mocked(api)
       .mock.calls.filter(([path]) => path === '/sessions/s1/browser/input')
-      .map(([, options]) => (options as { body: { type: string; deltaY?: number } }).body)
+      .flatMap(([, options]) => (options as { body: { events: Array<{ type: string; deltaY?: number }> } }).body.events)
   const touchAt = (type: string, y: number) => {
     const event = new Event(type, { bubbles: true, cancelable: true }) as TouchEvent
     Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [{ clientX: 100, clientY: y }] })
@@ -229,7 +253,7 @@ describe('LiveBrowser — rolar com o dedo no celular', () => {
 describe('LiveBrowser — no celular o teclado só abre quando a pessoa pede', () => {
   async function mountTouch(editable: boolean) {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }))
-    vi.mocked(api).mockImplementation(async (path: string) => (path === '/sessions/s1/browser/input' ? ({ done: true, editable } as never) : ({} as never)))
+    vi.mocked(api).mockImplementation(async (path: string) => (path === '/sessions/s1/browser/input' ? ({ done: true, results: [{ editable }] } as never) : ({} as never)))
     vi.mocked(openStream).mockResolvedValue(
       new ReadableStream<Uint8Array>({
         start(controller) {
@@ -293,14 +317,17 @@ describe('LiveBrowser — a fila de entrada não trava', () => {
     vi
       .mocked(api)
       .mock.calls.filter(([path]) => path === '/sessions/s1/browser/input')
-      .map(([, options]) => options as { body: { type: string; deltaY?: number }; signal?: AbortSignal })
+      .flatMap(([, options]) => {
+        const sent = options as { body: { events: Array<{ type: string; deltaY?: number }> }; signal?: AbortSignal }
+        return sent.body.events.map((body) => ({ body, signal: sent.signal }))
+      })
 
   it('um pedido que nunca volta é cancelado no tempo limite e a próxima tecla segue', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       // A rolagem pendura (como no CDP); o resto responde.
-      vi.mocked(api).mockImplementation(((path: string, options?: { body?: { type?: string } }) =>
-        path.endsWith('/input') && options?.body?.type === 'wheel' ? new Promise(() => undefined) : Promise.resolve({})) as never)
+      vi.mocked(api).mockImplementation(((path: string, options?: { body?: { events?: Array<{ type?: string }> } }) =>
+        path.endsWith('/input') && options?.body?.events?.some((event) => event.type === 'wheel') ? new Promise(() => undefined) : Promise.resolve({})) as never)
       const { host, image } = await mountWithFrame()
       image.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, deltaY: 120 }))
       await vi.advanceTimersByTimeAsync(60)
@@ -322,8 +349,8 @@ describe('LiveBrowser — a fila de entrada não trava', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     try {
       let release: () => void = () => undefined
-      vi.mocked(api).mockImplementation(((path: string, options?: { body?: { type?: string } }) =>
-        path.endsWith('/input') && options?.body?.type === 'move'
+      vi.mocked(api).mockImplementation(((path: string, options?: { body?: { events?: Array<{ type?: string }> } }) =>
+        path.endsWith('/input') && options?.body?.events?.some((event) => event.type === 'move')
           ? new Promise((resolve) => {
               release = () => resolve({})
             })

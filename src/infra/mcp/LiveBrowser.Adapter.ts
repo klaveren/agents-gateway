@@ -100,6 +100,10 @@ const START_TIMEOUT_MS = 15_000
 const CALL_TIMEOUT_MS = 30_000
 /** ⏱️ A entrada da pessoa (clique, tecla, rolagem) é curta: passou disto, a tela segue para o próximo evento. */
 export const INPUT_TIMEOUT_MS = 4_000
+/** Lote de entrada que levou isto ou mais vai para o log (a medição da lentidão; ~100 ms já se percebe). */
+export const SLOW_INPUT_MS = 1_000
+/** O maior lote aceito de uma vez. */
+export const MAX_INPUT_BATCH = 200
 /** 🎞️ JPEG 70: o quadro fica ~40% menor que no 85, sem diferença visível no painel; na rede lenta, é o que pesa. */
 const SCREENCAST = { format: 'jpeg', quality: 70, maxWidth: 1280, maxHeight: 900, everyNthFrame: 1 }
 
@@ -505,15 +509,51 @@ export class LiveBrowser {
       }
       case 'key': {
         const base = { key: event.key, code: event.code, windowsVirtualKeyCode: event.keyCode, nativeVirtualKeyCode: event.keyCode, modifiers: event.modifiers ?? 0 }
-        await command('Input.dispatchKeyEvent', {
+        // ⚡ As duas metades saem JUNTAS, sem esperar a confirmação da primeira: o CDP mantém a ordem na conexão, e a espera
+        // por tecla (a aba lenta leva segundos para confirmar) virava fila — 15 teclas eram 1 minuto (ver `inputBatch`).
+        const down = command('Input.dispatchKeyEvent', {
           ...base,
           type: event.text ? 'keyDown' : 'rawKeyDown',
           ...(event.text ? { text: event.text, unmodifiedText: event.text } : {}),
         })
-        await command('Input.dispatchKeyEvent', { ...base, type: 'keyUp' })
+        const up = command('Input.dispatchKeyEvent', { ...base, type: 'keyUp' })
+        await Promise.all([down, up])
         return
       }
     }
+  }
+
+  /**
+   * ⚡ UM LOTE de entrada, na ordem da pessoa. A tela junta o que a pessoa fez enquanto o lote anterior estava no ar (um pedido
+   * por vez, nunca um por tecla). Teclas e texto saem sem esperar a confirmação uma da outra (o CDP mantém a ordem na conexão);
+   * o resto (clique, navegação, abas) espera o que veio antes dele, como sempre. ⏱️ `ms`: quanto o lote levou aqui, para a
+   * medição (ver `SLOW_INPUT_MS`).
+   */
+  async inputBatch(events: readonly TLiveBrowserInput[]): Promise<{ results: Array<{ editable?: boolean } | undefined>; ms: number }> {
+    const started = Date.now()
+    const results: Array<{ editable?: boolean } | undefined> = []
+    let typing: Array<Promise<unknown>> = []
+    let stalled = false
+    const settle = async () => {
+      const outcome = await Promise.allSettled(typing)
+      typing = []
+      if (outcome.some((item) => item.status === 'rejected')) stalled = true
+    }
+    for (const event of events) {
+      if (event.type === 'key' || event.type === 'text') {
+        typing.push(this.input(event))
+        results.push(undefined)
+        continue
+      }
+      await settle()
+      results.push((await this.input(event).catch(() => undefined)) ?? undefined)
+    }
+    await settle()
+    // 🪟 Tecla sem confirmação: a aba pode ter ido para trás (o agente abriu outra). Volta à frente para o próximo lote.
+    if (stalled && this.attached) await this.bringToFront(this.attached.targetId, this.attached.sessionId)
+    const ms = Date.now() - started
+    if (ms >= SLOW_INPUT_MS) console.warn(`[LiveBrowser] entrada lenta: ${events.length} evento(s) em ${ms} ms${stalled ? ' (a aba não confirmou alguma tecla)' : ''}`)
+    return { results, ms }
   }
 
   /**
