@@ -796,6 +796,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
   @objc func newWindowForTab(_ sender: Any?) { newTab(sender) }
 
+  /// O submenu "Dividir com…": refeito a cada abertura, com as outras janelas (a aba que está à mostra em cada uma).
+  private let splitMenu = NSMenu(title: "Dividir com")
+
+  private func fillSplitMenu() {
+    splitMenu.removeAllItems()
+    let mine = (front ?? tabs.first)?.window
+    let others = tabs.filter { $0.window.isVisible && $0.window !== mine && !(mine?.tabbedWindows?.contains($0.window) ?? false) }
+    guard !others.isEmpty else {
+      splitMenu.addItem(NSMenuItem(title: "Nenhuma outra janela aberta", action: nil, keyEquivalent: ""))
+      return
+    }
+    for tab in others {
+      let entry = NSMenuItem(title: tab.window.title, action: #selector(splitWith(_:)), keyEquivalent: "")
+      entry.target = self
+      entry.representedObject = tab.window
+      splitMenu.addItem(entry)
+    }
+  }
+
+  /// ◧ A janela da frente na metade esquerda da tela e a escolhida na direita. É a divisão simples: depois disso cada uma
+  /// muda de tamanho sozinha (a divisória que move as duas juntas é a da tela cheia do próprio Mac, no botão verde).
+  @objc private func splitWith(_ sender: NSMenuItem) {
+    guard let left = window, let right = sender.representedObject as? NSWindow, let screen = left.screen ?? NSScreen.main else { return }
+    let area = screen.visibleFrame
+    let half = (area.width / 2).rounded(.down)
+    right.setFrame(NSRect(x: area.minX + half, y: area.minY, width: area.width - half, height: area.height), display: true, animate: true)
+    left.setFrame(NSRect(x: area.minX, y: area.minY, width: half, height: area.height), display: true, animate: true)
+    right.orderFront(nil)
+    left.makeKeyAndOrderFront(nil)
+  }
+
   func windowDidBecomeKey(_ notification: Notification) {
     guard let window = notification.object as? NSWindow, let tab = tabs.first(where: { $0.window === window }) else { return }
     front = tab
@@ -978,6 +1009,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     rebuildServerMenu()
     submenu("Janela", [
       item("Nova aba", #selector(newTab(_:)), "t", target: self),
+      {
+        let holder = NSMenuItem(title: "Dividir com", action: nil, keyEquivalent: "")
+        holder.submenu = self.splitMenu
+        self.splitMenu.delegate = self
+        return holder
+      }(),
       .separator(),
       item("Minimizar", #selector(NSWindow.performMiniaturize(_:)), "m"),
       item("Fechar", #selector(NSWindow.performClose(_:)), "w"),
@@ -1432,6 +1469,7 @@ extension AppDelegate {
 
   /// O menu do ícone é refeito a cada abertura.
   func menuNeedsUpdate(_ menu: NSMenu) {
+    if menu === splitMenu { return fillSplitMenu() }
     guard menu === voiceMenu else { return }
     menu.removeAllItems()
     @discardableResult
