@@ -19,6 +19,7 @@ describe('useProjectsStore', () => {
     setActivePinia(createPinia())
     vi.mocked(api).mockReset()
     localStorage.clear()
+    sessionStorage.clear()
   })
 
   it('🗂️ o projeto que muda por fora do seletor (o guardado que sumiu) relê a caixa de entrada já lida, com o projeto novo', async () => {
@@ -82,6 +83,26 @@ describe('useProjectsStore', () => {
     await projects.load()
     expect([projects.current, projects.query]).toEqual([undefined, {}])
   })
+
+  it('🗂️ o projeto é da aba: o desta aba vence o guardado das outras; a escolha grava nos dois (a aba nova começa nela)', async () => {
+    localStorage.setItem('gw.project', 'alfa')
+    sessionStorage.setItem('gw.project', 'beta')
+    vi.mocked(api).mockResolvedValue([
+      { id: 'alfa', name: 'Alfa' },
+      { id: 'beta', name: 'Beta' },
+      { id: 'gama', name: 'Gama' },
+    ] as never)
+    const projects = useProjectsStore()
+    await projects.load()
+    expect(projects.current).toBe('beta')
+    await projects.select('gama')
+    expect([sessionStorage.getItem('gw.project'), localStorage.getItem('gw.project')]).toEqual(['gama', 'gama'])
+
+    // A aba nova (sem nada dela ainda) começa no último escolhido.
+    sessionStorage.clear()
+    setActivePinia(createPinia())
+    expect(useProjectsStore().current).toBe('gama')
+  })
 })
 
 describe('useProjectsStore — membros', () => {
@@ -89,6 +110,7 @@ describe('useProjectsStore — membros', () => {
     setActivePinia(createPinia())
     vi.mocked(api).mockReset()
     localStorage.clear()
+    sessionStorage.clear()
   })
 
   it('salvar os membros guarda a resposta (e a contagem na lista) sem reler', async () => {
