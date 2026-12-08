@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -130,10 +131,12 @@ export class CommandLimits {
   }
 
   /** O cgroup de um comando, com o teto. Devolve o começo da linha e o fim (mata o que sobrou e apaga). */
-  open(token: string): { prelude: string; dir: string; close: () => void } | undefined {
+  open(): { prelude: string; dir: string; close: () => void } | undefined {
     const base = this.ready()
-    if (!base || !/^[\w-]+$/.test(token)) return undefined
-    const dir = join(base, `cmd-${token}`)
+    if (!base) return undefined
+    // ⛔ Nome aleatório, sem relação com o token de rede: o `/sys/fs/cgroup` é legível no cerco, e o nome com o token
+    // entregava a qualquer comando o token dos outros (e as regras de rede deles).
+    const dir = join(base, `cmd-${randomBytes(12).toString('hex')}`)
     try {
       if (!this.fs.exists(dir)) this.fs.mkdir(dir)
       for (const [file, value] of Object.entries(limitFiles(this.values()))) {

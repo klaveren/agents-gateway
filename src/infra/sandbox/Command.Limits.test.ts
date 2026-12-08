@@ -46,28 +46,30 @@ describe('teto por comando (cgroup v2)', () => {
   it('com delegação: o serviço vai para a folha, liga os controladores, e cada comando ganha a pasta com o teto', () => {
     const { fs, written, files } = fakeFs(delegated())
     const limits = new CommandLimits(fs, values, 'linux', '/sys/fs/cgroup', () => undefined)
-    const opened = limits.open('tok-1')!
+    const opened = limits.open()!
     assert.ok(opened)
     assert.deepStrictEqual(
       written.filter(([path]) => path.endsWith('gateway/cgroup.procs')).map(([, pid]) => pid),
       ['100', '101'],
     )
     assert.strictEqual(files[`${service}/cgroup.subtree_control`], '+cpu +memory +pids')
-    assert.strictEqual(files[`${service}/cmd-tok-1/cpu.max`], '200000 100000')
-    assert.strictEqual(files[`${service}/cmd-tok-1/pids.max`], '4096')
-    assert.strictEqual(opened.prelude, `echo $$ > '${service}/cmd-tok-1/cgroup.procs' 2>/dev/null; `)
+    // ⛔ O nome é aleatório (o `/sys/fs/cgroup` é legível no cerco: nada de token ali), e cada comando tem o seu.
+    assert.match(opened.dir, new RegExp(`^${service}/cmd-[0-9a-f]{24}$`))
+    assert.notStrictEqual(limits.open()!.dir, opened.dir)
+    assert.strictEqual(files[`${opened.dir}/cpu.max`], '200000 100000')
+    assert.strictEqual(files[`${opened.dir}/pids.max`], '4096')
+    assert.strictEqual(opened.prelude, `echo $$ > '${opened.dir}/cgroup.procs' 2>/dev/null; `)
     // O fim mata o que sobrou e apaga a pasta.
     opened.close()
-    assert.strictEqual(files[`${service}/cmd-tok-1/cgroup.kill`], '1')
-    assert.ok(!(`${service}/cmd-tok-1/` in files))
+    assert.strictEqual(files[`${opened.dir}/cgroup.kill`], '1')
+    assert.ok(!(`${opened.dir}/` in files))
   })
 
-  it('sem delegação (o cgroup é do root), no Mac, ou com token estranho: sem teto, o comando roda como sempre', () => {
+  it('sem delegação (o cgroup é do root) ou no Mac: sem teto, o comando roda como sempre', () => {
     const logs: string[] = []
     const { fs } = fakeFs(delegated(), [service])
-    assert.strictEqual(new CommandLimits(fs, values, 'linux', '/sys/fs/cgroup', (message) => logs.push(message)).open('tok'), undefined)
+    assert.strictEqual(new CommandLimits(fs, values, 'linux', '/sys/fs/cgroup', (message) => logs.push(message)).open(), undefined)
     assert.match(logs[0]!, /desligado/)
-    assert.strictEqual(new CommandLimits(fakeFs(delegated()).fs, values, 'darwin').open('tok'), undefined)
-    assert.strictEqual(new CommandLimits(fakeFs(delegated()).fs, values, 'linux', '/sys/fs/cgroup', () => undefined).open('../x'), undefined)
+    assert.strictEqual(new CommandLimits(fakeFs(delegated()).fs, values, 'darwin').open(), undefined)
   })
 })

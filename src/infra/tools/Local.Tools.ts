@@ -409,7 +409,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       // ⛔ A chave SSH do comando numa pasta PRIVADA do servidor (a de dados, que nenhum comando lê; só este recebe leitura
       // dela), nunca no HOME do projeto que os agentes dividem. Escrita ANTES do cerco, que a libera só para este comando.
       // Entre aspas: no app do Mac o Node mora em "Agents Gateway.app" (o ProxyCommand roda num shell).
-      const viaGate = `"${process.execPath}" "${join(place.scratchBase ?? root, '.home', CONNECTOR_NAME)}" %h %p`
+      const viaGate = `"${process.execPath}" "${join(privateDir, CONNECTOR_NAME)}" %h %p`
       // No Mac, sem conta SSH, o ssh comum também sai pela porta do gateway (lá não há o interceptador de TCP do Linux).
       const kitBin = accounts?.ssh?.length ? writeSshKit(privateDir, accounts.ssh, viaGate).bin : process.platform === 'darwin' ? writeSshRoute(privateDir, viaGate).bin : undefined
       let plan: ICercoPlan | undefined
@@ -422,7 +422,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       })
       wrapped = line
       // 🧱 O teto de CPU, memória e processos do comando (Linux com o cgroup delegado; ver `Command.Limits`).
-      limits = commandLimits().open(token)
+      limits = commandLimits().open()
       // 🔭 O explorador de processos (só admin): o comando com quem o abriu, o texto já mascarado.
       const asking = askerOf(context)
       tracked = processRegistry().register({
