@@ -802,7 +802,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
   private func fillSplitMenu() {
     splitMenu.removeAllItems()
     let mine = (front ?? tabs.first)?.window
-    let others = tabs.filter { $0.window.isVisible && $0.window !== mine && !(mine?.tabbedWindows?.contains($0.window) ?? false) }
+    // As abas da MESMA janela também entram: na divisão, a escolhida sai do grupo e vira janela própria.
+    let siblings = mine?.tabbedWindows ?? []
+    let others = tabs.filter { $0.window !== mine && ($0.window.isVisible || siblings.contains($0.window)) }
     guard !others.isEmpty else {
       splitMenu.addItem(NSMenuItem(title: "Nenhuma outra janela aberta", action: nil, keyEquivalent: ""))
       return
@@ -821,6 +823,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     guard let left = window, let right = sender.representedObject as? NSWindow, let screen = left.screen ?? NSScreen.main else { return }
     let area = screen.visibleFrame
     let half = (area.width / 2).rounded(.down)
+    // Aba da mesma janela: sai do grupo antes (senão as duas dividem o mesmo quadro).
+    if left.tabbedWindows?.contains(right) ?? false { left.tabGroup?.removeWindow(right) }
     right.setFrame(NSRect(x: area.minX + half, y: area.minY, width: area.width - half, height: area.height), display: true, animate: true)
     left.setFrame(NSRect(x: area.minX, y: area.minY, width: half, height: area.height), display: true, animate: true)
     right.orderFront(nil)
