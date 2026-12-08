@@ -1,6 +1,6 @@
 import assert from 'node:assert'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { createServer, connect, type Server } from 'node:net'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { createServer, connect, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -15,6 +15,7 @@ const freePort = async () => {
   await new Promise((resolve) => probe.close(resolve))
   return port
 }
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const ask = (port: number) =>
   new Promise<string>((resolve, reject) => {
     const socket = connect(port, '127.0.0.1', () => socket.write('oi'))
@@ -36,45 +37,60 @@ describe('porta local publicada (Linux)', () => {
   })
 
   it('o auxiliar entra no prelúdio junto dos encaminhadores e morre com o comando (o mesmo trap)', () => {
-    const publish = publishPrelude([7099, 7099, 0], '/usr/bin/node', '/h/.home/.gateway-publish-v1.cjs', '/run/c/ports')
-    assert.strictEqual(publish, `'/usr/bin/node' '/h/.home/.gateway-publish-v1.cjs' '/run/c/ports' 7099 >/dev/null 2>&1 &`)
+    const publish = publishPrelude([7099, 7099, 0], '/usr/bin/node', '/h/.home/.gateway-publish-v2.cjs', '/run/c/ports')
+    assert.strictEqual(publish, `'/usr/bin/node' '/h/.home/.gateway-publish-v2.cjs' '/run/c/ports' 7099 >/dev/null 2>&1 &`)
     const line = localForwards([], '/usr/bin/node', '/h/c.cjs', publish)
     assert.ok(line.startsWith(publish))
     assert.match(line, /trap 'kill \$\(jobs -p\) 2>\/dev\/null' EXIT/)
     assert.strictEqual(publishPrelude([], '/n', '/s', '/d'), '')
   })
 
-  it('o socket do comando vira porta no 127.0.0.1 do host; some o socket, fecha; porta já ocupada não é tomada', async () => {
+  it('o socket é do host; conexão do auxiliar esperando abre a porta no 127.0.0.1; sem ela, fecha; porta já ocupada não é tomada', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-'))
     const port = await freePort()
     const logs: string[] = []
-    const publisher = new PortPublisher(join(dir, 'ports'), [port], (message) => logs.push(message), 20).start()
-    // O "servidor do agente" do outro lado do socket.
-    const inside = createServer((socket) => socket.on('data', (chunk) => socket.end(`eco:${chunk}`)))
-    await listen(inside, join(dir, 'ports', `${port}.sock`))
-    publisher.tick()
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    const publisher = new PortPublisher(join(dir, 'ports'), [port], (message) => logs.push(message)).start()
+    const sock = join(dir, 'ports', `${port}.sock`)
+    assert.ok(existsSync(sock), 'o host cria o socket antes do comando')
+    assert.deepStrictEqual(publisher.published(), [])
+
+    // O "auxiliar" de dentro: espera o byte de sinal e responde como o servidor do agente.
+    const helper = () =>
+      new Promise<Socket>((resolve) => {
+        const conn = connect(sock, () => resolve(conn))
+        conn.once('data', (chunk: Buffer) => {
+          assert.strictEqual(chunk[0], 1)
+          const rest = chunk.subarray(1).toString()
+          const reply = (text: string) => conn.end(`eco:${text}`)
+          if (rest) reply(rest)
+          else conn.once('data', (more) => reply(more.toString()))
+        })
+      })
+    const first = await helper()
+    await wait(30)
     assert.deepStrictEqual(publisher.published(), [port])
     assert.strictEqual(await ask(port), 'eco:oi')
 
-    await new Promise((resolve) => inside.close(resolve))
-    publisher.tick()
+    // Sem conexão esperando (o servidor de dentro parou): a porta do host fecha.
+    await helper().then((conn) => conn.destroy())
+    await wait(30)
     assert.deepStrictEqual(publisher.published(), [])
+    first.destroy()
 
-    // Porta ocupada no host: não publica, avisa uma vez.
+    // Porta já ocupada no host: não publica, avisa uma vez.
     const other = createServer()
     await listen(other, port, '127.0.0.1')
-    const again = createServer()
-    await listen(again, join(dir, 'ports', `${port}.sock`))
-    publisher.tick()
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    publisher.tick()
+    const a = await helper()
+    const b = await helper()
+    await wait(30)
     assert.deepStrictEqual(publisher.published(), [])
     assert.strictEqual(logs.length, 1)
     assert.match(logs[0]!, /already in use/)
 
     publisher.stop()
-    await new Promise((resolve) => again.close(resolve))
+    assert.ok(!existsSync(join(dir, 'ports')))
+    a.destroy()
+    b.destroy()
     await new Promise((resolve) => other.close(resolve))
     rmSync(dir, { recursive: true, force: true })
   })

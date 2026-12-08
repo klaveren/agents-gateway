@@ -412,10 +412,8 @@ export class ProjectSandbox implements IProjectSandbox {
     if (wantsTcp || ports.publish.length) mkdirSync(own, { recursive: true, mode: 0o700 })
     if (existsSync(own)) planned.readAllow.push(own)
     const published = ports.publish.length ? portsDir(own) : undefined
-    if (published) {
-      mkdirSync(published, { recursive: true, mode: 0o700 })
-      planned.writeAllow.push(published)
-    }
+    // ⛔ Sem escrita: a pasta do comando entra só leitura (ver `forBubblewrap`, `sealed`); o socket é do host (`PortPublisher`).
+    if (published) mkdirSync(published, { recursive: true, mode: 0o700 })
     const bubblewrap = this.platform === 'linux' ? await withWriteGlobsExpanded(forBubblewrap(planned, root, listDir, [dirname(own)])) : undefined
     // ⚡ No Linux as negações de leitura com curinga chegam ao runtime já expandidas (ver `ReadDeny.Globs`): a varredura
     // dele, a cada comando, prendia o servidor por minutos numa worktree com `node_modules`.
