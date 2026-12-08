@@ -7817,11 +7817,17 @@ export const OPENAPI_DOCUMENT = {
       post: {
         summary: 'Click, scroll, type or navigate in the live browser tab. Only the owner of the conversation',
         description:
-          '`type`: `click` (`x`, `y`, `button`, `clickCount`, `modifiers`), `move` (`x`, `y`), `wheel` (`x`, `y`, `deltaX`, `deltaY`), `key` (`key`, `code`, `keyCode`, `text`, `modifiers`), `text` (`text`), `back`, `forward`, `reload` or `navigate` (`url`, http or https only). Coordinates in CSS pixels of the tab.',
+          '`type`: `click` (`x`, `y`, `button`, `clickCount`, `modifiers`), `move` (`x`, `y`), `wheel` (`x`, `y`, `deltaX`, `deltaY`), `key` (`key`, `code`, `keyCode`, `text`, `modifiers`), `text` (`text`), `back`, `forward`, `reload` or `navigate` (`url`, http or https only). Coordinates in CSS pixels of the tab. Batch: `{ events: [...] }` (1 to 200, in order); keys and text go out without waiting for each other, and the reply carries `results` (one per event) and `ms` (time spent on the server).',
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        requestBody: { required: true, ...json({ type: 'object', required: ['type'], properties: { type: { type: 'string' } }, additionalProperties: true }) },
+        requestBody: {
+          required: true,
+          ...json({ type: 'object', properties: { type: { type: 'string' }, events: { type: 'array', maxItems: 200, items: { type: 'object', additionalProperties: true } } }, additionalProperties: true }),
+        },
         responses: {
-          '200': { description: 'OK', ...json(envelope({ type: 'object', properties: { done: { type: 'boolean' } } })) },
+          '200': {
+            description: 'OK',
+            ...json(envelope({ type: 'object', properties: { done: { type: 'boolean' }, results: { type: 'array', items: { type: 'object', nullable: true } }, ms: { type: 'number' } } })),
+          },
           '404': failures['404'],
           '409': { description: '`browser_closed`: the browser of this conversation is not open', ...json(failureEnvelope) },
           '422': { description: '`validation_error`', ...json(failureEnvelope) },

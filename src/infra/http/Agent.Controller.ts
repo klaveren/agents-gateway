@@ -1,5 +1,5 @@
 import { SEARCH_LIMIT, searchTurns } from '@domain/ConversationSearch.Policy'
-import { LiveBrowser, liveBrowsers, TLiveBrowserInput } from '@infra/mcp/LiveBrowser.Adapter'
+import { LiveBrowser, liveBrowsers, MAX_INPUT_BATCH, TLiveBrowserInput } from '@infra/mcp/LiveBrowser.Adapter'
 import { browserProfiles, IBrowserProfileOwner, PRINCIPAL_PROFILE, profileSlug } from '@infra/mcp/BrowserProfiles.Service'
 import { PersonBrowsers } from '@infra/mcp/PersonBrowsers.Service'
 import { NOTIFY_TOOL } from '@domain/models/PersonMessage.Model'
@@ -2329,6 +2329,17 @@ export class AgentController {
   /** `POST /sessions/:id/browser/input` — 🖱️ clique, rolagem, tecla ou texto da pessoa na aba (ver `TLiveBrowserInput`). */
   async browserInput(req: Request, res: Response) {
     try {
+      const body = (req.body ?? {}) as { events?: unknown }
+      // ⚡ O lote (`{ events: [...] }`) da tela; o evento solto segue aceito.
+      if (Array.isArray(body.events)) {
+        if (!body.events.length || body.events.length > MAX_INPUT_BATCH) throw new HttpError(422, 'validation_error', `events must have 1 to ${MAX_INPUT_BATCH} items`)
+        const events = body.events.map(parseBrowserInput)
+        if (events.some((event) => !event)) throw new HttpError(422, 'validation_error', 'Invalid browser input')
+        const browser = await this.requireOwnBrowser(req.params.id as string)
+        const batch = await browser.inputBatch(events as TLiveBrowserInput[])
+        res.json(ok({ done: true, ...batch }))
+        return
+      }
       const event = parseBrowserInput(req.body)
       if (!event) throw new HttpError(422, 'validation_error', 'Invalid browser input')
       const browser = await this.requireOwnBrowser(req.params.id as string)
