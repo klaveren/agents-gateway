@@ -1,0 +1,123 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createApp, h, nextTick, type App } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { api } from '@/lib/api'
+import ProcessesView from './ProcessesView.vue'
+
+vi.mock('@/lib/api', async (original) => ({ ...(await original<typeof import('@/lib/api')>()), api: vi.fn() }))
+
+const MB = 1024 * 1024
+const command = (over: object) => ({
+  id: 'c1',
+  kind: 'run',
+  command: 'npm test',
+  startedAt: new Date(Date.now() - 90_000).toISOString(),
+  cpuPercent: 50,
+  memoryBytes: 100 * MB,
+  processes: 3,
+  source: 'cgroup',
+  ...over,
+})
+const snapshot = () => ({
+  at: new Date().toISOString(),
+  platform: 'linux',
+  machine: { cpus: 6, load: [7.5, 5, 4], memoryTotal: 16 * 1024 * MB, memoryAvailable: 4 * 1024 * MB, swapTotal: 2 * 1024 * MB, swapFree: 1024 * MB },
+  commands: [
+    command({ id: 'c1', user: 'ana@x', projectId: 'logiccus', projectName: 'Logiccus', agentName: 'Zeus' }),
+    command({
+      id: 'c2',
+      kind: 'background',
+      command: 'npm run dev',
+      user: 'ana@x',
+      projectId: 'logiccus',
+      projectName: 'Logiccus',
+      agentName: 'Zeus',
+      memoryBytes: 300 * MB,
+      cpuPercent: 10,
+    }),
+    command({ id: 'c3', user: 'bia@x', projectId: 'geral', projectName: 'Geral', agentName: 'Theo', memoryBytes: 50 * MB, cpuPercent: null, source: 'tree' }),
+  ],
+  others: [
+    { pid: 40, name: 'esbuild', cpuPercent: 99, memoryBytes: 800 * MB, gateway: false },
+    { pid: 41, name: 'chromium', cpuPercent: 1, memoryBytes: 200 * MB, gateway: true },
+  ],
+  gateway: { pid: 1, cpuPercent: 3, memoryBytes: 150 * MB },
+})
+
+let app: App | undefined
+async function flush() {
+  for (let i = 0; i < 6; i++) await nextTick()
+  await new Promise((resolve) => setTimeout(resolve))
+  await nextTick()
+}
+async function mount() {
+  setActivePinia(createPinia())
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)', component: { render: () => null } }] })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp({ render: () => h(ProcessesView) })
+  app.use(createPinia()).use(router).mount(host)
+  await flush()
+  return host
+}
+
+beforeEach(() => {
+  vi.mocked(api).mockImplementation((async (path: string) => (path === '/system/processes' ? snapshot() : null)) as never)
+})
+afterEach(() => {
+  app?.unmount()
+  app = undefined
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+})
+
+describe('ProcessesView', () => {
+  it('mostra a máquina, os totais por projeto, os comandos e o que roda fora deles', async () => {
+    const host = await mount()
+    const machine = host.querySelector('[data-test="machine"]')!.textContent!
+    expect(machine).toContain('7.5')
+    expect(machine).toContain('12.0 GB')
+    expect(machine).toContain('1.0 GB')
+    const totals = [...host.querySelectorAll('[data-test="totals"] tbody tr')].map((row) => row.textContent!.replace(/\s+/g, ' ').trim())
+    // Logiccus: dois comandos, 60% e 400 MB, primeiro (mais memória).
+    expect(totals[0]).toContain('Logiccus')
+    expect(totals[0]).toContain('60%')
+    expect(totals[0]).toContain('400 MB')
+    expect(totals[1]).toContain('Geral')
+    const commands = host.querySelector('[data-test="commands"]')!.textContent!
+    expect(commands).toContain('npm run dev')
+    expect(commands).toContain('segundo plano')
+    expect(commands).toContain('aproximado')
+    expect(commands).toContain('—')
+    const others = host.querySelector('[data-test="others"]')!.textContent!
+    expect(others).toContain('esbuild')
+    expect(others).toContain('gateway')
+  })
+
+  it('agrupa por pessoa', async () => {
+    const host = await mount()
+    const person = [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Pessoa')!
+    person.click()
+    await flush()
+    const totals = [...host.querySelectorAll('[data-test="totals"] tbody tr')].map((row) => row.textContent!)
+    expect(totals[0]).toContain('ana@x')
+    expect(totals[1]).toContain('bia@x')
+  })
+
+  it('relê a cada 5 s', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] })
+    await mount()
+    const reads = () => vi.mocked(api).mock.calls.filter(([path]) => path === '/system/processes').length
+    const before = reads()
+    vi.advanceTimersByTime(5000)
+    await flush()
+    expect(reads()).toBe(before + 1)
+  })
+
+  it('mostra o erro da leitura', async () => {
+    vi.mocked(api).mockRejectedValue(new Error('Not found'))
+    const host = await mount()
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Not found')
+  })
+})

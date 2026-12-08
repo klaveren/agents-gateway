@@ -16,6 +16,7 @@ import BuildView from './views/BuildView.vue'
 import CatalogHistoryView from './views/CatalogHistoryView.vue'
 import RulesView from './views/RulesView.vue'
 import ErrorsView from './views/ErrorsView.vue'
+import ProcessesView from './views/ProcessesView.vue'
 import AuditView from './views/AuditView.vue'
 import SharedView from './views/SharedView.vue'
 import EnvironmentView from './views/EnvironmentView.vue'
@@ -67,6 +68,7 @@ export const router = createRouter({
     { path: '/users/new', name: 'user-new', component: UsersView },
     { path: '/users/:id', name: 'user', component: UsersView, props: true },
     { path: '/errors', name: 'errors', component: ErrorsView },
+    { path: '/processes', name: 'processes', component: ProcessesView },
     { path: '/audit', name: 'audit', component: AuditView },
     { path: '/usage', name: 'usage', component: UsageView },
     { path: '/mcp', name: 'mcp', component: McpView },

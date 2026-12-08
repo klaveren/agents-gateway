@@ -26,7 +26,7 @@
     if (name === 'usage') return 'usage'
     if (name.startsWith('mcp')) return 'mcp'
     if (name === 'settings') return 'settings'
-    if (name === 'audit' || name === 'errors') return name
+    if (name === 'audit' || name === 'errors' || name === 'processes') return name
     if (name === 'user' || name.startsWith('user')) return 'users'
     return 'inbox'
   })
@@ -50,6 +50,7 @@
   const AUDIT_ITEMS: IRailMenuItem[] = [
     { to: '/audit', key: 'audit', label: 'Logs', hint: 'Quem fez o quê, quando e de onde', icon: 'shield' },
     { to: '/errors', key: 'errors', label: 'Erros', hint: 'Ferramentas e turnos que falharam, por período', icon: 'warn' },
+    { to: '/processes', key: 'processes', label: 'Processos', hint: 'CPU e memória de cada comando dos agentes, agora', icon: 'bolt' },
   ]
 
   /**

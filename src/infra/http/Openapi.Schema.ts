@@ -4882,6 +4882,74 @@ export const OPENAPI_DOCUMENT = {
         },
       },
     },
+    '/system/processes': {
+      get: {
+        summary:
+          'The process explorer: every agent command running now (run_bash and bash_start) with its CPU and memory, who opened it (user, project, agent, conversation), the gateway process, the largest other processes of the machine and the machine totals. CPU in percent of one core since the previous read. Linux with per-command cgroups measures the whole command; otherwise the process tree of its pid. Gateway administrators only; read only',
+        responses: {
+          '200': {
+            description: 'OK',
+            ...json(
+              envelope({
+                type: 'object',
+                properties: {
+                  at: { type: 'string', format: 'date-time' },
+                  platform: { type: 'string' },
+                  machine: {
+                    type: 'object',
+                    properties: {
+                      cpus: { type: 'integer' },
+                      load: { type: 'array', items: { type: 'number' } },
+                      memoryTotal: { type: 'integer' },
+                      memoryAvailable: { type: 'integer' },
+                      swapTotal: { type: 'integer' },
+                      swapFree: { type: 'integer' },
+                    },
+                  },
+                  commands: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        kind: { type: 'string', enum: ['run', 'background'] },
+                        command: { type: 'string', description: 'Masked like the conversation output; clipped to 300 characters.' },
+                        startedAt: { type: 'string', format: 'date-time' },
+                        sessionId: { type: 'string' },
+                        agentId: { type: 'string' },
+                        agentName: { type: 'string' },
+                        projectId: { type: 'string' },
+                        projectName: { type: 'string' },
+                        user: { type: 'string', description: 'The conversation owner (email or id).' },
+                        pid: { type: 'integer' },
+                        cpuPercent: { type: 'number', nullable: true },
+                        memoryBytes: { type: 'integer' },
+                        processes: { type: 'integer' },
+                        source: { type: 'string', enum: ['cgroup', 'tree'] },
+                      },
+                    },
+                  },
+                  others: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        pid: { type: 'integer' },
+                        name: { type: 'string' },
+                        cpuPercent: { type: 'number', nullable: true },
+                        memoryBytes: { type: 'integer' },
+                        gateway: { type: 'boolean', description: 'A child of the gateway process (an MCP server, the live browser) outside any agent command.' },
+                      },
+                    },
+                  },
+                  gateway: { type: 'object', properties: { pid: { type: 'integer' }, cpuPercent: { type: 'number', nullable: true }, memoryBytes: { type: 'integer' } } },
+                },
+              }),
+            ),
+          },
+        },
+      },
+    },
     '/errors': {
       get: {
         summary:

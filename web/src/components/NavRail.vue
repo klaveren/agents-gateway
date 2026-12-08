@@ -45,7 +45,7 @@
     // Perfil não tem item no trilho (mora no menu da conta): nada fica aceso.
     if (name === 'packages' || name === 'profile' || name.startsWith('project')) return name.startsWith('project') ? 'projects' : name
     if (name.startsWith('security')) return 'security'
-    if (name === 'catalog-history' || name === 'errors' || name === 'audit') return name
+    if (name === 'catalog-history' || name === 'errors' || name === 'processes' || name === 'audit') return name
     return ['settings', 'users', 'usage'].includes(name) ? name : 'inbox'
   })
 
@@ -54,13 +54,15 @@
    * quinto da tela. Os mesmos links; Perfil e Sair ficam no menu da conta, e o que é do sistema (Usuários,
    * Modelos, MCPs, Pacotes, Configuração), no menu Sistema.
    */
-  const links = computed<Array<{ to: string; key: string; label: string; short?: string; icon: 'inbox' | 'chart' | 'agents' | 'bell'; badge: number; desktopOnly?: boolean }>>(() => [
-    { to: '/', key: 'inbox', label: 'Conversas', short: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
-    ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
-    ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
-    // 📱 No celular, Agentes vai para o "Mais": a barra fica Projeto, Conversas, Mensagens, Uso, Mais e Conta.
-    ...(projects.manages ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0, desktopOnly: true }] : []),
-  ])
+  const links = computed<Array<{ to: string; key: string; label: string; short?: string; icon: 'inbox' | 'chart' | 'agents' | 'bell'; badge: number; desktopOnly?: boolean }>>(
+    () => [
+      { to: '/', key: 'inbox', label: 'Conversas', short: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
+      ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
+      ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
+      // 📱 No celular, Agentes vai para o "Mais": a barra fica Projeto, Conversas, Mensagens, Uso, Mais e Conta.
+      ...(projects.manages ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0, desktopOnly: true }] : []),
+    ],
+  )
 
   /** 📱 O que a folha "Mais" da barra do celular lista: os mesmos itens dos menus do trilho, com a mesma regra de quem vê o quê. */
   const moreSections = computed<IMoreSection[]>(() => [
@@ -101,7 +103,10 @@
         :to="link.to"
         :title="link.label"
         class="relative flex min-h-12 min-w-0 flex-1 flex-col items-center md:min-w-0 gap-1 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
-        :class="[section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200', link.desktopOnly ? 'max-md:hidden' : '']"
+        :class="[
+          section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
+          link.desktopOnly ? 'max-md:hidden' : '',
+        ]"
       >
         <Icon :name="link.icon" class="h-[22px] w-[22px] md:h-[18px] md:w-[18px]" />
         <span class="max-w-full truncate md:hidden">{{ link.short ?? link.label }}</span>

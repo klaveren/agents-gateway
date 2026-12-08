@@ -130,7 +130,7 @@ export class CommandLimits {
   }
 
   /** O cgroup de um comando, com o teto. Devolve o começo da linha e o fim (mata o que sobrou e apaga). */
-  open(token: string): { prelude: string; close: () => void } | undefined {
+  open(token: string): { prelude: string; dir: string; close: () => void } | undefined {
     const base = this.ready()
     if (!base || !/^[\w-]+$/.test(token)) return undefined
     const dir = join(base, `cmd-${token}`)
@@ -150,6 +150,7 @@ export class CommandLimits {
     let closed = false
     return {
       prelude: joinPrelude(dir),
+      dir,
       close: () => {
         if (closed) return
         closed = true

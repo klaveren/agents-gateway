@@ -21,6 +21,8 @@ export interface IRunOptions {
   logFile?: string
   /** Chamado quando o processo sai (para soltar o token de rede, o kit SSH). */
   onExit?: () => void
+  /** Chamado com o pid assim que o processo nasce (o explorador de processos mede a árvore dele). */
+  onSpawn?: (pid: number) => void
 }
 
 /** Quanto da saída fica na memória (o resto, só no log). */
@@ -158,6 +160,7 @@ interface IStarted {
 export function startCommand(line: string, options: IRunOptions): IStarted {
   // `exec 2>&1`: stdout e stderr num canal só, na ordem em que saem (em dois canais a ordem entre eles se perde).
   const child = spawn(options.shell, ['-c', `exec 2>&1; ${line}`], { cwd: options.cwd, env: options.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  if (child.pid) options.onSpawn?.(child.pid)
   let log: WriteStream | undefined
   if (options.logFile) {
     mkdirSync(join(options.logFile, '..'), { recursive: true, mode: 0o700 })

@@ -1,3 +1,4 @@
+import { processRegistry } from '@infra/system/Process.Registry'
 import { SEARCH_LIMIT, searchTurns } from '@domain/ConversationSearch.Policy'
 import { LiveBrowser, liveBrowsers, MAX_INPUT_BATCH, TLiveBrowserInput } from '@infra/mcp/LiveBrowser.Adapter'
 import { browserProfiles, IBrowserProfileOwner, PRINCIPAL_PROFILE, profileSlug } from '@infra/mcp/BrowserProfiles.Service'
@@ -493,6 +494,7 @@ export class AgentController {
     this.conversationActivity = this.conversationActivity.bind(this)
     this.renameConversation = this.renameConversation.bind(this)
     this.listErrors = this.listErrors.bind(this)
+    this.listProcesses = this.listProcesses.bind(this)
     this.getConversationPanel = this.getConversationPanel.bind(this)
     this.updateConversationPanel = this.updateConversationPanel.bind(this)
     this.listConversationFiles = this.listConversationFiles.bind(this)
@@ -3125,6 +3127,40 @@ export class AgentController {
       if (!this.usecases.conversations.setArchived) throw new HttpError(404, 'not_found', 'Not found')
       await this.usecases.conversations.setArchived(id, archived, resolved.identity?.email ?? resolved.identity?.id)
       return { id, archived }
+    })
+  }
+
+  /**
+   * `GET /system/processes` — 🔭 o explorador de processos (só admin do gateway): cada comando de agente em curso com a CPU e a
+   * memória de agora, quem o abriu (pessoa, projeto, agente, conversa), e os processos da máquina fora deles. Só leitura.
+   */
+  async listProcesses(_req: Request, res: Response) {
+    await this.respond(res, async () => {
+      await this.requireAdmin('listProcesses')
+      const snapshot = await processRegistry().fresh()
+      const owners = new Map<string, string | undefined>()
+      for (const sessionId of new Set(snapshot.commands.map((item) => item.sessionId).filter((id): id is string => !!id))) {
+        const metadata = await this.usecases.getSession
+          .execute(sessionId)
+          .then((session) => session.metadata)
+          .catch(() => undefined)
+        const owner = metadata?.owner as { id?: unknown; email?: unknown } | undefined
+        const label = typeof owner?.email === 'string' && owner.email ? owner.email : typeof owner?.id === 'string' ? owner.id : undefined
+        owners.set(sessionId, label)
+      }
+      const projectName = (id: string | undefined) => {
+        if (!id || !this.usecases.projects?.exists(id)) return undefined
+        return this.usecases.projects.get(id).name
+      }
+      return {
+        ...snapshot,
+        commands: snapshot.commands.map((item) => {
+          const user = item.sessionId ? owners.get(item.sessionId) : undefined
+          const agentName = item.agentId ? this.agents.get(item.agentId)?.name : undefined
+          const project = projectName(item.projectId)
+          return { ...item, ...(user ? { user } : {}), ...(agentName ? { agentName } : {}), ...(project ? { projectName: project } : {}) }
+        }),
+      }
     })
   }
 
