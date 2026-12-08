@@ -1,5 +1,10 @@
 import dotenv from 'dotenv'
 dotenv.config({ override: true })
+// ⛔ Antes de qualquer biblioteca: algumas (a de imagens, a de documentos) chamam `process.report.getReport()` para saber o
+// tipo de Linux, e o relatório consulta o DNS para CADA conexão aberta, no fio principal. Com o DNS mudo, o gateway inteiro
+// travava por minutos (visto na .4). Sem a parte de rede, o relatório não toca no DNS.
+// (`excludeNetwork` existe no Node 24; os tipos instalados ainda não o têm.)
+if (process.report) (process.report as NodeJS.ProcessReport & { excludeNetwork?: boolean }).excludeNetwork = true
 
 import { setTracingDisabled } from '@openai/agents'
 import { makeAuth } from '@composition/factories/Auth.Factory'
