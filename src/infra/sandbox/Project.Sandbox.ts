@@ -26,6 +26,7 @@ import { esmImport } from '@infra/adapters/support/Esm.Import'
 import { deniedGatewayPorts } from '@infra/permissions/Gateway.Reach'
 import { networkGate } from '@infra/permissions/Network.Gate'
 import { commandDirOf } from '@infra/accounts/Ssh.Kit'
+import { PortPublisher, portsDir, publishPrelude, PUBLISHER_NAME, PUBLISHER_SOURCE, splitLocalPorts } from '@infra/sandbox/Port.Publisher'
 import { drainConcurrently, expandReadDenyGlobs, READ_DENY_WALK_CONCURRENCY } from '@infra/sandbox/ReadDeny.Globs'
 import type { ICercoBase, ICercoPlan } from '@domain/Cerco.Plan'
 import { ENV_FILE_PATTERNS, globToRegex, pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
@@ -85,6 +86,8 @@ export interface IProjectSandbox {
 interface IRunningCommand {
   line?: string
   dirs: readonly string[]
+  /** 🔌 As portas que este comando publica no host (Linux): fecham com ele. */
+  publisher?: PortPublisher
 }
 
 /** Onde ficam o rascunho (HOME, TMPDIR, caches) e o `.git` quando a raiz é um repositório ou uma worktree. */
@@ -161,8 +164,8 @@ export function tcpInterceptor(confDir: string, token: string, bridgePort: numbe
  * ⛔ A credencial NÃO vai na linha de comando (o `processes` e o `/proc/<pid>/cmdline` a mostrariam): o `socat` roda o auxiliar
  * do CONNECT (`writeConnector`), que lê o `HTTPS_PROXY` do ambiente do comando.
  */
-export function localForwards(ports: readonly number[], node: string, connector: string): string {
-  if (!ports.length) return ''
+export function localForwards(ports: readonly number[], node: string, connector: string, extra = ''): string {
+  if (!ports.length && !extra) return ''
   const unique = [...new Set(ports)].filter((port) => Number.isInteger(port) && port > 0 && port < 65536)
   // Para o `socat`, `:`, `,` e `\` do endereço precisam de barra; o comando em si vai para o `sh -c` entre aspas.
   const dq = (value: string) => `"${value.replace(/(["\\$`])/g, '\\$1')}"`
@@ -171,7 +174,7 @@ export function localForwards(ports: readonly number[], node: string, connector:
     (port) => `socat TCP-LISTEN:${port},bind=127.0.0.1,reuseaddr,fork ${quote(`SYSTEM:${escape(`exec ${dq(node)} ${dq(connector)} localhost ${port}`)}`)} >/dev/null 2>&1 &`,
   )
   // O `trap` derruba os encaminhadores quando o comando acaba; a espera curta deixa eles abrirem a porta antes do uso.
-  return `${forwards.join(' ')} trap 'kill $(jobs -p) 2>/dev/null' EXIT; sleep 0.2;`
+  return `${[...forwards, ...(extra ? [extra] : [])].join(' ')} trap 'kill $(jobs -p) 2>/dev/null' EXIT; sleep 0.2;`
 }
 
 /**
@@ -308,6 +311,8 @@ export class ProjectSandbox implements IProjectSandbox {
   private readonly running: IRunningCommand[] = []
   /** As pastas onde um comando já rodou: a varredura do fim passa por elas. */
   private readonly sweepDirs = new Set<string>()
+  /** Os publicadores recém-abertos, até o `wrapWith` passá-los ao comando (pelo token dele). */
+  private readonly publishers = new Map<string, PortPublisher>()
 
   constructor(
     private readonly env: NodeJS.ProcessEnv = process.env,
@@ -375,8 +380,13 @@ export class ProjectSandbox implements IProjectSandbox {
   async wrapWith(command: string, root: string, plan: (base: ICercoBase) => ICercoPlan, networkToken: string, place: ICercoPlace = {}): Promise<string> {
     const entry = this.begin([root, place.scratchBase])
     try {
-      return (entry.line = await this.wrapWithPlan(command, root, plan, networkToken, place))
+      entry.line = await this.wrapWithPlan(command, root, plan, networkToken, place)
+      entry.publisher = this.publishers.get(networkToken)
+      this.publishers.delete(networkToken)
+      return entry.line
     } catch (error: unknown) {
+      this.publishers.get(networkToken)?.stop()
+      this.publishers.delete(networkToken)
       // Nada embrulhado, ninguém chama `done()`: a conta fecha aqui.
       this.finish(entry)
       throw error
@@ -395,8 +405,17 @@ export class ProjectSandbox implements IProjectSandbox {
     // ⛔ Só ESTE comando lê o que o servidor guardou para ele (a chave SSH, o proxychains): a pasta de dados segue negada aos outros.
     const own = commandDirOf(this.runDir(), networkToken)
     const wantsTcp = process.platform === 'linux' && (place.tcp || place.machine)
-    if (wantsTcp) mkdirSync(own, { recursive: true, mode: 0o700 })
+    // 🔌 Linux: porta liberada e LIVRE no host é do comando (ele sobe o servidor nela) e se publica no host; a ocupada é de
+    // um serviço do host (ou já publicada por outro comando), e o comando é cliente (ver `Port.Publisher`).
+    const ports =
+      process.platform === 'linux' && !place.machine ? await splitLocalPorts(place.localPorts ?? []) : { client: [...(place.localPorts ?? [])], publish: [] as number[] }
+    if (wantsTcp || ports.publish.length) mkdirSync(own, { recursive: true, mode: 0o700 })
     if (existsSync(own)) planned.readAllow.push(own)
+    const published = ports.publish.length ? portsDir(own) : undefined
+    if (published) {
+      mkdirSync(published, { recursive: true, mode: 0o700 })
+      planned.writeAllow.push(published)
+    }
     const bubblewrap = this.platform === 'linux' ? await withWriteGlobsExpanded(forBubblewrap(planned, root, listDir, [dirname(own)])) : undefined
     // ⚡ No Linux as negações de leitura com curinga chegam ao runtime já expandidas (ver `ReadDeny.Globs`): a varredura
     // dele, a cada comando, prendia o servidor por minutos numa worktree com `node_modules`.
@@ -458,7 +477,9 @@ export class ProjectSandbox implements IProjectSandbox {
       .map(([name, value]) => `export ${name}=${quote(value)}`)
       .join('; ')
     // No Mac o seatbelt divide a rede com o host: a porta liberada entra no perfil (`withMacLocalPorts`), sem encaminhador.
-    const forwards = process.platform === 'linux' ? localForwards(place.localPorts ?? [], process.execPath, connector) : ''
+    const publish = published ? publishPrelude(ports.publish, process.execPath, writePublisher(home), published) : ''
+    const forwards = process.platform === 'linux' ? localForwards(ports.client, process.execPath, connector, publish) : ''
+    if (published) this.publishers.set(networkToken, new PortPublisher(published, ports.publish).start())
     // Depois dos encaminhadores (eles mesmos não passam pelo interceptador): só o comando do agente.
     const tcp = wantsTcp ? tcpInterceptor(own, networkToken, LINUX_BRIDGE_PORT) : ''
     const wrapped = await manager.wrapWithSandbox(`${prelude}; ${forwards} ${tcp} ${command}`, SANDBOX_SHELL, {
@@ -506,6 +527,7 @@ export class ProjectSandbox implements IProjectSandbox {
     const index = this.running.indexOf(entry)
     if (index < 0) return
     this.running.splice(index, 1)
+    entry.publisher?.stop()
     const sweep = () => {
       for (const dir of this.sweepDirs) {
         const related = entry.dirs.some((own) => isAtOrUnder(own, dir) || isAtOrUnder(dir, own))
@@ -1455,6 +1477,21 @@ export function writeConnector(home: string): string {
     }
   }
   return join(home, CONNECTOR_NAME)
+}
+
+/** Grava o auxiliar da porta publicada na casa do comando, uma vez (ver `writeConnector` e `Port.Publisher`). */
+export function writePublisher(home: string): string {
+  const fd = openInHome(home, PUBLISHER_NAME, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL)
+  if (fd !== undefined) {
+    try {
+      writeSync(fd, PUBLISHER_SOURCE)
+    } catch {
+      // Sem o auxiliar a porta não publica; o comando segue.
+    } finally {
+      closeSync(fd)
+    }
+  }
+  return join(home, PUBLISHER_NAME)
 }
 
 function quote(value: string): string {

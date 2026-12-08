@@ -58,7 +58,7 @@ export function talkLine(): string {
 
 /** ⛔ A porta do próprio gateway é negada aos comandos; sem esta linha o agente só via um `EPERM` e não sabia por quê. */
 export const GATEWAY_PORT_LINE =
-  '- Network: the gateway\'s own ports (its API and its network gate) are always denied to your commands and the processes they start, even with a network rule. The API port opens only if the admin enables "Agentes alcançam a API deste gateway" (Sistema → Configurações), and then only with the exact rule `localhost:<port>`.'
+  '- Network: the gateway\'s own ports (its API and its network gate) are always denied to your commands and the processes they start, even with a network rule. The API port opens only if the admin enables "Agentes alcançam a API deste gateway" (Sistema → Configurações), and then only with the exact rule `localhost:<port>`. A server you start yourself (e.g. in the background) on a port with that exact rule is reachable from your browser and from your other commands once it listens: start the server first, then the command or page that uses it.'
 
 /**
  * ⛔ A WORKTREE É A PASTA DE TRABALHO: desde que o cerco lê o repositório principal (o `package.json` e o `node_modules` da
