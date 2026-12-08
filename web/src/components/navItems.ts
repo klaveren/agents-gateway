@@ -50,11 +50,12 @@ export const SYSTEM_ITEMS: IRailMenuItem[] = [
   {
     key: 'logs',
     label: 'Logs',
-    hint: 'API, erros e catálogo',
+    hint: 'API, erros, processos e catálogo',
     icon: 'list',
     children: [
       { to: '/audit', key: 'audit', label: 'API', hint: 'Quem fez o quê, quando e de onde', icon: 'globe' },
       { to: '/errors', key: 'errors', label: 'Erros', hint: 'Ferramentas e turnos que falharam', icon: 'warn' },
+      { to: '/processes', key: 'processes', label: 'Processos', hint: 'CPU e memória de cada comando dos agentes, agora', icon: 'bolt' },
       { to: '/catalog/history', key: 'catalog-history', label: 'Catálogo', hint: 'O que mudou, quem mudou, restaurar', icon: 'clock' },
     ],
   },

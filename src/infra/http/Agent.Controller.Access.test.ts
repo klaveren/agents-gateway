@@ -317,6 +317,14 @@ describe('AgentController: o admin do projeto, só o projeto dele', () => {
     assert.strictEqual((await call(ANA, 'updateSettings', { body: {} })).status, 404)
   })
 
+  it('⛔ o explorador de processos é do admin do gateway: o admin de projeto e o membro recebem 404', async () => {
+    const root = await call(ROOT, 'listProcesses')
+    assert.strictEqual(root.status, 200)
+    assert.ok(Array.isArray(root.body!.result.commands) && root.body!.result.machine.cpus > 0)
+    assert.strictEqual((await call(ANA, 'listProcesses')).status, 404)
+    assert.strictEqual((await call(CAIO, 'listProcesses')).status, 404)
+  })
+
   it('⛔ quem é REMOVIDO do projeto perde a conversa dele: 404 em turnos, mensagem e na lista; o admin do projeto segue', async () => {
     const DORA = token('u_dora', 'member')
     members.alfa!.u_dora = 'member'

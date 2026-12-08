@@ -85,6 +85,7 @@ enum BridgePolicy {
     (["GET"], "/v1/usage/by/\(id)"),
     (["GET"], "/v1/usage/by/\(id)/\(id)"),
     (["GET"], "/v1/errors"),
+    (["GET"], "/v1/system/processes"),
     (["GET"], "/v1/audit"),
   ]
 

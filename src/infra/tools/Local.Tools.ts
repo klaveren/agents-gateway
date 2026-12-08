@@ -28,6 +28,7 @@ import { projectAliases, repositoryDirs, siblingReader } from '@infra/workspace/
 import type { IHostApprovals } from '@application/HostApprovals.Service'
 import { commandDirOf, ISshKitIdentity, removeSshKit, writeSshKit, writeSshRoute } from '@infra/accounts/Ssh.Kit'
 import { commandLimits } from '@infra/sandbox/Command.Limits'
+import { processRegistry } from '@infra/system/Process.Registry'
 import { CLUSTER_SECRET_REFUSAL, dumpsClusterSecret } from '@domain/Secret.Mask'
 import { BACKGROUND_LIMITS, backgroundMaxProcesses, BackgroundProcesses, backgroundProcesses, clipOutput, startCommand, tailOf } from './Background.Processes'
 import { CONNECTOR_NAME, IProjectSandbox, projectSandbox, SANDBOX_SHELL } from '@infra/sandbox/Project.Sandbox'
@@ -283,7 +284,12 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
    * O comando pronto para rodar CERCADO: a análise por partes, o cerco das regras, as contas do projeto e o token de rede.
    * ⛔ Quem recebe é dono de chamar `release` quando o processo sair (o token morre, o kit SSH sai).
    */
-  async function prepareSandboxed(command: string, context: IExecutionContext | undefined, permissions: IPermissionChecker): Promise<IPrepared | IToolResult> {
+  async function prepareSandboxed(
+    command: string,
+    context: IExecutionContext | undefined,
+    permissions: IPermissionChecker,
+    kind: 'run' | 'background' = 'run',
+  ): Promise<IPrepared | IToolResult> {
     const asker = askerOf(context)
     const folder = context?.workFolder
     const root = realOf(folder?.dir ?? (context?.projectId ? workspaceFor(context.projectId, '') : policy.cwd || workspaceFor(undefined, context?.sessionId ?? 'run_bash')))
@@ -388,10 +394,12 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     // lê; o cerco libera só esta, só para ele. Sai com o comando.
     const privateDir = commandDirOf(runDir(), token)
     // Uma vez só: o processo pode avisar a saída duas vezes (`error` e depois `close`), e a limpeza do cerco conta.
-    let limits: { prelude: string; close: () => void } | undefined
+    let limits: { prelude: string; dir: string; close: () => void } | undefined
+    let tracked: { track: (pid: number) => void; close: () => void } | undefined
     const release = () => {
       if (released) return
       released = true
+      tracked?.close()
       limits?.close()
       gate.release(token)
       removeSshKit(privateDir)
@@ -415,6 +423,16 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       wrapped = line
       // 🧱 O teto de CPU, memória e processos do comando (Linux com o cgroup delegado; ver `Command.Limits`).
       limits = commandLimits().open(token)
+      // 🔭 O explorador de processos (só admin): o comando com quem o abriu, o texto já mascarado.
+      const asking = askerOf(context)
+      tracked = processRegistry().register({
+        token,
+        kind,
+        command: masked(command, context).slice(0, 300),
+        startedAt: new Date(),
+        ...asking,
+        ...(limits ? { cgroup: limits.dir } : {}),
+      })
       // As variáveis do agente por baixo, a identidade de quem chama por cima (ver `Agent.Identity`); as contas do projeto vêm depois.
       // ⛔ As variáveis secretas por cima das contas (a do recurso é mais específica), lidas AGORA: a skill carregada no meio
       // do turno já vale aqui. A máscara as recebe antes do processo nascer.
@@ -422,7 +440,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       const env: Record<string, string> = { ...terminalEnv(envOf(context), subscriptionEnv({ HOME: root }), context), ...accounts?.env, ...secrets }
       if (kitBin) env.PATH = `${kitBin}:${env.PATH ?? process.env.PATH ?? '/usr/bin:/bin'}`
       const hidden = plan && process.platform === 'linux' && !machine ? hiddenWriteNote(plan, root, command) : ''
-      return { line: limits ? `${limits.prelude}${line}` : line, root, env, notes: `${notes}${hidden}`, release, logDir: logDirOf(context?.sessionId) }
+      const track = tracked.track
+      return { line: limits ? `${limits.prelude}${line}` : line, root, env, notes: `${notes}${hidden}`, release, track, logDir: logDirOf(context?.sessionId) }
     } catch (error: unknown) {
       release()
       return { status: 'error', result: `${toMessage(error)}. The terminal stays blocked until the sandbox works.` }
@@ -456,7 +475,15 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     if (deps.exec) return legacyRun(prepared, timeoutMs, limits.maxOutputChars, command, context?.workFolder)
     const id = processes.newId()
     const logFile = join(prepared.logDir, `${id}.log`)
-    const result = await startCommand(prepared.line, { cwd: prepared.root, env: prepared.env, shell: SANDBOX_SHELL, timeoutMs, logFile, onExit: prepared.release }).done
+    const result = await startCommand(prepared.line, {
+      cwd: prepared.root,
+      env: prepared.env,
+      shell: SANDBOX_SHELL,
+      timeoutMs,
+      logFile,
+      onExit: prepared.release,
+      onSpawn: prepared.track,
+    }).done
     // Mascarado ANTES do corte: um segredo partido no limite escaparia.
     const raw = masked(result.output, context) || (result.timedOut ? '' : 'Command executed successfully with no output.')
     // 📖 Só LER um arquivo (`cat spec.md`): vai inteiro, em partes, até o teto da leitura (ver `Reading.Policy`).
@@ -559,7 +586,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     if (slot === 'total')
       return { status: 'error', result: `The server already has ${backgroundMaxProcesses()} background processes (all conversations combined). Wait for one to finish.` }
     try {
-      const prepared = await prepareSandboxed(command, context, permissions)
+      const prepared = await prepareSandboxed(command, context, permissions, 'background')
       if ('status' in prepared) return prepared
       const id = processes.newId()
       const entry = processes.start(sessionId, id, (name ?? command).slice(0, 80), command, prepared.line, {
@@ -568,6 +595,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
         shell: SANDBOX_SHELL,
         logFile: join(prepared.logDir, `${id}.log`),
         onExit: prepared.release,
+        onSpawn: prepared.track,
       })
       return {
         status: 'success',
@@ -1556,6 +1584,8 @@ interface IPrepared {
   env: Record<string, string>
   notes: string
   release: () => void
+  /** Ata o pid do processo ao registro do explorador. */
+  track: (pid: number) => void
   logDir: string
 }
 

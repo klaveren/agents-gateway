@@ -46,6 +46,7 @@ export const LITE_ROUTES: ReadonlySet<string> = new Set([
   'settings',
   'audit',
   'errors',
+  'processes',
   'users',
   'user-new',
   'user',

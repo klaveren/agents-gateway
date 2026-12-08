@@ -697,6 +697,8 @@ function buildRoutes(
     { method: 'get', path: '/conversations/:id/files/:fileId/view', handler: controller.viewConversationFile },
     // O registro de erros (só admin): ferramentas que falharam, turnos com erro, interrompidos.
     { method: 'get', path: '/errors', handler: controller.listErrors },
+    // O explorador de processos (só admin): CPU e memória de cada comando de agente, e da máquina.
+    { method: 'get', path: '/system/processes', handler: controller.listProcesses },
     { method: 'get', path: '/shared/:id', handler: controller.getSharedConversation },
     { method: 'post', path: '/sessions', handler: controller.createSession },
     { method: 'get', path: '/sessions', handler: controller.listSessions },
