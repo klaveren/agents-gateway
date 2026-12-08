@@ -378,7 +378,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       // ⚖️ A conta liberada abre a rede para o servidor dela (o GitHub, o host do Git HTTPS) sem regra `network`. Só onde nenhuma
       // regra decidiu (`default`): negar, do agente ou do projeto, e as travas do sistema seguem vencendo.
       if (accountOpensHost(verdict, accounts?.hosts, host, port)) return { allowed: true, reason: `allowed by the opened account (${host})`, ...(machine ? { open: true } : {}) }
-      return { allowed: verdict.allowed, reason: verdict.reason, ...(verdict.rule ? { pattern: verdict.rule.pattern } : {}), ...(machine && verdict.allowed ? { open: true } : {}) }
+      const pattern = loopbackPattern(verdict.allowed ? verdict.rule?.pattern : undefined, host, port, localPorts) ?? verdict.rule?.pattern
+      return { allowed: verdict.allowed, reason: verdict.reason, ...(pattern ? { pattern } : {}), ...(machine && verdict.allowed ? { open: true } : {}) }
     })
     // ⛔ O token de rede deste comando também é segredo da conversa: se aparecer em qualquer saída (`processes`, `run_bash`), sai mascarado.
     if (context?.sessionId) deps.mask?.register(context.sessionId, [{ value: token, label: 'NETWORK.token' }])
@@ -1655,6 +1656,17 @@ export interface ILocalMask {
 }
 
 /** A regra é um destino TCP exato fora do HTTP: `host:porta`, sem `*`, porta que não é 80/443, e não o localhost (esse tem encaminhador). */
+/**
+ * ⚖️ O portão só abre o loopback com a regra EXATA `localhost:<porta>` (ver `Network.Gate.decide`). Uma regra mais larga que
+ * também libera (`localhost`, `localhost:*`) vencia a exata na checagem e o portão recusava, mesmo com a exata liberada.
+ * Liberado e com a exata entre as regras do comando (`localPorts`): o padrão que vai ao portão é a exata. A negação segue
+ * vencendo (só se troca o padrão do que já foi liberado).
+ */
+export function loopbackPattern(allowedPattern: string | undefined, host: string, port: number, localPorts: readonly number[]): string | undefined {
+  if (allowedPattern === undefined || host !== 'localhost' || !localPorts.includes(port)) return undefined
+  return `localhost:${port}`
+}
+
 export function exactTcpTarget(pattern: string): boolean {
   const match = /^([^\s:*]+|\[[0-9a-f:]+\]):(\d{1,5})$/i.exec(pattern.trim())
   if (!match) return false
