@@ -184,7 +184,11 @@ export class ToolCatalog {
       if (choice.all) return { hidden: blocked }
       return { tools: [...choice.tools].filter((name) => !blocked.includes(name)), hidden: [...new Set([...(await this.hiddenOf(key, choice.tools, context)), ...blocked])] }
     }
-    const listed = await this.mcp.tools(key, context?.sessionId, context?.token).catch(() => [])
+    const list = () => this.mcp.tools(key, context?.sessionId, context?.token).catch(() => [])
+    let listed = await list()
+    // ↻ Uma queda passageira (o gateway travado alguns segundos, 08/12 21:10) fechava TODAS as ferramentas do turno: antes de
+    // desistir, acorda o servidor (fora do backoff, com prazo curto) e lista de novo, uma vez.
+    if (!listed.length && (await this.mcp.wake(key).catch(() => undefined)) !== undefined) listed = await list()
     // ⚠️ A listagem falhou (um `socket hang up` do agents-mcp, 07/11 10:40): o servidor subia sem nada liberado, o CLI via as
     // ferramentas pela conexão dele e o portão recusou toda chamada da Vera por 47 min ("not enabled for this agent").
     // A escolha EXPLÍCITA do agente, cada nome pelas permissões, segue valendo; "todas" sem a lista fica fechada.
