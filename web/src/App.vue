@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from './lib/api'
 import DefaultLayout from './layouts/DefaultLayout.vue'
 import ConnectionNotice from './components/ConnectionNotice.vue'
 import LiteLayout from './layouts/LiteLayout.vue'
 import { lite } from './lib/edition'
+import { pageTitle } from './lib/pageTitle'
 import { useAgentsStore } from './stores/agents'
 import { useProjectsStore } from './stores/projects'
 import { useAuthStore } from './stores/auth'
@@ -25,6 +26,11 @@ const route = useRoute()
 const router = useRouter()
 /** A casca da edição (ver `lib/edition`): o conteúdo é o mesmo nas duas. */
 const layout = computed(() => (lite.value ? LiteLayout : DefaultLayout))
+
+// 🗂️ "<Tela> · <Projeto>": no app do Mac é o título da aba (ver `lib/pageTitle`).
+watchEffect(() => {
+  document.title = pageTitle(route.path, route.meta.bare ? undefined : projects.currentProject?.name)
+})
 
 /** Sem nenhuma conta ainda, tudo leva ao setup do primeiro admin. */
 watch(

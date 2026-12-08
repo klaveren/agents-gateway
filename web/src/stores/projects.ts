@@ -4,7 +4,7 @@ import { api } from '@/lib/api'
 import { lite, LITE_PROJECT } from '@/lib/edition'
 import { applyAccent } from '@/lib/projectColors'
 import { keyedResource } from '@/lib/resource'
-import { readLocal, writeLocal } from '@/lib/storage'
+import { readLocal, readTab, writeLocal, writeTab } from '@/lib/storage'
 import type { IInboundTalk, IProject, IProjectMcpVar, IProjectMember, TProjectRole } from '@/lib/types'
 import { useAgentsStore } from './agents'
 import { useAuthStore } from './auth'
@@ -20,7 +20,8 @@ const CURRENT_KEY = 'gw.project'
  */
 export const useProjectsStore = defineStore('projects', () => {
   const list = ref<IProject[]>([])
-  const current = ref<string | undefined>(readLocal(CURRENT_KEY) ?? undefined)
+  // 🗂️ O projeto é DA ABA: duas abas (ou duas janelas do app) ficam cada uma no seu. O local só diz onde a aba NOVA começa.
+  const current = ref<string | undefined>(readTab(CURRENT_KEY) ?? readLocal(CURRENT_KEY) ?? undefined)
   const loaded = ref(false)
 
   const currentProject = computed(() => list.value.find((project) => project.id === current.value))
@@ -83,6 +84,7 @@ export const useProjectsStore = defineStore('projects', () => {
 
   function setCurrent(id: string | undefined): void {
     current.value = id
+    writeTab(CURRENT_KEY, id ?? null)
     writeLocal(CURRENT_KEY, id ?? null)
   }
 
