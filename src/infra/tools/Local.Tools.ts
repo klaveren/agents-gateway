@@ -27,6 +27,7 @@ import { cliToolResultDirs } from '@infra/adapters/support/Cli.ToolResults'
 import { projectAliases, repositoryDirs, siblingReader } from '@infra/workspace/Work.Folder'
 import type { IHostApprovals } from '@application/HostApprovals.Service'
 import { commandDirOf, ISshKitIdentity, removeSshKit, writeSshKit, writeSshRoute } from '@infra/accounts/Ssh.Kit'
+import { commandLimits } from '@infra/sandbox/Command.Limits'
 import { CLUSTER_SECRET_REFUSAL, dumpsClusterSecret } from '@domain/Secret.Mask'
 import { BACKGROUND_LIMITS, backgroundMaxProcesses, BackgroundProcesses, backgroundProcesses, clipOutput, startCommand, tailOf } from './Background.Processes'
 import { CONNECTOR_NAME, IProjectSandbox, projectSandbox, SANDBOX_SHELL } from '@infra/sandbox/Project.Sandbox'
@@ -387,9 +388,11 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     // lê; o cerco libera só esta, só para ele. Sai com o comando.
     const privateDir = commandDirOf(runDir(), token)
     // Uma vez só: o processo pode avisar a saída duas vezes (`error` e depois `close`), e a limpeza do cerco conta.
+    let limits: { prelude: string; close: () => void } | undefined
     const release = () => {
       if (released) return
       released = true
+      limits?.close()
       gate.release(token)
       removeSshKit(privateDir)
       if (wrapped !== undefined) sandbox.done?.(wrapped)
@@ -410,6 +413,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
         ...(machine ? { machine } : {}),
       })
       wrapped = line
+      // 🧱 O teto de CPU, memória e processos do comando (Linux com o cgroup delegado; ver `Command.Limits`).
+      limits = commandLimits().open(token)
       // As variáveis do agente por baixo, a identidade de quem chama por cima (ver `Agent.Identity`); as contas do projeto vêm depois.
       // ⛔ As variáveis secretas por cima das contas (a do recurso é mais específica), lidas AGORA: a skill carregada no meio
       // do turno já vale aqui. A máscara as recebe antes do processo nascer.
@@ -417,7 +422,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       const env: Record<string, string> = { ...terminalEnv(envOf(context), subscriptionEnv({ HOME: root }), context), ...accounts?.env, ...secrets }
       if (kitBin) env.PATH = `${kitBin}:${env.PATH ?? process.env.PATH ?? '/usr/bin:/bin'}`
       const hidden = plan && process.platform === 'linux' && !machine ? hiddenWriteNote(plan, root, command) : ''
-      return { line, root, env, notes: `${notes}${hidden}`, release, logDir: logDirOf(context?.sessionId) }
+      return { line: limits ? `${limits.prelude}${line}` : line, root, env, notes: `${notes}${hidden}`, release, logDir: logDirOf(context?.sessionId) }
     } catch (error: unknown) {
       release()
       return { status: 'error', result: `${toMessage(error)}. The terminal stays blocked until the sandbox works.` }

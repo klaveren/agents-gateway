@@ -179,6 +179,10 @@ Environment=CERCO_READ_ALLOWLIST=1
 Environment=GATEWAY_BUILD=${REVISION:+$BUILD}
 EnvironmentFile=$GATEWAY_ENV
 ExecStart=$NODE_BIN dist/main.js
+# 🧱 O gateway reparte o próprio cgroup: cada comando de agente ganha teto de CPU, memória e processos (Command.Limits).
+Delegate=cpu memory pids
+# O relatório do Node (process.report) sem a parte de rede: com o DNS fora, ele travava o gateway por minutos.
+Environment=NODE_OPTIONS=--report-exclude-network
 Restart=always
 RestartSec=3
 
