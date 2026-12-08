@@ -409,7 +409,9 @@ export class ProjectSandbox implements IProjectSandbox {
     // um serviço do host (ou já publicada por outro comando), e o comando é cliente (ver `Port.Publisher`).
     const ports =
       process.platform === 'linux' && !place.machine ? await splitLocalPorts(place.localPorts ?? []) : { client: [...(place.localPorts ?? [])], publish: [] as number[] }
-    if (wantsTcp || ports.publish.length) mkdirSync(own, { recursive: true, mode: 0o700 })
+    // ⛔ Sempre: os auxiliares (o conector, o publicador) moram AQUI, gravados pelo servidor a cada comando e só leitura para ele.
+    // Na casa do projeto, que todo agente dele grava, um agente plantava o script que rodava no cerco de outro (com as contas dele).
+    mkdirSync(own, { recursive: true, mode: 0o700 })
     if (existsSync(own)) planned.readAllow.push(own)
     const published = ports.publish.length ? portsDir(own) : undefined
     // ⛔ Sem escrita: a pasta do comando entra só leitura (ver `forBubblewrap`, `sealed`); o socket é do host (`PortPublisher`).
@@ -436,7 +438,7 @@ export class ProjectSandbox implements IProjectSandbox {
     // pelo portão. Em HTTP, ele montava uma ponte numa porta local — que o cerco nega. HTTP_PROXY e HTTPS_PROXY seguem em HTTP.
     // ⚠️ `socks5://`, não `socks5h://`: é o que o `mongosh` reconhece para usar o proxy direto (o nome segue para o portão).
     const socks = `socks5://${networkToken}:x@127.0.0.1:${gatePort}`
-    const connector = writeConnector(home)
+    const connector = writeConnector(own)
     ensureGitProxyAuth(home)
     const scoped: Record<string, string> = {
       // 🖥️ O agente de máquina usa a casa de verdade (o git, o brew, as configurações de quem roda o gateway).
@@ -475,7 +477,7 @@ export class ProjectSandbox implements IProjectSandbox {
       .map(([name, value]) => `export ${name}=${quote(value)}`)
       .join('; ')
     // No Mac o seatbelt divide a rede com o host: a porta liberada entra no perfil (`withMacLocalPorts`), sem encaminhador.
-    const publish = published ? publishPrelude(ports.publish, process.execPath, writePublisher(home), published) : ''
+    const publish = published ? publishPrelude(ports.publish, process.execPath, writePublisher(own), published) : ''
     const forwards = process.platform === 'linux' ? localForwards(ports.client, process.execPath, connector, publish) : ''
     if (published) this.publishers.set(networkToken, new PortPublisher(published, ports.publish).start())
     // Depois dos encaminhadores (eles mesmos não passam pelo interceptador): só o comando do agente.
@@ -1459,9 +1461,9 @@ const CONNECTOR_SOURCE = [
 ].join('\n')
 
 /**
- * Grava o auxiliar na casa do comando, uma vez (o que já existe fica), e devolve o caminho dele. ⛔ Só pelo `openInHome`,
- * e criando com `O_EXCL`: um link plantado no lugar não leva o servidor a gravar noutro arquivo. O auxiliar só roda
- * DENTRO do cerco: a cópia que o agente trocou não alcança nada além do que ele já alcança.
+ * Grava o auxiliar na pasta PRIVADA do comando (`commandDirOf`: nova a cada comando, só leitura para ele) e devolve o
+ * caminho. ⛔ Nunca na casa do projeto: todo agente do projeto grava lá, e a cópia trocada por um rodava no cerco de outro,
+ * com o token de rede, as contas e os segredos dele. Criado com `O_EXCL`, pelo `openInHome`.
  */
 export function writeConnector(home: string): string {
   const fd = openInHome(home, CONNECTOR_NAME, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL)
@@ -1477,7 +1479,7 @@ export function writeConnector(home: string): string {
   return join(home, CONNECTOR_NAME)
 }
 
-/** Grava o auxiliar da porta publicada na casa do comando, uma vez (ver `writeConnector` e `Port.Publisher`). */
+/** Grava o auxiliar da porta publicada na pasta PRIVADA do comando (ver `writeConnector` e `Port.Publisher`). */
 export function writePublisher(home: string): string {
   const fd = openInHome(home, PUBLISHER_NAME, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL)
   if (fd !== undefined) {

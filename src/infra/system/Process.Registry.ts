@@ -76,6 +76,8 @@ const TICK_MS = 10
 const PAGE_BYTES = 4096
 /** Quantos processos de fora entram na lista (os maiores em memória). */
 export const OTHERS_LIMIT = 15
+/** Por quanto tempo a leitura do `fresh` vale para o próximo pedido. */
+export const FRESH_MS = 2000
 
 /** `pid (nome) estado ppid … utime(14) stime(15) … rss(24)`: o nome pode ter espaço e parêntese. */
 export function parseProcStat(pid: number, stat: string): IProcInfo | undefined {
@@ -245,6 +247,8 @@ export class ProcessRegistry {
   private readonly entries = new Map<string, ICommandEntry & { id: string }>()
   /** A última leitura de CPU por chave (comando ou pid), para a porcentagem. */
   private last = new Map<string, { at: number; cpuMs: number }>()
+  /** A última leitura entregue pelo `fresh` (a tela pede de 5 em 5 s; mais de um pedido no intervalo reusa esta). */
+  private cached?: { at: number; snapshot: IProcessSnapshot }
 
   constructor(private readonly sources: IRegistrySources = realSources) {}
 
@@ -277,11 +281,16 @@ export class ProcessRegistry {
 
   /** A leitura com a CPU já comparada: sem leitura anterior, tira uma e espera meio segundo. */
   async fresh(waitMs = 500): Promise<IProcessSnapshot> {
+    // ⚖️ A leitura varre a tabela da máquina inteira, síncrona: várias telas abertas (ou a ponte do Mac) dividem a mesma.
+    const cached = this.cached
+    if (cached && this.sources.now() - cached.at < FRESH_MS) return cached.snapshot
     if (this.last.size === 0) {
       this.snapshot()
       await new Promise((resolve) => setTimeout(resolve, waitMs))
     }
-    return this.snapshot()
+    const snapshot = this.snapshot()
+    this.cached = { at: this.sources.now(), snapshot }
+    return snapshot
   }
 
   snapshot(): IProcessSnapshot {

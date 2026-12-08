@@ -102,6 +102,21 @@ describe('Process.Registry', () => {
     assert.strictEqual(registry.snapshot().commands.length, 0)
   })
 
+  it('pedidos seguidos dentro de 2 s reusam a mesma leitura (a tabela da máquina não é varrida de novo)', async () => {
+    const state = { now: 0, table: [proc(1, 0, 'gateway', 0, 100)] }
+    let reads = 0
+    const base = sources(state)
+    const registry = new ProcessRegistry({ ...base, processes: () => (reads++, base.processes()) })
+    const first = await registry.fresh(0)
+    const counted = reads
+    state.now = 1500
+    assert.strictEqual(await registry.fresh(0), first)
+    assert.strictEqual(reads, counted)
+    state.now = 2500
+    assert.notStrictEqual(await registry.fresh(0), first)
+    assert.ok(reads > counted)
+  })
+
   it('com cgroup, mede pelo cgroup (filhos e órfãos incluídos)', () => {
     const state = { now: 0, table: [proc(1, 0, 'gateway', 0, 100), proc(50, 0, 'orfao', 0, 10)], cgroups: { '/cg/cmd-a': { cpuMs: 0, memoryBytes: 2048, pids: [50] } } }
     const registry = new ProcessRegistry(sources(state))
