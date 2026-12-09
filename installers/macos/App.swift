@@ -527,6 +527,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     // ⚖️ A tela deste Mac e a de um servidor SALVO (quem chama já passou por `callerIsOurs`) falam com os outros servidores,
     // cada um com o login que a janela guarda dele: é a mesma pessoa vendo o que o próprio token dela vê em cada servidor.
     // ⛔ Seguem valendo a lista fechada de rotas e de campos (`BridgePolicy`) e os servidores da lista; endereço livre nunca.
+    // ⛔ Escrita em OUTRO servidor vinda da página de um servidor salvo: só com a confirmação do app (`needsConfirmation`).
     let method = (body["method"] as? String ?? "").uppercased()
     let path = body["path"] as? String ?? ""
     let id = body["serverId"] as? String ?? ""
@@ -539,6 +540,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     // ⛔ Escrita: só os campos da rota seguem (aprovar/recusar `{note}`, responder `{message, replyTo}`…); `confirm`, `value` e o resto caem.
     let filtered = BridgePolicy.filteredBody(method: method, path: path, body: body["body"])
     guard filtered.ok else { return replyHandler(nil, "recusado: corpo fora do que a ponte leva") }
+    let source = server(of: page)
+    if BridgePolicy.needsConfirmation(method: method, path: path, pageIsHome: isHome(page), pageServerId: source?.id, targetId: id) {
+      let target = id == Self.localId ? Self.localName : (servers.first { $0.id == id }?.name ?? id)
+      let alert = NSAlert()
+      alert.messageText = "\(BridgePolicy.writeLabel(path: path)) em “\(target)”?"
+      alert.informativeText = "O pedido vem da tela de “\(source?.name ?? "outro servidor")” e vai ser feito com o seu login de “\(target)”. Confirme só se foi você quem clicou."
+      alert.addButton(withTitle: "Confirmar")
+      alert.addButton(withTitle: "Cancelar")
+      guard alert.runModal() == .alertFirstButtonReturn else { return replyHandler(["status": 403, "body": ["error": "cancelado no app"]], nil) }
+    }
     var payload: Data?
     if let content = filtered.body {
       guard let encoded = try? JSONSerialization.data(withJSONObject: content) else { return replyHandler(nil, "pedido inválido") }

@@ -2929,6 +2929,8 @@ export class AgentController {
           ...(projectId ? [] : [{ field: 'projectId', message: 'required' }]),
         ])
       const caller = this.callerOf(await this.requireCaller())
+      // ⛔ Liberar um agente para ler a caixa da pessoa é só na TELA (nem token nem agente), como as outras liberações.
+      if (!fromScreen(res)) throw new HttpError(403, 'forbidden', 'Só a própria pessoa, entrando pela tela, libera um agente para ler a caixa dela.')
       this.requireProject(caller, projectId)
       const agent = this.agents.get(agentId)
       if (!agent || !this.agentVisible(agent, caller, projectId)) throw new AgentNotFoundError(agentId)

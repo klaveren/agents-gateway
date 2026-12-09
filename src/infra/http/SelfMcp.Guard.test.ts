@@ -121,8 +121,22 @@ describe('SelfMcp.Guard', () => {
       'rebaixar',
     )
     assert.strictEqual((await put({ userIds: ['ana', 'bia'] })).ok, true)
-    // Fora de projeto (o agente do administrador do gateway) segue como era.
-    assert.strictEqual((await scopedWrites(api, { unrestricted: true })('PUT', '/projects/P/members', { body: { members: [{ userId: 'eva', role: 'admin' }] } })).ok, true)
+    // ⛔ Fora de projeto (o agente do administrador do gateway) também não amplia: só a pessoa, na tela.
+    assert.strictEqual((await scopedWrites(api, { unrestricted: true })('PUT', '/projects/P/members', { body: { members: [{ userId: 'eva', role: 'admin' }] } })).ok, false)
+    assert.strictEqual(
+      (
+        await scopedWrites(api, { unrestricted: true })('PUT', '/projects/P/members', {
+          body: {
+            members: [
+              { userId: 'ana', role: 'member' },
+              { userId: 'bia', role: 'member' },
+            ],
+          },
+        })
+      ).ok,
+      true,
+      'rebaixar segue valendo',
+    )
   })
 
   it('⛔ o agente não compartilha (mexe em OUTRO projeto): PUT .../shares é recusado mesmo no projeto da conversa e para o Atlas', async () => {
