@@ -30,6 +30,8 @@ import { isCrossTarget } from '@domain/models/Delegation.Model'
 import { DelegationSlot, makeTalkTool } from '@infra/tools/Talk.Tool'
 import { ILocalToolDeps, ITodoStore, makeLocalTools } from '@infra/tools/Local.Tools'
 import { makeSessionStore } from './Orchestrator.Factory'
+import { REPOSITORY_METADATA_KEY, WORKTREE_METADATA_KEY } from '@domain/Session.Metadata'
+import { projectWorkspace } from '@infra/adapters/support/Subscription.Workspace'
 import { connectedLedgerDesk } from './Connected.Ledger'
 import { gitGuardOptions, installationSettings } from './Installation.Settings'
 import { useBaseBranch } from '@infra/workspace/Git.Changes'
@@ -133,6 +135,17 @@ export function makeTools(): ITools {
               profiles: browserProfiles(),
               closeBrowser: (sessionId) => mcp.closeBrowserOf(sessionId),
               releaseIdle: (sessionId) => mcp.releaseIdleBrowser(sessionId),
+            },
+            // 🌿 A troca de worktree da própria conversa: grava na metadata viva (vai ao banco no fim do turno).
+            worktrees: {
+              metadataOf: (sessionId) => makeSessionStore().get(sessionId)?.metadata,
+              place: (sessionId, repository, worktree) => {
+                const record = makeSessionStore().get(sessionId)
+                if (!record) return
+                const { [WORKTREE_METADATA_KEY]: _old, ...rest } = record.metadata ?? {}
+                record.metadata = { ...rest, [REPOSITORY_METADATA_KEY]: repository, ...(worktree ? { [WORKTREE_METADATA_KEY]: worktree } : {}) }
+              },
+              projectDir: (projectId) => projectWorkspace(projectId),
             },
             // 📄 O modelo dos documentos do projeto da conversa: sem organização própria, o nome do projeto.
             documentTemplate: (projectId) => {

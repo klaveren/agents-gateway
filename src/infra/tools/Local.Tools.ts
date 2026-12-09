@@ -1,3 +1,4 @@
+import { type IWorktreeDesk, switchWorktreeTool } from './Worktree.Tool'
 import { BOARD_SECTIONS, boardEntryMarkdown, boardListMarkdown, planListMarkdown, touchedLine } from '@domain/models/BoardRead.Model'
 import { applyPanelOp, BOARD_TOOL, IConversationPanel, PANEL_ITEM_STATUSES, plansMarkdown, TPanelItemStatus, TPanelOp } from '@domain/models/ConversationPanel.Model'
 import { PLAN_TOOL } from '@domain/models/ConversationPlan.Model'
@@ -151,6 +152,8 @@ export interface ILocalToolDeps {
   messages?: INotifyDesk
   /** 🌐 Os perfis guardados do navegador (ver `browser_profile`). Ausente = sem a ferramenta. */
   browserProfiles?: IBrowserProfileDesk
+  /** 🌿 Trocar a worktree da própria conversa (ver `switch_worktree`). Ausente = sem a ferramenta. */
+  worktrees?: IWorktreeDesk
   /** O balcão das vigias (ver `Watch.Tools`). Ausente = sem `watch_start`, `wake_me`, `watch_list` nem `watch_stop`. */
   watches?: WatchDesk
   /**
@@ -796,6 +799,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     ...(deps.imports ? makeImportTools(deps.imports, deps.repositoryBrowse) : []),
     ...(deps.todos?.saveTodos ? [updateTodosTool(deps.todos)] : []),
     ...(deps.panels ? [boardTool(deps.panels), planTool(deps.panels)] : []),
+    ...(deps.worktrees ? [switchWorktreeTool(deps.worktrees)] : []),
     ...(deps.deliveries ? [deliverFileTool(fileDeps, deps.deliveries, (sessionId) => workspaceFor(undefined, sessionId))] : []),
     ...(deps.deliveries ? [renderDocumentTool(deps.deliveries, deps.documentTemplate)] : []),
     ...(deps.deliveries && deps.images ? [generateImageTool(deps.deliveries, deps.images)] : []),
