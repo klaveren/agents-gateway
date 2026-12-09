@@ -403,6 +403,11 @@ export class ProjectsController {
     await this.respond(res, async () => {
       const by = await this.requireMembersAdmin(req.params.id as string, 'setProjectMembers')
       const body = parseBody(membersSchema, req.body)
+      // ⛔ Fazer alguém admin do projeto (quem aprova os pedidos dele) é só na TELA: nem token nem agente, como os `.env`.
+      const before = new Map(this.deps.projects.members(req.params.id as string).map((member) => [member.userId, member.role]))
+      const promotes = (body.members ?? []).some((member) => member.role === 'admin' && before.get(member.userId) !== 'admin')
+      if (promotes && !(viaSessionCookie(res) && !viaAccessToken(res)))
+        throw new HttpError(403, 'forbidden', 'Só quem administra o projeto, entrando pela tela, faz alguém administrador dele.')
       return this.deps.projects.setMembers(req.params.id as string, body.members ?? body.userIds ?? [], by)
     })
   }

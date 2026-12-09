@@ -246,7 +246,9 @@ export function scopedWrites(api: TSelfApi, scope: IAgentWriteScope): TSelfApi {
         if (method === 'PUT' && /^\/projects\/[^/]+\/(models|member-models)\/?$/.test(clean))
           return refuse('An agent conversation cannot release models: the person does that on the Models screen')
         const denied = inScope(id)
-        if (denied || scope.unrestricted || !/^\/projects\/[^/]+\/members\/?$/.test(clean)) return denied
+        // ⛔ Pôr alguém no projeto ou fazer admin é da pessoa, na tela — também fora de projeto (`unrestricted`): o agente
+        // injetado do admin do gateway punha a própria conta como admin de um projeto (red team 08/12).
+        if (denied || !/^\/projects\/[^/]+\/members\/?$/.test(clean)) return denied
         return widensMembers(id, body)
       }
       case 'agents': {

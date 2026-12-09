@@ -227,11 +227,12 @@ describe('Mensagens (integração)', () => {
     assert.strictEqual((await call('/push/config', { method: 'PUT', token: admin, body: { contact: 'ops@empresa.com' } })).status, 403)
     assert.strictEqual((await call('/push/config/rotate', { method: 'POST', token: admin })).status, 403)
   })
-  it('📬 liberação da caixa: só a de quem está logado; projeto alheio responde 404; sem conta, 401', async () => {
+  it('📬 liberação da caixa: só a de quem está logado; pelo token, 403 (só a tela libera); sem conta, 401', async () => {
     assert.deepStrictEqual((await call('/inbox-grants', { token: member })).body.result, { grants: [] })
     assert.strictEqual((await call('/inbox-grants')).status, 401)
     assert.strictEqual((await call('/inbox-grants', { method: 'PUT', token: member, body: { agentId: 'zeus' } })).status, 422)
-    assert.strictEqual((await call('/inbox-grants', { method: 'PUT', token: member, body: { agentId: 'zeus', projectId: 'nao-existe' } })).status, 404)
+    // ⛔ Liberar é só na tela: o token de acesso recebe 403 antes de qualquer consulta (revogar segue valendo).
+    assert.strictEqual((await call('/inbox-grants', { method: 'PUT', token: member, body: { agentId: 'zeus', projectId: 'nao-existe' } })).status, 403)
     assert.strictEqual((await call('/inbox-grants/nao-existe/zeus', { method: 'DELETE', token: member })).status, 200)
   })
 })

@@ -4,12 +4,13 @@
 // MODELO DE CONFIANÇA
 // • "Nossa" é só a ORIGEM EXATA (esquema + host + porta) do servidor deste Mac (`home`) ou de um servidor salvo. Outra porta
 //   em localhost/127.0.0.1 NÃO é nossa: abre no navegador, sem cookie de sessão nem ponte.
-// • A página DESTE MAC (e só ela, ver abaixo) pode ler/agir nos OUTROS só pelas rotas da lista abaixo (o que a agregação de
-//   Notificações, Mensagens e do seletor de relatórios usa). Todo o resto (sessões, agentes, segredos, regras…) é recusado
+// • A página deste Mac e a de um servidor salvo (#714) leem/agem nos OUTROS só pelas rotas da lista abaixo (o que a agregação
+//   de Notificações, Mensagens e do seletor de relatórios usa). Todo o resto (sessões, agentes, segredos, regras…) é recusado
 //   pela ponte, mesmo com login: um servidor comprometido não vira controle remoto dos demais.
-// • ⛔ Falar com OUTRO servidor (ler ou escrever) é só da tela DESTE MAC (`home`): a página de um servidor salvo não ganha nada
-//   de outro. E a escrita leva só o corpo mínimo de cada rota (`filteredBody`): ampliação e valor secreto nunca passam pela
-//   ponte — se aprovam na tela do servidor de origem.
+// • ⛔ ESCRITA em outro servidor pedida pela página de um servidor SALVO passa pela confirmação do próprio app
+//   (`needsConfirmation`): a página comprometida de A não age em B com o login de B sem o clique de quem está no Mac.
+//   E a escrita leva só o corpo mínimo de cada rota (`filteredBody`): ampliação e valor secreto nunca passam pela ponte —
+//   se aprovam na tela do servidor de origem.
 // • Só as rotas da lista recebem Origin/Referer/X-CSRF forjados (o que faz o destino tratar o pedido como "na tela").
 import Foundation
 
@@ -90,6 +91,26 @@ enum BridgePolicy {
   ]
 
   /// O pedido a OUTRO servidor está na lista? `path` com a consulta (`?…`) só em GET.
+  /// ⛔ A escrita num servidor pedida pela página de OUTRO servidor salvo pede a confirmação do app (red team 08/12). Ler e
+  /// marcar como lida não pedem (não mudam nada que importe); a tela deste Mac e a do próprio servidor também não.
+  static func needsConfirmation(method: String, path: String, pageIsHome: Bool, pageServerId: String?, targetId: String) -> Bool {
+    let method = method.uppercased()
+    if method == "GET" || pageIsHome || pageServerId == targetId { return false }
+    let bare = String(path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
+    return !(method == "POST" && bare.hasPrefix("/v1/messages/") && bare.hasSuffix("/read"))
+  }
+
+  /// O que a confirmação diz que vai acontecer.
+  static func writeLabel(path: String) -> String {
+    let bare = String(path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
+    if bare.hasSuffix("/approve") { return "Aprovar o pedido" }
+    if bare.hasSuffix("/reject") { return "Recusar o pedido" }
+    if bare.hasSuffix("/reply") { return "Responder a mensagem" }
+    if bare.hasSuffix("/archive") { return "Arquivar a conversa" }
+    if bare.hasSuffix("/status") { return "Mudar o estado da mensagem" }
+    return "Gravar"
+  }
+
   static func routeAllowed(method: String, path: String) -> Bool {
     let method = method.uppercased()
     let bareLower = path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0].lowercased()

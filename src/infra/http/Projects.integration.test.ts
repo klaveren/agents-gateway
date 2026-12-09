@@ -314,6 +314,15 @@ describe('Projetos (integração)', () => {
       { path: '/projects/alfa/inbound-talk', body: { entries: [] } },
       { path: '/projects/alfa/models', body: { allowed: ['claude/opus'] } },
       { path: '/projects/alfa/member-models', body: { byRole: { member: [] } } },
+      {
+        path: '/projects/alfa/members',
+        body: {
+          members: [
+            { userId: 'u_root', role: 'admin' },
+            { userId: 'u_ana', role: 'admin' },
+          ],
+        },
+      },
     ]
     for (const route of SCREEN_ONLY) {
       const refused = await call(ADMIN, 'PUT', route.path, route.body)
@@ -613,7 +622,9 @@ describe('Projetos (integração)', () => {
       { userId: 'u_bia', role: 'admin' },
       { userId: 'u_ana', role: 'member' },
     ]
-    assert.strictEqual((await call(ADMIN, 'PUT', '/projects/repos/members', { members })).status, 200)
+    // ⛔ Fazer alguém admin é só na tela: pelo token, 403; a preparação vai direto ao serviço.
+    assert.strictEqual((await call(ADMIN, 'PUT', '/projects/repos/members', { members })).status, 403)
+    projects.setMembers('repos', members as Array<{ userId: string; role: 'admin' | 'member' }>, 'teste')
     const add = (as: string, body: object) => call(as, 'POST', '/projects/repos/repositories', body)
     const issue = (response: { status: number; body: { details?: Array<{ field: string }> } }) => [response.status, response.body.details?.[0]?.field]
 
@@ -665,7 +676,7 @@ describe('Projetos (integração)', () => {
 
   it('⛔ repositórios: o admin do gateway que não é do projeto não cria nem remove (para entrar, põe-se nos membros)', async () => {
     assert.strictEqual((await call(ADMIN, 'POST', '/projects', { id: 'alheio', name: 'Alheio' })).status, 201)
-    assert.strictEqual((await call(ADMIN, 'PUT', '/projects/alheio/members', { members: [{ userId: 'u_bia', role: 'admin' }] })).status, 200)
+    projects.setMembers('alheio', [{ userId: 'u_bia', role: 'admin' }], 'teste')
     assert.strictEqual((await call(BIA, 'POST', '/projects/alheio/repositories', { name: 'da-bia' })).status, 201)
     const folder = join(folders, 'alheio', 'repositories')
 
@@ -674,13 +685,14 @@ describe('Projetos (integração)', () => {
     assert.strictEqual((await call(ADMIN, 'DELETE', '/projects/alheio/repositories/da-bia')).status, 404)
     assert.ok(existsSync(join(folder, 'da-bia')))
 
-    // O resgate continua: ele lê e troca os membros, e como membro admin passa a mexer.
+    // O resgate continua: ele lê os membros e, NA TELA, põe-se como admin (pelo token é 403); como membro admin passa a mexer.
     assert.strictEqual((await call(ADMIN, 'GET', '/projects/alheio/members')).status, 200)
     const members = [
-      { userId: 'u_bia', role: 'admin' },
-      { userId: 'u_root', role: 'admin' },
+      { userId: 'u_bia', role: 'admin' as const },
+      { userId: 'u_root', role: 'admin' as const },
     ]
-    assert.strictEqual((await call(ADMIN, 'PUT', '/projects/alheio/members', { members })).status, 200)
+    assert.strictEqual((await call(ADMIN, 'PUT', '/projects/alheio/members', { members })).status, 403)
+    projects.setMembers('alheio', members, 'teste')
     assert.strictEqual((await call(ADMIN, 'DELETE', '/projects/alheio/repositories/da-bia')).status, 200)
   })
 })
