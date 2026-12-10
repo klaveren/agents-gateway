@@ -78,6 +78,21 @@ describe('ConversationPanel.Model', () => {
     assert.match(panelTurnNote(emptyPanel(), true), /not recorded on the conversation board/)
   })
 
+  it('cobra o fechamento: trabalhou sem tocar no board e ficou item em andamento', () => {
+    const panel = run(emptyPanel(), { op: 'add', title: 'Triggers', status: 'doing' }, { op: 'add', title: 'Specs' })
+    assert.match(panelTurnNote(panel, { worked: true }), /still In progress: p1\. Close what was delivered/)
+    assert.doesNotMatch(panelTurnNote(panel, { worked: true, touched: true }), /still In progress/)
+    assert.doesNotMatch(panelTurnNote(panel, {}), /still In progress/)
+    const done = run(emptyPanel(), { op: 'add', title: 'Triggers', status: 'done' })
+    assert.doesNotMatch(panelTurnNote(done, { worked: true }), /still In progress/)
+  })
+
+  it('cobra o item quando o trabalho foi só para o update_todos', () => {
+    assert.match(panelTurnNote(emptyPanel(), { todos: true }), /tracked steps with update_todos but the conversation board has no open item/)
+    const open = run(emptyPanel(), { op: 'add', title: 'Triggers', status: 'doing' })
+    assert.doesNotMatch(panelTurnNote(open, { todos: true }), /no open item/)
+  })
+
   it('a resposta da pessoa no painel vai ao agente UMA vez; a do agente, nunca', () => {
     const asked = run(emptyPanel(), { op: 'ask', text: 'Qual porta?' }, { op: 'ask', text: 'Pode subir?' })
     const byPerson = applyPanelOp(asked, { op: 'answer', id: 'q1', answer: '27017' }, { by: 'henrique', now, actor: 'person' }).panel

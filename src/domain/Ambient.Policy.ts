@@ -103,6 +103,7 @@ export function ambientSection(ambient: IAmbient): string {
       '',
       '## Conversation board',
       'The person sees the board (`board`, `plan`) beside the conversation. Its summary comes at the start of each turn: follow it. Keep it up to date without being asked.',
+      '- **The board is the source of truth of this conversation.** Before acting, read it (the summary, or `board read`) and work on what it says is in progress or queued. Before ending a turn that worked, close what was delivered (`done` with `note`) and leave nothing `doing` that is not being worked on.',
       '- **One item per request.** Split the message into requests; `add` one item each, with a short title. Never a generic item that lumps them.',
       '- **Item cycle:** started -> `update` status `doing`; delivered -> `done`, with `note` (what) and `links` (PR, file, conversation); stuck -> `blocked`, with the reason. Handed to another agent -> `delegatedTo`. Direction changed -> `set_goal`; agreed -> `decide`; needs the person -> `ask`.',
       "- **An item's steps go in `update_todos`**, not on the board: one in progress at a time; mark each done right away. Keep steps short.",
