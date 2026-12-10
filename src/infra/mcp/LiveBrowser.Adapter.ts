@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
-import { browserEgressProxy } from '@infra/permissions/Network.Gate'
+import { browserEgressProxy, releaseBrowserEgress } from '@infra/permissions/Network.Gate'
 
 /** Um quadro da tela: JPEG em base64, com a página que ele mostra. */
 export interface ILiveBrowserFrame {
@@ -263,10 +263,11 @@ export class LiveBrowser {
     env?: NodeJS.ProcessEnv
     url?: string
     proxyServer?: string
+    sessionId?: string
   }): Promise<LiveBrowser> {
     mkdirSync(options.userDataDir, { recursive: true, mode: 0o700 })
     // 🌐 Todo tráfego do navegador passa pelo portão de rede (loopback, metadados e LAN negados; ver `browserEgressProxy`).
-    const proxyServer = options.proxyServer ?? (await browserEgressProxy())
+    const proxyServer = options.proxyServer ?? (await browserEgressProxy(options.sessionId))
     const args = [
       '--headless=new',
       '--remote-debugging-port=0',
@@ -290,6 +291,7 @@ export class LiveBrowser {
         if (port && path) {
           const browser = new LiveBrowser(child, `http://127.0.0.1:${port.trim()}`)
           await browser.connect(`ws://127.0.0.1:${port.trim()}${path.trim()}`)
+          if (options.sessionId && !options.proxyServer) browser.onClosed(() => releaseBrowserEgress(options.sessionId!))
           return browser
         }
       }

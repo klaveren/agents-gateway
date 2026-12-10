@@ -2,7 +2,7 @@ import assert from 'node:assert'
 import { connect, createServer, Socket } from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import { setGatewayReach } from './Gateway.Reach'
-import { addressKind, NetworkGate, preferredAddress } from './Network.Gate'
+import { addressKind, browserEgressProxy, NetworkGate, preferredAddress, releaseBrowserEgress, setBrowserLoopbackRule } from './Network.Gate'
 
 /** Um CONNECT cru na porta, com ou sem token; devolve a linha de status da resposta. */
 function connectThrough(port: number, target: string, token?: string): Promise<string> {
@@ -292,5 +292,32 @@ describe('porta de rede do navegador', () => {
     assert.match(await connectThrough(plainPort, '127.0.0.1:80'), /407/)
     gate.stop()
     plain.stop()
+  })
+})
+
+describe('navegador: loopback só com a regra exata', () => {
+  it('a porta com regra passa, a outra não, o curinga não existe e a do portão nunca', async () => {
+    const open = createServer((socket) => socket.end())
+    await new Promise<void>((resolve) => open.listen(0, '127.0.0.1', resolve))
+    const allowed = (open.address() as { port: number }).port
+    const gatePort = Number(new URL(await browserEgressProxy('s-loop')).port)
+    // A regra diz sim para tudo nesta conversa: só a decisão do portão separa o resto.
+    setBrowserLoopbackRule((id, port) => id === 's-loop' && (port === allowed || port === gatePort))
+    try {
+      const proxy = Number(new URL(await browserEgressProxy('s-loop')).port)
+      assert.match(await connectThrough(proxy, `127.0.0.1:${allowed}`), /200/)
+      assert.match(await connectThrough(proxy, `localhost:${allowed}`), /200/)
+      assert.match(await connectThrough(proxy, `127.0.0.1:${allowed + 1}`), /403/)
+      assert.match(await connectThrough(proxy, `127.0.0.1:${gatePort}`), /403/)
+      assert.match(await connectThrough(proxy, '169.254.169.254:80'), /403/)
+      // Outra conversa, sem a regra.
+      const other = Number(new URL(await browserEgressProxy('s-other')).port)
+      assert.match(await connectThrough(other, `127.0.0.1:${allowed}`), /403/)
+    } finally {
+      setBrowserLoopbackRule(() => false)
+      releaseBrowserEgress('s-loop')
+      releaseBrowserEgress('s-other')
+      open.close()
+    }
   })
 })

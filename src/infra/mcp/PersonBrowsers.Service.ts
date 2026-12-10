@@ -17,7 +17,7 @@ export interface IPersonBrowsersOptions {
   /** Onde achar o Chromium (o do Playwright MCP instalado, ou o do sistema). `undefined`: nenhum. */
   resolve: () => IBrowserLaunch | undefined
   /** Quem abre o Chromium: injetável, para o teste não abrir um de verdade. */
-  launch?: (options: { executable: string; userDataDir: string; noSandbox?: boolean; env?: NodeJS.ProcessEnv; url?: string }) => Promise<LiveBrowser>
+  launch?: (options: { executable: string; userDataDir: string; noSandbox?: boolean; env?: NodeJS.ProcessEnv; url?: string; sessionId?: string }) => Promise<LiveBrowser>
   desk?: LiveBrowsers
   enabled?: () => boolean
   /** Sem tela e sem MCP por este tempo, o navegador da pessoa fecha. */
@@ -124,7 +124,14 @@ export class PersonBrowsers {
     const remove = (path: string) => (profile.kind === 'temp' ? removeTemp(path) : profile.release())
     let browser: LiveBrowser
     try {
-      browser = await this.launcher({ executable: how.executable, userDataDir, noSandbox: how.noSandbox, env: how.env.HOME ? how.env : { ...how.env, HOME: userDataDir }, url })
+      browser = await this.launcher({
+        executable: how.executable,
+        userDataDir,
+        noSandbox: how.noSandbox,
+        env: how.env.HOME ? how.env : { ...how.env, HOME: userDataDir },
+        url,
+        sessionId,
+      })
     } catch (error: unknown) {
       remove(userDataDir)
       console.warn('[PersonBrowsers] the browser did not open:', error instanceof Error ? error.message : error)

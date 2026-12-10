@@ -337,7 +337,7 @@ export class McpRegistry {
     const browser = opened && 'browser' in opened ? opened.browser : undefined
     let args = browser ? argsForEndpoint(proc.args, browser.endpoint) : proc.args
     // 🌐 O navegador do próprio MCP (sem o do gateway) também passa pelo portão de rede.
-    if (!browser && isPlaywrightMcp(proc.package) && !(opened && 'refusal' in opened)) args = argsForEgress(args, await browserEgressProxy())
+    if (!browser && isPlaywrightMcp(proc.package) && !(opened && 'refusal' in opened)) args = argsForEgress(args, await browserEgressProxy(sessionId))
     // Sem projeto, como estava.
     if (output) args = argsForOutputDir(args, output)
     const client = new McpServerClient(`process://${serverKey}`, {}, { auth: 'none', label: serverKey, stdio: { command, args, env, cwd } })
@@ -389,7 +389,7 @@ export class McpRegistry {
       const profile = await this.profiles.acquireReclaiming(sessionId, join(cwd, '.browser'))
       let browser: LiveBrowser
       try {
-        browser = await LiveBrowser.launch({ executable, userDataDir: profile.userDataDir, noSandbox: proc.args.includes('--no-sandbox'), env })
+        browser = await LiveBrowser.launch({ executable, userDataDir: profile.userDataDir, noSandbox: proc.args.includes('--no-sandbox'), env, sessionId })
       } catch (error: unknown) {
         profile.release()
         throw error

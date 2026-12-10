@@ -346,18 +346,41 @@ export function addressKind(address: string): 'blocked' | 'private' | 'public' {
   return kind === 'public' ? 'public' : 'private'
 }
 
+/** 🌐 Quem diz se a conversa tem a regra EXATA `localhost:<porta>` liberada (ligado na composição; relida a cada conexão). */
+export type TBrowserLoopbackRule = (sessionId: string | undefined, port: number) => boolean
+let browserLoopbackRule: TBrowserLoopbackRule = () => false
+export function setBrowserLoopbackRule(rule: TBrowserLoopbackRule): void {
+  browserLoopbackRule = rule
+}
+
 /**
- * 🌐 O portão do NAVEGADOR (o ao vivo e o do Playwright MCP): sem regra nenhuma além dos bloqueios fixos. Passa o host
- * público; loopback, link-local/metadados e rede privada saem negados (sem padrão exato, nenhuma regra os libera), e o
- * endereço é resolvido e fixado aqui (nada de DNS rebinding). Devolve a URL para o `--proxy-server`.
+ * 🌐 O portão do NAVEGADOR (o ao vivo e o do Playwright MCP): um por conversa, só com os bloqueios fixos. Passa o host
+ * público; link-local/metadados e rede privada saem negados, e o endereço é resolvido e fixado aqui (nada de DNS
+ * rebinding). O loopback só passa na porta com regra EXATA `localhost:<porta>` (a mesma do terminal), nunca curinga e
+ * nunca as portas do gateway (o `decide` as nega antes). Devolve a URL para o `--proxy-server`.
  */
-let browserGate: Promise<string> | undefined
-export function browserEgressProxy(): Promise<string> {
-  browserGate ??= (async () => {
-    const gate = new NetworkGate({ implicit: () => ({ allowed: true, reason: 'public destination' }) })
-    return `http://127.0.0.1:${await gate.start()}`
-  })()
-  return browserGate
+const browserGates = new Map<string, { gate: NetworkGate; url: Promise<string> }>()
+export function browserEgressProxy(sessionId?: string): Promise<string> {
+  const key = sessionId ?? ''
+  let entry = browserGates.get(key)
+  if (!entry) {
+    const gate = new NetworkGate({
+      implicit: (host, port) => ({
+        allowed: true,
+        reason: 'public destination',
+        ...(host === 'localhost' && browserLoopbackRule(sessionId, port) ? { pattern: `localhost:${port}` } : {}),
+      }),
+    })
+    entry = { gate, url: gate.start().then((port) => `http://127.0.0.1:${port}`) }
+    browserGates.set(key, entry)
+  }
+  return entry.url
+}
+
+/** O navegador da conversa fechou: o portão dele fecha. */
+export function releaseBrowserEgress(sessionId: string): void {
+  browserGates.get(sessionId)?.gate.stop()
+  browserGates.delete(sessionId)
 }
 
 let shared: NetworkGate | undefined
