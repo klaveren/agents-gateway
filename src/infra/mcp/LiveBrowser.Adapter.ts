@@ -1,4 +1,4 @@
-import { ChildProcess, spawn } from 'node:child_process'
+import { ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
@@ -122,6 +122,34 @@ export function egressFlags(proxyServer: string): string[] {
 export const isPlaywrightMcp = (spec: string | undefined): boolean => !!spec && /^@playwright\/mcp(@|$)/.test(spec)
 
 /** As opções do MCP que dizem onde e como abrir o navegador: com o gateway abrindo, elas saem. */
+const userAgents = new Map<string, string | undefined>()
+
+/**
+ * 🪪 O user-agent de um Chrome comum, com a versão do Chromium que o gateway abre. O headless se anuncia como
+ * `HeadlessChrome`, e sites como o WhatsApp Web recusam abrir. Antes o agente trocava o user-agent com
+ * `browser_run_code_unsafe`, que saiu por segurança (B-08, #766): agora quem troca é o gateway, ao abrir o navegador.
+ */
+export function normalUserAgent(version: string, platform: NodeJS.Platform = process.platform): string {
+  const os = platform === 'darwin' ? 'Macintosh; Intel Mac OS X 10_15_7' : platform === 'win32' ? 'Windows NT 10.0; Win64; x64' : 'X11; Linux x86_64'
+  return `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${version} Safari/537.36`
+}
+
+/** A versão (`131.0.6778.33`) do executável, lida uma vez; sem ela, nada muda (o navegador abre com o padrão dele). */
+export function userAgentFlags(executable: string, read: (path: string) => string = (path) => execFileSync(path, ['--version'], { encoding: 'utf8', timeout: 5_000 })): string[] {
+  if (!userAgents.has(executable)) {
+    let agent: string | undefined
+    try {
+      const version = /(\d+\.\d+\.\d+\.\d+)/.exec(read(executable))?.[1]
+      agent = version ? normalUserAgent(version) : undefined
+    } catch {
+      agent = undefined
+    }
+    userAgents.set(executable, agent)
+  }
+  const agent = userAgents.get(executable)
+  return agent ? [`--user-agent=${agent}`] : []
+}
+
 const OWN_BROWSER_FLAGS = new Set(['--headless', '--isolated', '--no-sandbox'])
 const OWN_BROWSER_VALUES = new Set(['--browser', '--executable-path', '--user-data-dir', '--storage-state'])
 /** Quem já aponta o MCP para um navegador (CDP, extensão, endpoint) fica como está. */
@@ -277,6 +305,7 @@ export class LiveBrowser {
       '--no-default-browser-check',
       '--disable-features=Translate,MediaRouter',
       '--window-size=1280,900',
+      ...userAgentFlags(options.executable),
       ...egressFlags(proxyServer),
       ...(options.noSandbox ? ['--no-sandbox'] : []),
       options.url ?? 'about:blank',
