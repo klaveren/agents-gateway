@@ -1,6 +1,8 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
 import {
+  normalUserAgent,
+  userAgentFlags,
   argsForEndpoint,
   argsForOutputDir,
   INPUT_TIMEOUT_MS,
@@ -204,5 +206,24 @@ describe('visibleClip — o recorte do print do elemento escolhido', () => {
   })
   it('fora da tela: nada', () => {
     assert.strictEqual(visibleClip({ x: 0, y: 700, width: 100, height: 50 }, view), undefined)
+  })
+})
+
+describe('userAgentFlags — o navegador do gateway não se anuncia como HeadlessChrome', () => {
+  it('user-agent de Chrome comum com a versão do executável; sem versão, nada muda', () => {
+    const flags = userAgentFlags('/fake/chromium-ua-1', () => 'Chromium 131.0.6778.33 \n')
+    assert.deepStrictEqual(flags, [`--user-agent=${normalUserAgent('131.0.6778.33')}`])
+    assert.ok(!flags[0]!.includes('Headless'))
+    assert.match(normalUserAgent('131.0.6778.33', 'linux'), /X11; Linux x86_64.*Chrome\/131\.0\.6778\.33 Safari/)
+    assert.deepStrictEqual(
+      userAgentFlags('/fake/chromium-ua-2', () => {
+        throw new Error('não roda')
+      }),
+      [],
+    )
+    assert.deepStrictEqual(
+      userAgentFlags('/fake/chromium-ua-3', () => 'sem versão'),
+      [],
+    )
   })
 })
