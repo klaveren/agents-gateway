@@ -38,6 +38,30 @@ export function isAudience(value: unknown): value is TAudience {
   return typeof value === 'string' && (AUDIENCES as readonly string[]).includes(value)
 }
 
+/** O formato de um papel de audiência: minúsculas, dígitos e `_ . : -`. Espelha o que os tokens costumam trazer. */
+export const AUDIENCE_ROLE_PATTERN = /^[a-z0-9_.:-]+$/
+export const AUDIENCE_ROLE_MAX_LENGTH = 64
+export const AUDIENCE_ROLES_MAX = 20
+
+export function isAudienceRole(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= AUDIENCE_ROLE_MAX_LENGTH && AUDIENCE_ROLE_PATTERN.test(value)
+}
+
+/** Os papéis que a leitura aceita: só os bem formados, sem repetição, até o teto. Nenhum = ausente. */
+function normalizeAudienceRoles(raw: unknown): string[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const roles = [...new Set(raw.filter(isAudienceRole))].slice(0, AUDIENCE_ROLES_MAX)
+
+  return roles.length ? roles : undefined
+}
+
+/** Os papéis que o servidor admite sob `restricted` e de onde vem cada um: a tela (`screen`) ou o ambiente (`env`). */
+export function audienceRolesInEffect(settings: Pick<IAgentSettings, 'audienceRoles'>, envRoles: readonly string[]): Array<{ role: string; source: 'screen' | 'env' }> {
+  const screen = settings.audienceRoles?.length ? settings.audienceRoles : undefined
+
+  return (screen ?? envRoles).map((role) => ({ role, source: screen ? ('screen' as const) : ('env' as const) }))
+}
+
 export interface IAgentSettings {
   /**
    * ⛔ Fechar a audiência impede SESSÃO NOVA; quem já estava conversando termina o turno em curso.
@@ -48,6 +72,12 @@ export interface IAgentSettings {
 
   /** Qual agente do registry atende. Vazio = o que o chamador pedir, ou o padrão do registry. */
   agentId?: string
+
+  /**
+   * 🔐 Os papéis admitidos sob `restricted`. Definido e não vazio SUBSTITUI `AUDIENCE_ROLES` (do ambiente); ausente ou vazio =
+   * vale o ambiente. `DENIED_ROLES` segue só no ambiente e vence esta lista (ver `allowsCaller`).
+   */
+  audienceRoles?: string[]
 
   /** O provider do agente em que a conversa nasce. Vazio = o primeiro que oferece o `model` (ou o padrão do agente). */
   provider?: string
@@ -178,6 +208,7 @@ export function normalizeSettings(raw: unknown): IAgentSettings {
   const settings: IAgentSettings = {
     audience: isAudience(stored.audience) ? stored.audience : stored.enabled === false ? 'off' : DEFAULT_SETTINGS.audience,
     agentId: text(stored.agentId),
+    audienceRoles: normalizeAudienceRoles(stored.audienceRoles),
     provider: text(stored.provider),
     model: text(stored.model),
     classifierModel: text(stored.classifierModel),
@@ -252,6 +283,7 @@ export type TSettingsChange = {
 /** Os campos que quem salva controla. `updatedAt`/`updatedBy` são carimbo, não escolha. */
 const EDITABLE = [
   'audience',
+  'audienceRoles',
   'agentId',
   'provider',
   'model',
@@ -299,12 +331,18 @@ export function mergeSettings(current: IAgentSettings, changes: TSettingsChange,
     const value = (changes as Record<string, unknown>)[field]
     if (value === undefined) continue
 
-    const clearing = value === null || value === ''
+    // Lista vazia de papéis = "volta ao ambiente": apaga, como `null`.
+    const clearing = value === null || value === '' || (field === 'audienceRoles' && Array.isArray(value) && value.length === 0)
 
     if (clearing && (REQUIRED as readonly string[]).includes(field)) throw new InvalidSettingsError(field)
 
     if (clearing) delete next[field]
-    else if (field === 'limits') {
+    else if (field === 'audienceRoles') {
+      if (!Array.isArray(value) || value.length > AUDIENCE_ROLES_MAX) throw new InvalidSettingsError(field, `at most ${AUDIENCE_ROLES_MAX} roles`)
+      const invalid = value.find((role) => !isAudienceRole(role))
+      if (invalid !== undefined) throw new InvalidSettingsError(field, `role must be lowercase [a-z0-9_.:-], up to ${AUDIENCE_ROLE_MAX_LENGTH} characters`)
+      next.audienceRoles = [...new Set(value as string[])]
+    } else if (field === 'limits') {
       // Limite a limite: `null` num deles volta ao `.env`; os que não vieram ficam como estão.
       const merged: Record<string, unknown> = { ...(current.limits ?? {}), ...(value as object) }
       for (const name of Object.keys(merged)) if (merged[name] === null || merged[name] === undefined) delete merged[name]

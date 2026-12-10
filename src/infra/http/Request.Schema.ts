@@ -4,7 +4,7 @@ import type { TProviderFailure } from '@domain/Provider.Failure'
 import { LIMIT_BOUNDS, LIMIT_NAMES, limitInBounds, TLimitName, UNLIMITED } from '@domain/models/Limits.Model'
 import { isReplyLanguage } from '@domain/ReplyLanguage.Policy'
 import { EMode } from '@domain/enums/EMode.Enum'
-import { AUDIENCES } from '@domain/models/Settings.Model'
+import { AUDIENCE_ROLE_MAX_LENGTH, AUDIENCE_ROLE_PATTERN, AUDIENCE_ROLES_MAX, AUDIENCES } from '@domain/models/Settings.Model'
 import { PERMISSION_CATEGORIES, TPermissionCategory } from '@domain/Permission.Policy'
 import { AGENT_DIAGNOSTICS_BOUNDS, AGENT_TERMINAL_BOUNDS } from '@domain/models/Agent.Model'
 import { SHARE_MAX_PROJECTS } from '@domain/Share.Policy'
@@ -126,6 +126,17 @@ export const projectModelGroupsSchema = z.object({
  */
 export const updateSettingsSchema = z.object({
   audience: z.enum(AUDIENCES).optional(),
+  /** 🔐 Os papéis admitidos sob `restricted`; vazio ou `null` volta ao `AUDIENCE_ROLES` do ambiente. */
+  audienceRoles: z
+    .array(
+      z
+        .string()
+        .max(AUDIENCE_ROLE_MAX_LENGTH)
+        .regex(AUDIENCE_ROLE_PATTERN, 'lowercase letters, digits, . _ : -'),
+    )
+    .max(AUDIENCE_ROLES_MAX)
+    .nullable()
+    .optional(),
   agentId: clearable,
   provider: clearable,
   model: clearable,

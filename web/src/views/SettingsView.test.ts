@@ -199,3 +199,101 @@ describe('SettingsView — padrão salvo que não existe mais', () => {
     expect(selects.some((item) => item.textContent?.includes('Não encontrado (m-velho)'))).toBe(true)
   })
 })
+
+describe('SettingsView — quem pode abrir conversa', () => {
+  async function mount(stored: Record<string, unknown> = {}) {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useAuthStore().isAdmin = true
+    const calls: Array<{ path: string; init?: { method?: string; body?: unknown } }> = []
+    vi.mocked(api).mockImplementation(async (path: string, init?: { method?: string; body?: unknown }) => {
+      calls.push({ path, init })
+      if (path === '/settings' && !init?.method)
+        return { audience: 'all', audienceInEffect: { roles: [{ role: 'admin', source: 'env' }], envRoles: ['admin'], deniedRoles: ['blocked'] }, ...stored }
+      if (path === '/settings') return { audience: 'all', ...(init?.body as object) }
+      return []
+    })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/', component: { render: () => h('div') } }] })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({ render: () => h(SettingsView) })
+    app.use(pinia).use(router).mount(host)
+    await flush()
+    return { host, calls }
+  }
+  const radio = (host: HTMLElement, value: string) => host.querySelector<HTMLInputElement>(`input[name="audience"][value="${value}"]`)!
+  const save = () => [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Salvar configurações')!
+  const putOf = (calls: Array<{ init?: { method?: string; body?: unknown } }>) => calls.find((call) => call.init?.method === 'PUT')?.init?.body
+  const pick = async (host: HTMLElement, value: string) => {
+    radio(host, value).click()
+    await flush()
+  }
+
+  it('os rádios ficam num fieldset com legend, com os textos novos', async () => {
+    const { host } = await mount()
+    const fieldset = host.querySelector('fieldset')!
+    expect(fieldset.querySelector('legend')?.textContent).toBe('Quem pode abrir conversa')
+    expect(fieldset.textContent).toContain('Qualquer pessoa que o gateway deixa entrar.')
+    expect(fieldset.textContent).toContain('Só quem entrou com login e tem um dos papéis abaixo.')
+    expect(fieldset.textContent).toContain('Ninguém abre conversa nova, nem administrador. As em andamento terminam a mensagem atual.')
+  })
+
+  it('Restrito mostra o padrão do servidor e os negados; fora dele o editor não aparece', async () => {
+    const { host } = await mount()
+    expect(host.querySelector('[data-test="audience-roles"]')).toBeNull()
+    await pick(host, 'restricted')
+    const editor = host.querySelector('[data-test="audience-roles"]')!
+    expect(editor.textContent).toContain('Padrão do servidor: admin')
+    expect(editor.querySelector('[data-test="denied-roles"]')?.textContent).toContain('blocked')
+  })
+
+  it('adiciona e remove chips, recusa papel inválido e grava a lista (vazia vai como null)', async () => {
+    const { host, calls } = await mount({ audience: 'restricted', audienceRoles: ['ops'] })
+    const input = () => host.querySelector<HTMLInputElement>('[data-test="audience-role-input"]')!
+    const roles = () => [...host.querySelectorAll('[data-test="audience-role"]')].map((chip) => chip.textContent?.replace('×', '').trim())
+    expect(roles()).toEqual(['ops'])
+
+    input().value = 'Member'
+    input().dispatchEvent(new Event('input'))
+    host.querySelector<HTMLButtonElement>('[data-test="audience-role-add"]')!.click()
+    await flush()
+    expect(host.querySelector('[data-test="audience-roles"]')?.textContent).toContain('Papel inválido')
+    expect(roles()).toEqual(['ops'])
+
+    input().value = 'member'
+    input().dispatchEvent(new Event('input'))
+    host.querySelector<HTMLButtonElement>('[data-test="audience-role-add"]')!.click()
+    await flush()
+    expect(roles()).toEqual(['ops', 'member'])
+    save().click()
+    await flush()
+    expect(putOf(calls)).toMatchObject({ audience: 'restricted', audienceRoles: ['ops', 'member'] })
+
+    calls.length = 0
+    for (const button of host.querySelectorAll<HTMLButtonElement>('[data-test="audience-role"] button')) button.click()
+    await flush()
+    save().click()
+    await flush()
+    expect(putOf(calls)).toMatchObject({ audienceRoles: null })
+  })
+
+  it('salvar Desligado pede confirmação; cancelar não grava, confirmar grava', async () => {
+    const { host, calls } = await mount()
+    await pick(host, 'off')
+    save().click()
+    await flush()
+    const dialog = document.body.querySelector('[role="alertdialog"]')!
+    expect(dialog.textContent).toContain('Desligar novas conversas?')
+    expect(putOf(calls)).toBeUndefined()
+
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.trim() === 'Cancelar')!.click()
+    await flush()
+    expect(putOf(calls)).toBeUndefined()
+
+    save().click()
+    await flush()
+    ;[...document.body.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((button) => button.textContent?.trim() === 'Desligar')!.click()
+    await flush()
+    expect(putOf(calls)).toMatchObject({ audience: 'off' })
+  })
+})

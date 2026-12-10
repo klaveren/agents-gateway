@@ -1,12 +1,15 @@
 <script setup lang="ts">
+  import ConfirmDialog from '@/components/ConfirmDialog.vue'
   import SaveFooter from '@/components/SaveFooter.vue'
   import GatewayReachSetting from '@/components/GatewayReachSetting.vue'
   import ReplyLanguageSetting from '@/components/ReplyLanguageSetting.vue'
   import MachineAgentsSetting from '@/components/MachineAgentsSetting.vue'
   import PushSetting from '@/components/PushSetting.vue'
+  import IconButton from '@/components/ui/IconButton.vue'
   import SettingsTabs, { type TSettingsTab } from '@/components/SettingsTabs.vue'
   import { computed, onMounted, ref, watch } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
+  import { useConfirm } from '@/composables/useConfirm'
   import { api, ApiError } from '@/lib/api'
   import { accountVoiceOptions, type IAccountVoice, speechEngineOf, speechModelsFor } from '@/lib/speechCatalog'
   import { lite } from '@/lib/edition'
@@ -44,6 +47,13 @@
 
   /** A configuração do SISTEMA (só admin). O que é da pessoa — conta, senha, tokens — mora em Perfil. */
   const audience = ref<TAudience>('all')
+  /** 🔐 Os papéis de "Restrito" em edição (vazio = vale o padrão do servidor) e o que a pessoa está digitando. */
+  const audienceRoles = ref<string[]>([])
+  const roleDraft = ref('')
+  const roleError = ref('')
+  const { dialog: confirmDialog, ask, answer } = useConfirm()
+  const ROLE_PATTERN = /^[a-z0-9_.:-]{1,64}$/
+  const ROLES_MAX = 20
   const agentId = ref('')
   const model = ref('')
   /** `provider::modelo` — o classificador é um modelo ATIVADO de um provider, escolhido numa lista. */
@@ -97,10 +107,36 @@
   }
 
   const AUDIENCE: Array<{ value: TAudience; label: string; hint: string }> = [
-    { value: 'all', label: 'Aberto', hint: 'Qualquer pessoa com acesso abre conversa.' },
-    { value: 'restricted', label: 'Restrito', hint: 'Só os papéis permitidos, com login.' },
-    { value: 'off', label: 'Desligado', hint: 'Ninguém abre conversa nova. As em andamento terminam a mensagem atual.' },
+    { value: 'all', label: 'Aberto', hint: 'Qualquer pessoa que o gateway deixa entrar.' },
+    { value: 'restricted', label: 'Restrito', hint: 'Só quem entrou com login e tem um dos papéis abaixo.' },
+    { value: 'off', label: 'Desligado', hint: 'Ninguém abre conversa nova, nem administrador. As em andamento terminam a mensagem atual.' },
   ]
+
+  const envRoles = computed(() => settings.current?.audienceInEffect?.envRoles ?? ['admin'])
+  const deniedRoles = computed(() => settings.current?.audienceInEffect?.deniedRoles ?? [])
+
+  /** Papel novo: minúsculas, `[a-z0-9_.:-]`, até 64 caracteres, até 20 na lista. Vírgula ou espaço separam vários de uma vez. */
+  function addRoles() {
+    roleError.value = ''
+    const typed = roleDraft.value.split(/[\s,]+/).filter(Boolean)
+    for (const role of typed) {
+      if (!ROLE_PATTERN.test(role)) {
+        roleError.value = `Papel inválido: "${role}". Use minúsculas, números e . _ : - (até 64 caracteres).`
+        return
+      }
+    }
+    const next = [...new Set([...audienceRoles.value, ...typed])]
+    if (next.length > ROLES_MAX) {
+      roleError.value = `No máximo ${ROLES_MAX} papéis.`
+      return
+    }
+    audienceRoles.value = next
+    roleDraft.value = ''
+  }
+
+  function removeRole(role: string) {
+    audienceRoles.value = audienceRoles.value.filter((item) => item !== role)
+  }
 
   const agent = computed(() => agents.byId.get(agentId.value || settings.current?.defaults?.agentId || ''))
 
@@ -182,6 +218,7 @@
     (current) => {
       if (!current) return
       audience.value = current.audience
+      audienceRoles.value = [...(current.audienceRoles ?? [])]
       agentId.value = current.agentId ?? ''
       // Provider e modelo num valor só (`provider|modelo`); gravado antes do provider, só o modelo — no primeiro provider que o oferece.
       model.value = current.model ? `${current.provider ?? providerOfModel(current.model)}|${current.model}` : ''
@@ -213,6 +250,20 @@
     saved.value = undefined
     failure.value = undefined
     issues.value = []
+    // O que ficou digitado e não virou chip entra antes de gravar, em vez de se perder em silêncio.
+    if (roleDraft.value.trim()) {
+      addRoles()
+      if (roleError.value) return
+    }
+    if (audience.value === 'off' && settings.current?.audience !== 'off') {
+      const confirmed = await ask({
+        title: 'Desligar novas conversas?',
+        message: 'Ninguém abre conversa nova, nem administrador. As em andamento terminam a mensagem atual.',
+        action: 'Desligar',
+        tone: 'neutral',
+      })
+      if (!confirmed) return
+    }
     try {
       // Vazio vira `null`: volta ao padrão em vez de gravar texto em branco.
       const [classifierProvider, classifierModel] = classifier.value ? classifier.value.split('::') : ['', '']
@@ -221,6 +272,8 @@
       const [imageProvider, imageModel] = imager.value ? imager.value.split('::') : ['', '']
       await settings.save({
         audience: audience.value,
+        // Vazio = `null`: volta ao padrão do servidor (`AUDIENCE_ROLES`).
+        audienceRoles: audienceRoles.value.length ? audienceRoles.value : null,
         agentId: agentId.value || null,
         provider: model.value ? model.value.slice(0, model.value.indexOf('|')) : null,
         model: model.value ? model.value.slice(model.value.indexOf('|') + 1) : null,
@@ -263,21 +316,52 @@
 
         <section v-show="tab === 'general'" class="card gap-4">
           <h2 class="card-title">Operação do gateway</h2>
-          <div class="flex flex-col gap-2">
-            <span class="text-sm text-zinc-300">Quem pode abrir conversa</span>
+          <fieldset class="flex flex-col gap-2">
+            <legend class="mb-2 text-sm text-zinc-300">Quem pode abrir conversa</legend>
             <label
               v-for="option in AUDIENCE"
               :key="option.value"
               class="flex cursor-pointer items-start gap-3 rounded-xl border p-3"
               :class="audience === option.value ? (option.value === 'off' ? 'border-rose-500/50 bg-rose-500/10' : 'border-emerald-500/50 bg-emerald-500/10') : 'border-zinc-800'"
             >
-              <input v-model="audience" type="radio" :value="option.value" class="mt-1 accent-emerald-500" />
+              <input v-model="audience" type="radio" name="audience" :value="option.value" class="mt-1 accent-emerald-500" />
               <span>
                 <span class="block text-sm font-medium">{{ option.label }}</span>
                 <span class="block text-xs text-zinc-400">{{ option.hint }}</span>
               </span>
             </label>
-          </div>
+            <div v-if="audience === 'restricted'" class="flex flex-col gap-2 rounded-xl border border-zinc-800 p-3" data-test="audience-roles">
+              <span class="text-sm text-zinc-300">Papéis que podem abrir conversa</span>
+              <ul v-if="audienceRoles.length" class="flex flex-wrap gap-2">
+                <li v-for="role in audienceRoles" :key="role" class="chip on font-mono" data-test="audience-role">
+                  {{ role }}
+                  <IconButton :label="`Remover o papel ${role}`" size="sm" class="-mr-2 text-emerald-200 hover:bg-emerald-500/20" @click="removeRole(role)">×</IconButton>
+                </li>
+              </ul>
+              <p v-else class="text-xs text-zinc-400">
+                Padrão do servidor: <span class="font-mono">{{ envRoles.join(', ') }}</span>
+              </p>
+              <div class="flex gap-2">
+                <input
+                  v-model="roleDraft"
+                  class="input min-w-0 flex-1 font-mono"
+                  placeholder="member"
+                  aria-label="Novo papel"
+                  data-test="audience-role-input"
+                  @keydown.enter.prevent="addRoles"
+                />
+                <button type="button" class="btn btn-secondary" data-test="audience-role-add" @click="addRoles">Adicionar</button>
+              </div>
+              <p v-if="roleError" class="text-xs text-rose-300">{{ roleError }}</p>
+              <p class="text-xs text-zinc-500">
+                O papel vem do token de quem entra. Com a lista vazia vale o padrão do servidor. Salve para valer.
+              </p>
+              <p v-if="deniedRoles.length" class="text-xs text-zinc-400" data-test="denied-roles">
+                Sempre negados, em qualquer opção (definidos no servidor):
+                <span class="font-mono">{{ deniedRoles.join(', ') }}</span>
+              </p>
+            </div>
+          </fieldset>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="flex min-w-0 flex-col gap-1 text-sm text-zinc-300">
               Agente padrão
@@ -518,6 +602,7 @@
         <RouterLink v-if="auth.user" to="/profile" class="text-emerald-300 underline">Ver meu perfil</RouterLink>
         <RouterLink v-else-if="auth.localAccounts" :to="{ path: '/login', query: { next: '/settings' } }" class="text-emerald-300 underline">Entrar</RouterLink>
       </p>
+      <ConfirmDialog v-bind="confirmDialog" @confirm="answer(true)" @cancel="answer(false)" />
       <!-- Um salvar só para Geral, Modelos e Limites: os campos das três vão juntos. -->
       <SaveFooter v-if="auth.isAdmin && settings.current && saves" label="Salvar configurações" @save="saveSettings">
         <span v-if="saved" class="text-sm text-success-300">{{ saved }}</span>

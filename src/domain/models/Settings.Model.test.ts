@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import { InvalidSettingsError } from '@domain/errors/Domain.Error'
-import { allowsCaller, AUDIENCES, DEFAULT_SETTINGS, IAudienceCaller, IAudienceRules, mergeSettings, normalizeSettings, TAudience } from './Settings.Model'
+import { allowsCaller, audienceRolesInEffect, AUDIENCES, DEFAULT_SETTINGS, IAudienceCaller, IAudienceRules, mergeSettings, normalizeSettings, TAudience } from './Settings.Model'
 
 describe('mergeSettings', () => {
   const gravado = { ...DEFAULT_SETTINGS, agentId: 'pesquisa-teste', model: 'gemini-3.7-flash', classifierModel: 'c-1' }
@@ -160,5 +160,49 @@ describe('allowsCaller — matriz de audiência', () => {
 
   it('valor de audiência desconhecido fecha', () => {
     assert.equal(allowsCaller('superuser' as TAudience, provenAdmin, rules()), false)
+  })
+})
+
+describe('audienceRoles — papéis da tela e do ambiente', () => {
+  const envRoles = ['admin']
+  const member: IAudienceCaller = { identified: true, proven: true, role: 'member' }
+  const admin: IAudienceCaller = { identified: true, proven: true, role: 'admin' }
+  const rulesFor = (settings: { audienceRoles?: string[] }, denied: string[] = []): IAudienceRules => ({
+    audienceRoles: audienceRolesInEffect(settings, envRoles).map((item) => item.role),
+    deniedRoles: denied,
+    requireProven: true,
+  })
+
+  it('o campo substitui o ambiente, não soma', () => {
+    const rules = rulesFor({ audienceRoles: ['member'] })
+
+    assert.equal(allowsCaller('restricted', member, rules), true)
+    assert.equal(allowsCaller('restricted', admin, rules), false)
+    assert.deepEqual(audienceRolesInEffect({ audienceRoles: ['member'] }, envRoles), [{ role: 'member', source: 'screen' }])
+  })
+
+  it('vazio ou ausente volta ao ambiente, com a origem dita', () => {
+    for (const settings of [{}, { audienceRoles: [] }]) {
+      assert.deepEqual(audienceRolesInEffect(settings, envRoles), [{ role: 'admin', source: 'env' }])
+      assert.equal(allowsCaller('restricted', admin, rulesFor(settings)), true)
+    }
+    assert.equal('audienceRoles' in mergeSettings({ ...DEFAULT_SETTINGS, audienceRoles: ['member'] }, { audienceRoles: [] }), false)
+    assert.equal('audienceRoles' in mergeSettings({ ...DEFAULT_SETTINGS, audienceRoles: ['member'] }, { audienceRoles: null }), false)
+  })
+
+  it('papel inválido é recusado e nada é gravado', () => {
+    for (const roles of [['Admin'], ['com espaço'], [''], ['a'.repeat(65)], Array.from({ length: 21 }, (_, index) => `r${index}`)]) {
+      assert.throws(() => mergeSettings(DEFAULT_SETTINGS, { audienceRoles: roles }), InvalidSettingsError)
+    }
+    assert.deepEqual(mergeSettings(DEFAULT_SETTINGS, { audienceRoles: ['ops:read', 'a.b-c_d', 'ops:read'] }).audienceRoles, ['ops:read', 'a.b-c_d'])
+  })
+
+  it('a leitura descarta o malformado', () => {
+    assert.deepEqual(normalizeSettings({ audience: 'all', audienceRoles: ['member', 'BAD', 3] }).audienceRoles, ['member'])
+    assert.equal('audienceRoles' in normalizeSettings({ audience: 'all', audienceRoles: ['BAD'] }), false)
+  })
+
+  it('deniedRoles vence a lista da tela', () => {
+    assert.equal(allowsCaller('restricted', member, rulesFor({ audienceRoles: ['member'] }, ['member'])), false)
   })
 })

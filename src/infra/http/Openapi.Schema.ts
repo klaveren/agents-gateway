@@ -447,6 +447,13 @@ const settingsSchema = {
       description:
         '`off`: nobody opens a new session. `restricted`: only callers whose PROVEN role is in `AUDIENCE_ROLES`. `all`: every caller the gateway lets through. Roles in `DENIED_ROLES` are refused under every value.',
     },
+    audienceRoles: {
+      type: 'array',
+      maxItems: 20,
+      items: { type: 'string', maxLength: 64, pattern: '^[a-z0-9_.:-]+$' },
+      description:
+        'Roles admitted under `restricted`. Set and not empty: REPLACES the `AUDIENCE_ROLES` env; empty or `null`: the env applies. `DENIED_ROLES` stays env-only and wins. Read `audienceInEffect` for what applies and where each role comes from.',
+    },
     agentId: { type: 'string', description: 'Agent that answers when the caller does not pick one (must be active). Absent = the first active agent that is not a subagent.' },
     provider: { type: 'string', description: 'Provider used when the caller sends none: one of the agent providers. Absent = the first that offers `model`.' },
     model: { type: 'string', description: "Model used when the caller sends none. A model the chosen agent does not declare falls back to the agent's default." },
@@ -517,6 +524,15 @@ const settingsResult = {
       description: 'What applies when an optional field is empty.',
       properties: {
         defaults: { type: 'object', properties: { agentId: { type: 'string' }, model: { type: 'string' } } },
+        audienceInEffect: {
+          type: 'object',
+          description: 'Read only. Who passes under `restricted`: each role with its source (`screen` = `audienceRoles`, `env` = `AUDIENCE_ROLES`), the env roles, and the always-denied roles (`DENIED_ROLES`).',
+          properties: {
+            roles: { type: 'array', items: { type: 'object', properties: { role: { type: 'string' }, source: { type: 'string', enum: ['screen', 'env'] } } } },
+            envRoles: { type: 'array', items: { type: 'string' } },
+            deniedRoles: { type: 'array', items: { type: 'string' } },
+          },
+        },
       },
     },
   ],

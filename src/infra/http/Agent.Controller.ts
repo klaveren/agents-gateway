@@ -58,7 +58,7 @@ import { IAgentEvent } from '@domain/models/AgentEvent.Model'
 import { IConversationScope, toSharedConversation } from '@domain/models/Conversation.Model'
 import { base64Bytes, IFileAttachment, IMessageInput } from '@domain/models/MessageInput.Model'
 import { MODEL_PRICING, TModelPricing } from '@domain/models/Model.Pricing'
-import { allowsCaller, IAgentSettings, mergeSettings } from '@domain/models/Settings.Model'
+import { allowsCaller, audienceRolesInEffect, IAgentSettings, mergeSettings } from '@domain/models/Settings.Model'
 import { LIMIT_BOUNDS, liveLimit, UNLIMITED } from '@domain/models/Limits.Model'
 import { ICatalogEvents } from '@domain/ports/CatalogEvents.Port'
 import { IConversationEvents, TConversationEvent } from '@domain/ports/ConversationEvents.Port'
@@ -106,7 +106,7 @@ import { metadataFilter, parsePageQuery } from './Monitor.Query'
 import { IResolvedCaller, ownerOf, ownsSession, resolveCaller } from './Caller.Access'
 import { checkAdminAccess } from './Caller.Admin'
 import { ICallerProof } from './Caller.Proof'
-import { audienceRules } from './Caller.Roles'
+import { audienceRules, envAudienceRoles, envDeniedRoles } from './Caller.Roles'
 import { gatewayAbout } from './Gateway.About'
 import { HttpError, toHttpFailure } from './Http.Error'
 import { fail, ok } from './Http.Response'
@@ -1664,8 +1664,12 @@ export class AgentController {
       const loop = loopLimits()
       const caps = usageCaps()
 
+      const stored = await this.usecases.settings.read()
+
       return {
-        ...(await this.usecases.settings.read()),
+        ...stored,
+        // 🔐 Quem passa sob `restricted` e de onde vem cada papel (tela ou ambiente); os negados são só do ambiente.
+        audienceInEffect: { roles: audienceRolesInEffect(stored, envAudienceRoles()), envRoles: envAudienceRoles(), deniedRoles: envDeniedRoles() },
         defaults: { agentId: fallback?.id, ...(fallback ? targetFor(fallback, undefined, undefined, (target) => this.agents.isTargetRunnable(fallback, target)) : {}) },
         // O que vale AGORA (a tela, senão o `.env`, senão o padrão) e a faixa que a gravação aceita.
         limitsInEffect: {
@@ -4296,9 +4300,9 @@ export class AgentController {
 
   /** A audiência configurada admite este chamador? Ver `allowsCaller` para a ordem das regras. */
   private async admits(resolved: IResolvedCaller): Promise<boolean> {
-    const { audience } = await this.usecases.settings.read()
+    const settings = await this.usecases.settings.read()
 
-    return allowsCaller(audience, { identified: resolved.identity !== undefined, proven: resolved.proven, role: resolved.identity?.role }, audienceRules())
+    return allowsCaller(settings.audience, { identified: resolved.identity !== undefined, proven: resolved.proven, role: resolved.identity?.role }, audienceRules(settings))
   }
 
   /**
