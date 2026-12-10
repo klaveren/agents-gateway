@@ -614,4 +614,40 @@ describe('SelfMcp.Guard', () => {
     assert.strictEqual((await open('GET', '/docs/d-q')).ok, true)
     assert.strictEqual(((await open('GET', '/projects')).result as unknown[]).length, 2)
   })
+
+  it('⛔ /usage/by sai recortado no projeto da conversa e /errors só traz erros dos agentes dela', async () => {
+    const seen: Array<{ path: string; project?: unknown }> = []
+    const api: TSelfApi = async (_method, path, options) => {
+      seen.push({ path, project: options?.query?.project })
+      if (path === '/errors')
+        return {
+          ok: true,
+          status: 200,
+          result: {
+            items: [
+              { agentId: 'a-p', kind: 'tool', tool: 't', message: 'x' },
+              { agentId: 'a-q', kind: 'turn', message: 'segredo de Q' },
+            ],
+            byKind: { tool: 1, turn: 1, aborted: 0, refused: 0 },
+            byTool: [{ tool: 't', count: 1 }],
+          },
+        }
+      const agent = /^\/agents\/([^/]+)$/.exec(path)
+      if (agent) return { ok: true, status: 200, result: { projectId: agent[1] === 'a-p' ? 'P' : 'Q' } }
+      return { ok: true, status: 200, result: [] }
+    }
+    const guarded = scopedWrites(api, { projectId: 'P', unrestricted: false })
+    await guarded('GET', '/usage/by/agent', { query: {} })
+    assert.strictEqual(seen.find((call) => call.path === '/usage/by/agent')?.project, 'P')
+    assert.ok(refused(await guarded('GET', '/usage/by/agent', { query: { project: 'Q' } })))
+    assert.ok(refused(await scopedWrites(api, { unrestricted: false })('GET', '/usage/by/agent')))
+    const errors = (await guarded('GET', '/errors')).result as { items: Array<{ agentId: string }>; byKind: Record<string, number>; byTool: unknown[] }
+    assert.deepStrictEqual(
+      errors.items.map((item) => item.agentId),
+      ['a-p'],
+    )
+    assert.deepStrictEqual([errors.byKind.turn, errors.byKind.tool, errors.byTool.length], [0, 1, 1])
+    // Sem restrição, nada muda.
+    assert.strictEqual(((await scopedWrites(api, { unrestricted: true })('GET', '/errors')).result as { items: unknown[] }).items.length, 2)
+  })
 })

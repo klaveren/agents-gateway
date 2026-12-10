@@ -402,6 +402,37 @@ export function scopedWrites(api: TSelfApi, scope: IAgentWriteScope): TSelfApi {
       case 'protocols':
       case 'catalog':
         return asked && asked !== scope.projectId ? { denied: outside(asked), options } : { options }
+      // 📊 O uso por chave: pedido já recortado no projeto da conversa (a rota confere que a conta o administra).
+      case 'usage': {
+        if (parts[1] !== 'by') return { options }
+        if (!scope.projectId) return { denied: refuse('Usage by key is only read from a conversation inside a project'), options }
+        return asked && asked !== scope.projectId ? { denied: outside(asked), options } : { options: pinned(scope.projectId) }
+      }
+      // ⛔ O log de erros traz mensagem de conversa: só o dos agentes que a conversa alcança (os totais saem refeitos).
+      case 'errors': {
+        const keepErrors = async (result: unknown) => {
+          if (!isObject(result) || !Array.isArray(result.items)) return result
+          const reach = new Map<string, boolean>()
+          const items: Array<Record<string, unknown>> = []
+          for (const item of result.items as Array<Record<string, unknown>>) {
+            const agentId = typeof item.agentId === 'string' ? item.agentId : ''
+            if (!reach.has(agentId)) {
+              const owner = agentId ? await agentProject(agentId) : undefined
+              reach.set(agentId, !!owner && !owner.reply && (owner.projectId === scope.projectId || owner.sharedWith.includes(scope.projectId ?? '')))
+            }
+            if (reach.get(agentId)) items.push(item)
+          }
+          const byKind: Record<string, number> = { tool: 0, turn: 0, aborted: 0, refused: 0 }
+          const byTool = new Map<string, number>()
+          for (const item of items) {
+            const kind = String(item.kind)
+            byKind[kind] = (byKind[kind] ?? 0) + 1
+            if (typeof item.tool === 'string') byTool.set(item.tool, (byTool.get(item.tool) ?? 0) + 1)
+          }
+          return { ...result, items, byKind, byTool: [...byTool].map(([tool, count]) => ({ tool, count })).sort((a, b) => b.count - a.count) }
+        }
+        return { options, filter: keepErrors }
+      }
       case 'schedules': {
         // Sem agente: só os dos agentes que a conversa alcança.
         const keepReachable = async (result: unknown) => {
