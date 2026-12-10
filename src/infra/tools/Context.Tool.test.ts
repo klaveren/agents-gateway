@@ -39,12 +39,13 @@ describe('switch_context (o contexto da própria conversa)', () => {
     rmSync(outside, { recursive: true, force: true })
   })
 
-  function setup(metadata: Record<string, unknown> = { project: 'alfa', repository: 'app' }) {
+  function setup(metadata: Record<string, unknown> = { project: 'alfa', repository: 'app' }, denied: readonly string[] = []) {
     const sessions: Record<string, Record<string, unknown> | undefined> = { s1: metadata }
     const tool = switchContextTool({
       metadataOf: (id) => sessions[id],
       place: (id, repository, worktree) => void (sessions[id] = placedMetadata(sessions[id], repository, worktree)),
       projectDir: () => project,
+      repositoryAllowed: (_session, _project, repository) => !denied.includes(repository),
     })
     const context: IExecutionContext = {
       sessionId: 's1',
@@ -77,6 +78,15 @@ describe('switch_context (o contexto da própria conversa)', () => {
     const loose = await tool.execute({ branch: 'solto' }, context)
     assert.strictEqual(loose.status, 'error')
     assert.match(String(loose.result), /no worktree of app is on branch solto/)
+    assert.strictEqual(context.workFolder?.dir, app)
+  })
+
+  it('⛔ a regra `repository` do agente vale na troca: repositório negado recusa e a conversa fica onde estava', async () => {
+    const { tool, sessions, context } = setup({ project: 'alfa', repository: 'app' }, ['lib'])
+    const out = await tool.execute({ repository: 'lib' }, context)
+    assert.strictEqual(out.status, 'error')
+    assert.match(String(out.result), /not allowed in repository lib/)
+    assert.strictEqual(sessions.s1?.repository, 'app')
     assert.strictEqual(context.workFolder?.dir, app)
   })
 

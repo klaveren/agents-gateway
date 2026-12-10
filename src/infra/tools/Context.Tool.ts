@@ -17,6 +17,8 @@ export interface IContextDesk {
    */
   place(sessionId: string, repository: string | undefined, worktree: string | undefined): void
   projectDir(projectId: string): string
+  /** ⛔ A regra `repository` do agente (negar vence): a troca não entra onde a conversa não poderia nascer. Ausente = sem regra. */
+  repositoryAllowed?(sessionId: string, projectId: string, repository: string): boolean
 }
 
 const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined)
@@ -89,6 +91,8 @@ export function switchContextTool(desk: IContextDesk): ILocalTool {
           return { status: 'success', result: `Now working at the project root (${projectDir}). ${AFTER}` }
         }
         if (!repository) return { status: 'error', result: 'This conversation is at the project root: pass repository (a folder in repositories/).' }
+        if (desk.repositoryAllowed && !desk.repositoryAllowed(sessionId, projectId, repository))
+          return { status: 'error', result: `Cannot switch: this agent is not allowed in repository ${repository} (repository rule). Ask the project admin.` }
 
         let wanted = worktree === MAIN_CHECKOUT ? undefined : worktree
         if (!wanted && branch) {

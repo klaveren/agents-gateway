@@ -144,6 +144,10 @@ export function makeTools(): ITools {
                 if (record) record.metadata = placedMetadata(record.metadata, repository, worktree)
               },
               projectDir: (projectId) => projectWorkspace(projectId),
+              repositoryAllowed: (sessionId, projectId, repository) => {
+                const agentId = makeSessionStore().get(sessionId)?.agentId
+                return !agentId || makePermissions().test({ agentId, projectId }, { category: 'repository', value: repository }).allowed
+              },
             },
             // 📄 O modelo dos documentos do projeto da conversa: sem organização própria, o nome do projeto.
             documentTemplate: (projectId) => {

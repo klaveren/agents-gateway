@@ -372,6 +372,9 @@ export function scopedWrites(api: TSelfApi, scope: IAgentWriteScope): TSelfApi {
           if (asked && asked !== scope.projectId) return { denied: outside(asked), options }
           return { options: pinned(scope.projectId), filter: keepOwn }
         }
+        // ⛔ O `?project=` do detalhe (prévia do prompt, contexto) também fica no projeto da conversa: o agente global lido
+        // com o projeto de outro traria as regras e o ledger dele.
+        if (asked && asked !== scope.projectId) return { denied: outside(asked), options }
         // O agente da própria conversa lê o que é dele, onde quer que viva.
         if (scope.agentId && id === scope.agentId) return { options }
         const owner = await agentProject(id)
@@ -433,6 +436,20 @@ export function scopedWrites(api: TSelfApi, scope: IAgentWriteScope): TSelfApi {
         }
         return { options, filter: keepErrors }
       }
+      // ⛔ Os MCPs e o catálogo de ferramentas: os globais e os do projeto da conversa (o DTO de admin traz URL, config de
+      // processo e o fim do segredo). O servidor de outro projeto responde como inexistente.
+      case 'mcp-servers': {
+        if (asked && asked !== scope.projectId) return { denied: outside(asked), options }
+        if (parts.length === 1) return { options: pinned(scope.projectId), filter: keepOwn }
+        const listed = await api('GET', '/mcp-servers', pinned(scope.projectId))
+        const servers = listed.ok && Array.isArray(listed.result) ? (listed.result as Array<Record<string, unknown>>) : []
+        const server = servers.find((item) => item.key === id || item.id === id)
+        return server && mine(typeof server.projectId === 'string' ? server.projectId : undefined)
+          ? { options: pinned(scope.projectId) }
+          : { denied: hide(`MCP server "${id}"`), options }
+      }
+      case 'tools':
+        return asked && asked !== scope.projectId ? { denied: outside(asked), options } : { options: pinned(scope.projectId) }
       case 'schedules': {
         // Sem agente: só os dos agentes que a conversa alcança.
         const keepReachable = async (result: unknown) => {
