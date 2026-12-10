@@ -336,7 +336,7 @@ export class ProjectSandbox implements IProjectSandbox {
       ...(this.nested() ? { enableWeakerNestedSandbox: true } : {}),
       filesystem: {
         // ⛔ Sem agente aqui: nenhuma pasta privada de agente se alcança (as do projeto ficam fechadas; as globais, fora).
-        denyRead: [dataDir(this.env), process.cwd(), homedir(), ...hostSocketDirs(), ...existing([join(project, FILE_DIRS.agent)])],
+        denyRead: [dataDir(this.env), process.cwd(), homedir(), ...hostSocketDirs(), ...hostPrivateRoots(this.platform), ...existing([join(project, FILE_DIRS.agent)])],
         allowRead: [project, join(dataDir(this.env), 'tools'), ...existing(readOnlyResourceDirs(project, this.env)), ...runtimeHelpers(), ...bridge],
         allowWrite: [project],
         // Os arquivos de recurso do projeto (dentro dele) e os globais: só leitura.
@@ -361,7 +361,7 @@ export class ProjectSandbox implements IProjectSandbox {
       alwaysDeny: place.machine
         ? // ⛔ Nunca o que contém a pasta de trabalho (o `/`, a casa de quem roda num servidor de desenvolvimento): fecharia tudo.
           machineDenied(this.env, agentFolders(root, place.agentFolder?.dir, this.env).others).filter((path) => path !== '/' && !isAtOrUnder(root, path))
-        : [dataDir(this.env), process.cwd(), homedir(), ...hostSocketDirs(), ...agentFolders(root, place.agentFolder?.dir, this.env).others],
+        : [dataDir(this.env), process.cwd(), homedir(), ...hostSocketDirs(), ...hostPrivateRoots(this.platform), ...agentFolders(root, place.agentFolder?.dir, this.env).others],
       ...(place.agentFolder ? { agentFolder: place.agentFolder } : {}),
       ...(this.readAllowlistOn() && !place.machine ? { readAllowlist: systemReadAllowlist() } : {}),
       ...(place.machine ? { anywhere: this.platform === 'darwin' ? ['/'] : [homedir(), dataDir(this.env)] } : {}),
@@ -1119,6 +1119,15 @@ const TEMPLATE_LIMIT = 400
  */
 export function hostSocketDirs(platform: NodeJS.Platform = process.platform): string[] {
   return platform === 'linux' ? ['/run', '/var/run', '/tmp', '/var/tmp'] : []
+}
+
+/**
+ * ⛔ B-04 — no Mac o cerco comum não tem a lista de leitura do Linux (`systemReadAllowlist`): fora da casa, ele lia o disco
+ * inteiro (os repositórios em `/Volumes`, a casa de outras contas em `/Users`, com os `.env` deles). Estas raízes fecham como
+ * a casa; a pasta de trabalho, o rascunho e as ferramentas que moram nelas reabrem pela liberação, como já reabrem na casa.
+ */
+export function hostPrivateRoots(platform: NodeJS.Platform = process.platform, has: (path: string) => boolean = existsSync): string[] {
+  return platform === 'darwin' ? ['/Volumes', '/Users'].filter((path) => has(path)) : []
 }
 
 /** A ponte do proxy mora no `/tmp` do host, que o cerco fecha: só os sockets dela voltam (sem eles, a rede cai). */
