@@ -650,4 +650,39 @@ describe('SelfMcp.Guard', () => {
     // Sem restrição, nada muda.
     assert.strictEqual(((await scopedWrites(api, { unrestricted: true })('GET', '/errors')).result as { items: unknown[] }).items.length, 2)
   })
+  it('⛔ prévia do prompt com o projeto de outro, MCPs e catálogo de ferramentas ficam no projeto da conversa', async () => {
+    const seen: Array<{ path: string; project?: unknown }> = []
+    const servers = [
+      { key: 'g', id: 'g', url: 'https://g' },
+      { key: 'p', id: 'p', projectId: 'P', url: 'https://p' },
+      { key: 'q', id: 'q', projectId: 'Q', url: 'https://q?key=x' },
+    ]
+    const api: TSelfApi = async (_method, path, options) => {
+      seen.push({ path, project: options?.query?.project })
+      if (path === '/mcp-servers') return { ok: true, status: 200, result: servers }
+      if (/^\/agents\/atlas/.test(path)) return { ok: true, status: 200, result: { id: 'atlas' } }
+      return { ok: true, status: 200, result: [] }
+    }
+    const guarded = scopedWrites(api, { projectId: 'P', agentId: 'a-p', unrestricted: false })
+    // Agente global, com o projeto de outro: recusado; com o da conversa (ou sem), passa.
+    assert.ok(refused(await guarded('GET', '/agents/atlas/system-prompt', { query: { project: 'Q' } })))
+    assert.strictEqual((await guarded('GET', '/agents/atlas/system-prompt', { query: { project: 'P' } })).ok, true)
+    // MCPs: a lista sai pedida em P e sem os de Q; o de Q responde como inexistente.
+    const listed = (await guarded('GET', '/mcp-servers', { query: {} })).result as Array<{ key: string }>
+    assert.deepStrictEqual(
+      listed.map((item) => item.key),
+      ['g', 'p'],
+    )
+    assert.strictEqual(seen.find((call) => call.path === '/mcp-servers')?.project, 'P')
+    assert.ok(refused(await guarded('GET', '/mcp-servers', { query: { project: 'Q' } })))
+    assert.strictEqual((await guarded('GET', '/mcp-servers/q/tools')).status, 404)
+    assert.strictEqual((await guarded('GET', '/mcp-servers/p/tools')).ok, true)
+    assert.strictEqual((await guarded('GET', '/mcp-servers/g/tools')).ok, true)
+    // Catálogo de ferramentas: pedido já em P; outro projeto recusa.
+    await guarded('GET', '/tools', { query: {} })
+    assert.strictEqual(seen.find((call) => call.path === '/tools')?.project, 'P')
+    assert.ok(refused(await guarded('GET', '/tools', { query: { project: 'Q' } })))
+    // Sem restrição, nada muda.
+    assert.strictEqual(((await scopedWrites(api, { unrestricted: true })('GET', '/mcp-servers')).result as unknown[]).length, 3)
+  })
 })
