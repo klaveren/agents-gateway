@@ -120,7 +120,7 @@ export class ConnectController {
   async catalogPackage(req: Request, res: Response): Promise<void> {
     await this.respond(res, async () => {
       const { connect, connection } = this.gate(req)
-      return connect.package(connection.projectId, connection.email, sinceOf(req))
+      return connect.package(connection.projectId, connection.email, sinceOf(req), this.deps.projectRole?.(connection.projectId, connection.userId))
     })
   }
 

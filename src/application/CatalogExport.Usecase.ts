@@ -70,10 +70,10 @@ const asName = (flag: string) => flag.replace(/-/g, '_')
 export class CatalogExportUseCase {
   constructor(private readonly deps: ICatalogExportDeps) {}
 
-  /** `extra`: documentos que entram junto do escopo (o projeto conectado leva os MCPs globais que os agentes dele usam). */
-  run(scope: TCatalogScope, by?: string, extra: readonly ICatalogDocument[] = []): ICatalogPackage {
+  /** `extra`: documentos que entram junto do escopo (o projeto conectado leva os MCPs globais que os agentes dele usam). `exclude`: documentos que ficam de fora (o pacote do membro sem os agentes `adminOnly`). */
+  run(scope: TCatalogScope, by?: string, extra: readonly ICatalogDocument[] = [], exclude?: (document: ICatalogDocument) => boolean): ICatalogPackage {
     if (scope.kind === 'project' && !this.deps.reader.read('project', scope.projectId)) throw new ProjectNotFoundError(scope.projectId)
-    const masked = [...this.deps.reader.list(scope), ...extra].map((document) => this.masked(document))
+    const masked = [...this.deps.reader.list(scope), ...extra].filter((document) => !exclude?.(document)).map((document) => this.masked(document))
     const entries = catalogFiles(masked.map((item) => item.document))
 
     const report: ICatalogMasked[] = []

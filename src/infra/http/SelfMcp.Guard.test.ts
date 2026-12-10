@@ -300,10 +300,11 @@ describe('SelfMcp.Guard', () => {
     })
   })
 
-  it('leituras passam como estão', async () => {
+  it('leituras do que é do projeto (e do global) passam como estão; as de outro projeto estão no teste de leituras', async () => {
     const { api } = fakeApi()
     const guarded = scopedWrites(api, { projectId: 'P', unrestricted: false })
-    assert.strictEqual((await guarded('GET', '/agents/a-q')).ok, true)
+    assert.strictEqual((await guarded('GET', '/agents/a-p')).ok, true)
+    assert.strictEqual((await guarded('GET', '/agents/atlas')).ok, true)
   })
 
   describe('⛔ pedidos (regras e variáveis): do agente da conversa, ou do que é do projeto dela', () => {
@@ -554,5 +555,63 @@ describe('SelfMcp.Guard', () => {
         [own],
       )
     }
+  })
+
+  it('⛔ as LEITURAS de um agente do projeto P ficam em P (e no global); a pessoa/admin sem projeto lê como sempre', async () => {
+    const calls: Array<{ path: string; project?: unknown }> = []
+    const agents = [{ id: 'a-p', projectId: 'P' }, { id: 'a-q', projectId: 'Q' }, { id: 'atlas' }, { id: 'a-comp', projectId: 'Q', sharedFrom: 'Q' }]
+    const docs: Record<string, { id: string; projectId?: string; sharedWith?: string[] }> = {
+      'd-p': { id: 'd-p', projectId: 'P' },
+      'd-q': { id: 'd-q', projectId: 'Q' },
+      'd-g': { id: 'd-g' },
+      'd-s': { id: 'd-s', projectId: 'Q', sharedWith: ['P'] },
+    }
+    const api: TSelfApi = async (_method, path, options) => {
+      calls.push({ path, project: options?.query?.project })
+      if (path === '/agents') return { ok: true, status: 200, result: agents }
+      const agent = /^\/agents\/([^/]+)/.exec(path)
+      if (agent) return { ok: true, status: 200, result: agents.find((item) => item.id === agent[1]) }
+      const doc = /^\/(docs|resources)\/([^/]+)$/.exec(path)
+      if (doc) return docs[doc[2]] ? { ok: true, status: 200, result: docs[doc[2]] } : { ok: false, status: 404 }
+      if (path === '/docs') return { ok: true, status: 200, result: Object.values(docs) }
+      if (path === '/projects') return { ok: true, status: 200, result: [{ id: 'P' }, { id: 'Q' }] }
+      return { ok: true, status: 200, result: [] }
+    }
+    const guarded = scopedWrites(api, { projectId: 'P', agentId: 'a-p', unrestricted: false })
+
+    // Lista de agentes: pedida já com o projeto, e o que não é de P (nem global, nem compartilhado) sai.
+    const listed = (await guarded('GET', '/agents', { query: {} })).result as Array<{ id: string }>
+    assert.deepStrictEqual(calls.find((call) => call.path === '/agents')?.project, 'P')
+    assert.deepStrictEqual(
+      listed.map((item) => item.id),
+      ['a-p', 'atlas', 'a-comp'],
+    )
+    assert.ok(refused(await guarded('GET', '/agents', { query: { project: 'Q' } })))
+    // Agente de outro projeto: recusado; o do projeto, o global e o próprio passam.
+    assert.strictEqual((await guarded('GET', '/agents/a-q')).status, 404)
+    assert.strictEqual((await guarded('GET', '/agents/a-q/permission-rules')).status, 404)
+    assert.strictEqual((await guarded('GET', '/agents/a-p')).ok, true)
+    assert.strictEqual((await guarded('GET', '/agents/atlas')).ok, true)
+    // Documento, recurso, regra: o de Q é recusado; o de P, o global e o compartilhado com P passam.
+    assert.strictEqual((await guarded('GET', '/docs/d-q')).status, 404)
+    assert.strictEqual((await guarded('GET', '/resources/d-q')).status, 404)
+    for (const id of ['d-p', 'd-g', 'd-s']) assert.strictEqual((await guarded('GET', `/docs/${id}`)).ok, true, id)
+    assert.ok(refused(await guarded('GET', '/docs', { query: { project: 'Q' } })))
+    assert.ok(refused(await guarded('GET', '/rules', { query: { project: 'Q' } })))
+    assert.strictEqual((await guarded('GET', '/rules', { query: { project: 'global' } })).ok, true)
+    assert.deepStrictEqual(
+      ((await guarded('GET', '/docs', { query: { project: 'P' } })).result as Array<{ id: string }>).map((item) => item.id),
+      ['d-p', 'd-g', 'd-s'],
+    )
+    // Projetos: só o da conversa.
+    assert.deepStrictEqual((await guarded('GET', '/projects')).result, [{ id: 'P' }])
+    assert.strictEqual((await guarded('GET', '/projects/Q/initial-context')).status, 404)
+    assert.strictEqual((await guarded('GET', '/projects/P/initial-context')).ok, true)
+
+    // Sem restrição (admin sem projeto) e a pessoa (sem escopo): nada muda.
+    const open = scopedWrites(api, { unrestricted: true })
+    assert.strictEqual((await open('GET', '/agents/a-q')).ok, true)
+    assert.strictEqual((await open('GET', '/docs/d-q')).ok, true)
+    assert.strictEqual(((await open('GET', '/projects')).result as unknown[]).length, 2)
   })
 })

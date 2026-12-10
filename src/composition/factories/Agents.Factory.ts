@@ -95,6 +95,8 @@ export function makeAgents(): AgentCatalog {
   catalog.useFiles(makeResourceFiles())
   // ⛔ Toda troca do `sharedWith` (rota, restaurar, import, mudar de dono, apagar) apaga os valores secretos de quem saiu.
   catalog.useShares({ exists: (projectId) => makeProjects().exists(projectId), changed: (agentId, projects) => makeResourceSecrets().keepAgentProjects(agentId, projects) })
+  // ⛔ Agente apagado: a liberação de conversa entre projetos (`inboundTalk`) que o citava sai.
+  catalog.useRemoved((agentId, by) => makeProjects().dropInboundTalk({ agent: agentId }, by))
   // 🔌 A camada local do agente de projeto conectado entra no agente que roda (pedida na hora: a fábrica dela usa esta).
   catalog.useLocalLayers((agent) => makeAgentLocalLayers().of(agent))
   catalog.useProjectLayers((agent, projectId) => makeAgentProjectLayers().apply(agent, projectId))

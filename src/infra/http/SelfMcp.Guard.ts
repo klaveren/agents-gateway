@@ -336,6 +336,91 @@ export function scopedWrites(api: TSelfApi, scope: IAgentWriteScope): TSelfApi {
     return undefined
   }
 
+  /**
+   * ⛔ AS LEITURAS TAMBÉM FICAM NO PROJETO DA CONVERSA (A6a/B-09): a conta é uma só e o MCP lia com ela inteira, então a
+   * injeção em P lia agentes, documentos, recursos e regras de Q. Vale o projeto da conversa, o global e o que Q
+   * compartilhou com P. A lista sai filtrada (e, onde a rota aceita, pedida já com `project`); o item de outro projeto é
+   * recusado. `unrestricted` (admin sem projeto) e a pessoa pela tela não passam por aqui.
+   */
+  const readScoped = async (
+    clean: string,
+    root: string | undefined,
+    id: string,
+    options: Parameters<TSelfApi>[2],
+  ): Promise<{ denied?: ISelfReply; options: Parameters<TSelfApi>[2]; filter?: (result: unknown) => Promise<unknown> | unknown }> => {
+    if (scope.unrestricted) return { options }
+    const mine = (project: string | null | undefined, shared?: readonly string[]) =>
+      !project || project === scope.projectId || (!!scope.projectId && !!shared?.includes(scope.projectId))
+    // Item de outro projeto responde como inexistente (404), como a rota para quem não é admin: não confirma que existe.
+    const hide = (what: string): ISelfReply => ({ ok: false, status: 404, code: 'not_found', message: `${what} not found` })
+    const keepOwn = (result: unknown) =>
+      Array.isArray(result)
+        ? result.filter(
+            (item) =>
+              !isObject(item) ||
+              typeof item.sharedFrom === 'string' ||
+              mine(typeof item.projectId === 'string' ? item.projectId : undefined, Array.isArray(item.sharedWith) ? (item.sharedWith as string[]) : undefined),
+          )
+        : result
+    const asked = typeof options?.query?.project === 'string' && options.query.project ? options.query.project : undefined
+    const pinned = (project: string | undefined): Parameters<TSelfApi>[2] => ({ ...options, query: { ...options?.query, ...(project ? { project } : {}) } })
+    const parts = clean.split('/').filter(Boolean)
+
+    switch (root) {
+      case 'agents': {
+        if (parts.length === 1) {
+          if (asked && asked !== scope.projectId) return { denied: outside(asked), options }
+          return { options: pinned(scope.projectId), filter: keepOwn }
+        }
+        // O agente da própria conversa lê o que é dele, onde quer que viva.
+        if (scope.agentId && id === scope.agentId) return { options }
+        const owner = await agentProject(id)
+        if (owner.reply) return { denied: owner.reply, options }
+        return mine(owner.projectId, owner.sharedWith) ? { options } : { denied: hide(`Agent "${id}"`), options }
+      }
+      case 'docs':
+      case 'resources': {
+        if (parts.length === 1) {
+          if (asked && asked !== 'global' && asked !== scope.projectId) return { denied: outside(asked), options }
+          return { options, filter: keepOwn }
+        }
+        const found = await api('GET', `/${root}/${encodeURIComponent(id)}`)
+        if (!found.ok) return { denied: found, options }
+        const item = (found.result ?? {}) as { projectId?: string; sharedWith?: string[] }
+        return mine(item.projectId, item.sharedWith) ? { options } : { denied: hide(`"${id}"`), options }
+      }
+      case 'rules': {
+        if (asked && asked !== 'global' && asked !== scope.projectId) return { denied: outside(asked), options }
+        return { options, filter: keepOwn }
+      }
+      case 'projects': {
+        if (parts.length === 1) return { options, filter: (result) => (Array.isArray(result) ? result.filter((item) => isObject(item) && item.id === scope.projectId) : result) }
+        return id === scope.projectId ? { options } : { denied: hide(`Project "${id}"`), options }
+      }
+      case 'connections':
+        return id === scope.projectId ? { options } : { denied: hide(`Project "${id}"`), options }
+      case 'protocols':
+      case 'catalog':
+        return asked && asked !== scope.projectId ? { denied: outside(asked), options } : { options }
+      case 'schedules': {
+        // Sem agente: só os dos agentes que a conversa alcança.
+        const keepReachable = async (result: unknown) => {
+          if (!Array.isArray(result)) return result
+          const kept: unknown[] = []
+          for (const item of result) {
+            const agentId = isObject(item) && typeof item.agentId === 'string' ? item.agentId : ''
+            const owner = agentId ? await agentProject(agentId) : undefined
+            if (owner && !owner.reply && mine(owner.projectId, owner.sharedWith)) kept.push(item)
+          }
+          return kept
+        }
+        return { options, filter: keepReachable }
+      }
+      default:
+        return { options }
+    }
+  }
+
   return async (method, path, options) => {
     const clean = path.split('?')[0]
     const [root] = clean.split('/').filter(Boolean)
@@ -345,10 +430,14 @@ export function scopedWrites(api: TSelfApi, scope: IAgentWriteScope): TSelfApi {
       if (denied) return denied
     }
     if (method === 'GET') {
+      const read = await readScoped(clean, root, segment(clean, 1), options)
+      if (read.denied) return read.denied
+      options = read.options
       // ⛔ O monitor (`scope=all`) de um agente já sai recortado no projeto da origem, para a página não vir vazia do filtro abaixo.
       const pinned =
         root === 'conversations' && !id && scope.projectId && options?.query?.scope === 'all' ? { ...options, query: { ...options.query, project: scope.projectId } } : options
       const answer = await api(method, path, pinned)
+      if (read.filter && answer.ok) return { ...answer, result: await read.filter(answer.result) }
       // A lista de conversas mostra só as do projeto da origem.
       const listed = (answer.result as { sessions?: unknown } | undefined)?.sessions
       if (root === 'conversations' && !id && answer.ok && Array.isArray(listed)) {
