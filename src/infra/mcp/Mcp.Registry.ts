@@ -7,6 +7,7 @@ import { IMcpServerConfig, isLaunchedMcp, mcpAsksProject, mcpFixedVars, mcpSecre
 import { PROJECT_METADATA_KEY } from '@domain/Session.Metadata'
 import { BrowserProfileBusyError, BrowserProfiles, browserProfiles } from './BrowserProfiles.Service'
 import { containerArgs, instanceName, openEgress } from '@infra/sandbox/Docker.Sandbox'
+import { browserEgressProxy } from '@infra/permissions/Network.Gate'
 import { resolveAllowedHosts } from '@infra/sandbox/Egress.Proxy'
 import { ICredentialSource } from '@domain/ports/CredentialStore.Port'
 import { IMcpServerRepository } from '@domain/ports/McpServerRepository.Port'
@@ -15,6 +16,7 @@ import { INSTALL_PASSTHROUGH, isWritable, projectWorkspacePath } from '@infra/ad
 import { installDir, resolveCommand } from './Mcp.Install'
 import { IMcpClientOptions, IMcpStateChange, McpServerClient, TURN_WAKE_MS } from './McpServer.Client'
 import {
+  argsForEgress,
   argsForEndpoint,
   argsForOutputDir,
   chromiumExecutable,
@@ -334,6 +336,8 @@ export class McpRegistry {
     const opened = shared ? undefined : await this.openLiveBrowser(config, sessionId, scratch, env)
     const browser = opened && 'browser' in opened ? opened.browser : undefined
     let args = browser ? argsForEndpoint(proc.args, browser.endpoint) : proc.args
+    // 🌐 O navegador do próprio MCP (sem o do gateway) também passa pelo portão de rede.
+    if (!browser && isPlaywrightMcp(proc.package) && !(opened && 'refusal' in opened)) args = argsForEgress(args, await browserEgressProxy(sessionId))
     // Sem projeto, como estava.
     if (output) args = argsForOutputDir(args, output)
     const client = new McpServerClient(`process://${serverKey}`, {}, { auth: 'none', label: serverKey, stdio: { command, args, env, cwd } })
@@ -385,7 +389,7 @@ export class McpRegistry {
       const profile = await this.profiles.acquireReclaiming(sessionId, join(cwd, '.browser'))
       let browser: LiveBrowser
       try {
-        browser = await LiveBrowser.launch({ executable, userDataDir: profile.userDataDir, noSandbox: proc.args.includes('--no-sandbox'), env })
+        browser = await LiveBrowser.launch({ executable, userDataDir: profile.userDataDir, noSandbox: proc.args.includes('--no-sandbox'), env, sessionId })
       } catch (error: unknown) {
         profile.release()
         throw error

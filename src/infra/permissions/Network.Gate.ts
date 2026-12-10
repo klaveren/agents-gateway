@@ -40,6 +40,17 @@ export class NetworkGate {
   private readonly runs = new Map<string, TNetworkDecide>()
 
   /**
+   * 🌐 Porta DEDICADA a um cliente que não sabe mandar credencial de proxy (o Chromium, por `--proxy-server`): toda
+   * conexão sem `Proxy-Authorization` vale por esta decisão. Os mesmos bloqueios fixos e a mesma checagem
+   * do endereço resolvido. Sem a opção, token ausente continua sendo 407.
+   */
+  private readonly implicitToken?: string
+
+  constructor(options: { implicit?: TNetworkDecide } = {}) {
+    if (options.implicit) this.implicitToken = this.register(options.implicit)
+  }
+
+  /**
    * As portas do loopback que nenhum comando alcança: a deste portão, SEMPRE, e a HTTP do gateway (`PORT`) enquanto
    * "Agentes alcançam a API deste gateway" estiver desligado (o padrão). Ligado, a HTTP vira serviço local como o Mongo:
    * só com a regra exata `localhost:<porta>` (ver `decide`). Lida a cada decisão: a troca vale sem reiniciar.
@@ -129,15 +140,19 @@ export class NetworkGate {
     return { ...verdict, address }
   }
 
+  private tokenOf(req: IncomingMessage): string | undefined {
+    return headerToken(req) ?? this.implicitToken
+  }
+
   private async tunnel(req: IncomingMessage, client: Duplex, head: Buffer): Promise<void> {
     client.on('error', () => client.destroy())
     const [host, rawPort] = splitTarget(req.url ?? '')
     const port = Number(rawPort ?? 443)
-    const verdict = await this.decide(tokenOf(req), host, port)
+    const verdict = await this.decide(this.tokenOf(req), host, port)
     if (!verdict.allowed) {
       // O cliente TCP (ssh, mongosh) só vê "Connection refused": o motivo fica no log do serviço.
-      if (tokenOf(req)) console.warn(`[portão] negado ${host}:${port}: ${verdict.reason}`)
-      client.end(`HTTP/1.1 ${tokenOf(req) ? 403 : 407} Forbidden\r\nContent-Type: text/plain\r\nProxy-Authenticate: Basic\r\n\r\n${verdict.reason}\n`)
+      if (this.tokenOf(req)) console.warn(`[portão] negado ${host}:${port}: ${verdict.reason}`)
+      client.end(`HTTP/1.1 ${this.tokenOf(req) ? 403 : 407} Forbidden\r\nContent-Type: text/plain\r\nProxy-Authenticate: Basic\r\n\r\n${verdict.reason}\n`)
       return
     }
     const upstream: Socket = connect(port, verdict.address!, () => {
@@ -212,9 +227,9 @@ export class NetworkGate {
       return
     }
     const port = Number(target.port || 80)
-    const verdict = await this.decide(tokenOf(req), target.hostname, port)
+    const verdict = await this.decide(this.tokenOf(req), target.hostname, port)
     if (!verdict.allowed) {
-      res.writeHead(tokenOf(req) ? 403 : 407, { 'Content-Type': 'text/plain', 'Proxy-Authenticate': 'Basic' }).end(`${verdict.reason}\n`)
+      res.writeHead(this.tokenOf(req) ? 403 : 407, { 'Content-Type': 'text/plain', 'Proxy-Authenticate': 'Basic' }).end(`${verdict.reason}\n`)
       return
     }
     const headers = { ...req.headers }
@@ -294,7 +309,7 @@ function ipv6Of(bytes: Buffer): string {
   return groups.join(':')
 }
 
-function tokenOf(req: IncomingMessage): string | undefined {
+function headerToken(req: IncomingMessage): string | undefined {
   const header = req.headers['proxy-authorization']
   const match = typeof header === 'string' ? /^Basic\s+(.+)$/i.exec(header) : undefined
   if (!match) return undefined
@@ -329,6 +344,43 @@ export function addressKind(address: string): 'blocked' | 'private' | 'public' {
   const kind = classifyAddress(address)
   if (isAlwaysBlockedKind(kind)) return 'blocked'
   return kind === 'public' ? 'public' : 'private'
+}
+
+/** 🌐 Quem diz se a conversa tem a regra EXATA `localhost:<porta>` liberada (ligado na composição; relida a cada conexão). */
+export type TBrowserLoopbackRule = (sessionId: string | undefined, port: number) => boolean
+let browserLoopbackRule: TBrowserLoopbackRule = () => false
+export function setBrowserLoopbackRule(rule: TBrowserLoopbackRule): void {
+  browserLoopbackRule = rule
+}
+
+/**
+ * 🌐 O portão do NAVEGADOR (o ao vivo e o do Playwright MCP): um por conversa, só com os bloqueios fixos. Passa o host
+ * público; link-local/metadados e rede privada saem negados, e o endereço é resolvido e fixado aqui (nada de DNS
+ * rebinding). O loopback só passa na porta com regra EXATA `localhost:<porta>` (a mesma do terminal), nunca curinga e
+ * nunca as portas do gateway (o `decide` as nega antes). Devolve a URL para o `--proxy-server`.
+ */
+const browserGates = new Map<string, { gate: NetworkGate; url: Promise<string> }>()
+export function browserEgressProxy(sessionId?: string): Promise<string> {
+  const key = sessionId ?? ''
+  let entry = browserGates.get(key)
+  if (!entry) {
+    const gate = new NetworkGate({
+      implicit: (host, port) => ({
+        allowed: true,
+        reason: 'public destination',
+        ...(host === 'localhost' && browserLoopbackRule(sessionId, port) ? { pattern: `localhost:${port}` } : {}),
+      }),
+    })
+    entry = { gate, url: gate.start().then((port) => `http://127.0.0.1:${port}`) }
+    browserGates.set(key, entry)
+  }
+  return entry.url
+}
+
+/** O navegador da conversa fechou: o portão dele fecha. */
+export function releaseBrowserEgress(sessionId: string): void {
+  browserGates.get(sessionId)?.gate.stop()
+  browserGates.delete(sessionId)
 }
 
 let shared: NetworkGate | undefined

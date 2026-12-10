@@ -24,6 +24,9 @@ import { makeSuggester } from './Suggester.Factory'
 import { makeConversationRepository } from './Conversations.Factory'
 import { makeOrchestrator } from './Orchestrator.Factory'
 import { makeTools } from './Tools.Factory'
+import { makePermissions } from './Permissions.Factory'
+import { deniedGatewayPorts } from '@infra/permissions/Gateway.Reach'
+import { setBrowserLoopbackRule } from '@infra/permissions/Network.Gate'
 import { makeAgents } from './Agents.Factory'
 import { browserProfiles } from '@infra/mcp/BrowserProfiles.Service'
 import { keepsBrowserLogin } from '@domain/models/Agent.Model'
@@ -175,6 +178,23 @@ export function makeUsecases() {
       return agentProvider.describe(id)
     } catch {
       return undefined
+    }
+  })
+  // 🌐 O navegador alcança `localhost:<porta>` só com a regra EXATA liberada (a mesma do terminal; a negação vence; nunca curinga).
+  setBrowserLoopbackRule((sessionId, port) => {
+    if (!sessionId || deniedGatewayPorts().includes(port)) return false
+    try {
+      const live = agentProvider.describe(sessionId)
+      const project = live.metadata?.[PROJECT_METADATA_KEY]
+      const asker = { agentId: live.agentId, sessionId, ...(typeof project === 'string' && project ? { projectId: project } : {}) }
+      const { system, ...layers } = makePermissions().layers(asker)
+      const exact = new RegExp(`^(?:localhost|127\\.0\\.0\\.1):${port}$`)
+      const declared = [...system, ...(layers.agent ?? []), ...(layers.project ?? [])].some(
+        (rule) => rule.category === 'network' && rule.decision === 'allow' && exact.test(rule.pattern.trim()),
+      )
+      return declared && makePermissions().check(asker, { category: 'network', value: `localhost:${port}` }).allowed
+    } catch {
+      return false
     }
   })
   // 🌐 O perfil guardado do navegador: o agente da conversa liga `browser.keepLogin`; um por agente e projeto da conversa.
