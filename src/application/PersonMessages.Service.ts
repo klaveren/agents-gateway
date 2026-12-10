@@ -361,13 +361,13 @@ export class PersonMessagesService {
    * do próprio agente nesta conversa: o de outro agente e a mensagem da pessoa não existem para ele. Vale para a cópia de
    * cada destinatário (o pedido saiu para todos), com a mesma notícia da tela. `note` (opcional) entra no item como resposta.
    */
-  resolveByAgent(input: { sessionId: string; agentId: string; messageId: string; note?: string }): { resolved: boolean; id: string } {
-    const request = this.requestAcross(input.sessionId, input.messageId)
-    if (request.agentId !== input.agentId) throw new PersonMessageError(`${input.messageId} is not a request of yours`, 'resolve')
+  resolveByAgent(input: { sessionId: string; agentId: string; messageId: string; note?: string; projectId?: string }): { resolved: boolean; id: string } {
+    const request = this.ownRequest(input)
     const copies = this.copiesOf(request)
     if (copies.every((copy) => copy.status === 'resolved')) return { resolved: false, id: request.id }
     const note = input.note?.trim()
-    if (note) this.mirror(input.sessionId, input.agentId, note, 'info', request.id)
+    // A nota entra no item do pedido, na conversa que o abriu (pode ser outra conversa do agente).
+    if (note) this.mirror(request.conversationId, input.agentId, note, 'info', request.id)
     const at = this.now()
     for (const copy of copies) {
       if (copy.status === 'resolved') continue
@@ -376,6 +376,26 @@ export class PersonMessagesService {
       this.announce(copy.recipientId, copy.conversationId)
     }
     return { resolved: true, id: request.id }
+  }
+
+  /**
+   * O pedido que o agente quer fechar: o desta conversa ou, se a conversa que o abriu já terminou, o dele em QUALQUER
+   * conversa — ⛔ só pedido do MESMO agente e do MESMO projeto da conversa atual (sem projeto só fecha sem projeto). Sem isso,
+   * pedidos já atendidos ficavam pendentes para sempre na caixa da pessoa.
+   */
+  private ownRequest(input: { sessionId: string; agentId: string; messageId: string; projectId?: string }): IPersonMessage {
+    let request: IPersonMessage | undefined
+    try {
+      request = this.requestAcross(input.sessionId, input.messageId)
+    } catch (error) {
+      const found = this.deps.repository.byId?.(input.messageId)
+      if (!found || found.from !== 'agent' || !found.status) throw error
+      if (found.agentId !== input.agentId) throw new PersonMessageError(`${input.messageId} is not a request of yours`, 'resolve')
+      if ((found.projectId ?? '') !== (input.projectId ?? '')) throw new PersonMessageError(`${input.messageId} is a request of another project`, 'resolve')
+      request = found
+    }
+    if (request.agentId !== input.agentId) throw new PersonMessageError(`${input.messageId} is not a request of yours`, 'resolve')
+    return request
   }
 
   /** O mesmo pedido na cópia de cada destinatário (a dele e as dos outros, achadas por hora, texto e nível). */

@@ -407,6 +407,22 @@ describe('Mensagens: resolver pelo agente e responder e resolver', () => {
     service.send({ sessionId: 'gw_alfa', agentId, to: 'admins', title, body: title, level: 'attention' })
   const item = (service: PersonMessagesService, recipient: string, index = 0) => service.thread(recipient, 'gw_alfa').filter((message) => message.status)[index]
 
+  it('a conversa que abriu o pedido terminou: o MESMO agente fecha de outra conversa dele, só no mesmo projeto', async () => {
+    const { service } = build()
+    await request(service, 'Liberar?')
+    const asked = item(service, 'u_ana')
+    // Outro agente, outro projeto ou sem projeto: recusa, e nada muda.
+    assert.throws(() => service.resolveByAgent({ sessionId: 'gw_beta', agentId: 'hera', messageId: asked.id, projectId: 'alfa' }), /not a request of yours/)
+    assert.throws(() => service.resolveByAgent({ sessionId: 'gw_beta', agentId: 'zeus', messageId: asked.id, projectId: 'outro' }), /another project/)
+    assert.throws(() => service.resolveByAgent({ sessionId: 'gw_beta', agentId: 'zeus', messageId: asked.id }), /another project/)
+    assert.strictEqual(item(service, 'u_ana').status, 'pending')
+    // O dono, de outra conversa do mesmo projeto: fecha todas as cópias, e a nota entra no item de origem.
+    const done = service.resolveByAgent({ sessionId: 'gw_beta', agentId: 'zeus', messageId: asked.id, projectId: 'alfa', note: 'Feito antes.' })
+    assert.deepStrictEqual(done, { resolved: true, id: asked.id })
+    for (const who of ['u_ana', 'u_bia']) assert.strictEqual(item(service, who).status, 'resolved')
+    assert.ok(service.thread('u_ana', asked.id).some((message) => message.body === 'Feito antes.'))
+  })
+
   it('o agente resolve o próprio pedido: todas as cópias, com quem e quando, e o item vai para as arquivadas', async () => {
     const { service, events } = build()
     await request(service, 'Subir?')
