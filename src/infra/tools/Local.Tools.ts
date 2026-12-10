@@ -419,6 +419,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       const line = await sandbox.wrapWith(command, root, (base) => (plan = machine ? machinePlan(layers, { ...base, system }) : cercoPlan(layers, { ...base, system })), token, {
         ...place,
         localPorts,
+        // ⛔ Publicar a porta no host exige a decisão final de rede (agente, projeto e sistema; a negação vence) em allow.
+        publishablePorts: localPorts.filter((port) => permissions.check(asker, { category: 'network', value: `localhost:${port}` }).allowed),
         tcp,
         tcpPorts,
         ...(machine ? { machine } : {}),

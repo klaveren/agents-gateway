@@ -108,6 +108,11 @@ export interface ICercoPlace {
    */
   localPorts?: readonly number[]
   /**
+   * ⛔ Das `localPorts`, as que a decisão final de rede (TODAS as camadas, a negação vence) libera: só estas podem ser publicadas
+   * no host (Linux). Ausente: nenhuma publica (todas seguem como cliente).
+   */
+  publishablePorts?: readonly number[]
+  /**
    * Há regra EXATA de TCP fora do HTTP (`10.10.0.1:32017`, `db.interno:5432`): no Linux o comando roda com o
    * interceptador (`tcpInterceptor`), que leva a conexão de qualquer cliente (mongosh, psql, ssh) pelo portão.
    */
@@ -408,7 +413,9 @@ export class ProjectSandbox implements IProjectSandbox {
     // 🔌 Linux: porta liberada e LIVRE no host é do comando (ele sobe o servidor nela) e se publica no host; a ocupada é de
     // um serviço do host (ou já publicada por outro comando), e o comando é cliente (ver `Port.Publisher`).
     const ports =
-      process.platform === 'linux' && !place.machine ? await splitLocalPorts(place.localPorts ?? []) : { client: [...(place.localPorts ?? [])], publish: [] as number[] }
+      process.platform === 'linux' && !place.machine
+        ? await splitLocalPorts(place.localPorts ?? [], undefined, place.publishablePorts ?? [])
+        : { client: [...(place.localPorts ?? [])], publish: [] as number[] }
     // ⛔ Sempre: os auxiliares (o conector, o publicador) moram AQUI, gravados pelo servidor a cada comando e só leitura para ele.
     // Na casa do projeto, que todo agente dele grava, um agente plantava o script que rodava no cerco de outro (com as contas dele).
     mkdirSync(own, { recursive: true, mode: 0o700 })
