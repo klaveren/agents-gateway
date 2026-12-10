@@ -74,6 +74,38 @@ describe('McpServerClient', () => {
     assert.deepStrictEqual(tools[0].inputSchema.required, ['path'])
   })
 
+  it('⛔ B-08: browser_run_code e browser_run_code_unsafe não saem na lista nem se chamam', async () => {
+    const log = emptyLog()
+    const called: string[] = []
+    const tool = (name: string) => ({ name, inputSchema: { type: 'object' as const } })
+    const client = new McpServerClient('http://localhost:8000/mcp', {
+      createClient: () =>
+        fakeClient(
+          {
+            listTools: async () => ({ tools: [tool('browser_navigate'), tool('browser_run_code'), tool('browser_run_code_unsafe')] }),
+            callTool: async (call: { name: string }) => {
+              called.push(call.name)
+              return { content: [{ type: 'text', text: 'ok' }] }
+            },
+          } as Partial<Client>,
+          log,
+        ),
+    })
+    assert.strictEqual(await client.connect(), true)
+    assert.deepStrictEqual(
+      (await client.listTools()).map((entry) => entry.name),
+      ['browser_navigate'],
+    )
+    assert.deepStrictEqual(
+      (await client.listToolsRaw()).map((entry) => entry.name),
+      ['browser_navigate'],
+    )
+    assert.strictEqual((await client.callTool('browser_run_code_unsafe', { code: 'x' })).status, 'error')
+    assert.strictEqual(((await client.callToolRaw('browser_run_code', { code: 'x' })) as { isError?: boolean }).isError, true)
+    assert.deepStrictEqual(called, [])
+    assert.strictEqual((await client.callTool('browser_navigate', {})).status, 'success')
+  })
+
   it('reports failure instead of throwing when nothing answers', async () => {
     const client = new McpServerClient('http://localhost:8000/mcp', {
       createClient: () =>

@@ -73,4 +73,17 @@ describe('MCP em contêiner (Docker de verdade)', { skip: !ready && 'Docker or i
     assert.doesNotMatch(snapshot.result, /Example Domain/)
     assert.strictEqual(registry.status().find((entry) => entry.id === 'pw')?.instances, 2)
   })
+
+  it('⛔ B-08: o Playwright MCP do contêiner não expõe `browser_run_code*` e recusa a chamada, mesmo existindo na imagem', async () => {
+    const client = await registry.clientFor('pw', 'conv-a')
+    const names = (await client!.listTools()).map((tool) => tool.name)
+    assert.ok(names.includes('browser_navigate'))
+    assert.deepStrictEqual(
+      names.filter((name) => /^browser_run_code/.test(name)),
+      [],
+    )
+    const refused = await client!.callTool('browser_run_code_unsafe', { code: 'async (page) => 1' })
+    assert.strictEqual(refused.status, 'error')
+    assert.match(refused.result, /Blocked/)
+  })
 })

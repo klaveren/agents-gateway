@@ -57,7 +57,7 @@ describe('ClaudeChatAdapter', () => {
       agentId: CLAUDE_TEST_AGENT.id,
       model: 'claude-opus-5',
       reasoning: 'xhigh',
-      language: 'Portuguese',
+      language: 'pt-BR',
     })
 
     assert.ok(session.id.startsWith('gw_'))
@@ -111,11 +111,11 @@ describe('ClaudeChatAdapter', () => {
       }),
     })
 
-    const session = await adapter.createSession(getAgent(), { agentId: CLAUDE_TEST_AGENT.id, language: 'Portuguese' })
+    const session = await adapter.createSession(getAgent(), { agentId: CLAUDE_TEST_AGENT.id, language: 'pt-BR' })
     await drain(adapter.sendMessage(getAgent(), session.id, { text: 'Oi' }, {}))
     await drain(adapter.sendMessage(getAgent(), session.id, { text: 'Oi de novo' }, {}))
 
-    const occurrences = String(sent?.system).split('Reply to the person in Portuguese.').length - 1
+    const occurrences = String(sent?.system).split('Reply to the person in Brazilian Portuguese (pt-BR).').length - 1
     assert.strictEqual(occurrences, 1)
   })
 

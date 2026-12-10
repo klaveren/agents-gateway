@@ -6,7 +6,7 @@ import type { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { existsSync } from 'node:fs'
 import { dirname, extname, join, relative, resolve } from 'node:path'
 import { networkGate } from '@infra/permissions/Network.Gate'
-import { IProjectSandbox, projectSandbox, SANDBOX_SHELL } from '@infra/sandbox/Project.Sandbox'
+import { agentScratchKey, IProjectSandbox, projectSandbox, SANDBOX_SHELL } from '@infra/sandbox/Project.Sandbox'
 import { subscriptionEnv } from '@infra/adapters/support/Subscription.Workspace'
 import { startCommand } from './Background.Processes'
 import { realOf, resolveInside } from './File.Tools'
@@ -175,6 +175,7 @@ function cercado(permissions: IPermissionChecker, sandbox: IProjectSandbox, root
         ...(folder.gitCommonDir ? { gitCommonDir: realOf(folder.gitCommonDir) } : {}),
         ...(folder.worktreeGitDir ? { worktreeGitDir: realOf(folder.worktreeGitDir) } : {}),
         ...(repositoryDirs(folder.projectDir).length ? { repositories: repositoryDirs(folder.projectDir) } : {}),
+        ...(agentScratchKey(context?.agentId) ? { agentKey: agentScratchKey(context?.agentId)! } : {}),
       }
     : {}
   const { system, ...layers } = permissions.layers?.(asker) ?? { system: [] }

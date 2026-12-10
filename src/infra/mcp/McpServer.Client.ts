@@ -20,6 +20,13 @@ export const MAX_RETRY_MS = 60_000
 /** O teto da tentativa do começo de um turno (`connectWithin`): o turno não fica parado esperando um servidor caído. */
 export const TURN_WAKE_MS = 3_000
 const STDERR_TAIL = 600
+
+/**
+ * ⛔ B-08: as ferramentas que rodam CÓDIGO arbitrário no processo do MCP (`browser_run_code`, `browser_run_code_unsafe` do
+ * Playwright: JavaScript com acesso ao Node, fora de qualquer página). Nunca saem na lista nem se chamam, em qualquer servidor.
+ */
+export const isArbitraryCodeTool = (name: string): boolean => /^browser_run_code/i.test(name)
+const CODE_TOOL_REFUSAL = 'Blocked: this tool runs arbitrary code in the MCP server process and is never exposed.'
 /** O teto do `ping` do monitor: servidor que não responde nisso conta como caído. */
 export const PING_TIMEOUT_MS = 10_000
 /** Enquanto um servidor segue fora, o log repete um resumo nesta cadência (e só isso — nada a cada tentativa). */
@@ -210,12 +217,14 @@ export class McpServerClient {
     try {
       const response = await this.withSession(this.client, (client) => client.listTools())
       this.rememberFileFields(response.tools)
-      return response.tools.map((tool) => ({
-        origin: 'mcp' as const,
-        name: tool.name,
-        description: tool.description ?? '',
-        inputSchema: toSchema(tool.inputSchema),
-      }))
+      return response.tools
+        .filter((tool) => !isArbitraryCodeTool(tool.name))
+        .map((tool) => ({
+          origin: 'mcp' as const,
+          name: tool.name,
+          description: tool.description ?? '',
+          inputSchema: toSchema(tool.inputSchema),
+        }))
     } catch {
       return []
     }
@@ -231,7 +240,7 @@ export class McpServerClient {
       try {
         const { tools } = await this.withSession(this.client, (client) => client.listTools())
         this.rememberFileFields(tools)
-        return tools as Array<Record<string, unknown>>
+        return tools.filter((tool) => !isArbitraryCodeTool(tool.name)) as Array<Record<string, unknown>>
       } catch {
         return []
       }
@@ -286,6 +295,7 @@ export class McpServerClient {
       context?.token,
       async () => {
         if (this.refusal) return { content: [{ type: 'text', text: this.refusal }], isError: true }
+        if (isArbitraryCodeTool(name)) return { content: [{ type: 'text', text: CODE_TOOL_REFUSAL }], isError: true }
         if (!(await this.ensureConnectedAs(context?.token)) || !this.client)
           return { content: [{ type: 'text', text: `MCP server unavailable; cannot run "${name}".` }], isError: true }
         try {
@@ -303,6 +313,7 @@ export class McpServerClient {
 
   async callTool(name: string, args: Record<string, unknown>, context?: IExecutionContext): Promise<IToolResult> {
     if (this.refusal) return { status: 'error', result: this.refusal }
+    if (isArbitraryCodeTool(name)) return { status: 'error', result: CODE_TOOL_REFUSAL }
     if (!(await this.ensureConnected()) || !this.client) {
       return { status: 'error', result: `MCP server unavailable; cannot run "${name}".` }
     }

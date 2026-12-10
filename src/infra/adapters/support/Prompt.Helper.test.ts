@@ -23,12 +23,12 @@ describe('composeSystemPrompt — soul', () => {
   it('com soul: quem o agente é, depois como ele trabalha — também quando a sessão troca o prompt', () => {
     const withSoul = { ...agent, soul: 'Você é a Íris, gentil e direta.' }
     assert.strictEqual(composeSystemPrompt(withSoul, {}), '## Identity\nVocê é a Íris, gentil e direta.\n\n## How you work\nResponda sobre o CRM.')
-    assert.match(composeSystemPrompt(withSoul, { systemPrompt: 'Outra tarefa.', language: 'English' }), /^## Identity\nVocê é a Íris[\s\S]*Outra tarefa\.[\s\S]*English/)
+    assert.match(composeSystemPrompt(withSoul, { systemPrompt: 'Outra tarefa.', language: 'en' }), /^## Identity\nVocê é a Íris[\s\S]*Outra tarefa\.[\s\S]*English/)
   })
 
   it('as regras do ambiente e o índice vêm depois do que o agente faz, antes do idioma', () => {
-    const prompt = composeSystemPrompt({ ...agent, soul: 'Íris.' }, { environment: '## Environment rules\n1. **A** — b', language: 'English' })
-    assert.match(prompt, /## How you work\nResponda sobre o CRM\.\n\n## Environment rules\n1\. \*\*A\*\* — b\n\nReply to the person in English\.$/)
+    const prompt = composeSystemPrompt({ ...agent, soul: 'Íris.' }, { environment: '## Environment rules\n1. **A** — b', language: 'en' })
+    assert.match(prompt, /## How you work\nResponda sobre o CRM\.\n\n## Environment rules\n1\. \*\*A\*\* — b\n\nReply to the person in English \(en\)\.$/)
   })
 
   it('o "## Ambiente" (agente, projeto, diretório) vem depois do que o agente faz e antes das regras, sem mexer nelas', () => {

@@ -30,10 +30,10 @@ export function resolveReplyLanguage(...candidates: Array<string | undefined>): 
 }
 
 /**
- * A linha final do prompt. Código conhecido: `Reply to the person in Brazilian Portuguese (pt-BR).`; texto livre (o
- * `language` que o chamador manda na criação da sessão): usado como veio.
+ * A linha final do prompt: `Reply to the person in Brazilian Portuguese (pt-BR).`. ⛔ Só código da lista: texto livre nunca
+ * entra no prompt (N-7); o desconhecido cai no padrão.
  */
 export function replyLanguageLine(language: string): string {
-  const name = REPLY_LANGUAGES[language]
-  return name ? `Reply to the person in ${name} (${language}).` : `Reply to the person in ${language}.`
+  const code = isReplyLanguage(language) ? language : DEFAULT_REPLY_LANGUAGE
+  return `Reply to the person in ${REPLY_LANGUAGES[code]} (${code}).`
 }

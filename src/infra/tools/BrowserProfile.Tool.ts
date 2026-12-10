@@ -38,7 +38,7 @@ export function browserProfileTool(desk: IBrowserProfileDesk): ILocalTool {
       const raw = typeof args.name === 'string' ? args.name.trim() : ''
       if (!raw) {
         const lines = desk.profiles.list(owner.agentId, owner.projectId).map((info) => {
-          const mark = info.name === current ? ' (this conversation)' : info.holder && info.holder !== sessionId ? ` (in use by conversation ${info.holder})` : ''
+          const mark = info.name === current ? ' (this conversation)' : info.holder && info.holder !== sessionId ? ' (in use by another conversation)' : ''
           return `- ${info.name}${mark}`
         })
         return { status: 'success', result: `Browser profiles:\n${lines.join('\n')}` }
@@ -51,7 +51,7 @@ export function browserProfileTool(desk: IBrowserProfileDesk): ILocalTool {
         if (refusal)
           return {
             status: 'error',
-            result: `Profile "${name}" is in use by ${refusal} in conversation ${taken.holder}; pick or create another profile with ${BROWSER_PROFILE_TOOL}.`,
+            result: `Profile "${name}" is in use by ${refusal} in another conversation; pick or create another profile with ${BROWSER_PROFILE_TOOL}.`,
           }
       }
       if (name === current) return { status: 'success', result: `This conversation already uses profile "${name}".` }

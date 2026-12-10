@@ -32,7 +32,7 @@ import { commandLimits } from '@infra/sandbox/Command.Limits'
 import { processRegistry } from '@infra/system/Process.Registry'
 import { CLUSTER_SECRET_REFUSAL, dumpsClusterSecret } from '@domain/Secret.Mask'
 import { BACKGROUND_LIMITS, backgroundMaxProcesses, BackgroundProcesses, backgroundProcesses, clipOutput, startCommand, tailOf } from './Background.Processes'
-import { CONNECTOR_NAME, IProjectSandbox, projectSandbox, SANDBOX_SHELL } from '@infra/sandbox/Project.Sandbox'
+import { agentScratchKey, CONNECTOR_NAME, IProjectSandbox, projectSandbox, SANDBOX_SHELL, scratchDirs } from '@infra/sandbox/Project.Sandbox'
 import { DOC_KINDS, IProjectDoc, READ_DOC_TOOL, SEARCH_DOCS_TOOL, TDocKind, TDocStatus } from '@domain/models/ProjectDoc.Model'
 import { IDocHit } from '@domain/ports/GuidanceRepository.Port'
 import { SEARCH_RESOURCES_TOOL, TUsableKind, USABLE_KINDS, USE_RESOURCE_TOOL } from '@domain/models/Resource.Model'
@@ -169,6 +169,8 @@ export interface ILocalToolDeps {
   agentTerminal?: (agentId: string) => { timeoutSeconds?: number; maxOutputChars?: number } | undefined
   /** ⛔ A pasta privada do agente e o que ele faz nela (ver `agentFolderAccess`): a ferramenta de arquivo e o cerco a abrem. */
   agentFolder?: (agentId: string, conversationProject?: string) => IOwnFolder | undefined
+  /** ⛔ Os ids dos agentes do gateway: o rascunho (`.home/<id>`) de cada um é criado antes do comando (ver `claimScratch`). */
+  agentIds?: () => string[]
   /**
    * ⛔ As pastas de arquivos das skills e commands que outro projeto COMPARTILHOU com o projeto da conversa (ver
    * `sharedResources`): só leitura, uma por item, lidas a cada chamada. Ausente = nenhuma.
@@ -300,7 +302,15 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     const own = context?.agentId ? deps.agentFolder?.(context.agentId, context.conversationProjectId) : undefined
     const shared = [...(deps.sharedFolders?.(asker.projectId, context?.agentId) ?? []), ...cliToolResultDirs(context?.sessionId)]
     const repositories = repositoryDirs(folder?.projectDir ?? root)
-    const place: { repositories?: string[]; scratchBase?: string; gitCommonDir?: string; worktreeGitDir?: string; agentFolder?: IOwnFolder; sharedFolders?: string[] } = {
+    const place: {
+      repositories?: string[]
+      scratchBase?: string
+      agentKey?: string
+      gitCommonDir?: string
+      worktreeGitDir?: string
+      agentFolder?: IOwnFolder
+      sharedFolders?: string[]
+    } = {
       ...(folder
         ? {
             scratchBase: realOf(folder.projectDir),
@@ -310,6 +320,15 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
         : {}),
       // Os repositórios do projeto: irmãos só leitura e o `.git` de cada um protegido (ver `ICercoBase.repositories`).
       ...(repositories.length ? { repositories } : {}),
+      ...(agentScratchKey(context?.agentId) ? { agentKey: agentScratchKey(context?.agentId)! } : {}),
+      ...(deps.agentIds
+        ? {
+            agentKeys: deps
+              .agentIds()
+              .map(agentScratchKey)
+              .filter((key): key is string => !!key),
+          }
+        : {}),
       ...(own ? { agentFolder: { ...own, dir: realOf(own.dir) } } : {}),
       ...(shared.length ? { sharedFolders: shared } : {}),
     }
@@ -319,9 +338,9 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     const refusal = await terminalRefusal(command, root, permissions, asker, folder, {
       privateTmp: !!sandbox.wrapWith && process.platform === 'linux' && !machine,
       // ⚖️ O que o cerco define para ESTE comando (ver `scoped` em `wrapWithPlan`): `> $TMPDIR/x` vale o caminho real.
-      variables: { TMPDIR: join(place.scratchBase ?? root, '.tmp'), HOME: join(place.scratchBase ?? root, '.home') },
+      variables: { TMPDIR: scratchDirs(place.scratchBase ?? root, place.agentKey)[1], HOME: scratchDirs(place.scratchBase ?? root, place.agentKey)[0] },
       // As pastas de rascunho que o cerco deixa gravar sempre (`$TMPDIR`, `$HOME`): sem regra, como no próprio cerco.
-      ...(sandbox.wrapWith ? { scratch: [join(place.scratchBase ?? root, '.tmp'), join(place.scratchBase ?? root, '.home')] } : {}),
+      ...(sandbox.wrapWith ? { scratch: scratchDirs(place.scratchBase ?? root, place.agentKey).slice(0, 2) } : {}),
       // A pasta privada do agente: o cerco já a abre no que ele pode (ler; gravar com a escrita de arquivos).
       ...(sandbox.wrapWith && own?.read ? { own: { dirs: [...new Set([own.dir, realOf(own.dir)])], write: own.write } } : {}),
     })

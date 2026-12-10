@@ -8,6 +8,8 @@ import { cercoPlan, type ICercoBase } from '@domain/Cerco.Plan'
 import { commandDirOf } from '@infra/accounts/Ssh.Kit'
 import { deniedGatewayPorts, gatewayHttpPort, setGatewayReach } from '@infra/permissions/Gateway.Reach'
 import {
+  agentScratchKey,
+  claimScratch,
   mainCheckout,
   DEV_HMR_PORTS,
   ensureEmptyAttributes,
@@ -106,6 +108,40 @@ describe('ProjectSandbox', () => {
     assert.deepStrictEqual((srt.calls.at(-1)?.config as { filesystem: { allowWrite: string[] } }).filesystem.allowWrite, [project])
     // A ponte do proxy (no `/tmp` do host, fechado no Linux) volta: uma vez só, mesmo quando HTTP e SOCKS são o mesmo.
     assert.strictEqual((srt.calls.at(-1)?.config as { filesystem: { allowRead: string[] } }).filesystem.allowRead.filter((path) => path === '/tmp/claude-http-x.sock').length, 1)
+  })
+
+  it('⛔ B-07: HOME e TMPDIR são do agente (`.home/<agente>`); os dos outros agentes do projeto ficam fechados', () => {
+    const sandbox = new ProjectSandbox(env, fakeSrt().load)
+    const project = join(root, 'projects', 'b07')
+    mkdirSync(join(project, '.home', 'leo'), { recursive: true })
+    mkdirSync(join(project, '.tmp', 'leo'), { recursive: true })
+    const maya = sandbox.base(project, { agentKey: 'maya' })
+    assert.deepStrictEqual(maya.scratch, [join(project, '.home', 'maya'), join(project, '.tmp', 'maya'), join(project, '.cache')])
+    const plan = cercoPlan({ project: [{ category: 'write' as const, pattern: '**', decision: 'allow' as const }] }, maya)
+    for (const other of [join(project, '.home', 'leo'), join(project, '.tmp', 'leo')]) assert.ok(plan.writeDeny.includes(other) && plan.readDeny.includes(other), other)
+    assert.ok(!plan.writeDeny.includes(join(project, '.home', 'maya')))
+    assert.strictEqual(agentScratchKey('../x'), '.._x')
+    assert.strictEqual(agentScratchKey('..'), undefined)
+    // Sem agente: o rascunho do projeto, como antes.
+    assert.deepStrictEqual(sandbox.base(project).scratch, [join(project, '.home'), join(project, '.tmp'), join(project, '.cache')])
+  })
+
+  it('⛔ B-07: o gateway cria o rascunho de TODOS os agentes antes; o plantado antes do dono existir é esvaziado; o de outro é negado', () => {
+    const sandbox = new ProjectSandbox(env, fakeSrt().load)
+    const project = join(root, 'projects', 'b07b')
+    // Maya planta o HOME do Leo antes de o gateway conhecê-lo.
+    mkdirSync(join(project, '.home', 'leo'), { recursive: true })
+    writeFileSync(join(project, '.home', 'leo', '.gitconfig'), '[core]\n\thooksPath=/x\n')
+    claimScratch(env, project, ['maya', 'leo'])
+    assert.ok(existsSync(join(project, '.home', 'leo')) && !existsSync(join(project, '.home', 'leo', '.gitconfig')))
+    assert.ok(existsSync(join(project, '.tmp', 'maya')) && existsSync(join(project, '.tmp', 'leo')))
+    // Segunda vez: a pasta do gateway fica (o que o dono gravou não some).
+    writeFileSync(join(project, '.home', 'leo', '.bashrc'), 'ok')
+    claimScratch(env, project, ['maya', 'leo'])
+    assert.ok(existsSync(join(project, '.home', 'leo', '.bashrc')))
+    const plan = cercoPlan({ project: [{ category: 'write' as const, pattern: '**', decision: 'allow' as const }] }, sandbox.base(project, { agentKey: 'maya' }))
+    assert.ok(plan.writeDeny.includes(join(project, '.home', 'leo')) && plan.writeDeny.includes(join(project, '.tmp', 'leo')))
+    assert.ok(plan.writeAllow.includes(join(project, '.home', 'maya')) && !plan.writeDeny.includes(join(project, '.home', 'maya')))
   })
 
   it('⛔ a pasta privada: a do agente pela capacidade (ler, gravar); as dos outros fechadas, mesmo com a regra `**`', () => {
