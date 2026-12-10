@@ -61,7 +61,7 @@
   <div v-if="auth.user" ref="root" class="relative flex justify-center" :class="placement === 'up' ? 'min-w-[64px] flex-1 shrink-0' : ''">
     <button
       type="button"
-      class="flex flex-col items-center gap-0.5 text-[10px] font-medium"
+      class="flex flex-col items-center gap-0.5 text-xs font-medium"
       :class="placement === 'up' ? 'w-full py-2.5 text-zinc-400' : ''"
       :aria-expanded="open"
       aria-haspopup="menu"
@@ -72,14 +72,14 @@
         class="relative grid place-items-center rounded-full text-xs font-semibold"
         :class="[
           auth.isAdmin ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-300',
-          placement === 'up' ? 'h-[22px] w-[22px] text-[9px]' : 'h-7 w-7 text-[11px]',
+          placement === 'up' ? 'h-[22px] w-[22px] text-xs' : 'h-7 w-7 text-xs',
           open ? 'ring-2 ring-emerald-500/60' : '',
         ]"
       >
         {{ initials(auth.user.name) }}
         <span
           v-if="pending"
-          class="absolute -top-1 -right-1.5 grid min-w-4 place-items-center rounded-full bg-amber-500 px-1 text-[10px] leading-4 font-semibold text-zinc-950"
+          class="absolute -top-1 -right-1.5 grid min-w-4 place-items-center rounded-full bg-amber-500 px-1 text-xs leading-4 font-semibold text-zinc-950"
           :title="`${pending} pedido(s) de permissão esperando confirmação`"
           data-test="notifications-badge"
         >

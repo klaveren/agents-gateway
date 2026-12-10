@@ -621,14 +621,14 @@
       <div v-else-if="!frame && interactive && !live" class="flex h-full flex-col items-center justify-center gap-3 p-6 text-center" data-test="live-browser-empty">
         <button
           type="button"
-          class="rounded-full bg-emerald-500 px-4 py-1.5 text-sm font-medium text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
+          class="btn btn-primary"
           :disabled="opening"
           data-test="live-browser-open"
           @click="openBrowser()"
         >
           Abrir navegador
         </button>
-        <p class="max-w-xs text-sm text-zinc-500">Você pode entrar nos sites aqui; o agente usa este mesmo navegador, já logado.</p>
+        <p class="max-w-xs text-sm text-zinc-400">Você pode entrar nos sites aqui; o agente usa este mesmo navegador, já logado.</p>
         <p v-if="openError" class="max-w-xs text-xs text-red-400" role="alert" data-test="live-browser-open-error">{{ openError }}</p>
       </div>
       <p v-else-if="!frame" class="p-6 text-center text-sm text-zinc-500" :role="error ? 'alert' : undefined" data-test="live-browser-message">

@@ -80,24 +80,12 @@
       espaço dele e sumiam cortados.
     -->
     <template v-if="thread.pending || (thread.requestId && resolved) || speaking || thread.origin" #badges>
-      <span v-if="thread.pending" class="tag bg-amber-500/15 font-semibold text-amber-300" data-test="thread-pending">
+      <span v-if="thread.pending" class="badge badge-warn" data-test="thread-pending">
         {{ thread.pending }} {{ thread.pending === 1 ? 'pendente' : 'pendentes' }}
       </span>
-      <span v-if="thread.requestId && resolved" class="tag bg-emerald-500/15 text-emerald-300" data-test="thread-resolved">Resolvido</span>
-      <span v-if="speaking" class="tag bg-emerald-500/15 text-emerald-300" title="Lendo em voz alta agora" data-test="thread-speaking">🔊 lendo</span>
-      <span v-if="thread.origin" class="tag bg-sky-500/15 text-sky-300" :title="thread.origin.url" data-test="thread-origin">{{ thread.origin.projectId }} · servidor</span>
+      <span v-if="thread.requestId && resolved" class="badge badge-ok" data-test="thread-resolved">Resolvido</span>
+      <span v-if="speaking" class="badge badge-ok" title="Lendo em voz alta agora" data-test="thread-speaking">🔊 lendo</span>
+      <span v-if="thread.origin" class="badge badge-info" :title="thread.origin.url" data-test="thread-origin">{{ thread.origin.projectId }} · servidor</span>
     </template>
   </ListRow>
 </template>
-
-<style scoped>
-  .tag {
-    display: inline-flex;
-    align-items: center;
-    border-radius: 9999px;
-    padding: 0 0.4rem;
-    font-size: 11px;
-    line-height: 1rem;
-    white-space: nowrap;
-  }
-</style>

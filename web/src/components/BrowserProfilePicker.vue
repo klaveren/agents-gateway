@@ -96,14 +96,15 @@
         v-model="draft"
         type="text"
         maxlength="40"
+        aria-label="Nome do perfil"
         placeholder="Nome (ex.: Reservas)"
         class="h-8 w-40 rounded-md bg-zinc-900 px-2 text-zinc-200 outline-none focus:bg-zinc-800"
         data-test="browser-profile-name"
       />
       <button type="submit" class="btn btn-secondary btn-sm" :disabled="!draft.trim() || locked" data-test="browser-profile-create">Criar</button>
-      <button type="button" class="btn btn-secondary btn-sm" @click="creating = false">Cancelar</button>
+      <button type="button" class="btn btn-ghost btn-sm" @click="creating = false">Cancelar</button>
     </form>
-    <span v-if="live" class="text-zinc-500" data-test="browser-profile-locked">Feche o navegador para trocar.</span>
+    <span v-if="live" class="text-zinc-400" data-test="browser-profile-locked">Feche o navegador para trocar.</span>
     <span v-if="note" class="text-amber-300" data-test="browser-profile-note">{{ note }}</span>
   </div>
 </template>
