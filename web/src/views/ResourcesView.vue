@@ -598,7 +598,7 @@ function onInvalid(event: Event) {
     </template>
   </MasterDetail>
 
-  <ConfirmDialog :open="removing" :title="`Apagar ${g.a} ${info.one}?`" :message="`Os agentes deixam de usar ${form.id} na hora.`" :busy="busy" @confirm="confirmRemove" @cancel="removing = false" />
+  <ConfirmDialog :open="removing" :title="`Apagar ${g.a} ${info.one} &quot;${form.id}&quot;?`" message="Os agentes deixam de usar este item na hora." :busy="busy" @confirm="confirmRemove" @cancel="removing = false" />
 </template>
 
 <style scoped>

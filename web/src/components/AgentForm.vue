@@ -418,7 +418,7 @@
   const browserNote = ref<string>()
   async function clearBrowserSessions(all: boolean) {
     if (!props.agent || browserClearing.value) return
-    const where = all ? 'de todos os projetos' : projects.current ? `do projeto ${currentProjectName.value}` : 'das conversas sem projeto'
+    const where = all ? 'de todos os projetos' : projects.current ? `do projeto "${currentProjectName.value}"` : 'das conversas sem projeto'
     if (!(await ask({ title: `Apagar as sessões do navegador ${where}?`, message: 'O agente perde os logins guardados.', action: 'Apagar' }))) return
     browserClearing.value = true
     browserNote.value = undefined
@@ -1415,7 +1415,7 @@
                 >
                   {{ provider.name }}
                   <span v-if="chosen[0] === provider.id" class="ml-1 text-[10px] text-emerald-300">padrão</span>
-                  <span v-if="!provider.enabled" class="text-[10px] text-zinc-500">desligado</span>
+                  <span v-if="!provider.enabled" class="text-[10px] text-zinc-400">desligado</span>
                 </button>
                 <span v-if="!providerOptions.length" class="text-sm text-zinc-500">
                   {{ chosen.length ? chosen.map((id) => protocols.providerName(id)).join(', ') : 'Nenhum provedor pronto. Configure em Modelos.' }}
@@ -1456,9 +1456,9 @@
                   <div class="flex items-center gap-2 text-xs font-normal">
                     <span class="font-medium text-zinc-200">{{ protocols.providerName(target.provider) }}</span>
                     <span v-if="index === 0" class="badge badge-ok">provedor padrão</span>
-                    <button v-else type="button" class="text-zinc-400 hover:text-zinc-100" @click="makeDefaultProvider(target.provider)">tornar padrão</button>
+                    <button v-else type="button" class="btn btn-ghost btn-sm" @click="makeDefaultProvider(target.provider)">Tornar padrão</button>
                   </div>
-                  <p v-if="catalogs[target.provider] === undefined" class="text-xs font-normal text-zinc-500">Carregando…</p>
+                  <p v-if="catalogs[target.provider] === undefined" class="text-xs font-normal text-zinc-400">Carregando…</p>
                   <p v-else-if="!catalogs[target.provider]?.length" class="text-sm font-normal text-amber-300">
                     Nenhum modelo ativado neste provedor.
                     <RouterLink to="/models" class="underline">Ative em Modelos</RouterLink>
@@ -1469,7 +1469,7 @@
                       <input type="checkbox" class="accent-emerald-500" :checked="target.models.includes(model.modelId)" @change="toggleModel(target, model.modelId)" />
                       <span class="min-w-0 flex-1">
                         <span class="block truncate font-mono text-[13px]">{{ model.modelId }}</span>
-                        <span v-if="model.price" class="text-xs text-zinc-500">${{ model.price.input }} / ${{ model.price.output }} por 1M</span>
+                        <span v-if="model.price" class="text-xs text-zinc-400">${{ model.price.input }} / ${{ model.price.output }} por 1M</span>
                       </span>
                       <span v-if="target.models[0] === model.modelId" class="badge badge-ok">padrão</span>
                       <button
@@ -1651,7 +1651,7 @@
           </section>
         </div>
         <div v-show="toolsTab === 'provedor'" class="flex flex-col gap-3" role="tabpanel">
-          <p class="text-xs text-zinc-500">Só no modo Agente: as ferramentas que só um provedor tem. Terminal, arquivos e busca ficam em Do gateway.</p>
+          <p class="text-xs text-zinc-400">Só no modo Agente: as ferramentas que só um provedor tem. Terminal, arquivos e busca ficam em Do gateway.</p>
           <p v-if="!form.modes.includes('agent')" class="text-xs text-amber-300">O modo Agente está desligado: nada daqui é usado.</p>
           <section v-for="section in toolSections" :key="section.entry.target.provider" class="tool-card">
             <header>
@@ -1671,13 +1671,13 @@
                   <span class="min-w-0 flex-1">
                     <span class="block text-sm">
                       {{ tool.label }}
-                      <code class="text-[11px] text-zinc-500">{{ tool.sdkName }}</code>
+                      <code class="text-[11px] text-zinc-400">{{ tool.sdkName }}</code>
                       <span v-if="fromOrigin(tool.id)" class="ml-1 text-[10px]" :class="originTone(form.allowedTools.includes(tool.id))">
                         {{ originTag(form.allowedTools.includes(tool.id)) }}
                       </span>
                     </span>
-                    <span class="block text-xs text-zinc-500">{{ tool.description }}</span>
-                    <span v-if="nativeBlock(tool, section.entry)" class="block text-xs text-zinc-500">{{ nativeBlock(tool, section.entry) }}</span>
+                    <span class="block text-xs text-zinc-400">{{ tool.description }}</span>
+                    <span v-if="nativeBlock(tool, section.entry)" class="block text-xs text-zinc-400">{{ nativeBlock(tool, section.entry) }}</span>
                   </span>
                   <span class="shrink-0 badge" :class="RISK_CLASS[tool.risk]">{{ RISK_LABEL[tool.risk] }}</span>
                 </li>
@@ -1694,7 +1694,7 @@
           <fieldset :disabled="layerMode" class="contents">
             <div class="flex flex-col gap-2">
               <h3 class="section-title">Terminal</h3>
-              <p class="text-xs text-zinc-500">
+              <p class="text-xs text-zinc-400">
                 Para quem builda e roda teste: quanto um comando pode levar e quanto da saída volta ao modelo (o começo e o fim; o resto fica no log). Vazio = o padrão do sistema.
               </p>
               <div class="grid gap-3 sm:grid-cols-2">
@@ -1724,7 +1724,7 @@
             </div>
             <div class="flex flex-col gap-2">
               <h3 class="section-title">Diagnóstico depois de editar</h3>
-              <p class="text-xs text-zinc-500">
+              <p class="text-xs text-zinc-400">
                 Depois de cada edição de arquivo, o gateway roda o que o pacote já tem em node_modules/.bin, no mesmo cerco do terminal e sem rede, e o resultado volta ao modelo
                 junto da ferramenta.
               </p>
@@ -1754,7 +1754,7 @@
             </div>
             <div class="flex flex-col gap-2" data-test="agent-browser">
               <h3 class="section-title">Navegador</h3>
-              <p class="text-xs text-zinc-500">
+              <p class="text-xs text-zinc-400">
                 Ligado, o login feito no navegador (pelo agente ou por você, na tela da conversa) fica guardado e vale nas próximas conversas deste agente, um por projeto. Os
                 cookies guardados valem como login. Desligado, cada conversa abre um navegador limpo.
               </p>
@@ -1780,7 +1780,7 @@
               <ul v-if="browserProfiles.length" class="flex flex-col gap-1" data-test="agent-browser-profiles">
                 <li v-for="profile in browserProfiles" :key="profile.name" class="flex flex-wrap items-center gap-2 text-sm" data-test="agent-browser-profile">
                   <span class="font-mono">{{ profile.name }}</span>
-                  <span v-if="profile.holder" class="text-xs text-zinc-500">em uso na conversa {{ profile.holderTitle || profile.holder }}</span>
+                  <span v-if="profile.holder" class="text-xs text-zinc-400">em uso na conversa {{ profile.holderTitle || profile.holder }}</span>
                   <button
                     type="button"
                     class="btn btn-secondary btn-sm ml-auto"
@@ -1812,7 +1812,7 @@
           <p class="hint px-3 pt-2">Os agentes que este chama pela ferramenta de delegação.</p>
           <div class="flex flex-col gap-3 p-3">
             <div class="flex flex-col gap-1.5">
-              <span class="text-xs text-zinc-500">Agentes</span>
+              <span class="text-xs text-zinc-400">Agentes</span>
               <div class="flex flex-wrap gap-1.5">
                 <!-- ⛔ O servidor só aceita delegar a quem pode rodar agora (com modelo ativo): o resto aparece desligado, com o
                    motivo. O já marcado continua clicável, para poder tirar. -->
@@ -1830,15 +1830,15 @@
                   <span v-if="fromOrigin(`agent:${other.id}`)" class="ml-1 text-[10px]" :class="originTone(form.allowedTools.includes(`agent:${other.id}`))">
                     {{ originTag(form.allowedTools.includes(`agent:${other.id}`)) }}
                   </span>
-                  <span v-if="other.role === 'subagent'" class="ml-1 text-[10px] text-zinc-500">subagente</span>
+                  <span v-if="other.role === 'subagent'" class="ml-1 text-[10px] text-zinc-400">subagente</span>
                   <span v-if="cannotRun(other)" class="ml-1 text-[10px] text-amber-300">{{ cannotRun(other) }}</span>
                 </button>
-                <span v-if="agents.list.length <= 1" class="text-xs text-zinc-500">Nenhum outro agente ainda.</span>
+                <span v-if="agents.list.length <= 1" class="text-xs text-zinc-400">Nenhum outro agente ainda.</span>
               </div>
             </div>
             <!-- Os construtores do core: não estão na lista de agentes, mas recebem delegação (o Atlas cria conteúdo por eles). A lite não os mostra. -->
             <div v-if="!lite" class="flex flex-col gap-1.5">
-              <span class="text-xs text-zinc-500">Do sistema · só para administradores</span>
+              <span class="text-xs text-zinc-400">Do sistema · só para administradores</span>
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="builder in CORE_BUILDERS"
@@ -1858,7 +1858,7 @@
             </div>
             <!-- 🌉 De outro projeto: UM agente exato por entrada. Só abre conversa se o admin do outro projeto também liberar (Projeto → Configurações → Quem chama). -->
             <div class="flex flex-col gap-1.5" data-test="cross-agents">
-              <span class="text-xs text-zinc-500">De outro projeto</span>
+              <span class="text-xs text-zinc-400">De outro projeto</span>
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="entry in crossTools"
@@ -1871,7 +1871,7 @@
                 >
                   {{ crossLabel(entry) }} ✕
                 </button>
-                <span v-if="!crossTools.length" class="text-xs text-zinc-500">Nenhum.</span>
+                <span v-if="!crossTools.length" class="text-xs text-zinc-400">Nenhum.</span>
               </div>
               <div v-if="otherProjects.length" class="flex flex-wrap items-center gap-2">
                 <select v-model="crossDraft.project" class="input" data-test="cross-project">
@@ -1921,9 +1921,9 @@
             <div v-for="server in enabledMcp" :key="server.key" class="rounded-xl border border-zinc-800 px-3 py-2 font-normal">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="text-sm text-zinc-200">{{ server.name }}</span>
-                <span v-if="server.projectId" class="text-[11px] text-zinc-500">do projeto</span>
+                <span v-if="server.projectId" class="text-[11px] text-zinc-400">do projeto</span>
                 <span v-if="!server.status.connected" class="text-[11px] text-amber-300">sem conexão</span>
-                <span v-if="mcpWeight(server)" class="text-[11px] text-zinc-500" title="Tamanho das ferramentas escolhidas, enviado a cada mensagem">
+                <span v-if="mcpWeight(server)" class="text-[11px] text-zinc-400" title="Tamanho das ferramentas escolhidas, enviado a cada mensagem">
                   ≈ {{ mcpWeight(server).toLocaleString('pt-BR') }} tokens por mensagem
                 </span>
                 <label class="ml-auto flex items-center gap-1.5 text-xs text-zinc-400">
@@ -1942,7 +1942,7 @@
                   :label="`Filtrar ferramentas de ${server.name}`"
                   data-test="mcp-filter"
                 />
-                <span v-if="mcpFilter[server.key]?.trim()" class="text-[11px] text-zinc-500" data-test="mcp-filter-count">
+                <span v-if="mcpFilter[server.key]?.trim()" class="text-[11px] text-zinc-400" data-test="mcp-filter-count">
                   {{ mcpShown(server).length }} de {{ mcpChips(server).length }}
                 </span>
               </div>
@@ -1960,10 +1960,10 @@
                   <span v-if="fromOrigin(mcpRef(server.id, tool.name))" class="ml-1 text-[10px]" :class="originTone(form.allowedTools.includes(mcpRef(server.id, tool.name)))">
                     {{ originTag(form.allowedTools.includes(mcpRef(server.id, tool.name))) }}
                   </span>
-                  <span v-if="tool.unlisted" class="ml-1 text-[10px] text-zinc-500">não listada</span>
+                  <span v-if="tool.unlisted" class="ml-1 text-[10px] text-zinc-400">não listada</span>
                 </button>
-                <span v-if="!mcpChips(server).length" class="text-xs text-zinc-500">Nenhuma ferramenta listada agora.</span>
-                <span v-else-if="!mcpShown(server).length" class="text-xs text-zinc-500">Nenhuma ferramenta com esse texto.</span>
+                <span v-if="!mcpChips(server).length" class="text-xs text-zinc-400">Nenhuma ferramenta listada agora.</span>
+                <span v-else-if="!mcpShown(server).length" class="text-xs text-zinc-400">Nenhuma ferramenta com esse texto.</span>
               </div>
             </div>
           </div>
@@ -1978,7 +1978,7 @@
         <PermissionRequests v-if="agent && !creating" :agent-id="agent.id" @approved="permissionsApproved" />
         <div class="flex flex-col gap-2">
           <h3 class="section-title">Permissões deste agente</h3>
-          <p class="text-xs text-zinc-500">
+          <p class="text-xs text-zinc-400">
             Valem antes das do projeto: liberam o que o projeto fechou, ou fecham mais. Sem regra no agente nem no projeto, negado. As do sistema valem sempre.
           </p>
           <!-- ⚠️ A leitura dos `.env` por este agente no projeto: só quem administra o projeto, e só na tela. -->
@@ -2018,7 +2018,7 @@
             <small class="hint">O teste usa as regras já salvas.</small>
           </template>
           <div v-else class="flex flex-col gap-3">
-            <p class="text-xs text-zinc-500">Só no modo Agente: o quanto o CLI do provedor (por assinatura) alcança do servidor, no sandbox dele.</p>
+            <p class="text-xs text-zinc-400">Só no modo Agente: o quanto o CLI do provedor (por assinatura) alcança do servidor, no sandbox dele.</p>
             <p v-if="!form.modes.includes('agent')" class="text-xs text-amber-300">O modo Agente está desligado: nada daqui é usado.</p>
             <p v-if="layerMode && !localModels" class="hint">{{ W.modelsHint }}</p>
             <fieldset :disabled="layerMode && !localModels" class="contents">
@@ -2041,7 +2041,7 @@
                         @click="setSandbox(section.entry, section.levels, level)"
                       >
                         {{ sandboxLabel(section.entry.protocol, level) }}
-                        <span v-if="level === section.levels[0]" class="ml-1 text-[10px] text-zinc-500">padrão</span>
+                        <span v-if="level === section.levels[0]" class="ml-1 text-[10px] text-zinc-400">padrão</span>
                       </button>
                     </div>
                     <small class="hint">{{ sandboxHint(section.entry.protocol, section.entry.target.sandbox ?? section.levels[0]) }}</small>
@@ -2144,15 +2144,15 @@
         <p v-else class="text-sm text-zinc-400">Salve o agente primeiro para usar esta guia.</p>
       </section>
 
-      <p v-if="agent?.updatedBy" class="text-xs text-zinc-500">
+      <p v-if="agent?.updatedBy" class="text-xs text-zinc-400">
         Alterado por {{ agent.updatedBy }} em {{ agent.updatedAt ? new Date(agent.updatedAt).toLocaleString('pt-BR') : '' }}
       </p>
 
       <p v-if="loadError" class="text-sm text-rose-300">
         Não foi possível carregar os provedores ({{ loadError }}), então não dá para salvar.
-        <button type="button" class="underline hover:text-rose-200" @click="loadBase">Tentar de novo</button>
+        <button type="button" class="btn btn-ghost btn-sm" @click="loadBase">Tentar de novo</button>
       </p>
-      <p v-else-if="!ready" class="text-xs text-zinc-500">Carregando…</p>
+      <p v-else-if="!ready" class="text-xs text-zinc-400">Carregando…</p>
     </fieldset>
 
     <section v-if="tab === 'compartilhar' && canShare && agent" class="flex flex-col gap-3">
@@ -2232,7 +2232,7 @@
     <ConfirmDialog v-bind="askDialog" @confirm="askAnswer(true)" @cancel="askAnswer(false)" />
     <ConfirmDialog
       :open="confirmingSave"
-      :title="`${creating ? 'Criar' : 'Salvar'} o agente ${form.name}?`"
+      :title="`${creating ? 'Criar' : 'Salvar'} o agente &quot;${form.name}&quot;?`"
       :message="saveSummary"
       :action="creating ? 'Criar' : 'Salvar'"
       tone="neutral"
@@ -2241,7 +2241,7 @@
     />
     <ConfirmDialog
       :open="confirmingDiscard"
-      :title="`${W.discardTitle} de ${agent?.name ?? ''}?`"
+      :title="`${W.discardTitle} de &quot;${agent?.name ?? ''}&quot;?`"
       :message="W.discardMessage"
       action="Descartar"
       :busy="saving"
@@ -2250,7 +2250,7 @@
     />
     <ConfirmDialog
       :open="confirming"
-      :title="`Apagar o agente ${agent?.name ?? ''}?`"
+      :title="`Apagar o agente &quot;${agent?.name ?? ''}&quot;?`"
       message="O agente sai da lista e não abre mais conversas. As conversas já feitas continuam."
       :busy="deleting"
       @confirm="remove"
@@ -2269,7 +2269,7 @@
     @apply rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
   }
   .hint {
-    @apply text-xs font-normal text-zinc-500;
+    @apply text-xs font-normal text-zinc-400;
   }
   .prompt-area {
     /* A tela menos o que fica em volta: o topo, o cabeçalho do agente, as guias, o rótulo, as dicas e o rodapé (a
@@ -2290,7 +2290,7 @@
     @apply text-sm font-medium text-zinc-200;
   }
   .tool-card .count {
-    @apply text-xs text-zinc-500;
+    @apply text-xs text-zinc-400;
   }
   .error {
     @apply text-xs font-normal text-rose-300;

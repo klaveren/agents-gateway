@@ -99,7 +99,7 @@ describe('ConversationFiles — a lista e o visualizador', () => {
     const { host } = await mount('f_pdf')
     expect(host.querySelector('[data-test="pdf-stub"]')).not.toBeNull()
 
-    host.querySelector<HTMLElement>('[data-test="conversation-file-f_json"]')!.click()
+    host.querySelector<HTMLElement>('[data-test="conversation-file-open-f_json"]')!.click()
     await flush()
     expect(host.querySelector('[data-test="conversation-file-viewer"]')!.getAttribute('data-viewer')).toBe('code')
     expect(shown.at(-1)).toMatchObject({ value: '{"a":1}', language: 'json', readOnly: true })

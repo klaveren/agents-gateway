@@ -142,7 +142,7 @@ async function confirmRemove() {
       <header class="flex items-center gap-2">
         <h1 class="text-xl font-semibold">Pacotes</h1>
       </header>
-      <p class="text-xs text-zinc-500">
+      <p class="text-xs text-zinc-400">
         Instale ferramentas no servidor (git, curl, jq, ffmpeg…). Ficam disponíveis na hora para os agentes e os MCPs locais.
       </p>
       <p v-if="loadError" class="text-sm text-rose-300">{{ loadError }}</p>
@@ -167,7 +167,7 @@ async function confirmRemove() {
       </div>
 
       <template v-else-if="packages.state">
-        <p v-if="source === 'npm'" class="text-xs text-zinc-500">
+        <p v-if="source === 'npm'" class="text-xs text-zinc-400">
           Do registro npm. A versão é exata e os scripts de instalação não rodam; se o pacote precisar deles, a instalação avisa.
         </p>
         <SearchField
@@ -176,7 +176,7 @@ async function confirmRemove() {
           autocomplete="off"
           spellcheck="false"
         >
-          <span v-if="searching" class="shrink-0 text-xs text-zinc-500">buscando…</span>
+          <span v-if="searching" class="shrink-0 text-xs text-zinc-400">buscando…</span>
         </SearchField>
         <p v-if="searchError" class="text-sm text-rose-300">{{ searchError }}</p>
 
@@ -184,7 +184,7 @@ async function confirmRemove() {
           <li v-for="hit in hitPage.items.value" :key="hit.name" class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div class="min-w-0 flex-1">
               <div class="truncate font-mono text-[13px] text-zinc-200">{{ hit.name }}</div>
-              <div class="text-xs text-zinc-500">{{ hit.version }}<template v-if="hit.license"> · {{ hit.license }}</template></div>
+              <div class="text-xs text-zinc-400">{{ hit.version }}<template v-if="hit.license"> · {{ hit.license }}</template></div>
             </div>
             <span v-if="versionOf(hit.name)" class="text-xs text-success-300">instalado {{ versionOf(hit.name) }}</span>
             <button v-else-if="source === 'npm'" type="button" :disabled="!!working" class="btn btn-primary btn-sm" @click="openInstall(hit)">
@@ -208,7 +208,7 @@ async function confirmRemove() {
                 <button type="submit" data-test="npm-confirm" :disabled="!versionValid || !!working" class="btn btn-primary btn-sm">Confirmar</button>
                 <button type="button" class="btn btn-ghost btn-sm" @click="installing = undefined">Cancelar</button>
               </div>
-              <p class="text-xs" :class="versionValid ? 'text-zinc-500' : 'text-rose-300'">Versão exata, como 2.14.1 (ou 2.14.1-beta.1). Sem ^, ~ nem “latest”.</p>
+              <p class="text-xs" :class="versionValid ? 'text-zinc-400' : 'text-rose-300'">Versão exata, como 2.14.1 (ou 2.14.1-beta.1). Sem ^, ~ nem “latest”.</p>
             </form>
           </li>
         </InlineRows>
@@ -225,13 +225,13 @@ async function confirmRemove() {
         <div v-if="source === 'npm'" data-test="npm-installed" class="border-t border-zinc-800/80 pt-4">
           <h2 class="mb-2 text-sm font-medium text-zinc-200">
             Instalados (npm)
-            <span class="text-xs font-normal text-zinc-500">{{ npmInstalled.length }}</span>
+            <span class="text-xs font-normal text-zinc-400">{{ npmInstalled.length }}</span>
           </h2>
           <InlineRows :empty="npmInstalled.length ? undefined : 'Nenhum pacote npm ainda — busque acima.'">
             <li v-for="entry in npmPage.items.value" :key="entry.name" class="flex items-center gap-3">
               <div class="min-w-0 flex-1">
                 <div class="truncate font-mono text-[13px] text-zinc-200">{{ entry.name }}</div>
-                <div class="text-xs text-zinc-500">{{ entry.version }}</div>
+                <div class="text-xs text-zinc-400">{{ entry.version }}</div>
               </div>
               <button type="button" :disabled="!!working" class="btn btn-danger btn-sm" @click="removing = entry.name">
                 {{ working === entry.name ? 'Removendo…' : 'Desinstalar' }}
@@ -244,13 +244,13 @@ async function confirmRemove() {
         <div v-else class="border-t border-zinc-800/80 pt-4">
           <h2 class="mb-2 text-sm font-medium text-zinc-200">
             Instalados
-            <span class="text-xs font-normal text-zinc-500">{{ requested.length }}</span>
+            <span class="text-xs font-normal text-zinc-400">{{ requested.length }}</span>
           </h2>
           <InlineRows :empty="requested.length ? undefined : 'Nenhum pacote ainda — busque acima.'">
             <li v-for="entry in requestedPage.items.value" :key="entry.name" class="flex items-center gap-3">
               <div class="min-w-0 flex-1">
                 <div class="truncate font-mono text-[13px] text-zinc-200">{{ entry.name }}</div>
-                <div class="text-xs text-zinc-500">{{ entry.version }}</div>
+                <div class="text-xs text-zinc-400">{{ entry.version }}</div>
               </div>
               <button type="button" :disabled="!!working" class="btn btn-danger btn-sm" @click="removing = entry.name">
                 {{ working === entry.name ? 'Removendo…' : 'Desinstalar' }}
@@ -258,10 +258,10 @@ async function confirmRemove() {
             </li>
           </InlineRows>
           <ListPager v-model="requestedPage.page.value" :pages="requestedPage.pages.value" :total="requestedPage.total.value" :size="requestedPage.size" />
-          <button v-if="dependencies.length" type="button" class="mt-2 text-xs text-zinc-500 hover:text-zinc-300" @click="showDeps = !showDeps">
+          <button v-if="dependencies.length" type="button" class="mt-2 text-xs text-zinc-400 hover:text-zinc-300" @click="showDeps = !showDeps">
             {{ showDeps ? 'esconder' : 'mostrar' }} {{ dependencies.length }} dependência(s)
           </button>
-          <p v-if="showDeps" class="mt-1 font-mono text-[11px] leading-relaxed text-zinc-500">
+          <p v-if="showDeps" class="mt-1 font-mono text-[11px] leading-relaxed text-zinc-400">
             <span v-for="entry in dependencies" :key="entry.name" class="mr-3 inline-block">{{ entry.name }} {{ entry.version }}</span>
           </p>
         </div>
@@ -270,7 +270,7 @@ async function confirmRemove() {
 
     <ConfirmDialog
       :open="!!removing"
-      :title="`Desinstalar ${removing ?? ''}?`"
+      :title="`Desinstalar &quot;${removing ?? ''}&quot;?`"
       message="Agentes e MCPs que dependem dele deixam de funcionar."
       action="Desinstalar"
       @confirm="confirmRemove"

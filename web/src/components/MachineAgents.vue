@@ -64,11 +64,11 @@
         <label class="flex items-center gap-2 text-zinc-200">
           <input type="checkbox" :checked="chosen.includes(row.id)" :data-agent="row.id" @change="toggle(row.id, ($event.target as HTMLInputElement).checked)" />
           <span>{{ row.name }}</span>
-          <code class="text-xs text-zinc-500">{{ row.id }}</code>
+          <code class="text-xs text-zinc-400">{{ row.id }}</code>
           <span v-if="row.gone" class="text-xs text-amber-200">agente removido — desmarque</span>
         </label>
       </li>
-      <li v-if="!rows.length" class="text-xs text-zinc-500">Nenhum agente neste projeto.</li>
+      <li v-if="!rows.length" class="text-xs text-zinc-400">Nenhum agente neste projeto.</li>
     </ul>
     <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>
     <div class="flex justify-end">
@@ -76,7 +76,7 @@
     </div>
     <ConfirmDialog
       :open="confirming"
-      :title="`Tornar ${added.map(nameOf).join(', ')} de máquina?`"
+      :title="`Tornar &quot;${added.map(nameOf).join(', ')}&quot; de máquina?`"
       message="Os comandos desses agentes, neste projeto, passam a rodar fora do cerco do projeto: tudo o que o usuário do gateway lê e grava nesta máquina, e a rede sem regra. Os dados do gateway e os segredos seguem fechados."
       tone="neutral"
       action="Tornar de máquina"

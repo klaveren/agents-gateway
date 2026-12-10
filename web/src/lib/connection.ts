@@ -27,3 +27,8 @@ export function originLabel(url: string): string {
     .replace(/\/v1\/?$/, '')
     .replace(/\/$/, '')
 }
+
+/** "1 ampliação da origem espera a sua confirmação" / "2 ampliações da origem esperam a sua confirmação". */
+export function pendingWideningsText(count: number): string {
+  return count === 1 ? '1 ampliação da origem espera a sua confirmação' : `${count} ampliações da origem esperam a sua confirmação`
+}

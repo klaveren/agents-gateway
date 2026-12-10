@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TabBar from '@/components/ui/TabBar.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProjectSettings from '@/components/ProjectSettings.vue'
@@ -42,6 +43,10 @@ const canOpen = computed(() => auth.isAdmin || projects.managesAny)
 const connections = useConnectionsStore()
 /** Criar do zero, ou conectar um projeto de outro gateway (a .4): o catálogo vem de lá, só leitura. */
 const mode = ref<'new' | 'connect'>('new')
+const MODES = [
+  { id: 'new', label: 'Criar do zero' },
+  { id: 'connect', label: 'Conectar de outro gateway' },
+] as const
 const link = ref({ url: '', projectId: '', token: '' })
 const connecting = ref(false)
 
@@ -144,7 +149,7 @@ async function connectProject() {
               :style="{ background: PALETTES[project.color as keyof typeof PALETTES]?.['500'] }"
               :title="`Cor: ${project.color}`"
             />
-            <span v-if="project.id === projects.current" class="text-[10px] text-emerald-300">atual</span>
+            <span v-if="project.id === projects.current" class="text-xs text-emerald-300">atual</span>
           </template>
         </ListRow>
       </ListPane>
@@ -153,10 +158,7 @@ async function connectProject() {
     <template #detail>
       <template v-if="adding && auth.isAdmin">
         <h2 class="page-title mx-auto mb-4 max-w-3xl">Novo projeto</h2>
-        <div class="mx-auto mb-4 flex max-w-3xl gap-1 rounded-full bg-zinc-900 p-1 text-sm" role="group" aria-label="Como criar">
-          <button type="button" class="flex-1 rounded-full px-3 py-1" :class="mode === 'new' ? 'bg-zinc-700 text-white' : 'text-zinc-400'" @click="mode = 'new'">Criar do zero</button>
-          <button type="button" class="flex-1 rounded-full px-3 py-1" :class="mode === 'connect' ? 'bg-zinc-700 text-white' : 'text-zinc-400'" @click="mode = 'connect'">Conectar de outro gateway</button>
-        </div>
+        <TabBar v-model="mode" :items="MODES" variant="segmented" test-prefix="project-mode-" aria-label="Como criar" class="mx-auto mb-4 w-full max-w-3xl" />
         <form v-if="mode === 'connect'" class="mx-auto flex max-w-3xl flex-col gap-3" data-test="connect-form" @submit.prevent="connectProject">
           <p class="text-xs text-zinc-400">
             Usa aqui o projeto de outro gateway (a origem): agentes, skills, comandos, specs e regras chegam de lá, só leitura, com um aviso quando houver versão nova.
@@ -181,7 +183,7 @@ async function connectProject() {
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="field">Nome<input v-model="form.name" required class="input" placeholder="Loja XPTO" @blur="slug" /><small v-for="m in formIssues.name" :key="m" class="error">{{ m }}</small></label>
             <label class="field">
-              Id
+              ID
               <input v-model="form.id" required pattern="[a-z0-9][a-z0-9-]{1,31}" class="input font-mono" placeholder="xpto" />
               <small class="hint">Nome da pasta do projeto (<code>data/projects/{{ form.id || 'id' }}</code>). Não muda depois.</small>
               <small v-for="m in formIssues.id" :key="m" class="error">{{ m }}</small>
@@ -197,7 +199,7 @@ async function connectProject() {
       </template>
 
       <ProjectSettings v-else-if="selected" :key="selected.id" :project-id="selected.id" system />
-      <div v-else class="grid h-full place-items-center text-zinc-500">Escolha um projeto ou crie um novo.</div>
+      <div v-else class="grid h-full place-items-center text-zinc-400">Escolha um projeto ou crie um novo.</div>
     </template>
   </MasterDetail>
 </template>
@@ -212,7 +214,7 @@ async function connectProject() {
   @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
 }
 .hint {
-  @apply text-xs font-normal text-zinc-500;
+  @apply text-xs font-normal text-zinc-400;
 }
 .error {
   @apply text-xs font-normal text-rose-300;

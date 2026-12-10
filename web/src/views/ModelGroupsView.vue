@@ -204,7 +204,7 @@
               <option v-if="defaultModelKey && !stepOptions.some((step) => keyOf(step) === defaultModelKey)" :value="defaultModelKey">{{ defaultModelKey }} (indisponível)</option>
               <option v-for="step in stepOptions" :key="keyOf(step)" :value="keyOf(step)">{{ keyOf(step) }}</option>
             </select>
-            <small class="text-xs text-zinc-500">O último recurso: vale quando o agente fica sem nenhum modelo que rode (nem dele, nem de grupo, nem o padrão do projeto).</small>
+            <small class="text-xs text-zinc-400">O último recurso: vale quando o agente fica sem nenhum modelo que rode (nem dele, nem de grupo, nem o padrão do projeto).</small>
             <small v-if="defaultModelError" class="text-xs text-rose-300">{{ defaultModelError }}</small>
           </label>
           <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
@@ -232,7 +232,7 @@
             <label v-if="adding" class="field">
               Identificador
               <input v-model="draft.id" required class="input font-mono" placeholder="padrao" aria-label="Identificador" />
-              <small class="text-xs" :class="draft.id && idInvalid ? 'text-rose-300' : 'text-zinc-500'">
+              <small class="text-xs" :class="draft.id && idInvalid ? 'text-rose-300' : 'text-zinc-400'">
                 2 a 48 letras minúsculas, números ou hífens. Não muda depois. “{{ NO_MODEL_GROUP }}” é reservado.
               </small>
             </label>
@@ -248,7 +248,7 @@
 
           <div class="flex flex-col gap-2">
             <h3 class="section-title">Passos</h3>
-            <p class="text-xs text-zinc-500">
+            <p class="text-xs text-zinc-400">
               A ordem de uso. A conversa começa no primeiro modelo disponível; quando ele falha, passa para o próximo, e assim por diante. Só aparecem modelos ativados.
             </p>
             <FallbackChain v-model="draft.steps" :options="stepOptions" :stale="stale" />
@@ -262,7 +262,7 @@
                 {{ option.label }}
               </label>
             </div>
-            <small class="text-xs text-zinc-500">Sobrecarga costuma passar sozinha, e credencial recusada pede conserto, não troca: por isso essas duas começam desmarcadas.</small>
+            <small class="text-xs text-zinc-400">Sobrecarga costuma passar sozinha, e credencial recusada pede conserto, não troca: por isso essas duas começam desmarcadas.</small>
           </fieldset>
 
           <label class="field max-w-sm">
@@ -276,14 +276,14 @@
               class="input tabular-nums"
               aria-label="Tempo de espera"
             />
-            <small class="text-xs text-zinc-500">
+            <small class="text-xs text-zinc-400">
               Nesse tempo, o agente pula esse modelo e usa o próximo. Só vale quando o erro não diz quando ele volta; em branco, 15 minutos.
             </small>
           </label>
 
           <div v-if="selected" class="flex flex-col gap-1 text-sm">
             <h3 class="font-medium text-zinc-200">Usado por</h3>
-            <p v-if="!usersOf(selected.id).length && selected.id !== defaultId" class="text-xs text-zinc-500">Nenhum agente deste projeto.</p>
+            <p v-if="!usersOf(selected.id).length && selected.id !== defaultId" class="text-xs text-zinc-400">Nenhum agente deste projeto.</p>
             <ul v-else class="flex flex-wrap gap-1.5">
               <li v-for="agent in usersOf(selected.id)" :key="agent.id">
                 <RouterLink :to="`/agents/${agent.id}`" class="rounded-full bg-zinc-800 px-2.5 py-0.5 text-xs text-zinc-200 hover:bg-zinc-700">{{ agent.name }}</RouterLink>
@@ -309,7 +309,7 @@
 
   <ConfirmDialog
     :open="removing"
-    :title="`Apagar a sequência ${selected?.name ?? ''}?`"
+    :title="`Apagar a sequência &quot;${selected?.name ?? ''}&quot;?`"
     :message="
       removeError ??
       (selected?.id === defaultId ? 'É a sequência padrão: os agentes sem sequência deixam de trocar de modelo.' : 'Agentes que usam esta sequência impedem a exclusão.')

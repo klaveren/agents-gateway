@@ -49,6 +49,22 @@
   const error = ref('')
   const loading = ref(false)
   const group = ref<TGroup>('project')
+  const paused = ref(false)
+  /** O comando aberto por inteiro (no toque, o `title` não aparece). */
+  const expanded = ref(new Set<string>())
+  const toggleExpanded = (id: string) => {
+    const next = new Set(expanded.value)
+    if (!next.delete(id)) next.add(id)
+    expanded.value = next
+  }
+  type TSort = 'memory' | 'cpu' | 'age'
+  const sortBy = ref<TSort>('memory')
+  const sortedCommands = computed(() =>
+    [...(snapshot.value?.commands ?? [])].sort((a, b) =>
+      sortBy.value === 'cpu' ? (b.cpuPercent ?? -1) - (a.cpuPercent ?? -1) : sortBy.value === 'age' ? a.startedAt.localeCompare(b.startedAt) : b.memoryBytes - a.memoryBytes,
+    ),
+  )
+  const ariaSort = (key: TSort) => (sortBy.value === key ? 'descending' : 'none')
   const now = ref(Date.now())
   /** Quando a última leitura deu certo: com a falha depois dela, a tela diz de quando é o que mostra. */
   const readAt = ref<number>()
@@ -74,7 +90,13 @@
 
   // Aba escondida não relê: o servidor não mede à toa.
   function tick() {
+    if (paused.value) return
     if (typeof document === 'undefined' || document.visibilityState !== 'hidden') void load()
+  }
+  /** ⏸️ Pausar (WCAG 2.2.2): a tela que se atualiza sozinha deixa a pessoa parar. Retomar relê na hora. */
+  function togglePause() {
+    paused.value = !paused.value
+    if (!paused.value) void load()
   }
   watch(serverId, () => {
     snapshot.value = undefined
@@ -140,7 +162,8 @@
       <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 class="text-xl font-semibold">Processos</h1>
         <ServerSelect :model-value="serverId" @update:model-value="choose" />
-        <span class="text-xs text-zinc-500">Atualiza a cada 5 s</span>
+        <span class="text-xs text-zinc-400" data-test="refresh-note">{{ paused ? 'Atualização pausada' : 'Atualiza a cada 5 s' }}</span>
+        <button type="button" class="btn btn-ghost btn-sm" :aria-pressed="paused" data-test="pause" @click="togglePause">{{ paused ? 'Retomar' : 'Pausar' }}</button>
       </header>
 
       <div v-if="error" class="flex flex-wrap items-center gap-3 text-sm text-rose-300" role="alert">
@@ -150,7 +173,7 @@
         </span>
         <button type="button" class="btn btn-secondary btn-sm" :disabled="loading" data-test="retry" @click="load">{{ loading ? 'Tentando…' : 'Tentar de novo' }}</button>
       </div>
-      <p v-if="loading && !snapshot" class="text-sm text-zinc-500">Carregando…</p>
+      <p v-if="loading && !snapshot" class="text-sm text-zinc-400">Carregando…</p>
 
       <template v-if="snapshot && machine">
         <section class="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Máquina" data-test="machine">
@@ -160,12 +183,12 @@
               {{ (machine.load[0] ?? 0).toFixed(1) }}
               <span v-if="loadHigh" class="badge badge-warn" data-test="load-high">com fila</span>
             </p>
-            <p class="text-xs text-zinc-500">{{ machine.cpus }} núcleos</p>
+            <p class="text-xs text-zinc-400">{{ machine.cpus }} núcleos</p>
           </div>
           <div class="card gap-1">
             <p class="card-title">Memória em uso</p>
             <p class="text-lg font-semibold tabular-nums">{{ formatBytes(memoryUsed) }}</p>
-            <p class="text-xs text-zinc-500">de {{ formatBytes(machine.memoryTotal) }}</p>
+            <p class="text-xs text-zinc-400">de {{ formatBytes(machine.memoryTotal) }}</p>
           </div>
           <div class="card gap-1">
             <p class="card-title">Swap em uso</p>
@@ -173,23 +196,23 @@
               {{ machine.swapTotal ? formatBytes(swapUsed) : '—' }}
               <span v-if="swapUsed > 0" class="badge badge-warn" data-test="swap-used">em uso</span>
             </p>
-            <p class="text-xs text-zinc-500">{{ machine.swapTotal ? `de ${formatBytes(machine.swapTotal)}` : 'não medido' }}</p>
+            <p class="text-xs text-zinc-400">{{ machine.swapTotal ? `de ${formatBytes(machine.swapTotal)}` : 'não medido' }}</p>
           </div>
           <div class="card gap-1">
             <p class="card-title">Comandos de agentes</p>
             <p class="text-lg font-semibold tabular-nums">{{ snapshot.commands.length }}</p>
-            <p class="text-xs text-zinc-500">{{ formatBytes(commandsTotal) }} · gateway {{ formatBytes(snapshot.gateway.memoryBytes) }}, {{ cpu(snapshot.gateway.cpuPercent) }}</p>
+            <p class="text-xs text-zinc-400">{{ formatBytes(commandsTotal) }} · gateway {{ formatBytes(snapshot.gateway.memoryBytes) }}, {{ cpu(snapshot.gateway.cpuPercent) }}</p>
           </div>
         </section>
 
         <section class="flex flex-col gap-2">
           <div class="flex flex-wrap items-center gap-3">
-            <h2 class="section-title">Por</h2>
+            <h2 class="section-title">Agrupar por</h2>
             <TabBar v-model="group" :items="GROUPS" variant="segmented" test-prefix="group-" aria-label="Agrupar por" />
           </div>
           <ListEmpty v-if="totals.length === 0" text="Nenhum comando de agente rodando." />
           <table v-else class="w-full text-sm" :aria-label="`Consumo por ${groupLabel.toLowerCase()}`" data-test="totals">
-            <thead class="text-left text-xs text-zinc-500">
+            <thead class="text-left text-xs text-zinc-400">
               <tr>
                 <th scope="col" class="py-1 font-normal">{{ groupLabel }}</th>
                 <th scope="col" class="py-1 text-right font-normal">Comandos</th>
@@ -213,22 +236,39 @@
           <!-- 📱 No celular, Pessoa/Projeto/Agente vão para a linha pequena do comando: CPU e memória ficam à vista. -->
           <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Comandos dos agentes">
             <table class="w-full text-sm" aria-label="Comandos dos agentes" data-test="commands">
-              <thead class="text-left text-xs text-zinc-500">
+              <thead class="text-left text-xs text-zinc-400">
                 <tr>
                   <th scope="col" class="py-1 font-normal">Comando</th>
                   <th scope="col" class="hidden py-1 font-normal md:table-cell">Pessoa</th>
                   <th scope="col" class="hidden py-1 font-normal md:table-cell">Projeto</th>
                   <th scope="col" class="hidden py-1 font-normal md:table-cell">Agente</th>
-                  <th scope="col" class="py-1 text-right font-normal">CPU</th>
-                  <th scope="col" class="py-1 text-right font-normal">Memória</th>
-                  <th scope="col" class="py-1 text-right font-normal">Há</th>
+                  <th scope="col" class="py-1 text-right font-normal" :aria-sort="ariaSort('cpu')">
+                    <button type="button" class="hover:text-zinc-200" :class="{ 'text-zinc-100': sortBy === 'cpu' }" data-test="sort-cpu" @click="sortBy = 'cpu'">CPU</button>
+                  </th>
+                  <th scope="col" class="py-1 text-right font-normal" :aria-sort="ariaSort('memory')">
+                    <button type="button" class="hover:text-zinc-200" :class="{ 'text-zinc-100': sortBy === 'memory' }" data-test="sort-memory" @click="sortBy = 'memory'">
+                      Memória
+                    </button>
+                  </th>
+                  <th scope="col" class="py-1 text-right font-normal" :aria-sort="ariaSort('age')">
+                    <button type="button" class="hover:text-zinc-200" :class="{ 'text-zinc-100': sortBy === 'age' }" data-test="sort-age" @click="sortBy = 'age'">Tempo</button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="item in snapshot.commands" :key="item.id" class="border-t border-zinc-800 align-top">
+                <tr v-for="item in sortedCommands" :key="item.id" class="border-t border-zinc-800 align-top">
                   <td class="max-w-[340px] py-1.5 pr-2">
-                    <code class="block truncate text-xs text-zinc-200" :title="item.command">{{ item.command }}</code>
-                    <span class="text-xs text-zinc-500">
+                    <button
+                      type="button"
+                      class="block w-full text-left"
+                      :aria-expanded="expanded.has(item.id)"
+                      :title="item.command"
+                      data-test="command-toggle"
+                      @click="toggleExpanded(item.id)"
+                    >
+                      <code class="block text-xs text-zinc-200" :class="expanded.has(item.id) ? 'break-all whitespace-pre-wrap' : 'truncate'">{{ item.command }}</code>
+                    </button>
+                    <span class="text-xs text-zinc-400">
                       {{ item.kind === 'background' ? 'segundo plano' : 'comando' }} · {{ item.processes }} {{ item.processes === 1 ? 'processo' : 'processos' }}
                       <template v-if="item.source === 'tree'">· aproximado</template>
                     </span>
@@ -250,7 +290,7 @@
           <h2 class="section-title">Fora dos comandos</h2>
           <p class="section-sub">Os maiores da máquina que não são de comando de agente em curso. "Gateway" é filho do próprio servidor (MCP, navegador ao vivo).</p>
           <table class="w-full text-sm" aria-label="Processos fora dos comandos" data-test="others">
-            <thead class="text-left text-xs text-zinc-500">
+            <thead class="text-left text-xs text-zinc-400">
               <tr>
                 <th scope="col" class="py-1 font-normal">Processo</th>
                 <th scope="col" class="py-1 text-right font-normal">PID</th>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
   import { computed, onMounted, ref } from 'vue'
   import Icon from './Icon.vue'
+  import IconButton from './ui/IconButton.vue'
+  import { pendingWideningsText } from '@/lib/connection'
   import { useRoute } from 'vue-router'
   import { useConnectionsStore } from '@/stores/connections'
 
@@ -69,16 +71,15 @@
         >
           Ver
         </RouterLink>
-        <button
-          type="button"
-          class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-emerald-300 hover:bg-emerald-500/15 hover:text-white"
-          title="Fechar"
-          aria-label="Fechar"
+        <IconButton
+          size="sm"
+          class="rounded-md text-emerald-300 hover:bg-emerald-500/15 hover:text-white"
+          label="Fechar"
           data-test="connection-updated-close"
           @click="seen(connection.projectId)"
         >
           <Icon name="x" class="h-3.5 w-3.5" />
-        </button>
+        </IconButton>
       </div>
     </div>
     <div v-if="skipped.length" class="flex flex-col overflow-hidden rounded-xl border border-rose-500/40 bg-rose-950/95 shadow-lg" role="status" data-test="connection-skipped">
@@ -98,16 +99,15 @@
         >
           Ver
         </RouterLink>
-        <button
-          type="button"
-          class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-rose-300 hover:bg-rose-500/15 hover:text-white"
-          title="Fechar"
-          aria-label="Fechar"
+        <IconButton
+          size="sm"
+          class="rounded-md text-rose-300 hover:bg-rose-500/15 hover:text-white"
+          label="Fechar"
           data-test="connection-skipped-close"
           @click="dismissSkipped(connection)"
         >
           <Icon name="x" class="h-3.5 w-3.5" />
-        </button>
+        </IconButton>
       </div>
     </div>
     <div v-if="shown.length" class="flex flex-col overflow-hidden rounded-xl border border-amber-500/40 bg-amber-950/95 shadow-lg" role="status" data-test="connection-notice">
@@ -115,20 +115,19 @@
         <span class="min-w-0 flex-1">
           <strong>{{ connection.projectId }}</strong>
           <template v-if="connection.state === 'unauthorized'">o token de conexão não vale mais: troque-o no projeto.</template>
-          <template v-else-if="!connection.updateAvailable">{{ connection.pendingWidenings?.length }} ampliação(ões) da origem esperam a sua confirmação.</template>
+          <template v-else-if="!connection.updateAvailable">{{ pendingWideningsText(connection.pendingWidenings?.length ?? 0) }}.</template>
           <template v-else>atualização disponível: v{{ connection.syncedVersion }} → v{{ connection.latestVersion }} ({{ connection.changes.length }} mudança(s))</template>
         </span>
         <RouterLink :to="`/projects/${connection.projectId}`" class="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-2 hover:bg-amber-500/15">Ver</RouterLink>
-        <button
-          type="button"
-          class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-amber-300 hover:bg-amber-500/15 hover:text-white"
-          title="Fechar"
-          aria-label="Fechar"
+        <IconButton
+          size="sm"
+          class="rounded-md text-amber-300 hover:bg-amber-500/15 hover:text-white"
+          label="Fechar"
           data-test="connection-notice-close"
           @click="dismiss(connection)"
         >
           <Icon name="x" class="h-3.5 w-3.5" />
-        </button>
+        </IconButton>
       </div>
     </div>
   </div>

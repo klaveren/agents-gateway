@@ -147,7 +147,7 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-xs text-zinc-500">
+    <p class="text-xs text-zinc-400">
       Nos horários marcados, o agente recebe o texto abaixo. A conversa aparece na sua caixa de entrada.
     </p>
     <p v-if="loadError" class="text-sm text-rose-300">{{ loadError }}</p>
@@ -158,17 +158,17 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
           <span class="h-2 w-2 shrink-0 rounded-full" :class="schedule.enabled ? 'bg-success-400' : schedule.pausedReason ? 'bg-rose-400' : 'bg-zinc-600'" />
           <span class="min-w-0 flex-1">
             <span class="block truncate font-mono text-[13px] text-zinc-200">{{ schedule.name }}</span>
-            <span class="block truncate text-xs text-zinc-500">
+            <span class="block truncate text-xs text-zinc-400">
               {{ summary(schedule) }}
               <template v-if="schedule.nextRunAt"> · próxima: {{ fullTime(schedule.nextRunAt) }}</template>
               <template v-else> · {{ schedule.pausedReason ? 'pausado' : 'desligado' }}</template>
               <template v-if="schedule.lastRun"> · última: {{ RUN_STATUS[schedule.lastRun.status].label }}</template>
             </span>
           </span>
-          <span class="text-xs text-zinc-500">{{ open === schedule.name ? '▴' : '▾' }}</span>
+          <span class="text-xs text-zinc-400">{{ open === schedule.name ? '▴' : '▾' }}</span>
         </button>
       </li>
-      <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-500">Nenhum agendamento ainda.</li>
+      <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-400">Nenhum agendamento ainda.</li>
     </InlineRows>
     <ListPager v-model="schedulePage.page.value" :pages="schedulePage.pages.value" :total="schedulePage.total.value" :size="schedulePage.size" />
     <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openSchedule('')">Novo agendamento</button>
@@ -206,7 +206,7 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
         <span v-if="slashHints.length" class="flex flex-col overflow-hidden rounded-lg border border-zinc-800 bg-zinc-900 text-xs font-normal">
           <button v-for="hint in slashHints" :key="hint.id" type="button" class="flex items-baseline gap-2 px-3 py-1.5 text-left hover:bg-zinc-800" @click="pick(hint.id)">
             <span class="font-mono text-zinc-200">/{{ hint.id }}</span>
-            <span class="text-[10px] uppercase text-zinc-500">{{ hint.kind === 'skill' ? 'skill' : 'command' }}</span>
+            <span class="text-[10px] uppercase text-zinc-400">{{ hint.kind === 'skill' ? 'skill' : 'command' }}</span>
             <span class="min-w-0 flex-1 truncate text-zinc-500">{{ hint.description }}</span>
           </button>
         </span>
@@ -250,7 +250,7 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
       <div v-if="selected" class="border-t border-zinc-800/80 pt-3">
         <div class="mb-2 flex items-center gap-2">
           <h4 class="text-sm font-medium text-zinc-200">Últimas execuções</h4>
-          <button type="button" class="ml-auto text-xs text-zinc-400 hover:text-zinc-200" @click="loadRuns">atualizar</button>
+          <button type="button" class="btn btn-ghost btn-sm ml-auto" @click="loadRuns">Atualizar</button>
         </div>
         <ul v-if="runs.length" class="divide-y divide-zinc-800 rounded-lg border border-zinc-800 text-xs">
           <li v-for="entry in runPage.items.value" :key="entry.id" class="flex items-center gap-3 px-3 py-1.5">
@@ -261,14 +261,14 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
             <RouterLink v-if="entry.sessionId" :to="`/c/${entry.sessionId}`" class="shrink-0 text-emerald-300 hover:underline">conversa</RouterLink>
           </li>
         </ul>
-        <p v-else class="text-xs text-zinc-500">Nenhuma execução ainda.</p>
+        <p v-else class="text-xs text-zinc-400">Nenhuma execução ainda.</p>
         <ListPager v-model="runPage.page.value" :pages="runPage.pages.value" :total="runPage.total.value" :size="runPage.size" />
       </div>
     </div>
 
     <ConfirmDialog
       :open="!!confirm"
-      :title="`Apagar o agendamento ${confirm ?? ''}?`"
+      :title="`Apagar o agendamento &quot;${confirm ?? ''}&quot;?`"
       message="Ele para de rodar e o histórico some. As conversas que ele abriu continuam."
       action="Apagar"
       tone="danger"
@@ -288,7 +288,7 @@ const summary = (schedule: ISchedule) => describeCron(schedule.cron) ?? schedule
   @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
 }
 .hint {
-  @apply text-xs font-normal text-zinc-500;
+  @apply text-xs font-normal text-zinc-400;
 }
 .error {
   @apply text-xs font-normal text-rose-300;

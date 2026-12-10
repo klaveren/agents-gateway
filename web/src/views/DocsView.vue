@@ -419,7 +419,7 @@ function onInvalid(event: Event) {
         <template #notices>
           <BuildTabs :kind="kind" active="list" class="px-3 pb-2" />
           <!-- ⚖️ Sem seletor de projeto aqui: a lista segue o projeto escolhido no topo (e traz os globais junto). -->
-          <p class="px-4 pb-2 text-xs text-zinc-500" data-test="scope-caption">
+          <p class="px-4 pb-2 text-xs text-zinc-400" data-test="scope-caption">
             {{ scope === GLOBAL_SCOPE ? 'Mostrando os globais (nenhum projeto escolhido no topo).' : `Mostrando ${scopeLabel(scope, projects.list)} e os globais.` }}
           </p>
           <p v-if="loadError" class="px-4 pb-2 text-sm text-rose-300">{{ loadError }}</p>
@@ -589,8 +589,8 @@ function onInvalid(event: Event) {
 
   <ConfirmDialog
     :open="removing"
-    :title="`Apagar ${g.a} ${info.one}?`"
-    :message="`${form.title} sai das próximas conversas.`"
+    :title="`Apagar ${g.a} ${info.one} &quot;${form.title}&quot;?`"
+    message="Sai das próximas conversas."
     :busy="busy"
     @confirm="confirmRemove"
     @cancel="removing = false"
@@ -607,7 +607,7 @@ function onInvalid(event: Event) {
   @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
 }
 .hint {
-  @apply text-xs font-normal text-zinc-500;
+  @apply text-xs font-normal text-zinc-400;
 }
 .error {
   @apply text-xs font-normal text-rose-300;

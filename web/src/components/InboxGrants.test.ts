@@ -81,7 +81,7 @@ describe('InboxGrants — guia de texto', () => {
     const host = await mount()
     const remove = host.querySelector<HTMLButtonElement>('[data-test="inbox-grant-remove"]')!
     expect(remove.textContent?.trim()).toBe('Remover')
-    expect(remove.getAttribute('aria-label')).toBe('Remover Maya')
+    expect(remove.getAttribute('aria-label')).toBe('Remover Maya do projeto Logiccus')
     expect(host.textContent).not.toContain('Tirar')
     expect(host.querySelector('[data-test="inbox-grant-add"]')!.className).toContain('btn-primary')
     expect(host.querySelector('ul')!.className).toContain('[&>li]:px-3')

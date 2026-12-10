@@ -72,4 +72,31 @@ describe('ConnectionNotice', () => {
     expect(host.querySelector('[data-test="connection-skipped"]')).toBeNull()
     expect(localStorage.getItem('gw.connections.skippedSeen')).toContain('agent/logiccus')
   })
+
+  it('ampliação pendente: plural correto ("1 ampliação espera" / "2 ampliações esperam")', async () => {
+    const make = (count: number) => ({
+      projectId: 'logiccus-client',
+      state: 'ok',
+      updateAvailable: false,
+      changes: [],
+      skipped: [],
+      pendingWidenings: Array.from({ length: count }, (_, i) => ({ ref: `agent/a${i}`, message: 'mais acesso' })),
+    })
+    for (const [count, text] of [
+      [1, '1 ampliação da origem espera a sua confirmação.'],
+      [2, '2 ampliações da origem esperam a sua confirmação.'],
+    ] as const) {
+      vi.mocked(api).mockImplementation((async (path: string) => (path === '/connections' ? [make(count)] : [])) as never)
+      setActivePinia(createPinia())
+      const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)*', component: { render: () => null } }] })
+      await router.push('/')
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const instance = createApp({ render: () => h(ConnectionNotice) })
+      instance.use(router).mount(host)
+      await flush()
+      expect(host.querySelector('[data-test="connection-notice"]')?.textContent).toContain(text)
+      instance.unmount()
+    }
+  })
 })

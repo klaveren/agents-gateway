@@ -106,7 +106,7 @@ describe('AccountsView — Git HTTPS (servidor próprio)', () => {
     ;[...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Apagar')!.click()
     await flush()
     const dialog = document.querySelector('[role="alertdialog"]')!
-    expect(dialog.textContent).toContain('Apagar a conta infoccus?')
+    expect(dialog.textContent).toContain('Apagar a conta "infoccus"?')
     expect(calls.some((call) => call.init?.method === 'DELETE')).toBe(false)
     ;[...dialog.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Apagar')!.click()
     await flush()

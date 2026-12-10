@@ -67,6 +67,54 @@ describe('ProjectConnectionCard', () => {
     expect(host.textContent).toContain('Atualizado para a v45')
   })
 
+  it('⛔ ampliação pendente: uma caixa por item, e o botão só liga com todas marcadas; confirmar sincroniza', async () => {
+    const { host, app } = (await mount()) as unknown as { host: HTMLElement; app: ReturnType<typeof createApp> }
+    const pendingWidenings = [
+      { ref: 'agent/zeus', message: 'ferramenta bash liberada' },
+      { ref: 'mcp/banco', message: 'servidor MCP novo' },
+    ]
+    useConnectionsStore().list = [connection({ updateAvailable: false, pendingWidenings })]
+    document.body.appendChild(host)
+    app.mount(host)
+    await nextTick()
+
+    const block = host.querySelector('[data-test="connection-widenings"]')!
+    expect(block.textContent).toContain('2 ampliações da origem esperam a sua confirmação')
+    expect(block.textContent).toContain('A origem passou a pedir mais acesso para estes itens. Nada vale até você confirmar.')
+    expect(host.textContent).not.toContain('Na última versão')
+    const boxes = [...block.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    expect(boxes).toHaveLength(2)
+    const submit = block.querySelector<HTMLButtonElement>('[data-test="widening-submit"]')!
+    expect(submit.disabled).toBe(true)
+    boxes[0]!.click()
+    await nextTick()
+    expect(submit.disabled).toBe(true)
+    boxes[1]!.click()
+    await nextTick()
+    expect(submit.disabled).toBe(false)
+
+    vi.mocked(api).mockResolvedValueOnce({
+      result: { version: 45, applied: 2, removed: [], skipped: [] },
+      connection: connection({ updateAvailable: false, pendingWidenings: [] }),
+    })
+    submit.click()
+    await vi.waitFor(() => expect(host.querySelector('[data-test="connection-widenings"]')).toBeNull())
+    expect(vi.mocked(api)).toHaveBeenCalledWith('/connections/logiccus/sync', { method: 'POST' })
+  })
+
+  it('uma ampliação no singular; atualização e pendência juntas ficam num bloco só, sem Atualizar solto', async () => {
+    const { host, app } = (await mount()) as unknown as { host: HTMLElement; app: ReturnType<typeof createApp> }
+    useConnectionsStore().list = [connection({ pendingWidenings: [{ ref: 'agent/zeus', message: 'ferramenta bash liberada' }] })]
+    app.mount(host)
+    await nextTick()
+    expect(host.querySelectorAll('.border-amber-500\\/30')).toHaveLength(1)
+    const block = host.querySelector('[data-test="connection-update"]')!
+    expect(block.textContent).toContain('v42 → v45')
+    expect(block.textContent).toContain('1 ampliação da origem espera a sua confirmação')
+    expect(host.querySelector('[data-test="connection-widenings"]')).toBeNull()
+    expect([...block.querySelectorAll('button')].map((button) => button.textContent?.trim())).toEqual(['Atualizar e confirmar'])
+  })
+
   it('🔄 atualizou sozinho: "Atualizado v42 → v45" com o que mudou; Ok o dá por visto', async () => {
     const { host, app } = (await mount()) as unknown as { host: HTMLElement; app: ReturnType<typeof createApp> }
     const changes = connection().changes
@@ -157,31 +205,5 @@ describe('ProjectConnectionCard — as variáveis que o projeto pede', () => {
     expect(host.querySelector('[data-test="secrets-note"]')?.textContent).toBe('1 variável(is) gravada(s) nesta máquina.')
     // O campo volta vazio: o valor não fica na tela.
     expect([...host.querySelectorAll<HTMLInputElement>('[data-test="secret-input"]')].every((input) => input.value === '')).toBe(true)
-  })
-})
-
-describe('ProjectConnectionCard: ampliações pendentes', () => {
-  beforeEach(() => vi.mocked(api).mockReset())
-
-  it('⛔ mostra a pendência (tipo e nome) com o botão que confirma pela rota de sync, e o selo da conexão a conta', async () => {
-    const { host, app } = (await mount()) as unknown as { host: HTMLElement; app: ReturnType<typeof createApp> }
-    const store = useConnectionsStore()
-    store.list = [connection({ updateAvailable: false, pendingWidenings: [{ ref: 'agent/sre', message: 'ferramenta nova' }] })]
-    app.mount(host)
-    await nextTick()
-    const box = host.querySelector('[data-test="connection-widenings"]')!
-    expect(box.textContent).toContain('1 ampliação(ões) da origem esperam a sua confirmação')
-    expect(box.textContent).toContain('agent/sre')
-    expect(store.attention).toHaveLength(1)
-    vi.mocked(api).mockResolvedValueOnce({
-      result: { version: 45, applied: 1, removed: [], skipped: [] },
-      connection: connection({ updateAvailable: false, pendingWidenings: [] }),
-    })
-    ;(host.querySelector('[data-test="connection-confirm-widenings"]') as HTMLButtonElement).click()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    await nextTick()
-    expect(vi.mocked(api).mock.calls[0][0]).toContain('/connections/logiccus/sync')
-    expect(host.querySelector('[data-test="connection-widenings"]')).toBeNull()
-    expect(store.attention).toHaveLength(0)
   })
 })

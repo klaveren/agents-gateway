@@ -509,7 +509,7 @@
     const index = tabs.value.findIndex((one) => one.key === key)
     const tab = tabs.value[index]
     if (!tab) return
-    if (tab.dirty && !(await ask({ title: `Descartar as alterações não salvas de ${nameOf(tab.path)}?`, action: 'Descartar' }))) return
+    if (tab.dirty && !(await ask({ title: `Descartar as alterações não salvas de "${nameOf(tab.path)}"?`, action: 'Descartar' }))) return
     if (activeKey.value === key) {
       if (tab.kind === 'file') editor?.setModel(null)
       else diffEditor?.setModel(null)
@@ -785,7 +785,7 @@
     closeMenu()
     if (busy()) return
     const inside = folder ? files.value.filter((file) => under(file, path)).length : 0
-    const what = folder ? `a pasta ${path} (${inside} arquivo${inside === 1 ? '' : 's'})` : path
+    const what = folder ? `a pasta "${path}" (${inside} arquivo${inside === 1 ? '' : 's'})` : `"${path}"`
     if (!(await ask({ title: `Apagar ${what}?`, message: 'Sai do disco. O que estava commitado o git ainda tem.', action: 'Apagar' }))) return
     try {
       await call(base(), { method: 'DELETE', query: { path } })
@@ -1622,15 +1622,22 @@
               <div
                 v-for="item in group.items"
                 :key="`${group.key}:${item.path}`"
-                class="mk-hover group flex cursor-pointer items-center gap-1.5 py-1 pr-1 pl-3"
+                class="mk-hover group flex items-center gap-1.5 py-1 pr-1 pl-3"
                 :class="diffing?.path === item.path && diffing.staged === (group.key === 'staged') ? 'mk-selected' : ''"
-                :title="item.path"
                 data-test="scm-row"
-                @click="openDiff(item.path, group.key === 'staged')"
               >
-                <img v-if="iconSet" :src="iconSet.fileIcon(item.path)" alt="" class="h-4 w-4 shrink-0" />
-                <span class="min-w-0 truncate" :class="STATUS_CLASS[item.status]">{{ nameOf(item.path) }}</span>
-                <span class="mk-dim min-w-0 flex-1 truncate text-[10px]">{{ folderOf(item.path) }}</span>
+                <button
+                  type="button"
+                  class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                  :title="item.path"
+                  :aria-current="diffing?.path === item.path && diffing.staged === (group.key === 'staged') ? 'true' : undefined"
+                  data-test="scm-open"
+                  @click="openDiff(item.path, group.key === 'staged')"
+                >
+                  <img v-if="iconSet" :src="iconSet.fileIcon(item.path)" alt="" class="h-4 w-4 shrink-0" />
+                  <span class="min-w-0 truncate" :class="STATUS_CLASS[item.status]">{{ nameOf(item.path) }}</span>
+                  <span class="mk-dim min-w-0 flex-1 truncate text-[10px]">{{ folderOf(item.path) }}</span>
+                </button>
                 <IconButton
                   size="sm"
                   v-if="!locked"
@@ -1667,10 +1674,12 @@
               :key="item.key"
               role="tab"
               :aria-selected="item.key === activeKey"
+              :aria-label="item.dirty ? `${nameOf(item.path)} (não salvo)` : nameOf(item.path)"
+              aria-keyshortcuts="Delete"
               :tabindex="tabIndexOf(itemIndex, activeTabIndex)"
               class="mk-editor-tab group flex shrink-0 cursor-pointer items-center gap-1.5 pr-1 pl-3 text-xs"
               :class="{ 'mk-editor-tab-on': item.key === activeKey }"
-              :title="item.kind === 'diff' ? `${item.path} (${item.commit ? `commit ${item.commit.slice(0, 7)}` : item.staged ? 'preparado' : 'alterações'})` : item.path"
+              :title="`${item.kind === 'diff' ? `${item.path} (${item.commit ? `commit ${item.commit.slice(0, 7)}` : item.staged ? 'preparado' : 'alterações'})` : item.path} · Delete fecha a aba`"
               data-test="files-tab"
               @click="activate(item.key)"
               @keydown="onTabKey($event, itemIndex, tabKeys())"

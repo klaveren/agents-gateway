@@ -135,7 +135,7 @@ describe('SecretVariables', () => {
   it('apagar pede confirmação e manda DELETE', async () => {
     const host = await mount()
     await click(q(row(host, 'AWS_KEY'), 'secret-remove'))
-    expect(document.body.textContent).toContain('Apagar a variável AWS_KEY?')
+    expect(document.body.textContent).toContain('Apagar a variável "AWS_KEY"?')
     expect(vi.mocked(api)).not.toHaveBeenCalledWith('/agents/theo/secrets/AWS_KEY', { method: 'DELETE' })
     await click(document.body.querySelector('[role="alertdialog"] .btn:last-child'))
     expect(vi.mocked(api)).toHaveBeenCalledWith('/agents/theo/secrets/AWS_KEY', { method: 'DELETE' })

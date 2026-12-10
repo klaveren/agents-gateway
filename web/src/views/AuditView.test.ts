@@ -54,7 +54,7 @@ describe('Logs da API — as páginas', () => {
     const host = await mount()
     const badges = [...host.querySelectorAll('[data-testid="audit-via"]')]
     expect(badges).toHaveLength(25)
-    expect(badges[0].textContent).toBe('token')
+    expect(badges[0].textContent).toBe('via token')
     expect(badges[0].classList.contains('badge-neutral')).toBe(true)
   })
 })

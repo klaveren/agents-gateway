@@ -80,7 +80,7 @@ describe('OpenSessions', () => {
     const host = await mount()
     host.querySelectorAll<HTMLButtonElement>('[data-test="end-session"]')[0].click()
     await flush()
-    expect(document.body.textContent).toContain('Encerrar a sessão App · iPhone?')
+    expect(document.body.textContent).toContain('Encerrar a sessão "App · iPhone"?')
     await confirm()
     expect(api).toHaveBeenCalledWith('/auth/sessions/s_phone', { method: 'DELETE' })
     expect(rows(host)).toHaveLength(2)

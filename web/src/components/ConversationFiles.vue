@@ -7,6 +7,8 @@
   import Icon from './Icon.vue'
   import { useRefreshHandler } from '@/lib/pullRefresh'
   import IconButton from './ui/IconButton.vue'
+  import ListEmpty from './list/ListEmpty.vue'
+  import ListLoading from './list/ListLoading.vue'
 
   /**
    * 📎 Os ARQUIVOS DA CONVERSA: o que o agente entregou (`deliver_file` e afins), em lista, com o visualizador ao lado.
@@ -161,29 +163,37 @@
         <Icon name="refresh" class="h-4 w-4" />
       </IconButton>
     </div>
-    <p v-if="failure" class="p-3 text-sm text-rose-300">{{ failure }}</p>
-    <p v-else-if="!loading && !files.length" class="p-3 text-sm text-zinc-500">Nenhum arquivo entregue nesta conversa.</p>
+    <p v-if="failure" role="alert" class="p-3 text-sm text-rose-300">{{ failure }}</p>
+    <ListLoading v-else-if="loading && !files.length" />
+    <ListEmpty v-else-if="!files.length" text="Nenhum arquivo entregue nesta conversa." />
     <ul v-else class="max-h-[40%] shrink-0 overflow-y-auto border-b border-zinc-800 text-xs" data-test="conversation-files-list">
       <li
         v-for="file in files"
         :key="file.id"
-        class="flex cursor-pointer items-center gap-2 px-3 py-1.5 hover:bg-zinc-900"
+        class="flex items-center gap-2 pr-3 pl-3 hover:bg-zinc-900"
         :class="{ 'bg-zinc-900 ring-1 ring-emerald-700 ring-inset': file.id === activeId }"
         :data-test="`conversation-file-${file.id}`"
-        @click="activeId = file.id"
       >
-        <Icon :name="viewable(file) ? 'eye' : 'doc'" class="h-3.5 w-3.5 shrink-0" :class="viewable(file) ? 'text-emerald-400' : 'text-zinc-500'" />
-        <span class="min-w-0 flex-1 truncate" :title="file.name">{{ file.name }}</span>
-        <span class="shrink-0 text-zinc-500">{{ kindLabel(file) }}</span>
-        <span class="w-14 shrink-0 text-right text-zinc-500">{{ bytes(file.size) }}</span>
-        <span class="w-14 shrink-0 text-right text-zinc-500">{{ file.turn !== undefined ? `turno ${file.turn + 1}` : '' }}</span>
-        <span class="w-16 shrink-0 text-right text-zinc-500" :title="new Date(file.createdAt).toLocaleString('pt-BR')">{{ shortTime(file.createdAt) }}</span>
+        <button
+          type="button"
+          class="flex min-h-8 min-w-0 flex-1 items-center gap-2 text-left"
+          :aria-current="file.id === activeId ? 'true' : undefined"
+          :data-test="`conversation-file-open-${file.id}`"
+          @click="activeId = file.id"
+        >
+          <Icon :name="viewable(file) ? 'eye' : 'doc'" class="h-3.5 w-3.5 shrink-0" :class="viewable(file) ? 'text-emerald-400' : 'text-zinc-400'" />
+          <span class="min-w-0 flex-1 truncate" :title="file.name">{{ file.name }}</span>
+          <span class="shrink-0 text-zinc-400">{{ kindLabel(file) }}</span>
+          <span class="w-14 shrink-0 text-right text-zinc-400">{{ bytes(file.size) }}</span>
+          <span class="w-14 shrink-0 text-right text-zinc-400">{{ file.turn !== undefined ? `turno ${file.turn + 1}` : '' }}</span>
+          <span class="w-16 shrink-0 text-right text-zinc-400" :title="new Date(file.createdAt).toLocaleString('pt-BR')">{{ shortTime(file.createdAt) }}</span>
+        </button>
         <IconButton
           size="sm"
           class="rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
           :label="`Baixar ${file.name}`"
           data-test="conversation-file-download"
-          @click.stop="download(file)"
+          @click="download(file)"
         >
           <Icon name="download" class="h-3.5 w-3.5" />
         </IconButton>
@@ -193,23 +203,17 @@
     <div v-if="active" class="relative flex min-h-0 flex-1 flex-col" data-test="conversation-file-viewer" :data-viewer="viewer">
       <div class="flex shrink-0 items-center gap-2 px-3 py-1.5 text-xs text-zinc-400">
         <span class="min-w-0 truncate text-zinc-200">{{ active.name }}</span>
-        <button
-          v-if="viewer === 'html' && !tooBig"
-          type="button"
-          class="ml-auto rounded px-2 py-0.5 ring-1 ring-zinc-700 hover:bg-zinc-800"
-          data-test="html-preview-toggle"
-          @click="togglePreview"
-        >
+        <button v-if="viewer === 'html' && !tooBig" type="button" class="btn btn-secondary btn-sm ml-auto" data-test="html-preview-toggle" @click="togglePreview">
           {{ previewing ? 'Ver código' : 'Pré-visualizar' }}
         </button>
       </div>
-      <p v-if="openFailure" class="p-3 text-sm text-rose-300">{{ openFailure }}</p>
+      <p v-if="openFailure" role="alert" class="p-3 text-sm text-rose-300">{{ openFailure }}</p>
       <div v-else-if="viewer === 'none' || tooBig" class="p-4 text-sm text-zinc-400" data-test="download-only">
         {{ tooBig ? 'Grande demais para ver aqui.' : 'Este tipo não abre no gateway.' }}
         <a :href="downloadUrl(conversationId, active.id)" :download="active.name" class="text-emerald-400 hover:underline">Baixar</a>
       </div>
       <template v-else>
-        <p v-if="opening" class="p-3 text-xs text-zinc-500">Abrindo…</p>
+        <p v-if="opening" class="p-3 text-xs text-zinc-400">Abrindo…</p>
         <div v-if="viewer === 'image' && imageUrl" class="min-h-0 flex-1 overflow-auto p-3">
           <img
             :src="imageUrl"

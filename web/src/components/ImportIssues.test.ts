@@ -41,6 +41,12 @@ describe('ImportIssues — o bloco "Problemas da importação"', () => {
     ])
     ;(host.querySelectorAll('[data-test="import-issue-resolve"]')[1] as HTMLButtonElement).click()
     await flush()
+    // Pendente: descartar pede confirmação antes de gravar.
+    expect(resolve).not.toHaveBeenCalled()
+    const dialog = document.querySelector('[role="alertdialog"]')!
+    expect(dialog.querySelector('h2')?.textContent).toBe('Descartar o problema "link-pending"?')
+    ;([...dialog.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Descartar') as HTMLButtonElement).click()
+    await flush()
     expect(resolve).toHaveBeenCalledWith(ISSUES[1])
     expect(host.querySelector('[data-test="import-issues-error"]')?.textContent).toBe('não deu')
   })

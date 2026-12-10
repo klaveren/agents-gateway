@@ -144,7 +144,7 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-xs text-zinc-500">
+    <p class="text-xs text-zinc-400">
       Um hook é um endereço que outro serviço (GitHub, CRM) chama para acionar o agente. A conversa aparece na sua caixa de entrada.
     </p>
     <p v-if="loadError" class="text-sm text-rose-300">{{ loadError }}</p>
@@ -153,7 +153,7 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
       <div class="flex items-center gap-2">
         <strong class="text-success-200">Chave do hook {{ revealed.name }}</strong>
         <span class="text-xs text-success-300/80">— só aparece agora. Copie e guarde.</span>
-        <button type="button" class="ml-auto text-xs text-zinc-400 hover:text-zinc-200" @click="revealed = undefined">fechar</button>
+        <button type="button" class="btn btn-ghost btn-sm ml-auto" @click="revealed = undefined">Fechar</button>
       </div>
       <div class="flex items-center gap-2">
         <code class="min-w-0 flex-1 truncate rounded bg-zinc-950 px-2 py-1 font-mono text-xs text-zinc-100">{{ revealed.secret }}</code>
@@ -176,15 +176,15 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
           <span class="h-2 w-2 shrink-0 rounded-full" :class="hook.enabled ? 'bg-success-400' : 'bg-zinc-600'" />
           <span class="min-w-0 flex-1">
             <span class="block truncate font-mono text-[13px] text-zinc-200">{{ hook.name }}</span>
-            <span class="block truncate text-xs text-zinc-500">
+            <span class="block truncate text-xs text-zinc-400">
               {{ hook.verify === 'hmac' ? 'assinatura (HMAC)' : 'chave no cabeçalho' }} · {{ hook.session === 'continuous' ? 'conversa contínua' : 'conversa nova por chamada' }}
               <template v-if="hook.lastDelivery"> · última: {{ fullTime(hook.lastDelivery.receivedAt) }} ({{ STATUS[hook.lastDelivery.status].label }})</template>
             </span>
           </span>
-          <span class="text-xs text-zinc-500">{{ open === hook.name ? '▴' : '▾' }}</span>
+          <span class="text-xs text-zinc-400">{{ open === hook.name ? '▴' : '▾' }}</span>
         </button>
       </li>
-      <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-500">Nenhum hook ainda.</li>
+      <li v-if="!list.length && !loadError" class="px-3 py-3 text-xs text-zinc-400">Nenhum hook ainda.</li>
     </InlineRows>
     <ListPager v-model="hookPage.page.value" :pages="hookPage.pages.value" :total="hookPage.total.value" :size="hookPage.size" />
     <button v-if="!addingNew" type="button" class="btn btn-secondary self-start" @click="openHook('')">Novo hook</button>
@@ -247,7 +247,7 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
         <template v-else>
           <button type="button" :disabled="busy" class="btn btn-primary" @click="save">Salvar</button>
           <button type="button" :disabled="busy" class="btn btn-secondary" @click="confirm = { kind: 'rotate', name: selected.name }">Trocar chave</button>
-          <span v-if="selected.secretLast4" class="self-center text-xs text-zinc-500">chave termina em …{{ selected.secretLast4 }}</span>
+          <span v-if="selected.secretLast4" class="self-center text-xs text-zinc-400">chave termina em …{{ selected.secretLast4 }}</span>
           <button type="button" :disabled="busy" class="btn btn-danger ml-auto" @click="confirm = { kind: 'remove', name: selected.name }">Apagar</button>
         </template>
       </div>
@@ -255,7 +255,7 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
       <div v-if="selected" class="border-t border-zinc-800/80 pt-3">
         <div class="mb-2 flex items-center gap-2">
           <h4 class="text-sm font-medium text-zinc-200">Últimas chamadas</h4>
-          <button type="button" class="ml-auto text-xs text-zinc-400 hover:text-zinc-200" @click="loadDeliveries">atualizar</button>
+          <button type="button" class="btn btn-ghost btn-sm ml-auto" @click="loadDeliveries">Atualizar</button>
         </div>
         <ul v-if="deliveries.length" class="divide-y divide-zinc-800 rounded-lg border border-zinc-800 text-xs">
           <li v-for="delivery in deliveryPage.items.value" :key="delivery.id" class="flex items-center gap-3 px-3 py-1.5">
@@ -265,14 +265,14 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
             <RouterLink v-if="delivery.sessionId" :to="`/c/${delivery.sessionId}`" class="shrink-0 text-emerald-300 hover:underline">conversa</RouterLink>
           </li>
         </ul>
-        <p v-else class="text-xs text-zinc-500">Nenhuma chamada ainda.</p>
+        <p v-else class="text-xs text-zinc-400">Nenhuma chamada ainda.</p>
         <ListPager v-model="deliveryPage.page.value" :pages="deliveryPage.pages.value" :total="deliveryPage.total.value" :size="deliveryPage.size" />
       </div>
     </div>
 
     <ConfirmDialog
       :open="!!confirm"
-      :title="confirm?.kind === 'rotate' ? `Trocar a chave do hook ${confirm?.name}?` : `Apagar o hook ${confirm?.name ?? ''}?`"
+      :title="confirm?.kind === 'rotate' ? `Trocar a chave do hook &quot;${confirm?.name}&quot;?` : `Apagar o hook &quot;${confirm?.name ?? ''}&quot;?`"
       :message="confirm?.kind === 'rotate' ? 'A chave atual deixa de valer.' : 'O hook deixa de funcionar. As conversas já feitas continuam.'"
       :action="confirm?.kind === 'rotate' ? 'Trocar' : 'Apagar'"
       :tone="confirm?.kind === 'rotate' ? 'neutral' : 'danger'"
@@ -292,7 +292,7 @@ const STATUS: Record<IHookDelivery['status'], { label: string; tone: string }> =
   @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
 }
 .hint {
-  @apply text-xs font-normal text-zinc-500;
+  @apply text-xs font-normal text-zinc-400;
 }
 .error {
   @apply text-xs font-normal text-rose-300;

@@ -200,7 +200,7 @@ describe('AgentLedger (guia Memória)', () => {
     })
     expect(host.querySelector('[data-test="ledger-lines"]')?.textContent).toContain('#8')
 
-    await click(button(host.querySelector('[data-test="ledger-lines"]')!, 'editar'))
+    await click(button(host.querySelector('[data-test="ledger-lines"]')!, 'Editar'))
     const edit = host.querySelector('[data-test="ledger-line-edit"]')!
     await type(edit.querySelectorAll('input')[2], 'subir o heap para 6 GB')
     await click(host.querySelector('[data-test="ledger-line-save"]'))
@@ -210,7 +210,7 @@ describe('AgentLedger (guia Memória)', () => {
     })
     expect(host.querySelector('[data-test="ledger-lines"]')?.textContent).toContain('subir o heap para 6 GB')
 
-    await click(button(host.querySelector('[data-test="ledger-lines"]')!, 'apagar'))
+    await click(button(host.querySelector('[data-test="ledger-lines"]')!, 'Apagar'))
     expect(document.body.textContent).toContain('Apagar a linha #7?')
     await click(button(document.body.querySelector('[role="alertdialog"]')!, 'Apagar'))
     expect(vi.mocked(api)).toHaveBeenCalledWith('/agents/theo/ledger/contexts/build-oom/lines/7', { method: 'DELETE' })

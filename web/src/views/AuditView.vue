@@ -138,7 +138,7 @@
         <ServerSelect :model-value="serverId" @update:model-value="choose" />
         <PeriodPicker v-model="days" />
       </header>
-      <p class="text-xs text-zinc-500">Cada ação que mudou algo: quem, o quê, quando, de onde e como terminou. Senhas, chaves e o texto das conversas não entram aqui.</p>
+      <p class="text-xs text-zinc-400">Cada ação que mudou algo: quem, o quê, quando, de onde e como terminou. Senhas, chaves e o texto das conversas não entram aqui.</p>
 
       <form class="flex flex-wrap items-center gap-2 text-sm" @submit.prevent="restart()">
         <input v-model="actor" class="h-9 rounded-full bg-zinc-900 px-3 text-zinc-200 ring-1 ring-zinc-800" placeholder="Pessoa (e-mail)" aria-label="Pessoa" />
@@ -147,14 +147,14 @@
           <input v-model="failed" type="checkbox" class="accent-emerald-500" />
           Só recusadas ou com falha
         </label>
-        <button type="submit" class="btn btn-secondary">Filtrar</button>
+        <button type="submit" class="btn btn-primary">Filtrar</button>
       </form>
 
       <p v-if="error" class="text-sm text-rose-300" role="alert">{{ error }}</p>
-      <p v-if="loading && !events.length" class="text-sm text-zinc-500">Carregando…</p>
-      <p v-else-if="!events.length" class="text-sm text-zinc-500">Nenhum evento no período.</p>
+      <p v-if="loading && !events.length" class="text-sm text-zinc-400">Carregando…</p>
+      <p v-else-if="!events.length && !error" class="text-sm text-zinc-400">Nenhum evento no período.</p>
 
-      <ul v-else class="flex flex-col gap-2">
+      <ul v-else-if="events.length" class="flex flex-col gap-2">
         <li v-for="event in events" :key="event.id" class="rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-2">
           <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
             <span class="rounded-full border px-2 py-0.5 font-mono" :class="event.status >= 400 ? 'border-rose-500/40 text-rose-300' : 'border-success-500/40 text-success-300'">
@@ -162,10 +162,10 @@
             </span>
             <span class="text-zinc-400">{{ fullTime(event.at) }}</span>
             <span class="font-medium text-zinc-200">{{ label(event) }}</span>
-            <span v-if="event.via" class="badge badge-neutral" data-testid="audit-via">{{ VIA[event.via] }}</span>
+            <span v-if="event.via" class="badge badge-neutral" data-testid="audit-via">via {{ VIA[event.via] }}</span>
             <span v-if="target(event)" class="min-w-0 truncate font-mono text-zinc-400">{{ target(event) }}</span>
           </div>
-          <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-500">
+          <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-400">
             <span>{{ event.actorEmail ?? event.detail ?? event.actorId ?? 'sem conta' }}</span>
             <span v-if="event.agentId">pelo agente {{ event.agentId }}</span>
             <RouterLink v-if="event.conversationId" :to="`/c/${event.conversationId}`" class="text-emerald-300 hover:underline">conversa</RouterLink>
