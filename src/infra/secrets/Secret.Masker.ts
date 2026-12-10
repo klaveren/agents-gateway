@@ -76,6 +76,11 @@ export class SecretMasker {
     return maskText(text, known, options)
   }
 
+  /** Os valores conhecidos (com as formas codificadas) da conversa: o stream segura o fim que pode ser o começo de um deles. */
+  knownValues(sessionId?: string): string[] {
+    return this.context(sessionId).known.map((secret) => secret.value)
+  }
+
   deep<T>(value: T, sessionId?: string): T {
     const { known, options } = this.context(sessionId)
     return maskDeep(value, known, options) as T

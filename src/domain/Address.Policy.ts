@@ -34,6 +34,8 @@ export function classifyAddress(address: string): TAddressKind {
     if (a === 0) return 'unspecified'
     if (a === 127) return 'loopback'
     if (a === 169 && b === 254) return 'linklocal'
+    // Metadado da Alibaba Cloud.
+    if (a === 100 && b === 100 && c === 100 && v4[3] === 200) return 'linklocal'
     if (
       a === 10 ||
       (a === 100 && b >= 64 && b <= 127) ||
@@ -47,7 +49,22 @@ export function classifyAddress(address: string): TAddressKind {
     return 'public'
   }
 
-  const v4 = octets(text)
+  // Formas que o `getaddrinfo`/`inet_aton` aceita: decimal (2852039166), hex (0xa9fea9fe), octal e parciais (169.16689662).
+  const legacy = (value: string): number[] | undefined => {
+    const pieces = value.split('.')
+    // Só as grafias que fogem do ponto-decimal comum (`1.2.3` segue inválido): um número só, hex ou octal.
+    if (pieces.length > 1 && !pieces.some((piece) => /^(0x|0\d)/.test(piece))) return undefined
+    if (pieces.length > 4 || !pieces.every((piece) => /^(0x[0-9a-f]+|\d+)$/.test(piece))) return undefined
+    const nums = pieces.map((piece) => (/^0x/.test(piece) ? Number.parseInt(piece, 16) : /^0\d/.test(piece) ? Number.parseInt(piece, 8) : Number(piece)))
+    if (nums.some((n) => !Number.isFinite(n) || Number.isNaN(n))) return undefined
+    const last = nums[nums.length - 1]
+    const lead = nums.slice(0, -1)
+    if (lead.some((n) => n > 255) || last >= 256 ** (4 - lead.length)) return undefined
+    let total = last
+    lead.forEach((n, i) => (total += n * 256 ** (3 - i)))
+    return [Math.floor(total / 2 ** 24) & 255, (total >>> 16) & 255, (total >>> 8) & 255, total & 255]
+  }
+  const v4 = octets(text) ?? legacy(text)
   if (v4) return fromV4(v4)
   if (!text.includes(':')) return 'invalid'
 

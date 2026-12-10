@@ -57,6 +57,23 @@ describe('Address.Policy — classifyAddress', () => {
     for (const [address, kind] of cases) assert.strictEqual(classifyAddress(address), kind, address)
   })
 
+  it('⛔ metadado em outras grafias: decimal, hex, octal, Alibaba e AWS IPv6', () => {
+    for (const value of [
+      '2852039166',
+      '0xa9fea9fe',
+      '0xA9.0xFE.0xA9.0xFE',
+      '0251.0376.0251.0376',
+      '169.254.169.254',
+      '::ffff:a9fe:a9fe',
+      '::ffff:169.254.169.254',
+      '100.100.100.200',
+      'fd00:ec2::254',
+    ])
+      assert.strictEqual(classifyAddress(value), 'linklocal', value)
+    assert.strictEqual(classifyAddress('2130706433'), 'loopback')
+    assert.strictEqual(classifyAddress('100.100.100.201'), 'private')
+  })
+
   it('o que não é IP é inválido', () => {
     for (const value of ['', 'localhost', '1.2.3', '256.1.1.1', ':::', '1::2::3', 'g::1', '1:2:3:4:5:6:7:8:9']) assert.strictEqual(classifyAddress(value), 'invalid', value)
   })

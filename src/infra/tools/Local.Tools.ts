@@ -800,7 +800,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     ...(deps.todos?.saveTodos ? [updateTodosTool(deps.todos)] : []),
     ...(deps.panels ? [boardTool(deps.panels), planTool(deps.panels)] : []),
     ...(deps.contexts ? [switchContextTool(deps.contexts)] : []),
-    ...(deps.deliveries ? [deliverFileTool(fileDeps, deps.deliveries, (sessionId) => workspaceFor(undefined, sessionId))] : []),
+    ...(deps.deliveries ? [deliverFileTool(fileDeps, deps.deliveries, (sessionId) => workspaceFor(undefined, sessionId), deps.mask)] : []),
     ...(deps.deliveries ? [renderDocumentTool(deps.deliveries, deps.documentTemplate)] : []),
     ...(deps.deliveries && deps.images ? [generateImageTool(deps.deliveries, deps.images)] : []),
     ...(deps.messages ? [notifyTool(deps.messages), ...(deps.messages.sent ? [listNotifyTool(deps.messages)] : [])] : []),

@@ -187,10 +187,11 @@ describe('SendMessageUseCase', () => {
     )
     assert.strictEqual(signals[0].type === 'turn.started' && signals[0].turn.request, 'oi')
     assert.ok(!JSON.stringify(signals).includes('chave-abc'))
-    // O retrato do meio junta os pedaços de texto num só.
+    // ⛔ A última palavra fica retida (um segredo pode estar partido entre os pedaços): o retrato do meio ainda não a tem, e ela
+    // sai inteira e mascarada antes da ferramenta.
     assert.deepStrictEqual(
       middle?.events.map((event) => [event.type, event.payload]),
-      [['text.delta', { text: 'olá, [segredo:k]' }]],
+      [['text.delta', { text: 'olá, ' }]],
     )
     assert.strictEqual(signals[signals.length - 1].storedTurns, 1)
     assert.strictEqual(live.snapshot('s'), undefined)

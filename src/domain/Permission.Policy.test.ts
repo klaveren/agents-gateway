@@ -5,6 +5,27 @@ import { commandMatches, decide, globToRegex, hostMatches, IPermissionRule, isSe
 const rule = (category: IPermissionRule['category'], pattern: string, decision: IPermissionRule['decision'] = 'allow'): IPermissionRule => ({ category, pattern, decision })
 const cmd = (text: string) => ({ category: 'terminal' as const, value: text, argv: text.split(' ') })
 
+describe('arquivos de segredo de cliente (B-15)', () => {
+  it('⛔ .netrc, .aws/credentials, kubeconfig, .p12… são segredo', () => {
+    for (const path of [
+      '.netrc',
+      'a/.pypirc',
+      '.git-credentials',
+      'u/.aws/credentials',
+      'u/.kube/config',
+      'k/kubeconfig',
+      'k/kubeconfig.prod',
+      'u/.docker/config.json',
+      'c/cert.p12',
+      'c/cert.pfx',
+    ])
+      assert.ok(isSecretPath(path), path)
+    assert.ok(!isSecretPath('app/.npmrc'))
+    assert.ok(!isSecretPath('src/config.json'))
+    assert.ok(!isSecretPath('u/.aws/config'))
+  })
+})
+
 describe('Permission.Policy', () => {
   it('🖥️ agente de máquina: sem regra, terminal, arquivos e rede valem; negar (agente ou projeto) e o sistema seguem vencendo; o resto, como sempre', () => {
     const machine = { machine: true }

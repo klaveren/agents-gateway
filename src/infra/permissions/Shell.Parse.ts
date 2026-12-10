@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import { isCodeInjectingEnv } from '@domain/Env.Reserved'
 import { posix } from 'node:path'
 import { Language, Parser, type Node } from 'web-tree-sitter'
 
@@ -32,7 +33,7 @@ const MAX_DEPTH = 5
 const WASM_PATH = createRequire(__filename).resolve('tree-sitter-bash/tree-sitter-bash.wasm')
 
 const DANGEROUS_ENV = new Set(['PATH', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'BASH_ENV', 'ENV', 'IFS', 'PROMPT_COMMAND', 'PS4', 'SHELLOPTS', 'BASHOPTS'])
-const dangerousEnv = (name: string) => DANGEROUS_ENV.has(name) || name.startsWith('LD_') || name.startsWith('DYLD_')
+const dangerousEnv = (name: string) => DANGEROUS_ENV.has(name) || isCodeInjectingEnv(name)
 
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh'])
 const INTERPRETER = /^(bash|sh|zsh|dash|ksh|python[\d.]*|node|nodejs|perl|ruby|php|deno|bun|lua|osascript|pwsh)$/
