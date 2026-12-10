@@ -172,7 +172,7 @@
       </span>
       <div class="min-w-0">
         <h2 class="page-title truncate">{{ selected.name }}</h2>
-        <p class="truncate font-mono text-xs text-zinc-500">{{ selected.id }}</p>
+        <p class="truncate font-mono text-xs text-zinc-400">{{ selected.id }}</p>
       </div>
       <button v-if="system && selected.id !== projects.current" type="button" class="btn btn-secondary ml-auto" @click="projects.select(selected.id)">Usar este projeto</button>
     </div>
@@ -181,7 +181,7 @@
 
     <div v-show="tab === 'projeto'" class="flex flex-col gap-4" role="tabpanel">
       <ProjectConnectionCard v-if="connected" :project-id="selected.id" />
-      <p class="text-xs text-zinc-500">
+      <p class="text-xs text-zinc-400">
         Regras e specs do projeto ficam em
         <RouterLink to="/environment" class="text-emerald-400 underline underline-offset-2">Projeto → Ambiente</RouterLink>
         .
@@ -228,7 +228,7 @@
     </div>
 
     <div v-show="tab === 'membros'" class="flex flex-col gap-2" role="tabpanel">
-      <p class="text-xs text-zinc-500">
+      <p class="text-xs text-zinc-400">
         Quem pode ver este projeto. O administrador do projeto cuida de tudo dele (agentes, catálogo, permissões, membros); o membro conversa com os agentes. Todo projeto precisa
         de ao menos um administrador.
       </p>
@@ -240,9 +240,9 @@
               <input type="checkbox" class="accent-emerald-500" :checked="members.has(user.id)" @change="toggleMember(user.id)" />
               <span class="min-w-0 flex-1 truncate">
                 {{ user.name }}
-                <span class="text-xs text-zinc-500">{{ user.email }}</span>
+                <span class="text-xs text-zinc-400">{{ user.email }}</span>
               </span>
-              <span v-if="user.role === 'admin'" class="text-[10px] text-zinc-500" title="Administra o gateway (provedores, usuários, configurações)">gateway</span>
+              <span v-if="user.role === 'admin'" class="text-[10px] text-zinc-400" title="Administra o gateway (provedores, usuários, configurações)">gateway</span>
             </label>
             <select
               v-if="members.has(user.id)"
@@ -277,7 +277,7 @@
     </div>
 
     <div v-if="tab === 'env'" class="flex flex-col gap-2" role="tabpanel">
-      <p class="text-xs text-zinc-500">Os .env ficam fechados para todo agente. Aqui você abre a leitura, agente por agente, para o ambiente de desenvolvimento subir.</p>
+      <p class="text-xs text-zinc-400">Os .env ficam fechados para todo agente. Aqui você abre a leitura, agente por agente, para o ambiente de desenvolvimento subir.</p>
       <EnvFilesAgents :project-id="selected.id" />
     </div>
 
@@ -304,7 +304,7 @@
 
     <ConfirmDialog
       :open="removing"
-      :title="`Apagar o projeto ${selected.name}?`"
+      :title="`Apagar o projeto &quot;${selected.name}&quot;?`"
       :message="removeError ?? 'Apaga o projeto, os membros e os arquivos da pasta. Só funciona sem agentes no projeto.'"
       action="Apagar"
       @confirm="confirmRemove"
@@ -323,6 +323,6 @@
     @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
   }
   .hint {
-    @apply text-xs font-normal text-zinc-500;
+    @apply text-xs font-normal text-zinc-400;
   }
 </style>

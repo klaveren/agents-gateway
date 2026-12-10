@@ -44,7 +44,7 @@
     ref="trigger"
     type="button"
     class="mk-hover flex min-h-8 items-center gap-1 rounded px-1 max-md:min-h-10"
-    :title="upstream ? `${label} → ${upstream}` : 'Trocar a pasta do editor (checkout principal ou worktree)'"
+    :title="upstream ? `${label ?? 'HEAD solto'} → ${upstream}` : 'Trocar a pasta do editor (checkout principal ou worktree)'"
     aria-haspopup="dialog"
     :aria-expanded="open"
     data-test="files-folder-button"
@@ -66,7 +66,7 @@
         aria-label="Pastas do repositório"
         class="absolute inset-x-0 bottom-0 flex max-h-[70dvh] flex-col rounded-t-2xl border-t border-zinc-800 bg-zinc-900 pb-[max(var(--safe-bottom),0.5rem)] text-zinc-200 shadow-xl shadow-black/50 md:inset-x-auto md:bottom-8 md:left-3 md:w-80 md:rounded-lg md:border md:pb-1"
       >
-        <p class="shrink-0 px-4 pt-3 pb-1 text-[11px] font-medium tracking-wide text-zinc-500 uppercase">Pastas do repositório</p>
+        <p class="shrink-0 px-4 pt-3 pb-1 text-xs font-medium tracking-wide text-zinc-400 uppercase">Pastas do repositório</p>
         <ul class="min-h-0 overflow-y-auto py-1">
           <li v-for="folder in folders" :key="folder.id">
             <button
@@ -80,10 +80,10 @@
               <Icon name="check" class="h-3.5 w-3.5 shrink-0" :class="folder.id === selected ? '' : 'opacity-0'" />
               <span class="min-w-0 flex-1">
                 <span class="block truncate">{{ folder.main ? `${folder.name} (principal)` : folder.name }}</span>
-                <span class="block truncate text-xs text-zinc-500 md:text-[11px]">{{ folder.branch ?? 'HEAD solto' }}</span>
+                <span class="block truncate text-xs text-zinc-400">{{ folder.branch ?? 'HEAD solto' }}</span>
               </span>
-              <span v-if="!folder.writable" class="shrink-0 rounded-full bg-zinc-800 px-2 text-[11px] leading-4 text-zinc-400">somente leitura</span>
-              <span v-else-if="folder.current" class="shrink-0 text-[11px] text-zinc-500">da conversa</span>
+              <span v-if="!folder.writable" class="badge badge-neutral shrink-0">somente leitura</span>
+              <span v-else-if="folder.current" class="shrink-0 text-xs text-zinc-400">da conversa</span>
             </button>
           </li>
         </ul>

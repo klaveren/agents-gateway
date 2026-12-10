@@ -189,7 +189,7 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
             @click="pick(revision.revision)"
           >
             <span class="flex flex-wrap items-center gap-2">
-              <span class="font-mono text-xs text-zinc-500">rev {{ revision.revision }}</span>
+              <span class="font-mono text-xs text-zinc-400">rev {{ revision.revision }}</span>
               <span class="font-medium text-zinc-100">{{ OP_LABEL[revision.op] ?? revision.op }}</span>
               <span v-if="revision.widenings?.length" class="badge badge-warn" :title="revision.widenings.join('\n')" data-test="widening-badge">
                 ampliação aceita ({{ revision.widenings.length }})
@@ -197,7 +197,7 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
               <span v-for="label in sharingLabels(revision.sharing, projectNameOf)" :key="label" class="badge badge-info" data-test="sharing-label">{{ label }}</span>
               <span v-if="revision.batchId" class="badge badge-neutral" :title="`Lote ${revision.batchId}`">lote</span>
               <span v-if="revision.revision === latest" class="badge badge-ok">última</span>
-              <span class="ml-auto text-xs text-zinc-500">{{ fullTime(revision.at) }}</span>
+              <span class="ml-auto text-xs text-zinc-400">{{ fullTime(revision.at) }}</span>
             </span>
             <span class="text-xs text-zinc-400">{{ revision.by }} · {{ SOURCE_LABEL[revision.source] ?? revision.source }}<template v-if="revision.note"> · {{ revision.note }}</template></span>
           </button>
@@ -222,12 +222,12 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
           >
             Restaurar esta versão
           </button>
-          <span v-else-if="!readonly" class="ml-auto text-xs text-zinc-500">É a versão atual.</span>
+          <span v-else-if="!readonly" class="ml-auto text-xs text-zinc-400">É a versão atual.</span>
         </div>
 
         <p v-if="diffError" class="text-sm text-rose-300">{{ diffError }}</p>
         <template v-else-if="diff">
-          <p class="text-xs text-zinc-500">
+          <p class="text-xs text-zinc-400">
             De {{ sideLabel(diff.from) }} para {{ sideLabel(diff.to) }}:
             <span class="text-success-300">+{{ diff.added }}</span> /
             <span class="text-rose-300">−{{ diff.removed }}</span> linha(s)
@@ -252,13 +252,13 @@ const sideLabel = (side: IRevisionDiff['from']) => (side.revision === 'current' 
             Faltam segredos no cofre: <code>{{ done.missingSecrets.join(', ') }}</code>. Cadastre na tela do MCP antes de usar.
           </p>
         </div>
-        <p v-if="readonly" class="text-xs text-zinc-500">Só quem administra restaura versões.</p>
+        <p v-if="readonly" class="text-xs text-zinc-400">Só quem administra restaura versões.</p>
       </section>
     </template>
 
     <ConfirmDialog
       :open="confirming"
-      :title="`Restaurar a revisão ${selected}?`"
+      :title="`Restaurar a revisão &quot;${selected}&quot;?`"
       :message="
         chosen?.op === 'delete'
           ? 'Nesta revisão o item não existia: restaurar apaga o item. O histórico guarda tudo.'

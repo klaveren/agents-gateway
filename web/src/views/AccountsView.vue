@@ -275,7 +275,7 @@ watch(
       <header class="flex items-start gap-3">
         <div class="min-w-0 flex-1">
           <h1 class="text-xl font-semibold">Contas{{ project ? ` — ${project.name}` : '' }}</h1>
-          <p class="text-xs text-zinc-500">As credenciais que o terminal dos agentes deste projeto recebe. Os outros projetos não as veem.</p>
+          <p class="text-xs text-zinc-400">As credenciais que o terminal dos agentes deste projeto recebe. Os outros projetos não as veem.</p>
         </div>
         <button v-if="project && editing === null" type="button" class="btn btn-primary btn-sm" @click="startNew">Nova conta</button>
       </header>
@@ -303,7 +303,7 @@ watch(
             </label>
             <label class="field sm:col-span-2">Nome<input v-model="form.label" class="input" placeholder="GitHub da Empresa 1" /></label>
           </div>
-          <p class="text-xs text-zinc-500">{{ kindHint }}</p>
+          <p class="text-xs text-zinc-400">{{ kindHint }}</p>
 
           <template v-if="form.kind === 'ssh-ca' || form.kind === 'ssh-key'">
             <div class="grid gap-3 sm:grid-cols-2">
@@ -329,11 +329,11 @@ watch(
               <label class="field">URL do servidor (https, com o prefixo)<input v-model="form.baseUrl" class="input font-mono" placeholder="https://git.empresa.com.br/grupo" /></label>
               <label class="field">Usuário<input v-model="form.username" class="input font-mono" placeholder="agente" autocomplete="off" /></label>
             </div>
-            <p class="text-xs text-zinc-500">Só os repositórios sob essa URL usam a conta. Sem usuário ou senha na URL: o token vai no campo abaixo.</p>
+            <p class="text-xs text-zinc-400">Só os repositórios sob essa URL usam a conta. Sem usuário ou senha na URL: o token vai no campo abaixo.</p>
           </template>
           <template v-else-if="form.kind === 'turn-callback'">
             <label class="field">Endereço que recebe (host ou host:porta)<input v-model="form.callbackHost" class="input font-mono" placeholder="10.10.0.4:4003" /></label>
-            <p class="text-xs text-zinc-500">A sessão aberta com um callbackUrl nesse endereço recebe o aviso assinado com o segredo abaixo. Outro endereço é recusado.</p>
+            <p class="text-xs text-zinc-400">A sessão aberta com um callbackUrl nesse endereço recebe o aviso assinado com o segredo abaixo. Outro endereço é recusado.</p>
           </template>
           <div v-else-if="form.kind !== 'secret-env'" class="grid gap-3 sm:grid-cols-2">
             <label class="field">Dono (organização ou usuário)<input v-model="form.owner" class="input font-mono" placeholder="empresa1" /></label>
@@ -345,12 +345,12 @@ watch(
           </div>
           <label v-else class="field">Nome da variável<input v-model="form.envName" class="input font-mono" placeholder="GITLAB_TOKEN" /></label>
 
-          <p v-if="form.kind === 'ssh-ca'" class="text-xs text-zinc-500">A chave da CA nasce no gateway ao salvar e não sai dele; a pública aparece na lista, para os servidores.</p>
+          <p v-if="form.kind === 'ssh-ca'" class="text-xs text-zinc-400">A chave da CA nasce no gateway ao salvar e não sai dele; a pública aparece na lista, para os servidores.</p>
           <label v-else class="field">
             {{ { 'github-app': 'Chave privada do App (.pem)', 'github-token': 'Token', 'git-https': 'Token ou senha', 'gcp-service-account': 'JSON da conta de serviço', 'ssh-key': 'Chave privada SSH (sem senha)', 'ssh-ca': '', 'secret-env': 'Valor', 'turn-callback': 'Segredo da assinatura' }[form.kind] }}
             <textarea v-model="form.secret" class="input font-mono text-xs" :rows="form.kind === 'github-app' || form.kind === 'gcp-service-account' || form.kind === 'ssh-key' ? 6 : 2" :placeholder="editing ? 'Em branco: mantém o guardado' : ''" autocomplete="off" spellcheck="false" />
           </label>
-          <div v-if="form.kind === 'turn-callback'" class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+          <div v-if="form.kind === 'turn-callback'" class="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
             <button type="button" class="btn btn-ghost btn-sm" @click="generateSecret">Gerar</button>
             <button v-if="form.secret" type="button" class="btn btn-secondary btn-sm" @click="copySecret">{{ copied ? 'Copiado' : 'Copiar' }}</button>
             <span>Copie antes de salvar: depois, só os 4 últimos caracteres aparecem.</span>
@@ -364,7 +364,7 @@ watch(
           <li v-for="account in accountPage.items.value" :key="account.id" class="flex flex-col gap-1.5">
             <div class="flex flex-wrap items-center gap-2">
               <span class="font-medium text-zinc-100">{{ account.label }}</span>
-              <code class="text-xs text-zinc-500">{{ account.id }}</code>
+              <code class="text-xs text-zinc-400">{{ account.id }}</code>
               <span class="rounded-full border border-zinc-700 px-2 text-[11px] text-zinc-400">{{ kindLabel(account.kind) }}</span>
               <span v-if="account.exposesSecret" class="rounded-full border border-amber-500/40 px-2 text-[11px] text-amber-200" title="O comando recebe o próprio segredo">o agente vê o segredo</span>
               <span class="ml-auto flex gap-1">
@@ -374,7 +374,7 @@ watch(
                 <button type="button" class="btn btn-danger btn-sm" @click="removing = account">Apagar</button>
               </span>
             </div>
-            <p class="text-xs text-zinc-500">
+            <p class="text-xs text-zinc-400">
               <template v-if="account.public.owner">dono {{ account.public.owner }} · </template>
               <template v-if="account.public.baseUrl">{{ account.public.username }} em {{ account.public.baseUrl }} · </template>
               <template v-else-if="account.public.username">usuário {{ account.public.username }} · </template>
@@ -394,7 +394,7 @@ watch(
               <code class="break-all text-zinc-200">cert-authority {{ account.public.publicKey }}</code>
             </div>
             <p v-if="tests[account.id]" class="text-xs" :class="tests[account.id].ok ? 'text-success-300' : 'text-rose-300'">{{ tests[account.id].detail }}</p>
-            <p v-if="suggested(account).length" class="flex flex-wrap items-center gap-2 text-xs text-zinc-500">
+            <p v-if="suggested(account).length" class="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
               Regras:
               <code v-for="rule in suggested(account)" :key="rule.category + rule.pattern" class="text-zinc-300">{{ rule.category === 'account' ? 'conta' : 'rede' }} {{ rule.pattern }}</code>
               <button type="button" class="btn btn-ghost btn-sm" @click="addRules(account)">Adicionar às Permissões do projeto</button>
@@ -408,7 +408,7 @@ watch(
 
     <ConfirmDialog
       :open="!!moving"
-      :title="`Mover ${moving?.public.envName ?? moving?.id} para Variáveis?`"
+      :title="`Mover &quot;${moving?.public.envName ?? moving?.id}&quot; para Variáveis?`"
       message="Vira variável secreta do projeto (Ambiente → Variáveis) e passa a valer para TODO agente do projeto, não só para quem tinha a permissão desta conta. A conta sai."
       tone="neutral"
       action="Mover"
@@ -419,7 +419,7 @@ watch(
     />
     <ConfirmDialog
       :open="!!removing"
-      :title="`Apagar a conta ${removing?.id}?`"
+      :title="`Apagar a conta &quot;${removing?.id}&quot;?`"
       message="Os agentes deixam de recebê-la na hora."
       @confirm="remove"
       @cancel="removing = undefined"

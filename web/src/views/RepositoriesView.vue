@@ -240,7 +240,7 @@ watch(
       <header class="flex items-start gap-3">
         <div class="min-w-0 flex-1">
           <h1 class="text-xl font-semibold">Repositórios{{ project ? ` — ${project.name}` : '' }}</h1>
-          <p class="text-xs text-zinc-500">Onde as conversas do projeto abrem: cada repositório é uma pasta com git em <code>repositories/</code>.</p>
+          <p class="text-xs text-zinc-400">Onde as conversas do projeto abrem: cada repositório é uma pasta com git em <code>repositories/</code>.</p>
         </div>
         <button v-if="tab === 'repositories' && project && !adding" type="button" class="btn btn-primary btn-sm" data-test="new-repository" @click="startNew">Novo repositório</button>
       </header>
@@ -258,7 +258,7 @@ watch(
               <label class="flex items-center gap-2"><input v-model="mode" type="radio" value="clone" class="accent-emerald-500" :disabled="busy" data-test="mode-clone" />Clonar de uma URL</label>
               <label class="flex items-center gap-2"><input v-model="mode" type="radio" value="local" class="accent-emerald-500" :disabled="busy" data-test="mode-local" />Git local (sem remoto)</label>
             </div>
-            <p class="text-xs text-zinc-500">
+            <p class="text-xs text-zinc-400">
               <template v-if="mode === 'clone'">Só https. O repositório privado usa uma conta de git deste projeto (GitHub ou Git HTTPS, em Contas); o público não precisa de conta.</template>
               <template v-else>Um repositório novo só nesta máquina, com o primeiro commit: nada é publicado. Um remoto pode ser ligado depois, pelo git.</template>
             </p>
@@ -327,7 +327,7 @@ watch(
                   </button>
                 </template>
               </div>
-              <p v-if="!item.cloning" class="text-xs break-all text-zinc-500">
+              <p v-if="!item.cloning" class="text-xs break-all text-zinc-400">
                 <template v-if="item.origin">{{ item.origin }} · </template>
                 {{ item.worktrees.length ? `${item.worktrees.length} ${item.worktrees.length === 1 ? 'worktree' : 'worktrees'}: ${item.worktrees.map((worktree) => worktree.name).join(', ')}` : 'sem worktrees' }}
               </p>
@@ -340,7 +340,7 @@ watch(
       </template>
 
       <template v-else-if="tab === 'rules'">
-        <p v-if="!settings.current" class="text-xs text-zinc-500">Carregando…</p>
+        <p v-if="!settings.current" class="text-xs text-zinc-400">Carregando…</p>
         <form v-else class="flex flex-col gap-3" data-test="installation-git" @submit.prevent="saveRules">
           <p class="text-xs text-zinc-400">
             Valem para todos os projetos desta instalação. A pasta principal de cada repositório fica na branch base: os agentes trabalham em worktrees, e o ambiente não
@@ -368,7 +368,7 @@ watch(
 
     <ConfirmDialog
       :open="!!removing"
-      :title="`Apagar o repositório ${removing?.name}?`"
+      :title="`Apagar o repositório &quot;${removing?.name}&quot;?`"
       :message="`A pasta e as worktrees dele saem do disco desta máquina${removing?.origin ? '; o remoto não muda' : ' — é um git local: o que não foi copiado para outro lugar se perde'}. Commit e mudança que não foram enviados se perdem.`"
       action="Apagar"
       :busy="removeBusy"

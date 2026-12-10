@@ -19,6 +19,13 @@ lugar, e as telas importam. Copie esse modelo antes de repetir o texto em outro 
 | **Recusar**     | Rejeita um pedido.                                | Ocupado: "Recusando…". Aprovar: "Aprovando…".                                                              |
 | **Desarquivar** | Desfaz o Arquivar.                                | Em toda parte (não "Voltar à caixa").                                                                      |
 | **Copiar**      | Copia para a área de transferência.               | Depois do clique: "Copiado" (maiúscula).                                                                   |
+| **Revogar**     | Invalida um token ou acesso emitido.              | Sempre confirma; vermelho. Ocupado: "Revogando…".                                                          |
+| **Desinstalar** | Tira um pacote instalado.                         | Sempre confirma; vermelho. Ocupado: "Desinstalando…".                                                      |
+| **Desconectar** | Rompe o vínculo com uma origem externa.           | Confirma; o projeto ou item continua aqui. Ocupado: "Desconectando…".                                      |
+| **Descartar**   | Joga fora o que não foi gravado ou o pendente.    | Confirma quando esquece algo que não volta. Ocupado: "Descartando…".                                       |
+| **Encerrar**    | Termina uma sessão ou terminal em curso.          | `tone="neutral"`. Ocupado: "Encerrando…".                                                                  |
+| **Redefinir**   | Troca um segredo por outro (senha).               | Confirma. Ocupado: "Redefinindo…".                                                                         |
+| **Trocar**      | Substitui um valor por outro (token, chave).      | "Trocar token". Confirma quando o antigo deixa de valer. Ocupado: "Trocando…".                             |
 
 ## Confirmações
 
@@ -80,7 +87,7 @@ Peças que se repetiam copiadas em cada tela. **Nada de cópia à mão**: se o d
 
 | Peça                                           | Use quando                                                                                                                                                                                                                                                                                               |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `components/ui/TabBar.vue`                     | Toda barra de guias. `v-model` + `items` (`id`, `label`, `count?`, `alert?`, `unsaved?`). Faz `tablist`/`tab`/`aria-selected`, setas e Home/End, e no celular rola de lado com a borda esmaecida. `variant="segmented"` para trocar entre 2–3 opções                                                     |
+| `components/ui/TabBar.vue`                     | Toda barra de guias. `v-model` + `items` (`id`, `label`, `count?`, `alert?`, `unsaved?`). Faz `tablist`/`tab`/`aria-selected`, setas e Home/End, e no celular rola de lado com a borda esmaecida. `variant="segmented"` para trocar entre 2–4 opções                                                     |
 | `components/ui/SearchField.vue`                | Todo campo de busca ou filtro (a cápsula da `ListPane`). `label` vira o `aria-label`; `data-test` vai para o `<input>`. Exceção: o campo de dentro de um editor de código (`RepositoryFiles`) e o do menu `/` do `Composer` têm desenho próprio                                                          |
 | `components/ui/InlineRows.vue`                 | A tabela embutida numa tela (linhas separadas, um respiro só). `empty="Nenhum(a) X ainda."` e `loading` trazem `ListEmpty`/`ListLoading`. Cada filha é um `<li>`                                                                                                                                         |
 | `components/ui/IconButton.vue`                 | Todo botão que só tem ícone (ou glifo ↑ ↓ × −). `label` é obrigatório e vira `aria-label` + `title`. `size`: `md` 32 px (padrão), `sm` 28 px (o mínimo), `lg` 40 px (compositor), `touch` 44 px. Cor e fundo vão em `class`; sem `rounded-*`, é redondo. Nada de `<button title="…">` com só um `<Icon>` |
@@ -104,3 +111,13 @@ Abaixo de `md` (768 px) a tela é de dedo. Regras:
 - **Ícone sozinho leva `aria-label`** igual ao `title`.
 - **Campos**: `input`, `textarea` e `select` têm 16 px abaixo de 768 px (regra global em `style.css`); fonte menor faz o iOS dar zoom ao focar. Não use `text-xs`/`text-sm` esperando que valha no celular.
 - **Ação escondida no hover não existe no toque**: o menu ⋯ da linha fica sempre à vista (discreto) em tela estreita ou sem hover; o gesto de deslizar é um atalho, nunca o único caminho.
+
+## Regras de padrão e acessibilidade
+
+1. **Linha clicável** leva um `<button>` ou `<RouterLink>` dentro; `@click` sozinho em `li`, `div` ou `tr` é proibido. O item ativo leva `aria-current`.
+2. **Alternador** de 2 a 4 opções usa `TabBar variant="segmented"`. Nada de grupo de botões montado à mão.
+3. **Opção que depende de configuração do servidor** diz onde ela muda e qual o padrão. Grupo de rádios vai em `<fieldset><legend>`.
+4. **Tela que se atualiza sozinha** leva "Pausar" / "Retomar" (`btn btn-ghost btn-sm`, `aria-pressed`); pausada, não relê (WCAG 2.2.2).
+5. **Botão só de ícone** é sempre `IconButton`, sem exceção (× de anexo, fechar, atualizar).
+6. **Texto de apoio em 12 px** usa `text-zinc-400`; `text-zinc-500` fica abaixo do contraste mínimo sobre o fundo escuro.
+7. **Ampliação de acesso** passa sempre pelo `WideningConfirm`, com uma caixa por item.

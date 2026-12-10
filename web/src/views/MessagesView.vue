@@ -336,7 +336,6 @@
     }
   }
 
-
   const snippet = (text: string) => text.replace(/\s+/g, ' ').slice(0, 140)
 </script>
 
@@ -362,14 +361,14 @@
             <template v-if="push === 'on'">
               <Icon name="bell" class="h-3.5 w-3.5 text-emerald-400" />
               <span class="text-zinc-400">Aviso neste aparelho ligado</span>
-              <button type="button" class="ml-auto text-zinc-500 hover:text-zinc-300" :disabled="pushBusy" @click="togglePush(false)">Desligar</button>
+              <button type="button" class="ml-auto text-zinc-400 hover:text-zinc-300" :disabled="pushBusy" @click="togglePush(false)">Desligar</button>
             </template>
             <button v-else-if="push === 'off'" type="button" class="btn btn-ghost btn-sm -ml-2" :disabled="pushBusy" data-test="push-enable" @click="togglePush(true)">
               <Icon name="bell" class="h-4 w-4" />
               Receber aviso neste aparelho
             </button>
-            <span v-else-if="push === 'install'" class="text-zinc-500">Para receber no iPhone: Safari → Compartilhar → Adicionar à Tela de Início, e abra por lá.</span>
-            <span v-else-if="push === 'denied'" class="text-zinc-500">Notificações bloqueadas para este site nos ajustes do navegador.</span>
+            <span v-else-if="push === 'install'" class="text-zinc-400">Para receber no iPhone: Safari → Compartilhar → Adicionar à Tela de Início, e abra por lá.</span>
+            <span v-else-if="push === 'denied'" class="text-zinc-400">Notificações bloqueadas para este site nos ajustes do navegador.</span>
             <span v-if="pushError" class="text-rose-300">{{ pushError }}</span>
           </div>
         </template>
@@ -388,7 +387,7 @@
                 <Icon name="check" class="h-4 w-4 shrink-0 text-zinc-400" />
                 <span class="min-w-0 flex-1">
                   <span class="block">Arquivar resolvidas</span>
-                  <span class="block truncate text-xs text-zinc-500">Pedidos resolvidos e avisos já lidos</span>
+                  <span class="block truncate text-xs text-zinc-400">Pedidos resolvidos e avisos já lidos</span>
                 </span>
                 <span class="badge badge-neutral" data-test="resolved-count">{{ resolvedThreads.length }}</span>
               </button>
@@ -407,7 +406,7 @@
               @click="chooseFilter(item.id)"
             >
               {{ item.label }}
-              <span class="text-zinc-500">{{ filterCount(item.id) }}</span>
+              <span class="text-zinc-400">{{ filterCount(item.id) }}</span>
             </button>
           </span>
         </template>
@@ -436,7 +435,6 @@
       </ListPane>
     </template>
 
-
     <template #detail>
       <section v-if="id" class="flex h-full min-h-0 flex-col" data-test="message-detail">
         <!--
@@ -447,40 +445,38 @@
           <AgentAvatar v-if="current" class="max-lg:hidden" :name="agentName(current.agentId)" :provider="agentProvider(current.agentId)" size="sm" />
           <span class="min-w-0 flex-1 max-lg:hidden">
             <span class="block truncate font-medium">{{ current?.title || (current ? agentName(current.agentId) : '') }}</span>
-            <span v-if="current" class="block truncate text-xs text-zinc-500">{{ agentName(current.agentId) }}{{ current.projectId ? ` · ${current.projectId}` : '' }}</span>
+            <span v-if="current" class="block truncate text-xs text-zinc-400">{{ agentName(current.agentId) }}{{ current.projectId ? ` · ${current.projectId}` : '' }}</span>
           </span>
           <span v-if="current?.pending" class="badge badge-warn font-semibold" data-test="thread-pending-count">
             {{ current.pending }} {{ current.pending === 1 ? 'pendente' : 'pendentes' }}
           </span>
-          <span v-if="request?.status && !(request.status === 'pending' && current?.pending)" class="badge shrink-0" :class="STATUS[request.status].css" data-test="thread-status">{{ statusLabel(request) }}</span>
+          <span v-if="request?.status && !(request.status === 'pending' && current?.pending)" class="badge shrink-0" :class="STATUS[request.status].css" data-test="thread-status">
+            {{ statusLabel(request) }}
+          </span>
           <span v-if="itemArchived" class="badge badge-neutral shrink-0" data-test="thread-archived">Arquivado</span>
           <span class="flex-1 lg:hidden" />
-          <button
+          <IconButton
             v-if="request?.status"
-            type="button"
-            class="btn btn-ghost btn-sm shrink-0 px-2"
-            :title="request.status === 'resolved' ? 'Reabrir' : 'Resolver'"
-            :aria-label="request.status === 'resolved' ? 'Reabrir' : 'Resolver'"
+            class="rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            :label="request.status === 'resolved' ? 'Reabrir' : 'Resolver'"
             :data-test="request.status === 'resolved' ? 'thread-reopen' : 'thread-resolve'"
             @click="setStatus(request, request.status === 'resolved' ? 'pending' : 'resolved')"
           >
             <Icon :name="request.status === 'resolved' ? 'refresh' : 'check'" class="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            class="btn btn-ghost btn-sm shrink-0 px-2"
-            :title="itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label"
-            :aria-label="itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label"
+          </IconButton>
+          <IconButton
+            class="rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            :label="itemArchived ? ACTIONS.archive.undo : ACTIONS.archive.label"
             data-test="thread-archive"
             @click="archive"
           >
             <Icon name="archive" class="h-4 w-4" />
-          </button>
+          </IconButton>
         </header>
         <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           <div class="mx-auto flex max-w-3xl flex-col gap-3">
             <!-- O contexto: o que estava acontecendo na conversa quando o agente escreveu. -->
-            <section v-if="origin" class="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-xs text-zinc-500" data-test="message-origin">
+            <section v-if="origin" class="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-xs text-zinc-400" data-test="message-origin">
               <span>
                 Esta conversa está no servidor ({{ origin.projectId }}).
                 <template v-if="origin.stale">A origem não respondeu: esta é a última lista que ela deu.</template>
@@ -498,13 +494,13 @@
             </section>
             <section v-else-if="turn !== undefined && !elsewhere" class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-3" data-test="message-context">
               <p v-if="contextTitle" class="mb-1 text-sm font-medium text-zinc-200" data-test="message-context-title">{{ contextTitle }}</p>
-              <div class="mb-2 flex items-center gap-2 text-xs text-zinc-500">
+              <div class="mb-2 flex items-center gap-2 text-xs text-zinc-400">
                 <span>Na conversa, até o momento em que {{ current ? agentName(current.agentId) : 'o agente' }} escreveu</span>
                 <RouterLink :to="{ path: `/c/${conversationId}`, query: { turn: String(turn) } }" class="ml-auto text-emerald-300 hover:underline" data-test="message-open-turn">
                   Abrir na conversa →
                 </RouterLink>
               </div>
-              <p v-if="contextError" class="text-xs text-zinc-500">{{ contextError }}</p>
+              <p v-if="contextError" class="text-xs text-zinc-400">{{ contextError }}</p>
               <template v-else-if="context">
                 <button
                   v-if="context.length >= contextLimit && (context[0]?.index ?? 0) > 0"
@@ -525,7 +521,7 @@
                   />
                 </div>
               </template>
-              <p v-else class="text-xs text-zinc-500">Carregando…</p>
+              <p v-else class="text-xs text-zinc-400">Carregando…</p>
             </section>
 
             <!-- O fio: o que o agente escreveu e o que foi respondido. -->
@@ -543,7 +539,7 @@
                   <strong v-if="message.title" class="mb-1 block">{{ message.title }}</strong>
                   <div class="prose-agent wrap-anywhere" v-html="renderMarkdown(message.body)" />
                 </div>
-                <div class="flex items-center gap-2 text-[11px] text-zinc-500">
+                <div class="flex items-center gap-2 text-xs text-zinc-400">
                   <span :title="fullTime(message.createdAt)">{{ shortTime(message.createdAt) }}</span>
                   <template v-if="message.status">
                     <button type="button" class="text-emerald-300 hover:underline" data-test="message-reply-to" @click="replyTo(message)">Responder</button>
@@ -566,7 +562,7 @@
                 <button
                   v-if="requestOf(message)"
                   type="button"
-                  class="text-[11px] text-zinc-500 hover:text-zinc-300"
+                  class="text-xs text-zinc-400 hover:text-zinc-300"
                   data-test="message-in-reply-to"
                   @click="goToRequest(message.replyTo!)"
                 >
@@ -579,13 +575,13 @@
                     {{ file.name }}
                   </span>
                 </div>
-                <span class="text-[11px] text-zinc-500">{{ shortTime(message.createdAt) }}</span>
+                <span class="text-xs text-zinc-400">{{ shortTime(message.createdAt) }}</span>
               </div>
             </template>
             <!-- A resposta a caminho: na hora, antes de o servidor responder; a que o fio já trouxe usa a bolha de lá. -->
             <template v-for="item in outgoing" :key="item.id">
               <div v-if="!item.confirmed" class="flex max-w-[85%] flex-col items-end gap-1 self-end" data-test="message-outgoing" :data-state="item.state">
-                <span v-if="outgoingTarget(item)" class="text-[11px] text-zinc-500">↳ em resposta a {{ requestLabel(outgoingTarget(item)!) }}</span>
+                <span v-if="outgoingTarget(item)" class="text-xs text-zinc-400">↳ em resposta a {{ requestLabel(outgoingTarget(item)!) }}</span>
                 <div
                   v-if="item.body"
                   class="rounded-2xl rounded-br-md px-3.5 py-2 text-sm whitespace-pre-wrap text-white"
@@ -599,19 +595,13 @@
                     {{ name }}
                   </span>
                 </div>
-                <span v-if="item.state === 'sending'" class="text-[11px] text-zinc-500">Enviando…</span>
-                <span v-else-if="item.state === 'sent'" class="text-[11px] text-zinc-500">{{ item.queued ? 'Enviada · entra no turno em andamento' : 'Enviada' }}</span>
-                <span v-else class="flex items-center gap-2 text-[11px] text-rose-300" data-test="message-outgoing-error">
+                <span v-if="item.state === 'sending'" class="text-xs text-zinc-400">Enviando…</span>
+                <span v-else-if="item.state === 'sent'" class="text-xs text-zinc-400">{{ item.queued ? 'Enviada · entra no turno em andamento' : 'Enviada' }}</span>
+                <span v-else class="flex items-center gap-2 text-xs text-rose-300" data-test="message-outgoing-error">
                   Não enviada: {{ item.error }}
-                  <button
-                    type="button"
-                    class="text-zinc-400 hover:text-zinc-100"
-                    title="Remover da tela"
-                    aria-label="Remover a mensagem não enviada"
-                    @click="messages.dismissOutgoing(item.id)"
-                  >
-                    ×
-                  </button>
+                  <IconButton size="sm" class="text-zinc-400 hover:text-zinc-100" label="Remover a mensagem não enviada" @click="messages.dismissOutgoing(item.id)">
+                    <Icon name="x" class="h-3.5 w-3.5" />
+                  </IconButton>
                 </span>
               </div>
             </template>
@@ -640,37 +630,23 @@
           <p v-if="error" class="mb-2 text-sm text-rose-300">{{ error }}</p>
           <div v-if="targetMessage" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 text-xs" data-test="reply-target">
             <span class="min-w-0 truncate rounded-full bg-emerald-500/15 px-3 py-1 text-emerald-300">Respondendo: {{ requestLabel(targetMessage) }}</span>
-            <button
-              type="button"
-              class="text-zinc-400 hover:text-zinc-100"
-              title="Cancelar"
-              aria-label="Cancelar a resposta ao pedido"
-              data-test="reply-target-cancel"
-              @click="replyTarget = undefined"
-            >
-              ×
-            </button>
+            <IconButton size="sm" class="text-zinc-400 hover:text-zinc-100" label="Cancelar a resposta ao pedido" data-test="reply-target-cancel" @click="replyTarget = undefined">
+              <Icon name="x" class="h-3.5 w-3.5" />
+            </IconButton>
           </div>
           <div v-if="replyFiles.length" class="mx-auto mb-2 flex max-w-3xl flex-wrap gap-1.5" data-test="message-reply-files">
             <span v-for="(file, index) in replyFiles" :key="index" class="flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs">
               {{ file.name }}
-              <button type="button" class="text-zinc-400 hover:text-white" :aria-label="`Remover ${file.name}`" @click="replyFiles.splice(index, 1)">
+              <IconButton size="sm" class="-mr-1.5 text-zinc-400 hover:text-white" :label="`Remover ${file.name}`" @click="replyFiles.splice(index, 1)">
                 <Icon name="x" class="h-3.5 w-3.5" />
-              </button>
+              </IconButton>
             </span>
           </div>
           <!-- 📱 No celular o "Responder e resolver" desce para uma linha própria: o campo fica com a largura toda. -->
           <div class="mx-auto flex max-w-3xl flex-wrap items-end gap-2 sm:flex-nowrap">
-            <button
-              type="button"
-              class="grid h-10 w-10 shrink-0 place-items-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200"
-              title="Anexar"
-              aria-label="Anexar"
-              data-test="message-reply-attach"
-              @click="picker?.click()"
-            >
+            <IconButton size="lg" class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" label="Anexar" data-test="message-reply-attach" @click="picker?.click()">
               <Icon name="clip" class="h-5 w-5" />
-            </button>
+            </IconButton>
             <input ref="picker" type="file" multiple class="hidden" data-test="message-reply-picker" @change="attachments.attach" />
             <textarea
               ref="composer"
@@ -694,7 +670,7 @@
           </div>
         </form>
       </section>
-      <div v-else class="grid h-full place-items-center p-6 text-center text-sm text-zinc-500">
+      <div v-else class="grid h-full place-items-center p-6 text-center text-sm text-zinc-400">
         <div>
           <Icon name="bell" class="mx-auto mb-2 h-8 w-8 text-zinc-600" />
           Escolha uma mensagem.

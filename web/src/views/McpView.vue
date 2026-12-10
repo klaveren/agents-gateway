@@ -949,7 +949,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 
       <ConfirmDialog
         :open="clearingSecret"
-        :title="`Apagar o segredo de ${selected?.name ?? ''}?`"
+        :title="`Apagar o segredo de &quot;${selected?.name ?? ''}&quot;?`"
         message="O MCP perde a chave guardada e deixa de se autenticar."
         action="Apagar"
         @confirm="clearSecret"
@@ -958,7 +958,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 
       <ConfirmDialog
         :open="!!removing"
-        :title="`Apagar o MCP ${removing?.name ?? ''}?`"
+        :title="`Apagar o MCP &quot;${removing?.name ?? ''}&quot;?`"
         :message="removeError ?? 'O servidor e a chave dele serão apagados. Não dá se algum agente ainda o usa.'"
         action="Apagar"
         @confirm="confirmRemove"

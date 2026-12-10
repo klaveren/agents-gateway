@@ -8,6 +8,7 @@
   import { useReportServer } from '@/composables/useReportServer'
   import UsageCapBar from '@/components/UsageCapBar.vue'
   import ListPager from '@/components/ListPager.vue'
+  import TabBar, { type ITabItem } from '@/components/ui/TabBar.vue'
   import { usePaged } from '@/composables/usePaged'
   import { tokens, usd } from '@/lib/format'
   import type { IUsageFigure } from '@/lib/types'
@@ -29,6 +30,7 @@
   const { serverId, choose } = useReportServer()
 
   const PERIODS = [7, 30, 90]
+  const PERIOD_ITEMS = PERIODS.map((period) => ({ id: String(period), label: `${period} dias` }))
   const days = ref(30)
   /**
    * O projeto do recorte (`?project=`, na URL para o link levar junto). Ausente = todos. ⚖️ A lite NÃO recorta: o seletor só
@@ -37,6 +39,19 @@
   const selectedProject = computed(() => (!lite.value && !serverId.value && typeof route.query.project === 'string' && route.query.project ? route.query.project : undefined))
   const shownProject = computed(() => (serverId.value ? undefined : lite.value ? projects.current : selectedProject.value))
   const tab = computed(() => (auth.isAdmin && (route.query.tab === 'all' || route.query.tab === 'users' || route.query.tab === 'keys') ? route.query.tab : 'mine'))
+  type TTab = 'mine' | 'all' | 'users' | 'keys'
+  const TABS: ITabItem<TTab>[] = [
+    { id: 'mine', label: 'Meu uso' },
+    { id: 'all', label: 'Ambiente' },
+    { id: 'users', label: 'Por usuário' },
+    { id: 'keys', label: 'Por chave' },
+  ]
+  const tabModel = computed<TTab>({
+    get: () => tab.value,
+    set: (next) =>
+      void go(next === 'mine' ? { tab: undefined, user: undefined } : next === 'keys' ? { tab: next, user: undefined, value: undefined } : { tab: next, user: undefined }),
+  })
+  const periodModel = computed({ get: () => String(days.value), set: (id: string) => (days.value = Number(id)) })
   const selectedUser = computed(() => (typeof route.query.user === 'string' ? route.query.user : undefined))
 
   /** A chave do `metadata` agrupada na aba "Por chave"; lembrada neste navegador. */
@@ -110,22 +125,15 @@
     <div class="mx-auto flex max-w-5xl flex-col gap-4">
       <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 class="text-xl font-semibold">Uso</h1>
-        <div v-if="auth.isAdmin" class="order-3 flex max-w-full gap-1 overflow-x-auto rounded-full bg-zinc-900 p-1 text-sm whitespace-nowrap sm:order-none">
-          <button class="rounded-full px-3 py-1" :class="tab === 'mine' ? 'bg-zinc-700 text-white' : 'text-zinc-400'" @click="go({ tab: undefined, user: undefined })">
-            Meu uso
-          </button>
-          <button class="rounded-full px-3 py-1" :class="tab === 'all' ? 'bg-zinc-700 text-white' : 'text-zinc-400'" @click="go({ tab: 'all', user: undefined })">Ambiente</button>
-          <button class="rounded-full px-3 py-1" :class="tab === 'users' ? 'bg-zinc-700 text-white' : 'text-zinc-400'" @click="go({ tab: 'users', user: undefined })">
-            Por usuário
-          </button>
-          <button
-            class="rounded-full px-3 py-1"
-            :class="tab === 'keys' ? 'bg-zinc-700 text-white' : 'text-zinc-400'"
-            @click="go({ tab: 'keys', user: undefined, value: undefined })"
-          >
-            Por chave
-          </button>
-        </div>
+        <TabBar
+          v-if="auth.isAdmin"
+          v-model="tabModel"
+          :items="TABS"
+          variant="segmented"
+          test-prefix="usage-tab-"
+          aria-label="Visão do uso"
+          class="order-3 max-w-full sm:order-none"
+        />
         <span class="flex-1" />
         <ServerSelect :model-value="serverId" @update:model-value="choose" />
         <select
@@ -139,37 +147,27 @@
           <option value="">Todos os projetos</option>
           <option v-for="project in projects.list" :key="project.id" :value="project.id">{{ project.name }}</option>
         </select>
-        <div class="flex shrink-0 gap-1 rounded-full bg-zinc-900 p-1 text-sm whitespace-nowrap" role="group" aria-label="Período">
-          <button
-            v-for="period in PERIODS"
-            :key="period"
-            class="rounded-full px-3 py-1"
-            :class="days === period ? 'bg-zinc-700 text-white' : 'text-zinc-400'"
-            @click="days = period"
-          >
-            {{ period }} dias
-          </button>
-        </div>
+        <TabBar v-model="periodModel" :items="PERIOD_ITEMS" variant="segmented" test-prefix="usage-period-" aria-label="Período" class="shrink-0" />
       </header>
 
       <UsageCapBar v-if="!serverId" />
       <p v-if="error" class="text-sm text-rose-300">{{ error }}</p>
-      <p v-if="loading && !mine && !all && !users && !detail && !groups && !valueDetail" class="text-sm text-zinc-500">Carregando…</p>
+      <p v-if="loading && !mine && !all && !users && !detail && !groups && !valueDetail" class="text-sm text-zinc-400">Carregando…</p>
 
       <template v-if="tab === 'mine' && mine">
-        <p class="text-xs text-zinc-500">Quanto você usou nas suas conversas.{{ auth.isAdmin ? '' : ' O custo aparece só para quem administra.' }}</p>
+        <p class="text-xs text-zinc-400">Quanto você usou nas suas conversas.{{ auth.isAdmin ? '' : ' O custo aparece só para quem administra.' }}</p>
         <UsageSummaryView :summary="mine" :show-cost="auth.isAdmin" />
       </template>
 
       <template v-else-if="tab === 'all' && all">
-        <p class="text-xs text-zinc-500">Tudo o que se gastou {{ shownProject ? 'neste projeto' : 'no gateway' }}, de todas as pessoas, agendamentos e integrações.</p>
+        <p class="text-xs text-zinc-400">Tudo o que se gastou {{ shownProject ? 'neste projeto' : 'no gateway' }}, de todas as pessoas, agendamentos e integrações.</p>
         <UsageSummaryView :summary="all" :show-cost="true" />
       </template>
 
       <template v-else-if="tab === 'keys' && selectedValue && valueDetail">
         <button class="self-start text-sm text-zinc-400 hover:text-zinc-100" @click="go({ value: undefined })">← Todos os valores de {{ metaKey }}</button>
         <h2 class="text-lg font-medium">
-          <span class="font-mono text-sm text-zinc-500">{{ metaKey }} =</span>
+          <span class="font-mono text-sm text-zinc-400">{{ metaKey }} =</span>
           {{ selectedValue === NO_VALUE ? 'sem valor' : selectedValue }}
         </h2>
         <UsageSummaryView :summary="valueDetail" :show-cost="true" />
@@ -188,9 +186,9 @@
               <span class="tile-value">{{ groups.groups.filter((group) => group.value !== undefined).length }}</span>
             </div>
           </UsageTiles>
-          <p v-if="!groups.groups.length" class="text-sm text-zinc-500">Nenhum uso neste período.</p>
+          <p v-if="!groups.groups.length" class="text-sm text-zinc-400">Nenhum uso neste período.</p>
           <table v-else class="w-full overflow-hidden rounded-2xl border border-zinc-800 text-left text-sm">
-            <thead class="bg-zinc-900 text-xs text-zinc-500">
+            <thead class="bg-zinc-900 text-xs text-zinc-400">
               <tr>
                 <th class="px-4 py-2 font-medium">{{ groups.key }}</th>
                 <th class="font-medium">Conversas</th>
@@ -200,13 +198,17 @@
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="group in groupPage.items.value"
-                :key="group.value ?? NO_VALUE"
-                class="cursor-pointer border-t border-zinc-800 hover:bg-zinc-900/70"
-                @click="go({ value: group.value ?? NO_VALUE })"
-              >
-                <td class="px-4 py-2 font-mono" :class="group.value === undefined ? 'text-zinc-500' : 'text-zinc-200'">{{ group.value ?? 'sem valor' }}</td>
+              <tr v-for="group in groupPage.items.value" :key="group.value ?? NO_VALUE" class="border-t border-zinc-800 hover:bg-zinc-900/70">
+                <td class="px-4 py-2 font-mono">
+                  <button
+                    type="button"
+                    class="text-left hover:underline"
+                    :class="group.value === undefined ? 'text-zinc-400' : 'text-zinc-200'"
+                    @click="go({ value: group.value ?? NO_VALUE })"
+                  >
+                    {{ group.value ?? 'sem valor' }}
+                  </button>
+                </td>
                 <td class="tabular-nums text-zinc-300">{{ group.conversations }}</td>
                 <td class="tabular-nums text-zinc-300">{{ group.turns }}</td>
                 <td class="tabular-nums text-zinc-300">{{ tokens(group.usage.totalTokens) }}</td>
@@ -216,14 +218,14 @@
           </table>
           <ListPager v-model="groupPage.page.value" :pages="groupPage.pages.value" :total="groupPage.total.value" :size="groupPage.size" />
         </template>
-        <p class="text-xs text-zinc-500">Agrupa pelo campo que quem cria a conversa informa. Os valores não são conferidos.</p>
+        <p class="text-xs text-zinc-400">Agrupa pelo campo que quem cria a conversa informa. Os valores não são conferidos.</p>
       </template>
 
       <template v-else-if="tab === 'users' && selectedUser && detail">
         <button class="self-start text-sm text-zinc-400 hover:text-zinc-100" @click="go({ user: undefined })">← Todos os usuários</button>
         <h2 class="text-lg font-medium">
           {{ detail.name ?? detail.email ?? (detail.ownerId === 'anonymous' ? 'Sem conta' : detail.ownerId) }}
-          <span v-if="detail.name && detail.email" class="text-sm font-normal text-zinc-500">{{ detail.email }}</span>
+          <span v-if="detail.name && detail.email" class="text-sm font-normal text-zinc-400">{{ detail.email }}</span>
         </h2>
         <UsageSummaryView :summary="detail" :show-cost="true" />
       </template>
@@ -235,9 +237,9 @@
             <span class="tile-value">{{ users.users.length }}</span>
           </div>
         </UsageTiles>
-        <p v-if="!users.users.length" class="text-sm text-zinc-500">Nenhum uso neste período.</p>
+        <p v-if="!users.users.length" class="text-sm text-zinc-400">Nenhum uso neste período.</p>
         <table v-else class="w-full overflow-hidden rounded-2xl border border-zinc-800 text-left text-sm">
-          <thead class="bg-zinc-900 text-xs text-zinc-500">
+          <thead class="bg-zinc-900 text-xs text-zinc-400">
             <tr>
               <th class="px-4 py-2 font-medium">Usuário</th>
               <th class="font-medium">Conversas</th>
@@ -247,15 +249,12 @@
             </tr>
           </thead>
           <tbody>
-            <tr
-              v-for="user in userPage.items.value"
-              :key="user.ownerId ?? 'anonymous'"
-              class="cursor-pointer border-t border-zinc-800 hover:bg-zinc-900/70"
-              @click="go({ user: user.ownerId ?? 'anonymous' })"
-            >
+            <tr v-for="user in userPage.items.value" :key="user.ownerId ?? 'anonymous'" class="border-t border-zinc-800 hover:bg-zinc-900/70">
               <td class="px-4 py-2">
-                <span class="block text-zinc-200">{{ user.name ?? user.email ?? (user.ownerId ? user.ownerId : 'Sem conta') }}</span>
-                <span v-if="user.name && user.email" class="block text-xs text-zinc-500">{{ user.email }}</span>
+                <button type="button" class="text-left hover:underline" @click="go({ user: user.ownerId ?? 'anonymous' })">
+                  <span class="block text-zinc-200">{{ user.name ?? user.email ?? (user.ownerId ? user.ownerId : 'Sem conta') }}</span>
+                  <span v-if="user.name && user.email" class="block text-xs text-zinc-400">{{ user.email }}</span>
+                </button>
               </td>
               <td class="tabular-nums text-zinc-300">{{ user.conversations }}</td>
               <td class="tabular-nums text-zinc-300">{{ user.turns }}</td>
@@ -265,7 +264,7 @@
           </tbody>
         </table>
         <ListPager v-model="userPage.page.value" :pages="userPage.pages.value" :total="userPage.total.value" :size="userPage.size" />
-        <p class="text-xs text-zinc-500">Custo estimado. "≥" indica que algum modelo está sem preço e o valor real pode ser maior.</p>
+        <p class="text-xs text-zinc-400">Custo estimado. "≥" indica que algum modelo está sem preço e o valor real pode ser maior.</p>
       </template>
     </div>
   </div>

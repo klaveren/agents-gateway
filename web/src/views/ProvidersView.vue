@@ -323,7 +323,7 @@
         <p v-if="selected.credential.unreadable" class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
           Não foi possível ler a chave salva. Cole a chave de novo.
         </p>
-        <p v-if="selected.credential.updatedBy && selected.credential.source === 'stored'" class="text-xs text-zinc-500">
+        <p v-if="selected.credential.updatedBy && selected.credential.source === 'stored'" class="text-xs text-zinc-400">
           Chave salva por {{ selected.credential.updatedBy }} em {{ fullTime(selected.credential.updatedAt) }}
         </p>
 
@@ -375,7 +375,7 @@
 
         <ProviderModels :provider="selected" />
 
-        <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
+        <div class="flex flex-wrap items-center gap-1.5 text-xs text-zinc-400">
           <span>Agentes:</span>
           <span v-for="agent in selected.agents" :key="agent.id" class="rounded-full bg-zinc-800 px-2 py-0.5 text-zinc-300">{{ agent.name }}</span>
           <span v-if="!selected.agents.length">nenhum ainda</span>
@@ -394,7 +394,7 @@
       <div v-else class="grid h-full place-items-center text-zinc-500">Escolha um provedor ou adicione um novo.</div>
       <ConfirmDialog
         :open="!!removingKey"
-        :title="`Apagar a chave salva de ${removingKey?.name ?? ''}?`"
+        :title="`Apagar a chave salva de &quot;${removingKey?.name ?? ''}&quot;?`"
         message="Sem a chave, as conversas com este provedor falham até você salvar outra."
         action="Apagar"
         @confirm="confirmRemoveKey"
@@ -402,7 +402,7 @@
       />
       <ConfirmDialog
         :open="!!removingProvider"
-        :title="`Apagar o provedor ${removingProvider?.name ?? ''}?`"
+        :title="`Apagar o provedor &quot;${removingProvider?.name ?? ''}&quot;?`"
         message="O provedor e a chave serão apagados. Não dá se algum agente ainda o usa."
         action="Apagar"
         @confirm="confirmRemoveProvider"
@@ -422,7 +422,7 @@
     @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
   }
   .hint {
-    @apply text-xs font-normal text-zinc-500;
+    @apply text-xs font-normal text-zinc-400;
   }
   .error {
     @apply text-xs font-normal text-rose-300;

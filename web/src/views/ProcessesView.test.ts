@@ -129,6 +129,38 @@ describe('ProcessesView', () => {
     expect(reads()).toBe(before + 1)
   })
 
+  it('Pausar para a releitura e Retomar relê na hora (aria-pressed)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] })
+    const host = await mount()
+    const reads = () => vi.mocked(api).mock.calls.filter(([path]) => path === '/system/processes').length
+    const button = host.querySelector<HTMLButtonElement>('[data-test="pause"]')!
+    expect(button.textContent).toContain('Pausar')
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    button.click()
+    await flush()
+    expect(button.textContent).toContain('Retomar')
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    const paused = reads()
+    vi.advanceTimersByTime(15000)
+    await flush()
+    expect(reads()).toBe(paused)
+    button.click()
+    await flush()
+    expect(reads()).toBe(paused + 1)
+    vi.advanceTimersByTime(5000)
+    await flush()
+    expect(reads()).toBe(paused + 2)
+  })
+
+  it('o comando cortado abre por inteiro no clique', async () => {
+    const host = await mount()
+    const toggle = host.querySelector<HTMLButtonElement>('[data-test="command-toggle"]')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    toggle.click()
+    await flush()
+    expect(host.querySelector<HTMLButtonElement>('[data-test="command-toggle"]')!.getAttribute('aria-expanded')).toBe('true')
+  })
+
   it('mostra o erro da leitura, com Tentar de novo', async () => {
     vi.mocked(api).mockRejectedValue(new Error('Not found'))
     const host = await mount()

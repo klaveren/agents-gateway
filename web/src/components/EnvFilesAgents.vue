@@ -86,11 +86,11 @@
         <label class="flex items-center gap-2 text-zinc-200">
           <input type="checkbox" :checked="chosen.includes(row.id)" :data-agent="row.id" @change="toggle(row.id, ($event.target as HTMLInputElement).checked)" />
           <span>{{ row.name }}</span>
-          <code class="text-xs text-zinc-500">{{ row.id }}</code>
+          <code class="text-xs text-zinc-400">{{ row.id }}</code>
           <span v-if="row.gone" class="text-xs text-amber-200">agente removido — desmarque</span>
         </label>
       </li>
-      <li v-if="!rows.length" class="text-xs text-zinc-500">Nenhum agente neste projeto.</li>
+      <li v-if="!rows.length" class="text-xs text-zinc-400">Nenhum agente neste projeto.</li>
     </ul>
     <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>
     <div class="flex justify-end">
@@ -98,7 +98,7 @@
     </div>
     <ConfirmDialog
       :open="confirming"
-      :title="`Deixar ${added.map(nameOf).join(', ')} ler os .env?`"
+      :title="`Deixar &quot;${added.map(nameOf).join(', ')}&quot; ler os .env?`"
       message="Os comandos desses agentes, neste projeto, passam a ler os arquivos .env (só leitura) e os valores ficam mascarados na conversa. Um agente determinado ainda consegue contornar a máscara: use em projeto de desenvolvimento, com credenciais de desenvolvimento."
       tone="neutral"
       action="Deixar ler"

@@ -123,7 +123,10 @@
     mcpBusy.value = true
     mcpError.value = undefined
     try {
-      const saved = await api<IMcpProjectVariables>(`${base.value}/${encodeURIComponent(server)}/${encodeURIComponent(name)}`, { method: 'PUT', body: { value: drafts.value[key] ?? '' } })
+      const saved = await api<IMcpProjectVariables>(`${base.value}/${encodeURIComponent(server)}/${encodeURIComponent(name)}`, {
+        method: 'PUT',
+        body: { value: drafts.value[key] ?? '' },
+      })
       mcps.value = mcps.value.map((item) => (item.id === saved.id ? saved : item))
     } catch (error) {
       mcpError.value = describe(error)
@@ -154,7 +157,7 @@
 <template>
   <div class="flex flex-col gap-3" data-test="project-variables">
     <ConnectedReadOnly v-if="connectedOrigin" :origin="connectedOrigin" />
-    <p v-if="connectedOrigin" class="text-xs text-zinc-500">As fixas desta máquina, as secretas e os valores secretos dos MCPs são daqui: nunca vão para a origem.</p>
+    <p v-if="connectedOrigin" class="text-xs text-zinc-400">As fixas desta máquina, as secretas e os valores secretos dos MCPs são daqui: nunca vão para a origem.</p>
 
     <section class="tool-card">
       <header>
@@ -163,15 +166,17 @@
       </header>
       <fieldset :disabled="!!connectedOrigin" class="flex flex-col gap-2 p-3">
         <p class="hint">
-          Texto comum, no terminal de todo agente nas conversas deste projeto (o dele e o dos CLIs): endereço de um serviço, região, idioma. A fixa do agente vence a
-          de mesmo nome. Segredo não mora aqui: vai em Secretas, logo abaixo.
+          Texto comum, no terminal de todo agente nas conversas deste projeto (o dele e o dos CLIs): endereço de um serviço, região, idioma. A fixa do agente vence a de mesmo nome.
+          Segredo não mora aqui: vai em Secretas, logo abaixo.
         </p>
         <div v-for="(row, index) in fixed" :key="index" class="flex flex-wrap items-center gap-2" data-test="project-fixed-row">
           <input v-model="row.name" class="input w-56 font-mono text-xs" placeholder="API_BASE_URL" :aria-label="`Nome da variável ${index + 1}`" @keydown.enter.prevent />
           <input v-model="row.value" class="input min-w-0 flex-1 font-mono text-xs" placeholder="valor" :aria-label="`Valor da variável ${index + 1}`" @keydown.enter.prevent />
           <button v-if="!connectedOrigin" type="button" class="btn btn-ghost btn-sm" @click="fixed.splice(index, 1)">Remover</button>
         </div>
-        <button v-if="!connectedOrigin" type="button" class="btn btn-ghost btn-sm self-start" data-test="project-fixed-add" @click="fixed.push({ name: '', value: '' })">Adicionar variável</button>
+        <button v-if="!connectedOrigin" type="button" class="btn btn-ghost btn-sm self-start" data-test="project-fixed-add" @click="fixed.push({ name: '', value: '' })">
+          Adicionar variável
+        </button>
         <small v-for="name in repeated" :key="`dup-${name}`" class="error">{{ name }} aparece mais de uma vez</small>
         <small v-for="message in connectedOrigin ? [] : fixedIssues" :key="message" class="error" data-test="project-fixed-error">{{ message }}</small>
       </fieldset>
@@ -184,12 +189,24 @@
       </header>
       <div class="flex flex-col gap-2 p-3">
         <p class="hint">
-          Texto comum, só neste gateway: o endereço de um serviço daqui, a porta local. Valem por cima das fixas da origem (a de mesmo nome vence) e por baixo das do
-          agente. Ao desconectar, passam para o projeto. Segredo não mora aqui: vai em Secretas.
+          Texto comum, só neste gateway: o endereço de um serviço daqui, a porta local. Valem por cima das fixas da origem (a de mesmo nome vence) e por baixo das do agente. Ao
+          desconectar, passam para o projeto. Segredo não mora aqui: vai em Secretas.
         </p>
         <div v-for="(row, index) in local" :key="index" class="flex flex-wrap items-center gap-2" data-test="project-local-row">
-          <input v-model="row.name" class="input w-56 font-mono text-xs" placeholder="API_BASE_URL" :aria-label="`Nome da variável desta máquina ${index + 1}`" @keydown.enter.prevent />
-          <input v-model="row.value" class="input min-w-0 flex-1 font-mono text-xs" placeholder="valor" :aria-label="`Valor da variável desta máquina ${index + 1}`" @keydown.enter.prevent />
+          <input
+            v-model="row.name"
+            class="input w-56 font-mono text-xs"
+            placeholder="API_BASE_URL"
+            :aria-label="`Nome da variável desta máquina ${index + 1}`"
+            @keydown.enter.prevent
+          />
+          <input
+            v-model="row.value"
+            class="input min-w-0 flex-1 font-mono text-xs"
+            placeholder="valor"
+            :aria-label="`Valor da variável desta máquina ${index + 1}`"
+            @keydown.enter.prevent
+          />
           <button type="button" class="btn btn-ghost btn-sm" @click="local.splice(index, 1)">Remover</button>
         </div>
         <button type="button" class="btn btn-ghost btn-sm self-start" data-test="project-local-add" @click="local.push({ name: '', value: '' })">Adicionar variável</button>
@@ -204,7 +221,11 @@
         <span class="count">cifradas · cada uma é gravada na hora, à parte do Salvar</span>
       </header>
       <div class="p-3">
-        <SecretVariables :load-note="false" :base-path="`/projects/${encodeURIComponent(projectId)}`" scope-label="do projeto, para todo agente nas conversas dele (a do agente vence a de mesmo nome)" />
+        <SecretVariables
+          :load-note="false"
+          :base-path="`/projects/${encodeURIComponent(projectId)}`"
+          scope-label="do projeto, para todo agente nas conversas dele (a do agente vence a de mesmo nome)"
+        />
       </div>
     </section>
 
@@ -215,13 +236,15 @@
       </header>
       <div class="flex flex-col gap-3 p-3">
         <p v-if="mcpError" class="text-sm text-rose-300" data-test="project-mcp-error">{{ mcpError }}</p>
-        <p v-if="!mcps.length" class="text-sm text-zinc-500">Nenhum MCP pede valor a este projeto. Quem declara é o MCP, na guia MCPs: variável "Do projeto" ou "Secreta do projeto".</p>
+        <p v-if="!mcps.length" class="text-sm text-zinc-500">
+          Nenhum MCP pede valor a este projeto. Quem declara é o MCP, na guia MCPs: variável "Do projeto" ou "Secreta do projeto".
+        </p>
         <article v-for="server in mcps" :key="server.key" class="flex flex-col gap-2 rounded-xl border border-zinc-800 px-3 py-2.5" :data-mcp="server.id">
           <div class="flex flex-wrap items-baseline gap-2">
             <span class="text-sm font-medium text-zinc-100">{{ server.name }}</span>
-            <code class="text-xs text-zinc-500">{{ server.id }}</code>
+            <code class="text-xs text-zinc-400">{{ server.id }}</code>
             <span v-if="!server.enabled" class="text-xs text-amber-300">desligado</span>
-            <span v-if="server.fixed.length" class="ml-auto text-xs text-zinc-500">fixas no MCP: {{ server.fixed.join(', ') }}</span>
+            <span v-if="server.fixed.length" class="ml-auto text-xs text-zinc-400">fixas no MCP: {{ server.fixed.join(', ') }}</span>
           </div>
           <div v-for="variable in server.variables" :key="variable.name" class="flex flex-wrap items-center gap-2" :data-variable="variable.name">
             <code class="w-44 shrink-0 font-mono text-xs text-zinc-200">{{ variable.name }}</code>
@@ -245,7 +268,7 @@
             </template>
             <template v-else>
               <!-- 🔌 Projeto conectado: o valor gravado aqui é desta máquina e vence o que veio da origem. -->
-              <span v-if="connectedOrigin && variable.configured" class="shrink-0 text-[11px] text-zinc-500" data-test="project-mcp-origin">
+              <span v-if="connectedOrigin && variable.configured" class="shrink-0 text-[11px] text-zinc-400" data-test="project-mcp-origin">
                 {{ variable.local ? 'desta máquina' : 'da origem' }}
               </span>
               <input
@@ -281,7 +304,15 @@
 
     <p v-if="note" class="text-sm text-success-300">{{ note }}</p>
     <p v-if="failure" class="text-sm text-rose-300">{{ failure }}</p>
-    <SaveFooter v-if="!connectedOrigin" v-show="active !== false" label="Salvar variáveis fixas" :busy="busy" :disabled="!fixedDirty || !!repeated.length" :pending="fixedDirty" @save="saveFixed" />
+    <SaveFooter
+      v-if="!connectedOrigin"
+      v-show="active !== false"
+      label="Salvar variáveis fixas"
+      :busy="busy"
+      :disabled="!fixedDirty || !!repeated.length"
+      :pending="fixedDirty"
+      @save="saveFixed"
+    />
     <SaveFooter
       v-else
       v-show="active !== false"
@@ -294,7 +325,7 @@
 
     <ConfirmDialog
       :open="!!removing"
-      :title="`Apagar o valor de ${removing?.name}?`"
+      :title="`Apagar o valor de &quot;${removing?.name}&quot;?`"
       message="O MCP passa a subir sem esta variável neste projeto. O valor secreto não dá para recuperar."
       :busy="mcpBusy"
       @confirm="confirmedRemove"
@@ -316,13 +347,13 @@
     @apply text-sm font-medium text-zinc-200;
   }
   .tool-card .count {
-    @apply text-xs text-zinc-500;
+    @apply text-xs text-zinc-400;
   }
   .input {
     @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60 disabled:opacity-60;
   }
   .hint {
-    @apply text-xs text-zinc-500;
+    @apply text-xs text-zinc-400;
   }
   .error {
     @apply text-xs font-normal text-rose-300;

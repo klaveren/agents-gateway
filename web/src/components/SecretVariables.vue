@@ -111,7 +111,7 @@
 
 <template>
   <div class="flex flex-col gap-4" data-test="secret-variables">
-    <div class="flex flex-col gap-1 text-xs text-zinc-500">
+    <div class="flex flex-col gap-1 text-xs text-zinc-400">
       <p>
         Variáveis secretas {{ scopeLabel }}. O agente vê só o NOME e usa
         <code class="text-zinc-300">$NOME</code>
@@ -119,7 +119,9 @@
         <strong class="text-zinc-300">nunca é mostrado de novo</strong>
         , nem aqui. Para trocar, digite o valor novo.
       </p>
-      <p v-if="loadNote !== false">Numa skill ou command, a variável só vale depois que ele é carregado na conversa. Comando que imprime o valor é recusado, e a saída que o contém sai mascarada.</p>
+      <p v-if="loadNote !== false">
+        Numa skill ou command, a variável só vale depois que ele é carregado na conversa. Comando que imprime o valor é recusado, e a saída que o contém sai mascarada.
+      </p>
     </div>
     <p v-if="listError" class="text-sm text-rose-300">{{ describe(listError) }}</p>
     <p v-if="error" class="text-sm text-rose-300" data-test="secret-error">{{ error }}</p>
@@ -130,15 +132,19 @@
         <div class="flex flex-wrap items-center gap-2">
           <code class="font-mono text-sm text-zinc-100" data-test="secret-name">{{ secret.name }}</code>
           <span class="flex-1" />
-          <button type="button" class="btn btn-ghost" data-test="secret-change" @click="openChange(secret.name)">{{ secret.configured === false ? 'Definir valor' : 'Trocar valor' }}</button>
+          <button type="button" class="btn btn-ghost" data-test="secret-change" @click="openChange(secret.name)">
+            {{ secret.configured === false ? 'Definir valor' : 'Trocar valor' }}
+          </button>
           <template v-if="secret.configured !== false">
             <button type="button" class="btn btn-ghost" data-test="secret-describe" @click="openDescription(secret.name, secret.description)">Descrição</button>
             <button type="button" class="btn btn-danger" data-test="secret-remove" @click="removing = secret.name">Apagar</button>
           </template>
         </div>
         <p v-if="secret.description" class="text-sm text-zinc-300">{{ secret.description }}</p>
-        <p v-if="secret.configured === false || !secret.updatedAt" class="text-[11px] text-amber-300" data-test="secret-missing">{{ missingNote ?? 'Ainda sem valor neste projeto: a skill usa esta variável.' }}</p>
-        <p v-else class="text-[11px] text-zinc-500">
+        <p v-if="secret.configured === false || !secret.updatedAt" class="text-[11px] text-amber-300" data-test="secret-missing">
+          {{ missingNote ?? 'Ainda sem valor neste projeto: a skill usa esta variável.' }}
+        </p>
+        <p v-else class="text-[11px] text-zinc-400">
           Definida em {{ fullTime(secret.updatedAt) }}
           <template v-if="secret.updatedBy">por {{ secret.updatedBy }}</template>
           .
@@ -192,7 +198,7 @@
 
     <ConfirmDialog
       :open="!!removing"
-      :title="`Apagar a variável ${removing}?`"
+      :title="`Apagar a variável &quot;${removing}&quot;?`"
       message="O valor é descartado e não dá para recuperá-lo. Quem usa esta variável deixa de enxergá-la."
       :busy="busy"
       @confirm="confirmedRemove"
@@ -211,7 +217,7 @@
     @apply rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-normal text-zinc-100 outline-none focus:border-emerald-500/60;
   }
   .hint {
-    @apply text-xs font-normal text-zinc-500;
+    @apply text-xs font-normal text-zinc-400;
   }
   .error {
     @apply text-xs font-normal text-rose-300;

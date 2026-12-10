@@ -100,7 +100,7 @@ function askRole(user: IUser) {
   pending.value = {
     user,
     change: { role: toAdmin ? 'admin' : 'member' },
-    title: toAdmin ? `Tornar ${user.name} administrador?` : `Remover o administrador de ${user.name}?`,
+    title: toAdmin ? `Tornar "${user.name}" administrador?` : `Remover o administrador de "${user.name}"?`,
     message: toAdmin
       ? 'Administrador cria agentes, vê todas as conversas e muda a configuração.'
       : 'Ele sai agora e volta como membro.',
@@ -113,7 +113,7 @@ function askDisabled(user: IUser) {
   pending.value = {
     user,
     change: { disabled: disable },
-    title: disable ? `Desativar ${user.name}?` : `Reativar ${user.name}?`,
+    title: disable ? `Desativar "${user.name}"?` : `Reativar "${user.name}"?`,
     message: disable ? 'A conta deixa de entrar e a sessão atual cai na hora. As conversas dela continuam gravadas.' : 'A conta volta a poder entrar com a senha que tinha.',
     action: disable ? 'Desativar' : 'Reativar',
   }
@@ -292,7 +292,7 @@ async function doReset() {
 
       <ConfirmDialog
         :open="!!ending"
-        :title="`Encerrar as sessões de ${ending?.name ?? ''}?`"
+        :title="`Encerrar as sessões de &quot;${ending?.name ?? ''}&quot;?`"
         :message="ending?.id === auth.user?.id ? 'Inclui a sua sessão neste navegador: você vai precisar entrar de novo.' : 'A pessoa sai de todos os aparelhos. A senha não muda.'"
         tone="neutral"
         action="Encerrar"
@@ -302,7 +302,7 @@ async function doReset() {
       />
       <ConfirmDialog :open="!!pending" tone="neutral" :title="pending?.title ?? ''" :message="pending?.message" :action="pending?.action" :busy="applying" @confirm="apply" @cancel="pending = undefined" />
 
-      <ConfirmDialog :open="!!resetting" tone="neutral" :title="`Redefinir a senha de ${resetting?.name ?? ''}?`" action="Redefinir" @confirm="doReset" @cancel="resetting = undefined">
+      <ConfirmDialog :open="!!resetting" tone="neutral" :title="`Redefinir a senha de &quot;${resetting?.name ?? ''}&quot;?`" action="Redefinir" @confirm="doReset" @cancel="resetting = undefined">
         <form class="mt-3" @submit.prevent="doReset">
           <input :ref="focusField" v-model="resetPassword" type="password" required autocomplete="new-password" aria-label="Nova senha" class="input w-full" placeholder="Pelo menos 10 caracteres" />
           <p v-if="resetError" class="mt-2 text-xs text-rose-300" role="alert">{{ resetError }}</p>

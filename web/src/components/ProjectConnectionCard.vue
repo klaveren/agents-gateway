@@ -1,9 +1,10 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue'
-  import { changeLabel, originLabel } from '@/lib/connection'
+  import { changeLabel, originLabel, pendingWideningsText } from '@/lib/connection'
   import { fullTime } from '@/lib/format'
   import { useConnectionsStore } from '@/stores/connections'
   import ConfirmDialog from './ConfirmDialog.vue'
+  import WideningConfirm from './WideningConfirm.vue'
   import ConnectionSecretsTable from './ConnectionSecretsTable.vue'
 
   /**
@@ -19,6 +20,8 @@
   const token = ref('')
   const askingToken = ref(false)
   const disconnecting = ref(false)
+  /** O que a origem pede a mais: o `WideningConfirm` lê `key`/`description`. */
+  const pending = computed(() => (connection.value?.pendingWidenings ?? []).map((item) => ({ key: item.ref, description: item.message })))
 
   const STATE = { ok: 'Conectado', offline: 'Origem fora do ar', unauthorized: 'Token não vale mais' } as const
 
@@ -115,38 +118,43 @@
       <ul class="flex flex-col gap-0.5 text-xs text-zinc-300">
         <li v-for="change in connection.lastUpdate.changes" :key="`${change.kind}/${change.id}`">{{ changeLabel(change) }}</li>
       </ul>
-      <p v-if="connection.lastUpdate.changesTruncated" class="text-xs text-zinc-500">E mais mudanças.</p>
+      <p v-if="connection.lastUpdate.changesTruncated" class="text-xs text-zinc-400">E mais mudanças.</p>
     </div>
 
-    <p v-if="connection.updateAvailable && connection.autoUpdate && connection.lastError" class="text-xs text-amber-300">{{ connection.lastError }}</p>
-    <div v-if="connection.updateAvailable" class="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3" data-test="connection-update">
-      <div class="flex flex-wrap items-center gap-2">
-        <strong class="text-amber-200">Atualização disponível: v{{ connection.syncedVersion }} → v{{ connection.latestVersion }}</strong>
-        <button type="button" class="btn btn-primary btn-sm ml-auto" :disabled="!!busy" @click="update">{{ busy === 'sync' ? 'Atualizando…' : 'Atualizar' }}</button>
-      </div>
-      <ul class="flex flex-col gap-0.5 text-xs text-zinc-300">
-        <li v-for="change in connection.changes" :key="`${change.kind}/${change.id}`">{{ changeLabel(change) }}</li>
-      </ul>
-      <p v-if="connection.changesTruncated" class="text-xs text-zinc-500">E mais mudanças: a atualização traz todas.</p>
+    <p v-if="connection.updateAvailable && connection.autoUpdate && connection.lastError" class="text-xs text-amber-300" role="status">{{ connection.lastError }}</p>
+    <!-- Um bloco só para o que espera: a atualização e/ou as ampliações. Ampliação só passa com uma caixa por item (o servidor confirma o conjunto inteiro). -->
+    <div
+      v-if="connection.updateAvailable || pending.length"
+      class="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3"
+      :data-test="connection.updateAvailable ? 'connection-update' : 'connection-widenings'"
+    >
+      <template v-if="connection.updateAvailable">
+        <div class="flex flex-wrap items-center gap-2">
+          <strong class="text-amber-200">Atualização disponível: v{{ connection.syncedVersion }} → v{{ connection.latestVersion }}</strong>
+          <button v-if="!pending.length" type="button" class="btn btn-primary btn-sm ml-auto" :disabled="!!busy" @click="update">
+            {{ busy === 'sync' ? 'Atualizando…' : 'Atualizar' }}
+          </button>
+        </div>
+        <ul class="flex flex-col gap-0.5 text-xs text-zinc-300">
+          <li v-for="change in connection.changes" :key="`${change.kind}/${change.id}`">{{ changeLabel(change) }}</li>
+        </ul>
+        <p v-if="connection.changesTruncated" class="text-xs text-zinc-400">E mais mudanças: a atualização traz todas.</p>
+      </template>
+      <WideningConfirm
+        v-if="pending.length"
+        flat
+        no-cancel
+        :widenings="pending"
+        :title="pendingWideningsText(pending.length)"
+        hint="A origem passou a pedir mais acesso para estes itens. Nada vale até você confirmar."
+        :action="connection.updateAvailable ? 'Atualizar e confirmar' : 'Confirmar ampliações'"
+        :busy="busy === 'sync'"
+        @confirm="update"
+      />
     </div>
-    <p v-else-if="!connection.pendingWidenings?.length" class="text-xs text-zinc-500">
+    <p v-else class="text-xs text-zinc-400">
       Na última versão (v{{ connection.syncedVersion }}){{ connection.lastCheckedAt ? ` · conferido ${fullTime(connection.lastCheckedAt)}` : '' }}.
     </p>
-
-    <div v-if="connection.pendingWidenings?.length" class="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3" data-test="connection-widenings">
-      <div class="flex flex-wrap items-center gap-2">
-        <strong class="text-amber-200">{{ connection.pendingWidenings.length }} ampliação(ões) da origem esperam a sua confirmação</strong>
-        <button type="button" class="btn btn-primary btn-sm ml-auto" :disabled="!!busy" data-test="connection-confirm-widenings" @click="update">
-          {{ busy === 'sync' ? 'Confirmando…' : 'Confirmar ampliações' }}
-        </button>
-      </div>
-      <ul class="flex flex-col gap-0.5 text-xs text-zinc-300">
-        <li v-for="item in connection.pendingWidenings" :key="item.ref">
-          <code class="text-zinc-200">{{ item.ref }}</code>
-          : {{ item.message }}
-        </li>
-      </ul>
-    </div>
 
     <details v-if="connection.skipped.length" class="text-xs">
       <summary class="cursor-pointer text-amber-300">{{ connection.skipped.length }} item(ns) da origem não entraram aqui</summary>
@@ -177,12 +185,12 @@
       <button v-if="!askingToken" type="button" class="btn btn-secondary btn-sm" @click="askingToken = true">Trocar token</button>
       <button type="button" class="btn btn-danger btn-sm ml-auto" @click="disconnecting = true">Desconectar</button>
     </div>
-    <p v-if="note" class="text-xs text-success-300">{{ note }}</p>
-    <p v-if="error" class="text-xs text-rose-300">{{ error }}</p>
+    <p v-if="note" class="text-xs text-success-300" role="status">{{ note }}</p>
+    <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>
 
     <ConfirmDialog
       :open="disconnecting"
-      :title="`Desconectar ${projectId}?`"
+      :title="`Desconectar o projeto &quot;${projectId}&quot;?`"
       message="O projeto fica aqui, como um projeto comum e editável, e para de receber as atualizações da origem. Para conectar de novo, apague-o e conecte outra vez."
       action="Desconectar"
       @confirm="disconnect"

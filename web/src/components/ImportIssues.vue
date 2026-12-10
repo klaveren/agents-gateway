@@ -18,6 +18,7 @@ const props = defineProps<{ issues?: IImportIssue[]; resolve: (match: TImportIss
 const busy = ref<string>()
 const error = ref<string>()
 const confirmAll = ref(false)
+const confirmOne = ref<IImportIssue>()
 const keyOf = (issue: IImportIssue) => `${issue.code}/${issue.target ?? ''}`
 const pendingCount = computed(() => (props.issues ?? []).filter(isPendingIssue).length)
 
@@ -31,6 +32,18 @@ async function run(key: string, match: TImportIssueMatch) {
   } finally {
     busy.value = undefined
   }
+}
+
+/** Pendente: descartar esquece o que o vínculo guardava; pede confirmação. Já resolvido: grava direto. */
+function resolveOne(issue: IImportIssue) {
+  if (isPendingIssue(issue)) confirmOne.value = issue
+  else void run(keyOf(issue), issue)
+}
+async function discardOne() {
+  const issue = confirmOne.value
+  if (!issue) return
+  await run(keyOf(issue), issue)
+  confirmOne.value = undefined
 }
 
 async function discardAll() {
@@ -54,13 +67,22 @@ async function discardAll() {
     <ul class="flex flex-col gap-1.5">
       <li v-for="issue in issues" :key="keyOf(issue)" class="flex flex-wrap items-center gap-2" data-test="import-issue">
         <span class="min-w-0 flex-1 text-zinc-200">{{ issue.message }}</span>
-        <code class="text-[10px] text-zinc-500">{{ issue.code }}</code>
-        <button type="button" class="btn btn-ghost btn-sm" :disabled="!!busy" data-test="import-issue-resolve" @click="run(keyOf(issue), issue)">
+        <code class="text-xs text-zinc-400">{{ issue.code }}</code>
+        <button type="button" class="btn btn-ghost btn-sm" :disabled="!!busy" data-test="import-issue-resolve" @click="resolveOne(issue)">
           {{ busy === keyOf(issue) ? 'Gravando…' : isPendingIssue(issue) ? 'Descartar' : 'Resolvido' }}
         </button>
       </li>
     </ul>
     <p v-if="error" class="text-xs text-rose-300" data-test="import-issues-error">{{ error }}</p>
+    <ConfirmDialog
+      :open="!!confirmOne"
+      :title="`Descartar o problema &quot;${confirmOne?.code ?? ''}&quot;?`"
+      :message="`${confirmOne?.message ?? ''}. Descartado, o que ele guardava (o vínculo, a regra do agente) é esquecido e não volta quando o alvo for importado.`"
+      action="Descartar"
+      :busy="!!confirmOne && busy === keyOf(confirmOne)"
+      @confirm="discardOne"
+      @cancel="confirmOne = undefined"
+    />
     <ConfirmDialog
       :open="confirmAll"
       title="Descartar todos os pendentes?"

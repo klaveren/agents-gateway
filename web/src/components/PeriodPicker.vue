@@ -1,26 +1,18 @@
 <script setup lang="ts">
+  import { computed } from 'vue'
+  import TabBar from './ui/TabBar.vue'
+
   /** O período das páginas de Logs (API, Erros): os mesmos botões, no mesmo lugar, em todas. */
   const PERIODS = [
-    { days: 1, label: '24 h' },
-    { days: 7, label: '7 dias' },
-    { days: 30, label: '30 dias' },
-    { days: 90, label: '90 dias' },
+    { id: '1', label: '24 h' },
+    { id: '7', label: '7 dias' },
+    { id: '30', label: '30 dias' },
+    { id: '90', label: '90 dias' },
   ]
   const days = defineModel<number>({ required: true })
+  const selected = computed({ get: () => String(days.value), set: (id: string) => (days.value = Number(id)) })
 </script>
 
 <template>
-  <div class="ml-auto flex shrink-0 gap-1 rounded-full bg-zinc-900 p-1 text-sm whitespace-nowrap" role="group" aria-label="Período">
-    <button
-      v-for="period in PERIODS"
-      :key="period.days"
-      type="button"
-      class="rounded-full px-3 py-1"
-      :class="days === period.days ? 'bg-zinc-700 text-white' : 'text-zinc-400'"
-      :aria-pressed="days === period.days"
-      @click="days = period.days"
-    >
-      {{ period.label }}
-    </button>
-  </div>
+  <TabBar v-model="selected" :items="PERIODS" variant="segmented" test-prefix="period-" aria-label="Período" class="ml-auto shrink-0" />
 </template>

@@ -70,7 +70,7 @@
             <span class="truncate text-sm font-medium">{{ session.device }}</span>
             <span v-if="session.current" class="badge badge-ok">esta</span>
           </div>
-          <div class="text-xs text-zinc-500" :title="`Entrou ${fullTime(session.createdAt)} · vale até ${fullTime(session.expiresAt)}`">
+          <div class="text-xs text-zinc-400" :title="`Entrou ${fullTime(session.createdAt)} · vale até ${fullTime(session.expiresAt)}`">
             {{ session.current ? 'em uso agora' : `usada ${ago(session.lastUsedAt)}` }} ·
             {{ session.keepSignedIn ? 'mantida conectada' : `vale até ${fullTime(session.expiresAt)}` }}
           </div>
@@ -78,11 +78,11 @@
         <button v-if="!session.current" class="btn btn-secondary btn-sm" data-test="end-session" @click="ending = session">Encerrar</button>
       </li>
     </ul>
-    <p v-else-if="data" class="text-xs text-zinc-500">Nenhuma sessão ainda.</p>
+    <p v-else-if="data" class="text-xs text-zinc-400">Nenhuma sessão ainda.</p>
 
     <ConfirmDialog
       :open="!!ending"
-      :title="`Encerrar a sessão ${ending?.device ?? ''}?`"
+      :title="`Encerrar a sessão &quot;${ending?.device ?? ''}&quot;?`"
       message="Aquele aparelho precisa entrar de novo. O que já está rodando lá termina o que estava fazendo."
       tone="neutral"
       action="Encerrar"

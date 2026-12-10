@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, useId } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 
   /**
    * Confirmação dentro da tela, no lugar do `confirm()` do navegador.
@@ -24,6 +24,10 @@
     Aprovar: 'Aprovando…',
     Recusar: 'Recusando…',
     Descartar: 'Descartando…',
+    Desinstalar: 'Desinstalando…',
+    Desconectar: 'Desconectando…',
+    Redefinir: 'Redefinindo…',
+    Trocar: 'Trocando…',
   }
   const label = computed(() => {
     const action = props.action ?? 'Apagar'
@@ -31,12 +35,60 @@
   })
   const titleId = useId()
   const emit = defineEmits<{ confirm: []; cancel: [] }>()
+
+  /**
+   * ♿ Foco: ao abrir, vai para "Cancelar" quando a ação destrói (Enter sem querer não apaga) e para a ação quando é neutra;
+   * Tab fica preso no diálogo; ao fechar, volta para quem o abriu.
+   */
+  const dialog = ref<HTMLElement>()
+  const cancelButton = ref<HTMLButtonElement>()
+  const confirmButton = ref<HTMLButtonElement>()
+  let opener: HTMLElement | null = null
+  watch(
+    () => props.open,
+    async (open, was) => {
+      if (open) {
+        opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        await nextTick()
+        ;(props.tone === 'neutral' ? confirmButton.value : cancelButton.value)?.focus()
+      } else if (was) {
+        opener?.focus?.()
+        opener = null
+      }
+    },
+    { immediate: true },
+  )
+  onBeforeUnmount(() => {
+    if (props.open) opener?.focus?.()
+  })
+  function trap(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || !dialog.value) return
+    const items = [
+      ...dialog.value.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ]
+    if (!items.length) return
+    const first = items[0]!
+    const last = items[items.length - 1]!
+    if (!dialog.value.contains(document.activeElement)) {
+      event.preventDefault()
+      first.focus()
+    } else if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault()
+      last.focus()
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault()
+      first.focus()
+    }
+  }
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" @click.self="emit('cancel')" @keydown.esc="emit('cancel')">
+    <div v-if="open" class="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4" @click.self="emit('cancel')" @keydown.esc="emit('cancel')" @keydown="trap">
       <div
+        ref="dialog"
         role="alertdialog"
         aria-modal="true"
         :aria-labelledby="titleId"
@@ -47,8 +99,10 @@
         <p v-if="message" class="mt-1.5 text-sm text-zinc-400">{{ message }}</p>
         <slot />
         <div class="mt-5 flex justify-end gap-2">
-          <button type="button" class="btn btn-ghost" @click="emit('cancel')">Cancelar</button>
-          <button type="button" :disabled="busy" :class="tone === 'neutral' ? 'btn-primary' : 'btn-danger'" class="btn" autofocus @click="emit('confirm')">{{ label }}</button>
+          <button ref="cancelButton" type="button" class="btn btn-ghost" @click="emit('cancel')">Cancelar</button>
+          <button ref="confirmButton" type="button" :disabled="busy" :class="tone === 'neutral' ? 'btn-primary' : 'btn-danger'" class="btn" @click="emit('confirm')">
+            {{ label }}
+          </button>
         </div>
       </div>
     </div>

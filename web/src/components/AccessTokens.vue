@@ -144,10 +144,10 @@ async function revoke() {
         <div class="min-w-0 flex-1 basis-48">
           <div class="flex items-center gap-2">
             <span class="truncate text-sm font-medium">{{ token.name }}</span>
-            <code class="shrink-0 text-[11px] text-zinc-500">{{ token.prefix }}…</code>
+            <code class="shrink-0 text-[11px] text-zinc-400">{{ token.prefix }}…</code>
             <span v-if="token.projectId" class="badge badge-info">conexão · {{ token.projectId }}</span>
           </div>
-          <div class="text-xs text-zinc-500">
+          <div class="text-xs text-zinc-400">
             criado {{ fullTime(token.createdAt) }} ·
             {{ token.lastUsedAt ? `usado ${fullTime(token.lastUsedAt)}` : 'nunca usado' }} ·
             <template v-if="token.revokedAt">revogado {{ fullTime(token.revokedAt) }}</template>
@@ -158,13 +158,13 @@ async function revoke() {
         <button v-if="!token.revokedAt" class="btn btn-danger btn-sm" @click="revoking = token">Revogar</button>
       </li>
     </ul>
-    <p v-else class="text-xs text-zinc-500">Nenhum token ainda.</p>
+    <p v-else class="text-xs text-zinc-400">Nenhum token ainda.</p>
     <ListPager v-model="tokenPage.page.value" :pages="tokenPage.pages.value" :total="tokenPage.total.value" :size="tokenPage.size" />
-    <p v-if="active.length" class="text-xs text-zinc-500">{{ active.length }} ativo(s) de no máximo 20.</p>
+    <p v-if="active.length" class="text-xs text-zinc-400">{{ active.length }} ativo(s) de no máximo 20.</p>
 
     <ConfirmDialog
       :open="!!revoking"
-      :title="`Revogar o token ${revoking?.name ?? ''}?`"
+      :title="`Revogar o token &quot;${revoking?.name ?? ''}&quot;?`"
       message="Quem usa este token (o Claude Code, um script) perde o acesso na hora. Não dá para desfazer: crie outro se precisar."
       action="Revogar"
       @confirm="revoke"

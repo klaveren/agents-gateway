@@ -182,7 +182,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
           <option v-if="auth.isAdmin" value="global">Global</option>
         </select>
       </header>
-      <p class="text-xs text-zinc-500">Toda mudança em agentes, recursos, regras, docs, complementos, MCPs e permissões, da mais nova para a mais velha. Abra o item para ver o diff e restaurar.</p>
+      <p class="text-xs text-zinc-400">Toda mudança em agentes, recursos, regras, docs, complementos, MCPs e permissões, da mais nova para a mais velha. Abra o item para ver o diff e restaurar.</p>
 
       <p v-if="error" class="text-sm text-rose-300">{{ error }}</p>
       <p v-else-if="loading && !data" class="text-sm text-zinc-500">Carregando…</p>
@@ -195,10 +195,10 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
             <RouterLink v-if="link(revision)" :to="link(revision)!" class="font-mono text-zinc-100 hover:underline">{{ revision.itemId }}</RouterLink>
             <span v-else class="font-mono text-zinc-100">{{ revision.itemId }}</span>
             <span class="text-zinc-300">{{ OP_LABEL[revision.op] ?? revision.op }}</span>
-            <span class="font-mono text-xs text-zinc-500">rev {{ revision.revision }}</span>
+            <span class="font-mono text-xs text-zinc-400">rev {{ revision.revision }}</span>
             <span v-for="label in sharingLabels(revision.sharing, projectNameOf)" :key="label" class="badge badge-info" data-test="sharing-label">{{ label }}</span>
             <span v-if="revision.widenings?.length" class="badge badge-warn" :title="revision.widenings.join('\n')">ampliação aceita ({{ revision.widenings.length }})</span>
-            <span class="ml-auto text-xs text-zinc-500">{{ fullTime(revision.at) }}</span>
+            <span class="ml-auto text-xs text-zinc-400">{{ fullTime(revision.at) }}</span>
           </span>
           <span class="text-xs text-zinc-400">
             {{ projectName(revision.projectId) }} · {{ revision.by }} · {{ SOURCE_LABEL[revision.source] ?? revision.source }}<template v-if="revision.note"> · {{ revision.note }}</template>
@@ -209,10 +209,10 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
 
       <section class="flex flex-col gap-2">
         <h2 class="section-title">Lotes</h2>
-        <p class="text-xs text-zinc-500">
+        <p class="text-xs text-zinc-400">
           Os lotes (importação, reversão) do escopo, com o estado de cada um. Reverter grava um lote novo: cada item volta ao estado de antes, e o histórico guarda tudo.
         </p>
-        <p v-if="!batches.length" class="text-xs text-zinc-500">Nenhum lote neste escopo.</p>
+        <p v-if="!batches.length" class="text-xs text-zinc-400">Nenhum lote neste escopo.</p>
         <ul v-else class="flex flex-col gap-2" data-test="batches">
           <li
             v-for="batch in batches"
@@ -232,7 +232,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
                   {{ batch.widenings.length }} ampliação(ões) aceita(s)
                 </span>
               </span>
-              <span class="block truncate text-xs text-zinc-500">{{ fullTime(batch.at) }} · {{ batch.by }} · {{ batch.scope }} · {{ batch.items }} item(ns)</span>
+              <span class="block truncate text-xs text-zinc-400">{{ fullTime(batch.at) }} · {{ batch.by }} · {{ batch.scope }} · {{ batch.items }} item(ns)</span>
               <span v-if="failedOf(batch)" class="block text-xs text-rose-300">
                 Parou em <code>{{ failedOf(batch)!.ref }}</code>: {{ failedOf(batch)!.message }}<template v-if="pendingOf(batch).length"> · {{ pendingOf(batch).length }} pendente(s)</template>
               </span>
@@ -267,7 +267,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
               <label v-for="item in result.conflicts" :key="item.ref" class="flex items-center gap-2 text-sm text-zinc-200">
                 <input type="checkbox" class="accent-amber-500" :checked="overwrite.has(item.ref)" @change="toggleOverwrite(item.ref, ($event.target as HTMLInputElement).checked)" />
                 <code>{{ item.ref }}</code>
-                <span class="text-xs text-zinc-500">hoje na rev {{ item.currentRevision }}, volta à rev {{ item.toRevision }}</span>
+                <span class="text-xs text-zinc-400">hoje na rev {{ item.currentRevision }}, volta à rev {{ item.toRevision }}</span>
               </label>
               <div>
                 <button type="button" class="btn btn-secondary btn-sm" :disabled="busy || !overwrite.size" @click="revert()">Reverter os marcados</button>
@@ -280,7 +280,7 @@ const link = (revision: IRevisionSummary) => itemLink(revision)
 
     <ConfirmDialog
       :open="asking"
-      :title="`Reverter o lote ${reverting?.id ?? ''}?`"
+      :title="`Reverter o lote &quot;${reverting?.id ?? ''}&quot;?`"
       message="Cada item volta ao estado de antes do lote, num lote novo. O item que mudou depois do lote é pulado, e você decide um a um."
       action="Reverter"
       tone="neutral"

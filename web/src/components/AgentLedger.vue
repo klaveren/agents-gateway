@@ -205,7 +205,7 @@
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-xs text-zinc-500">
+    <p class="text-xs text-zinc-400">
       O que o agente aprendeu de
       <strong class="font-medium text-zinc-300">como agir</strong>
       , por tema. O índice (tema → gatilho) vai no prompt de toda conversa; o contexto inteiro ele carrega com
@@ -229,7 +229,7 @@
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="refresh">Atualizar</button>
       <button type="button" class="btn btn-secondary" :disabled="busy || !contexts.length" data-test="ledger-export" @click="exportLedger">Exportar</button>
     </div>
-    <p v-if="index" class="text-xs text-zinc-500">{{ index.contexts.length }} contexto(s), {{ index.lineCount }} linha(s) — a meta é ficar abaixo de ~40 linhas, só aprendizado.</p>
+    <p v-if="index" class="text-xs text-zinc-400">{{ index.contexts.length }} contexto(s), {{ index.lineCount }} linha(s) — a meta é ficar abaixo de ~40 linhas, só aprendizado.</p>
 
     <ul v-if="ledgerWarnings.length" class="flex flex-col gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200" data-test="ledger-warnings">
       <li v-for="warning in ledgerWarnings" :key="warning.message">⚠️ {{ warning.message }}</li>
@@ -238,7 +238,7 @@
     <div v-if="found" class="flex flex-col gap-1 rounded-xl border border-zinc-800 p-3" data-test="ledger-found">
       <div class="flex items-center gap-2 text-xs text-zinc-400">
         <span>Linhas com "{{ found.query }}": {{ found.lines.length }}</span>
-        <button type="button" class="ml-auto underline hover:text-zinc-200" @click="found = undefined">fechar</button>
+        <button type="button" class="btn btn-ghost btn-sm ml-auto" @click="found = undefined">Fechar</button>
       </div>
       <button
         v-for="line in foundPage.items.value"
@@ -261,7 +261,7 @@
               <span v-if="item.base" class="ml-1 font-sans text-[10px] text-sky-300" title="Da base do agente: mudar aqui copia o tema para este projeto">base</span>
             </span>
             <span class="block truncate text-xs text-zinc-400">{{ item.trigger }}</span>
-            <span class="block truncate text-xs text-zinc-500">
+            <span class="block truncate text-xs text-zinc-400">
               {{ item.lineCount }} linha(s)
               <template v-if="item.hasPlaybook">· playbook</template>
               · alterado {{ shortTime(item.updatedAt) }} por {{ authorLabel(item.updatedBy) }}
@@ -270,15 +270,15 @@
           <span v-for="warning in item.warnings" :key="warning.message" class="badge badge-warn" :title="warning.message" data-test="ledger-badge">
             {{ WARNING_BADGE[warning.code] }}
           </span>
-          <span class="text-xs text-zinc-500">{{ open === item.topic ? '▴' : '▾' }}</span>
+          <span class="text-xs text-zinc-400">{{ open === item.topic ? '▴' : '▾' }}</span>
         </button>
       </li>
-      <li v-if="index && !contexts.length" class="px-3 py-3 text-xs text-zinc-500">
+      <li v-if="index && !contexts.length" class="px-3 py-3 text-xs text-zinc-400">
         Nenhum contexto ainda: o agente cria os dele com
         <code>ledger_write</code>
         .
       </li>
-      <li v-else-if="index && !shown.length" class="px-3 py-3 text-xs text-zinc-500">Nenhum contexto com "{{ filter }}".</li>
+      <li v-else-if="index && !shown.length" class="px-3 py-3 text-xs text-zinc-400">Nenhum contexto com "{{ filter }}".</li>
     </InlineRows>
     <ListPager v-model="contextPage.page.value" :pages="contextPage.pages.value" :total="contextPage.total.value" :size="contextPage.size" />
     <button v-if="!creating" type="button" class="btn btn-secondary self-start" @click="openContext('')">Novo contexto</button>
@@ -301,7 +301,7 @@
       <div class="field">
         <span class="flex items-center gap-2">
           Playbook (markdown, opcional)
-          <button type="button" class="ml-auto text-xs underline hover:text-zinc-200" @click="preview = !preview">{{ preview ? 'Editar' : 'Pré-visualizar' }}</button>
+          <button type="button" class="btn btn-ghost btn-sm ml-auto" @click="preview = !preview">{{ preview ? 'Editar' : 'Pré-visualizar' }}</button>
         </span>
         <!-- eslint-disable-next-line vue/no-v-html -- renderMarkdown escapa antes de marcar -->
         <div v-if="preview" class="prose-agent rounded-lg border border-zinc-800 p-3 text-sm" data-test="ledger-preview" v-html="renderMarkdown(draft.playbook || '_(vazio)_')" />
@@ -326,11 +326,11 @@
             <div v-if="editingLine !== line.id" class="flex items-start gap-2">
               <span class="min-w-0 flex-1">
                 <span class="block font-mono text-[12px] text-zinc-200">#{{ line.id }} {{ lineText(line) }}</span>
-                <span class="block text-xs text-zinc-500">{{ typeLabel(line.type) }} · {{ authorLabel(line.updatedBy) }} em {{ fullTime(line.updatedAt) }}</span>
+                <span class="block text-xs text-zinc-400">{{ typeLabel(line.type) }} · {{ authorLabel(line.updatedBy) }} em {{ fullTime(line.updatedAt) }}</span>
                 <span v-if="lineWarning(line)" class="block text-xs text-amber-200">⚠️ {{ lineWarning(line) }}</span>
               </span>
-              <button type="button" class="text-xs underline hover:text-zinc-200" @click="editLine(line)">editar</button>
-              <button type="button" class="text-xs text-rose-300 underline hover:text-rose-200" @click="confirm = { kind: 'line', line }">apagar</button>
+              <button type="button" class="btn btn-ghost btn-sm" @click="editLine(line)">Editar</button>
+              <button type="button" class="btn btn-ghost btn-sm text-rose-300 hover:text-rose-200" @click="confirm = { kind: 'line', line }">Apagar</button>
             </div>
             <div v-else class="grid gap-2 sm:grid-cols-[10rem_1fr]" data-test="ledger-line-edit">
               <select v-model="editDraft.type" class="input text-sm">
@@ -347,7 +347,7 @@
               </span>
             </div>
           </li>
-          <li v-if="!context.lines.length" class="px-3 py-2 text-xs text-zinc-500">Sem linhas.</li>
+          <li v-if="!context.lines.length" class="px-3 py-2 text-xs text-zinc-400">Sem linhas.</li>
         </ul>
         <ListPager v-model="linePage.page.value" :pages="linePage.pages.value" :total="linePage.total.value" :size="linePage.size" />
 
@@ -372,7 +372,7 @@
           </button>
         </div>
 
-        <button type="button" class="self-start text-xs underline hover:text-zinc-200" data-test="ledger-history-toggle" @click="history = !history">
+        <button type="button" class="btn btn-ghost btn-sm self-start" data-test="ledger-history-toggle" @click="history = !history">
           {{ history ? 'Esconder o histórico' : 'Ver o histórico' }}
         </button>
         <ol v-if="history" class="flex flex-col gap-2" data-test="ledger-history">
@@ -386,7 +386,7 @@
             <pre v-if="revision.before" class="mt-1 whitespace-pre-wrap text-rose-300/80">− {{ snapshotText(revision.before) }}</pre>
             <pre v-if="revision.after" class="mt-1 whitespace-pre-wrap text-success-300/80">+ {{ snapshotText(revision.after) }}</pre>
           </li>
-          <li v-if="revisions && !revisions.length" class="text-xs text-zinc-500">Sem revisões.</li>
+          <li v-if="revisions && !revisions.length" class="text-xs text-zinc-400">Sem revisões.</li>
         </ol>
         <ListPager v-model="revisionPage.page.value" :pages="revisionPage.pages.value" :total="revisionPage.total.value" :size="revisionPage.size" />
       </template>
@@ -397,7 +397,7 @@
 
     <ConfirmDialog
       :open="!!confirm"
-      :title="confirm?.kind === 'line' ? `Apagar a linha #${confirm.line.id}?` : `Apagar o contexto ${open}?`"
+      :title="confirm?.kind === 'line' ? `Apagar a linha #${confirm.line.id}?` : `Apagar o contexto &quot;${open}&quot;?`"
       :message="
         confirm?.kind === 'line'
           ? 'A linha sai do ledger; o histórico guarda o texto.'

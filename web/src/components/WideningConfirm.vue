@@ -7,7 +7,18 @@ import type { IWideningRef } from '@/lib/catalogHistory'
  * com TODAS marcadas — o servidor só aceita o conjunto inteiro (`confirm` igual ao calculado). A lista nova (o servidor
  * recalculou) desmarca tudo: a pessoa confirma o que vê.
  */
-const props = defineProps<{ widenings: IWideningRef[]; action: string; busy?: boolean; cancelLabel?: string }>()
+const props = defineProps<{
+  widenings: IWideningRef[]
+  action: string
+  busy?: boolean
+  cancelLabel?: string
+  /** Sem o botão Cancelar (a confirmação mora dentro de outro bloco que já tem a saída dele). */
+  noCancel?: boolean
+  /** Sem caixa própria (borda e fundo): quem a contém já é o bloco âmbar. */
+  flat?: boolean
+  title?: string
+  hint?: string
+}>()
 const emit = defineEmits<{ confirm: [keys: string[]]; cancel: [] }>()
 
 const checked = ref<Set<string>>(new Set())
@@ -27,10 +38,10 @@ function toggle(key: string, on: boolean) {
 </script>
 
 <template>
-  <section class="flex flex-col gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3" data-test="widening-confirm">
+  <section class="flex flex-col gap-3" :class="flat ? '' : 'rounded-xl border border-amber-500/40 bg-amber-500/10 p-3'" data-test="widening-confirm">
     <div>
-      <p class="text-sm font-medium text-amber-100">Esta troca amplia acesso</p>
-      <p class="text-xs text-amber-200/80">Confirme cada item. Sem todos marcados, nada é gravado.</p>
+      <p class="text-sm font-medium text-amber-100">{{ title ?? 'Esta troca amplia acesso' }}</p>
+      <p class="text-xs text-amber-200/80">{{ hint ?? 'Confirme cada item. Sem todos marcados, nada é gravado.' }}</p>
     </div>
     <ul class="flex flex-col gap-1.5">
       <li v-for="item in widenings" :key="item.key">
@@ -44,7 +55,7 @@ function toggle(key: string, on: boolean) {
           />
           <span class="min-w-0">
             {{ item.description }}
-            <code class="block truncate text-[11px] text-zinc-500" :title="item.key">{{ item.key }}</code>
+            <code class="block truncate text-xs text-zinc-400" :title="item.key">{{ item.key }}</code>
           </span>
         </label>
       </li>
@@ -53,7 +64,7 @@ function toggle(key: string, on: boolean) {
       <button type="button" class="btn btn-primary" :disabled="!allChecked || busy" data-test="widening-submit" @click="emit('confirm', widenings.map((item) => item.key))">
         {{ busy ? 'Gravando…' : action }}
       </button>
-      <button type="button" class="btn btn-ghost" :disabled="busy" data-test="widening-cancel" @click="emit('cancel')">{{ cancelLabel ?? 'Cancelar' }}</button>
+      <button v-if="!noCancel" type="button" class="btn btn-ghost" :disabled="busy" data-test="widening-cancel" @click="emit('cancel')">{{ cancelLabel ?? 'Cancelar' }}</button>
     </div>
   </section>
 </template>

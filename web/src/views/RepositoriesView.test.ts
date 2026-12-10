@@ -174,7 +174,7 @@ describe('RepositoriesView — os repositórios do projeto', () => {
     test(host, 'remove-api')!.click()
     await flush()
     expect(calls.some((call) => call.init?.method === 'DELETE')).toBe(false)
-    expect(document.body.textContent).toContain('Apagar o repositório api?')
+    expect(document.body.textContent).toContain('Apagar o repositório "api"?')
     confirm('Apagar')!.click()
     await flush()
     expect(calls.find((call) => call.init?.method === 'DELETE')?.path).toBe('/projects/p1/repositories/api')
