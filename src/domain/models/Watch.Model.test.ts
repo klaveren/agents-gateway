@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
-import { IWatch, clipWatchOutput, wakeInput, watchLine, watchMaxActive, watchMinWakeMinutes, watchNotice, watchSpan, watchStartInput } from './Watch.Model'
+import { IWatch, clipWatchOutput, compileTitleMatches, wakeInput, watchLine, watchMaxActive, watchMinWakeMinutes, watchNotice, watchSpan, watchStartInput } from './Watch.Model'
 
 const base: IWatch = {
   id: 'w-1',
@@ -93,5 +93,39 @@ describe('Watch.Model', () => {
     assert.strictEqual(watchLine({ ...base, status: 'active' }, now), 'w-1 · servidor voltar · checks every 60 s · deadline in 50 min · 5 check(s)')
     assert.strictEqual(watchLine({ ...base, status: 'active', kind: 'timer' }, now), 'w-1 · servidor voltar · wakes in 50 min')
     assert.strictEqual(watchLine({ ...base, status: 'cancelled', endReason: 'cancelada' }, now), 'w-1 · servidor voltar · cancelled (cancelada)')
+  })
+})
+
+describe('Watch.Model: vigia de título de aba', () => {
+  const args = { label: 'mensagem nova', then: 'ler', titleMatches: '^\\(\\d+\\)', urlContains: 'web.whatsapp.com' }
+
+  it('confere titleMatches e usa 45 s por padrão', () => {
+    const result = watchStartInput(args)
+    assert.ok('value' in result)
+    assert.deepStrictEqual(result.value, {
+      label: 'mensagem nova',
+      then: 'ler',
+      titleMatches: '^\\(\\d+\\)',
+      urlContains: 'web.whatsapp.com',
+      everySeconds: 45,
+      deadlineMinutes: 60,
+    })
+  })
+
+  it('recusa regex inválida, grande demais, repetição aninhada, comando junto e urlContains sem regex', () => {
+    for (const titleMatches of ['(', '', 'a'.repeat(201), '(a+)+$', '(\\w*)*x']) {
+      assert.ok('issues' in watchStartInput({ ...args, titleMatches }), titleMatches)
+    }
+    assert.ok('issues' in watchStartInput({ ...args, command: 'true' }))
+    assert.ok('issues' in watchStartInput({ label: 'x', then: 'y', command: 'true', urlContains: 'a' }))
+    assert.ok('issues' in watchStartInput({ label: 'x', then: 'y' }))
+    assert.ok('regex' in compileTitleMatches('^\\(\\d+\\) WhatsApp'))
+  })
+
+  it('o aviso leva o título visto', () => {
+    const watch: IWatch = { ...base, kind: 'browser', command: undefined, titleMatches: '^\\(\\d+\\)', lastOutput: '(3) WhatsApp Business' }
+    const text = watchNotice(watch, new Date('2026-01-01T10:05:00Z'))
+    assert.match(text, /Tab title seen: \(3\) WhatsApp Business/)
+    assert.match(text, /title started matching/)
   })
 })

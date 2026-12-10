@@ -13,6 +13,8 @@ const SCHEMA = `
     kind               TEXT    NOT NULL,
     label              TEXT    NOT NULL,
     command            TEXT,
+    title_matches      TEXT,
+    url_contains       TEXT,
     every_seconds      INTEGER,
     then_text          TEXT    NOT NULL,
     status             TEXT    NOT NULL,
@@ -61,14 +63,21 @@ export class SqliteWatchRepository implements IWatchRepository {
     this.db = new DatabaseSync(path)
     this.db.exec('PRAGMA journal_mode = WAL')
     this.db.exec(SCHEMA)
+    this.migrate()
+  }
+
+  /** ⚠️ As colunas do `browser` entram nos bancos que já tinham a tabela. */
+  private migrate(): void {
+    const have = new Set((this.db.prepare('PRAGMA table_info(conversation_watches)').all() as TRow[]).map((column) => String(column.name)))
+    for (const column of ['title_matches', 'url_contains']) if (!have.has(column)) this.db.exec(`ALTER TABLE conversation_watches ADD COLUMN ${column} TEXT`)
   }
 
   insert(watch: IWatch): void {
     this.db
       .prepare(
-        `INSERT INTO conversation_watches (id, session_id, agent_id, run_as, kind, label, command, every_seconds, then_text, status, created_at, next_check_at,
+        `INSERT INTO conversation_watches (id, session_id, agent_id, run_as, kind, label, command, title_matches, url_contains, every_seconds, then_text, status, created_at, next_check_at,
            deadline_at, checks, failures, last_output, ended_at, end_reason, delivered, delivery_attempts)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         watch.id,
@@ -78,6 +87,8 @@ export class SqliteWatchRepository implements IWatchRepository {
         watch.kind,
         watch.label,
         stored(watch.command),
+        stored(watch.titleMatches),
+        stored(watch.urlContains),
         stored(watch.everySeconds),
         watch.then,
         watch.status,
@@ -149,6 +160,8 @@ function toWatch(row: TRow): IWatch {
     kind: row.kind as TWatchKind,
     label: String(row.label),
     ...(typeof row.command === 'string' ? { command: row.command } : {}),
+    ...(typeof row.title_matches === 'string' ? { titleMatches: row.title_matches } : {}),
+    ...(typeof row.url_contains === 'string' ? { urlContains: row.url_contains } : {}),
     ...(typeof row.every_seconds === 'number' ? { everySeconds: row.every_seconds } : {}),
     then: String(row.then_text),
     status: row.status as TWatchStatus,

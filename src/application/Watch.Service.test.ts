@@ -310,4 +310,26 @@ describe('WatchService', () => {
     assert.strictEqual(after.failures, 1)
     assert.ok(after.lastOutput?.includes('a pasta sumiu'))
   })
+
+  it('vigia de título: dispara na transição, guarda o título e não o perde numa conferência que não rodou', async () => {
+    const { service, repository, checks, delivered, advance, cycle } = setup()
+    checks.push({ verdict: 'unmet', output: 'WhatsApp Business' })
+    const armed = await service.startCommand('s1', { label: 'zap', titleMatches: '^\\(\\d+\\)', urlContains: 'whatsapp', everySeconds: 45, deadlineMinutes: 10, then: 'ler' })
+    assert.ok('watch' in armed)
+    const { id } = armed.watch
+    assert.deepStrictEqual(
+      [repository.find(id)?.kind, repository.find(id)?.titleMatches, repository.find(id)?.urlContains, repository.find(id)?.lastOutput],
+      ['browser', '^\\(\\d+\\)', 'whatsapp', 'WhatsApp Business'],
+    )
+    checks.push({ verdict: 'refused', output: 'sem navegador' })
+    advance(45)
+    await cycle()
+    assert.strictEqual(repository.find(id)?.lastOutput, 'WhatsApp Business')
+    assert.strictEqual(repository.find(id)?.failures, 1)
+    checks.push({ verdict: 'met', output: '(2) WhatsApp Business' })
+    advance(45)
+    await cycle()
+    assert.strictEqual(repository.find(id)?.status, 'met')
+    assert.match(delivered[0].text, /Tab title seen: \(2\) WhatsApp Business/)
+  })
 })

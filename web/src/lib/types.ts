@@ -1002,9 +1002,10 @@ export interface ISchedule extends TScheduleInput {
  */
 export interface IWatchItem {
   id: string
-  kind: 'command' | 'timer'
+  kind: 'command' | 'browser' | 'timer'
   label: string
   command?: string
+  titleMatches?: string
   everySeconds?: number
   status: 'active' | 'met' | 'expired' | 'failed' | 'cancelled'
   createdAt: string

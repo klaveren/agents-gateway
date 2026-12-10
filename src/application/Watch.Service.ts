@@ -67,15 +67,16 @@ export class WatchService {
     this.deliverer = deliverer
   }
 
-  /** A vigia por comando. Confere UMA VEZ na hora: o comando recusado volta como recusa, o que já aconteceu não arma nada. */
+  /** A vigia por comando (ou de título de aba, `titleMatches`). Confere UMA VEZ na hora (no `browser`, é a base da transição): o comando recusado volta como recusa, o que já aconteceu não arma nada. */
   async startCommand(sessionId: string, input: IWatchStartInput): Promise<TWatchArmed> {
     const admitted = await this.admit(sessionId)
     if ('refused' in admitted) return admitted
     const createdAt = this.now()
     const draft: IWatch = {
       ...this.blank(sessionId, admitted, createdAt, input.label, input.then),
-      kind: 'command',
-      command: input.command,
+      ...(input.titleMatches !== undefined
+        ? { kind: 'browser' as const, titleMatches: input.titleMatches, ...(input.urlContains ? { urlContains: input.urlContains } : {}) }
+        : { kind: 'command' as const, command: input.command }),
       everySeconds: input.everySeconds,
       deadlineAt: new Date(createdAt.getTime() + input.deadlineMinutes * 60_000),
     }
@@ -163,14 +164,21 @@ export class WatchService {
     if (!fresh || fresh.status !== 'active') return
     const now = this.now()
     const checks = fresh.checks + 1
-    const lastOutput = clipWatchOutput(check.output) || null
+    // ⚠️ No `browser`, `lastOutput` é o último TÍTULO visto (a base da transição): a conferência que não rodou não o apaga.
+    const ranOk = check.verdict === 'met' || check.verdict === 'unmet'
+    const lastOutput = fresh.kind === 'browser' && !ranOk ? undefined : clipWatchOutput(check.output) || null
     if (check.verdict === 'met') {
       this.deps.repository.update(fresh.id, { checks, lastOutput, failures: 0 })
       return this.end(fresh.id, 'met')
     }
     const failures = check.verdict === 'unmet' ? 0 : fresh.failures + 1
     this.deps.repository.update(fresh.id, { checks, lastOutput, failures })
-    if (failures >= WATCH_LIMITS.maxFailures) return this.end(fresh.id, 'failed', `a conferência não rodou ${WATCH_LIMITS.maxFailures} vezes seguidas`)
+    if (failures >= WATCH_LIMITS.maxFailures)
+      return this.end(
+        fresh.id,
+        'failed',
+        `a conferência não rodou ${WATCH_LIMITS.maxFailures} vezes seguidas${fresh.kind === 'browser' ? `: ${clipWatchOutput(check.output)}` : ''}`,
+      )
     if (now.getTime() >= fresh.deadlineAt.getTime()) return this.end(fresh.id, 'expired')
     // ⚖️ Nunca passa do prazo: a última conferência cai exatamente nele, e só então a vigia expira.
     const next = Math.min(now.getTime() + (fresh.everySeconds ?? WATCH_LIMITS.defaultEverySeconds) * 1000, fresh.deadlineAt.getTime())

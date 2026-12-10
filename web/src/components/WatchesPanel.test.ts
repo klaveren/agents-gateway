@@ -16,6 +16,17 @@ const command: IWatchItem = {
   checks: 2,
 }
 const timer: IWatchItem = { id: 'w-2', kind: 'timer', label: 'ticket fechar', status: 'active', createdAt: '2026-01-01T10:01:30Z', deadlineAt: '2026-01-01T10:30:00Z', checks: 0 }
+const browser: IWatchItem = {
+  id: 'w-3',
+  kind: 'browser',
+  label: 'mensagem nova no WhatsApp',
+  titleMatches: '^\\(\\d+\\)',
+  everySeconds: 45,
+  status: 'active',
+  createdAt: '2026-01-01T10:00:00Z',
+  deadlineAt: '2026-01-01T11:00:00Z',
+  checks: 1,
+}
 
 let app: App | undefined
 function mount(items: IWatchItem[], stop: (id: string) => Promise<boolean>) {
@@ -52,6 +63,15 @@ describe('WatchesPanel', () => {
     expect(host.querySelector('li svg')?.getAttribute('aria-label')).toBe('Vigiando')
     // O comando conferido fica na dica do rótulo, para quem quer saber o que roda.
     expect(host.querySelector('li [title]')?.getAttribute('title')).toBe('curl -sf http://x/health')
+  })
+
+  it('a vigia de título de aba tem rótulo e dica próprios', async () => {
+    vi.useFakeTimers({ now: NOW })
+    const host = mount([browser], async () => true)
+    host.querySelector<HTMLButtonElement>('[data-test="watches-toggle"]')!.click()
+    await nextTick()
+    expect(host.querySelector('li svg')?.getAttribute('aria-label')).toBe('Vigiando o título da aba')
+    expect(host.querySelector('li [title]')?.getAttribute('title')).toBe('Título da aba: ^\\(\\d+\\)')
   })
 
   it('cancelar pede confirmação, e só o confirmar para a vigia', async () => {
