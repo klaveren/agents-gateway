@@ -8,12 +8,15 @@
   const value = computed(() => settings.current?.replyLanguage ?? DEFAULT_REPLY_LANGUAGE)
   const busy = ref(false)
   const error = ref<string>()
+  const saved = ref(false)
 
   async function set(code: string): Promise<void> {
     busy.value = true
     error.value = undefined
+    saved.value = false
     try {
       await settings.save({ replyLanguage: code })
+      saved.value = true
     } catch (failure) {
       error.value = failure instanceof Error ? failure.message : String(failure)
     } finally {
@@ -27,6 +30,7 @@
     <h2 class="card-title">Idioma de resposta</h2>
     <p class="text-xs text-zinc-400">Em que idioma os agentes respondem às pessoas. Cada conta pode escolher o seu no Perfil; quem não escolheu usa este.</p>
     <select
+      aria-label="Idioma de resposta padrão"
       class="h-9 w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2 text-sm sm:w-64"
       data-test="reply-language-default"
       :value="value"
@@ -35,6 +39,7 @@
     >
       <option v-for="option in REPLY_LANGUAGES" :key="option.code" :value="option.code">{{ option.label }}</option>
     </select>
+    <p v-if="saved" class="text-xs text-success-300" role="status" data-test="reply-language-saved">Salvo.</p>
     <p v-if="error" class="text-xs text-rose-300" role="alert">{{ error }}</p>
   </section>
 </template>

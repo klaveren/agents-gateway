@@ -448,3 +448,12 @@ describe('ConversationRow: o que roda em segundo plano', () => {
     expect(badges[1].title).toBe('Quadro: 4 itens em andamento')
   })
 })
+
+describe('ConversationRow: selos com texto acessível', () => {
+  it('♿ o selo "esperando/total" tem aria-label com o que significa', async () => {
+    const host = await mount(ConversationRow, rowProps({ activity: { plans: { waiting: 2, total: 3 } } }))
+    const badge = host.querySelector<HTMLElement>('[data-activity="plans"]')!
+    expect(badge.getAttribute('role')).toBe('img')
+    expect(badge.getAttribute('aria-label')).toBe('2 planos esperando a sua aprovação, de 3')
+  })
+})

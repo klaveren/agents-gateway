@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { ref } from 'vue'
+  import { nextTick, ref, watch } from 'vue'
   import Icon from './Icon.vue'
 
   export interface IEditorFolder {
@@ -21,6 +21,17 @@
   const props = defineProps<{ folders: readonly IEditorFolder[]; selected: string; label?: string; detached?: boolean; upstream?: string }>()
   const emit = defineEmits<{ select: [id: string] }>()
   const open = ref(false)
+  const trigger = ref<HTMLButtonElement>()
+  const sheet = ref<HTMLElement>()
+
+  /** Foco: ao abrir vai para a pasta aberta (ou a primeira); ao fechar volta para o botão. */
+  watch(open, async (isOpen, wasOpen) => {
+    if (isOpen) {
+      await nextTick()
+      const options = Array.from(sheet.value?.querySelectorAll<HTMLElement>('[data-test="files-folder-option"]') ?? [])
+      ;(options.find((option) => option.getAttribute('aria-current') === 'true') ?? options[0])?.focus()
+    } else if (wasOpen) trigger.value?.focus()
+  })
 
   function pick(id: string) {
     open.value = false
@@ -30,6 +41,7 @@
 
 <template>
   <button
+    ref="trigger"
     type="button"
     class="mk-hover flex min-h-8 items-center gap-1 rounded px-1 max-md:min-h-10"
     :title="upstream ? `${label} → ${upstream}` : 'Trocar a pasta do editor (checkout principal ou worktree)'"
@@ -46,10 +58,11 @@
   </button>
   <!-- ⚠️ No `body`: a barra de status tem `overflow-hidden` e cortaria a lista. -->
   <Teleport to="body">
-    <div v-if="open" class="fixed inset-0 z-50" data-test="files-folder-sheet" @keydown.esc="open = false">
+    <div v-if="open" ref="sheet" class="fixed inset-0 z-50" data-test="files-folder-sheet" @keydown.esc="open = false">
       <div class="absolute inset-0 bg-black/40 md:bg-transparent" @click="open = false" />
       <div
         role="dialog"
+        aria-modal="true"
         aria-label="Pastas do repositório"
         class="absolute inset-x-0 bottom-0 flex max-h-[70dvh] flex-col rounded-t-2xl border-t border-zinc-800 bg-zinc-900 pb-[max(var(--safe-bottom),0.5rem)] text-zinc-200 shadow-xl shadow-black/50 md:inset-x-auto md:bottom-8 md:left-3 md:w-80 md:rounded-lg md:border md:pb-1"
       >

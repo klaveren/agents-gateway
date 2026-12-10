@@ -55,7 +55,7 @@ afterEach(() => {
 describe('InboxGrants', () => {
   it('📬 lista, libera (só nos meus projetos) e tira', async () => {
     const host = await mount()
-    expect([...host.querySelectorAll('[data-test="inbox-grant-row"]')].map((row) => row.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['MayaLogiccusTirar'])
+    expect([...host.querySelectorAll('[data-test="inbox-grant-row"]')].map((row) => row.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['MayaLogiccus Remover'])
     const project = host.querySelector<HTMLSelectElement>('[data-test="inbox-grant-project"]')!
     expect([...project.options].map((option) => option.value)).toEqual(['', 'logiccus'])
     project.value = 'logiccus'
@@ -73,5 +73,17 @@ describe('InboxGrants', () => {
     await flush()
     expect(vi.mocked(api)).toHaveBeenCalledWith('/inbox-grants/logiccus/maya', { method: 'DELETE' })
     expect(host.querySelectorAll('[data-test="inbox-grant-row"]')).toHaveLength(1)
+  })
+})
+
+describe('InboxGrants — guia de texto', () => {
+  it('usa "Remover" (nunca "Tirar"), "Liberar" é a ação principal e a lista é InlineRows', async () => {
+    const host = await mount()
+    const remove = host.querySelector<HTMLButtonElement>('[data-test="inbox-grant-remove"]')!
+    expect(remove.textContent?.trim()).toBe('Remover')
+    expect(remove.getAttribute('aria-label')).toBe('Remover Maya')
+    expect(host.textContent).not.toContain('Tirar')
+    expect(host.querySelector('[data-test="inbox-grant-add"]')!.className).toContain('btn-primary')
+    expect(host.querySelector('ul')!.className).toContain('[&>li]:px-3')
   })
 })

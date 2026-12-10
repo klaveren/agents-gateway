@@ -126,3 +126,24 @@ describe('RepositoryFiles — pastas (worktrees)', () => {
     expect(q('files-new')).toBeNull()
   })
 })
+
+describe('RepositoryFiles — abas laterais pelo teclado', () => {
+  it('⌨️ setas, Home e End movem e acendem a aba; só a acesa entra no Tab', async () => {
+    await mount()
+    const tab = (id: string) => q(`files-tab-${id}`)!
+    expect([...document.querySelectorAll('[role="tab"]')].map((el) => (el as HTMLElement).tabIndex)).toEqual([0, -1, -1, -1])
+    const press = async (id: string, name: string) => {
+      tab(id).dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+      await settle()
+    }
+    await press('files', 'ArrowRight')
+    expect(tab('search').getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(tab('search'))
+    await press('search', 'End')
+    expect(tab('settings').getAttribute('aria-selected')).toBe('true')
+    await press('settings', 'ArrowRight')
+    expect(tab('files').getAttribute('aria-selected')).toBe('true')
+    await press('files', 'ArrowLeft')
+    expect(document.activeElement).toBe(tab('settings'))
+  })
+})

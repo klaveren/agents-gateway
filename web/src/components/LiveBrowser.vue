@@ -1,5 +1,6 @@
 <script setup lang="ts">
-  import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+  import { onTabKey, tabIndexOf } from '@/composables/useTabKeys'
   import BrowserProfilePicker from './BrowserProfilePicker.vue'
   import Icon from './Icon.vue'
   import { api, ApiError } from '@/lib/api'
@@ -39,6 +40,18 @@
   const tabs = ref<Array<{ id: string; title: string; url: string }>>([])
   const currentTab = ref<string>()
   const tabLabel = (tab: { title: string; url: string }) => tab.title || (tab.url === 'about:blank' ? 'Nova aba' : tab.url.replace(/^https?:\/\//, ''))
+  const activeIndex = computed(() => tabs.value.findIndex((tab) => tab.id === currentTab.value))
+  const tabKeys = () => ({
+    count: tabs.value.length,
+    select: (index: number) => {
+      const tab = tabs.value[index]
+      if (tab) send({ type: 'tab-select', targetId: tab.id })
+    },
+    close: (index: number) => {
+      const tab = tabs.value[index]
+      if (tab && props.interactive && tabs.value.length > 1) send({ type: 'tab-close', targetId: tab.id })
+    },
+  })
   const frame = ref<{ src: string; url?: string; title?: string; width?: number; height?: number }>()
   const error = ref<string>()
   const screen = ref<HTMLElement>()
@@ -451,28 +464,30 @@
     <div v-if="tabs.length" class="mk-tabs flex h-8 shrink-0" data-test="live-browser-tabs">
       <div class="flex min-w-0 flex-1 overflow-x-auto" role="tablist">
         <div
-          v-for="tab in tabs"
+          v-for="(tab, tabIndex) in tabs"
           :key="tab.id"
           role="tab"
           :aria-selected="tab.id === currentTab"
+          :tabindex="tabIndexOf(tabIndex, activeIndex)"
           class="mk-editor-tab group flex max-w-52 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 pr-1 pl-3 text-xs"
           :class="{ 'mk-editor-tab-on': tab.id === currentTab }"
           :title="tab.url"
           data-test="live-browser-tab"
           @click="send({ type: 'tab-select', targetId: tab.id })"
+          @keydown="onTabKey($event, tabIndex, tabKeys())"
           @auxclick.middle.prevent="tabs.length > 1 && send({ type: 'tab-close', targetId: tab.id })"
         >
           <span class="min-w-0 truncate">{{ tabLabel(tab) }}</span>
-          <button
+          <IconButton
             v-if="interactive && tabs.length > 1"
-            type="button"
-            class="mk-hover grid h-5 w-5 shrink-0 place-items-center rounded opacity-0 group-hover:opacity-100"
-            title="Fechar a aba"
+            class="mk-hover rounded"
+            :label="`Fechar ${tabLabel(tab)}`"
+            tabindex="-1"
             data-test="live-browser-tab-close"
             @click.stop="send({ type: 'tab-close', targetId: tab.id })"
           >
             <Icon name="x" class="h-3 w-3" />
-          </button>
+          </IconButton>
         </div>
       </div>
       <IconButton v-if="interactive" class="mk-muted mk-hover" label="Nova aba" data-test="live-browser-tab-new" @click="send({ type: 'tab-new' })">
@@ -484,8 +499,10 @@
         class="h-2 w-2 shrink-0 rounded-full"
         :class="live ? 'animate-pulse bg-emerald-400' : 'bg-zinc-600'"
         :title="live ? 'Ao vivo' : 'Navegador fechado'"
+        aria-hidden="true"
         data-test="live-browser-state"
       />
+      <span class="sr-only" role="status" data-test="live-browser-state-text">{{ live ? 'Ao vivo' : 'Navegador fechado' }}</span>
       <IconButton class="bar-btn" label="Voltar" :disabled="!interactive || !live" data-test="live-browser-back" @click="send({ type: 'back' })">
         <Icon name="back" class="h-4 w-4" />
       </IconButton>
@@ -591,6 +608,7 @@
       <span
         v-if="openError && frame"
         class="absolute top-2 left-1/2 -translate-x-1/2 rounded-full bg-red-500/90 px-3 py-1 text-xs text-zinc-950"
+        role="alert"
         data-test="live-browser-open-error"
       >
         {{ openError }}
@@ -609,9 +627,9 @@
           Abrir navegador
         </button>
         <p class="max-w-xs text-sm text-zinc-500">Você pode entrar nos sites aqui; o agente usa este mesmo navegador, já logado.</p>
-        <p v-if="openError" class="max-w-xs text-xs text-red-400" data-test="live-browser-open-error">{{ openError }}</p>
+        <p v-if="openError" class="max-w-xs text-xs text-red-400" role="alert" data-test="live-browser-open-error">{{ openError }}</p>
       </div>
-      <p v-else-if="!frame" class="p-6 text-center text-sm text-zinc-500">
+      <p v-else-if="!frame" class="p-6 text-center text-sm text-zinc-500" :role="error ? 'alert' : undefined" data-test="live-browser-message">
         {{ error ?? (live ? 'Esperando a primeira imagem…' : 'O navegador aparece aqui quando o agente abrir uma página.') }}
       </p>
     </div>
