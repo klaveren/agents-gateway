@@ -539,7 +539,9 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         if (shared.allowed) return { behavior: 'allow' }
         // ⛔ Em qualquer agente, de projeto ou global: as nativas de arquivo nunca tocam .env, chaves nem os dados do gateway.
         // Na própria pasta, ela é a raiz (a do agente de projeto mora nos dados, fora da worktree): só os nomes protegidos valem.
-        const protectedPath = protectedPathOf(bare, input, folder.mine ? own!.dir : project?.dir, folder.mine || !project ? undefined : who?.cwd)
+        // 🖥️ O agente de máquina: a lista de proteção dele também (a instalação do gateway), a mesma das ferramentas do gateway.
+        const machine = !!who && this.permissions?.layers?.(who.asker).machine === true
+        const protectedPath = protectedPathOf(bare, input, folder.mine ? own!.dir : project?.dir, folder.mine || !project ? undefined : who?.cwd, machine && !folder.mine)
         if (protectedPath) return { behavior: 'deny', message: `${protectedPath}: this file is protected.` }
         // ⛔ Bash, Grep e Glob do CLI rodam FORA do cerco e das regras (`terminal`/`read`/`write`, SYSTEM_RULES, Bash.Guard, rede
         // com token): leem o ambiente do gateway (/proc), o HOME e as pastas de outros agentes. Só o agente GLOBAL e `adminOnly`
@@ -559,7 +561,6 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         const fetchRefused = bare === 'WebFetch' ? await this.fetchRefusal(input, who) : undefined
         if (fetchRefused) return { behavior: 'deny', message: fetchRefused }
         // 🖥️ O agente de máquina não fica na pasta do projeto: as regras (e as do sistema, com os dados do gateway) já decidiram.
-        const machine = !!who && this.permissions?.layers?.(who.asker).machine === true
         return project && !machine ? this.confined(bare, input, project, who?.cwd) : { behavior: 'allow' }
       }
 
@@ -854,13 +855,13 @@ function resultText(content: unknown): string {
 }
 
 /** O caminho protegido que uma nativa de arquivo do Claude pediu (ver `deniedPath`), ou nada. Glob relativo não aponta para fora. */
-function protectedPathOf(toolName: string, input: Record<string, unknown>, root = PROTECTED_ROOT, cwd?: string): string | undefined {
+function protectedPathOf(toolName: string, input: Record<string, unknown>, root = PROTECTED_ROOT, cwd?: string, machine = false): string | undefined {
   for (const field of PATH_FIELDS[toolName] ?? []) {
     const value = input[field]
     if (typeof value !== 'string' || !value || ((field === 'pattern' || field === 'glob') && !isAbsolute(value))) continue
     // O relativo resolve onde o CLI resolve: no `cwd` dele (a pasta da conversa), quando é outro que a raiz.
     const abs = resolve(cwd ?? (root === PROTECTED_ROOT ? process.cwd() : root), value)
-    const reason = deniedPath(abs, root, false)
+    const reason = deniedPath(abs, root, machine)
     if (reason) return `${toolName}: ${value} (${reason})`
     if (WRITE_TOOLS.has(toolName) && isResourceFilePath(abs)) return `${toolName}: ${value} (resource files are read-only: edit them in the gateway)`
   }

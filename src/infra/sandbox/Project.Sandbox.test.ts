@@ -4,7 +4,7 @@ import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, r
 import { homedir, networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
-import { cercoPlan } from '@domain/Cerco.Plan'
+import { cercoPlan, type ICercoBase } from '@domain/Cerco.Plan'
 import { commandDirOf } from '@infra/accounts/Ssh.Kit'
 import { deniedGatewayPorts, gatewayHttpPort, setGatewayReach } from '@infra/permissions/Gateway.Reach'
 import {
@@ -552,6 +552,24 @@ describe('ProjectSandbox', () => {
     assert.match(mac, /export NO_PROXY=''/)
     assert.match(mac, /export no_proxy=''/)
     assert.deepStrictEqual([noProxyFor('linux'), noProxyFor('darwin')], ['localhost,127.0.0.1,::1', ''])
+  })
+
+  it('⛔ N-6: no Linux o agente de máquina não grava nos cgroups (lê, sim); no Mac nada muda; o comum não ganha nada', async () => {
+    const project = join(root, 'projeto-cgroup')
+    mkdirSync(project, { recursive: true })
+    const baseOf = async (platform: NodeJS.Platform, machine: boolean) => {
+      let seen: ICercoBase | undefined
+      // O que vem depois do plano (o perfil do Mac sobre o falso) não importa aqui: só a base que o plano recebeu.
+      await new ProjectSandbox(env, fakeSrt().load, platform)
+        .wrapWith('ls', project, (base) => ((seen = base), cercoPlan({}, { ...base, system: [] })), 'tok-cg', machine ? { machine: true } : {})
+        .catch(() => undefined)
+      return seen!
+    }
+    const linux = await baseOf('linux', true)
+    // `existing` só deixa o que há no disco: no Mac da CI não há `/sys`, então a checagem é pela intenção quando existe.
+    if (existsSync('/sys/fs/cgroup')) assert.ok(linux.readOnly?.includes('/sys/fs/cgroup'))
+    assert.ok(!(await baseOf('darwin', true)).readOnly?.includes('/sys/fs/cgroup'))
+    assert.ok(!(await baseOf('linux', false)).readOnly?.includes('/sys/fs/cgroup'))
   })
 
   it('☁️ o prelúdio põe o proxy do `gcloud` com o token do comando (vence o que ficou gravado na config)', async () => {

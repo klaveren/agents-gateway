@@ -19,6 +19,7 @@ import { pagedText, readBudgetChars } from '@domain/Reading.Policy'
 import { dataDir } from '@infra/adapters/support/Subscription.Workspace'
 import { ILocalTool, IToolResult } from './Tool.Types'
 import { globWalk, IGlobWalk } from './Glob.Walk'
+import { gatewayInstallPaths } from '@infra/workspace/Gateway.Install'
 import { agentFolderOwner, globalResourcesDir, isResourceFilePath } from '@infra/workspace/Resource.Files'
 
 export interface IFileToolDeps {
@@ -186,7 +187,10 @@ export function deniedPath(absPath: string, root: string, machine = false): stri
   // 🖥️ No agente de máquina a raiz é `/`: a pasta de dados vale pelo que é dela (só os projetos se alcançam), e a configuração
   // do gateway (no Mac, `config.env` e a chave) nunca.
   if (machine && isInside(realOf(dataDir()), real) && !isInside(realOf(join(dataDir(), 'projects')), real) && !isInside(realOf(globalResourcesDir()), real)) return 'gateway data'
-  if (machine && isInside(realOf(join(homedir(), 'Library', 'Application Support', 'Agents Gateway')), real)) return 'gateway configuration'
+  // ⛔ A instalação do gateway (configuração, LaunchAgent, a pasta de onde roda com o `dist/`, o app): a MESMA lista do cerco
+  // de máquina (`gatewayInstallPaths`). Gravar ali roda fora do cerco no próximo início; ler dá a configuração. Nunca a que
+  // contém a raiz da chamada (num servidor de desenvolvimento, a casa de quem roda).
+  if (machine && gatewayInstallPaths().some((path) => isInside(realOf(path), real) && !isInside(realOf(path), realOf(resolve(root))))) return 'gateway installation'
   return undefined
 }
 
@@ -202,7 +206,7 @@ function placeOf(
   context: IExecutionContext | undefined,
   path: unknown,
   reading = false,
-): { root: string; own?: IOwnFolder; shared?: true; machine?: true; show: (abs: string) => string } {
+): { root: string; own?: IOwnFolder; shared?: true; machine?: true; protect?: true; show: (abs: string) => string } {
   const own = deps.ownFolder?.(context)
   const root = deps.rootFor(context)
   // 🖥️ O agente de máquina: o caminho absoluto fora da raiz tem a raiz `/` (os dados do gateway seguem protegidos).
@@ -219,7 +223,9 @@ function placeOf(
       .find((dir) => isInside(dir, target))
     if (folder) return { root: folder, shared: true, show: (abs) => abs }
   }
-  return { root, ...(own ? { own } : {}), show: (abs) => relOf(root, abs) }
+  // 🖥️ O agente de máquina DENTRO da raiz (a casa, num Mac com os dados do gateway nela): a proteção dele vale também (`protect`);
+  // as regras seguem recebendo o caminho relativo.
+  return { root, ...(own ? { own } : {}), ...(deps.machine?.(context) ? { protect: true as const } : {}), show: (abs) => relOf(root, abs) }
 }
 
 /** ⛔ A pasta de agente onde o caminho mora: a do próprio (`mine`), a de outro (`other`) ou nenhuma. */
@@ -241,11 +247,12 @@ function guard(
   own?: IOwnFolder,
   shared = false,
   machine = false,
+  protect = machine,
 ): { abs: string } | { error: IToolResult } {
   if (typeof path !== 'string' || !path.trim()) return { error: fail('path is required.') }
   const abs = resolveInside(root, path)
   if (!abs) return { error: fail('path is outside the allowed folder') }
-  const reason = deniedPath(abs, root, machine)
+  const reason = deniedPath(abs, root, machine || protect)
   if (reason) return { error: fail(`${reason}: this file is protected`) }
   // ⛔ A pasta privada: a de outro agente nunca; a própria pela capacidade, sem regra.
   const folder = folderOf(abs, own)
@@ -265,8 +272,9 @@ function guard(
 }
 
 /** Um item de uma listagem que se pode mostrar: não protegido, fora da pasta de outro agente e liberado pela regra (ou da própria pasta). */
-function listable(abs: string | undefined, root: string, own: IOwnFolder | undefined, permitted: (abs: string) => boolean): abs is string {
-  if (!abs || deniedPath(abs, root)) return false
+function listable(abs: string | undefined, root: string, own: IOwnFolder | undefined, permitted: (abs: string) => boolean, machine = false): abs is string {
+  // ⛔ A mesma proteção da leitura (`deniedPath`, com a do agente de máquina): listar e buscar não mostram o que ler recusa.
+  if (!abs || deniedPath(abs, root, machine)) return false
   const folder = folderOf(abs, own)
   if (folder === 'other') return false
   return folder === 'mine' ? !!own?.read : permitted(abs)
@@ -367,8 +375,8 @@ function readFileTool(deps: IFileToolDeps): ILocalTool {
       additionalProperties: false,
     },
     async execute(args, context): Promise<IToolResult> {
-      const { root, own, shared, machine, show } = placeOf(deps, context, args.path, true)
-      const checked = guard(root, args.path, (rel) => deps.access?.(context, 'read', rel, true), false, own, !!shared, !!machine)
+      const { root, own, shared, machine, protect, show } = placeOf(deps, context, args.path, true)
+      const checked = guard(root, args.path, (rel) => deps.access?.(context, 'read', rel, true), false, own, !!shared, !!machine, !!(machine || protect))
       if ('error' in checked) return checked.error
       try {
         const { handle, size } = await openChecked(checked.abs, fsc.O_RDONLY)
@@ -418,16 +426,16 @@ function listFilesTool(deps: IFileToolDeps): ILocalTool {
       additionalProperties: false,
     },
     async execute(args, context): Promise<IToolResult> {
-      const { root, own, shared, machine, show } = placeOf(deps, context, args.path, true)
+      const { root, own, shared, machine, protect, show } = placeOf(deps, context, args.path, true)
       const pattern = typeof args.pattern === 'string' ? args.pattern.trim() : ''
       if (!pattern) return fail('pattern is required.')
-      const checked = guard(root, args.path ?? '.', undefined, false, own, !!shared, !!machine)
+      const checked = guard(root, args.path ?? '.', undefined, false, own, !!shared, !!machine, !!(machine || protect))
       if ('error' in checked) return checked.error
       try {
         const walked = await walk(checked.abs, pattern)
         const names = await checkedInChunks(walked.names, (name) => {
           const abs = resolveInside(root, join(checked.abs, name))
-          return listable(abs, root, own, (item) => !!shared || !deps.access?.(context, 'read', relOf(root, item), false)) ? show(abs) : undefined
+          return listable(abs, root, own, (item) => !!shared || !deps.access?.(context, 'read', relOf(root, item), false), !!(machine || protect)) ? show(abs) : undefined
         })
         const note = walked.capped ? `\n(${WALK_CAPPED})` : ''
         if (!names.length) return { status: 'success', result: `No files match.${note}` }
@@ -456,7 +464,7 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
       additionalProperties: false,
     },
     async execute(args, context): Promise<IToolResult> {
-      const { root, own, shared, machine, show } = placeOf(deps, context, args.path, true)
+      const { root, own, shared, machine, protect, show } = placeOf(deps, context, args.path, true)
       const source = typeof args.pattern === 'string' ? args.pattern : ''
       if (!source) return fail('pattern is required.')
       if (source.length > SEARCH_PATTERN_MAX_CHARS) return fail(`pattern is too long (limit ${SEARCH_PATTERN_MAX_CHARS} characters).`)
@@ -466,7 +474,7 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
       } catch (error: unknown) {
         return fail(`invalid regular expression: ${toMessage(error)}`)
       }
-      const checked = guard(root, args.path ?? '.', undefined, false, own, !!shared, !!machine)
+      const checked = guard(root, args.path ?? '.', undefined, false, own, !!shared, !!machine, !!(machine || protect))
       if ('error' in checked) return checked.error
       const fileGlob = typeof args.glob === 'string' && args.glob.trim() ? args.glob.trim() : '**/*'
       try {
@@ -480,7 +488,7 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
         // da regex em ~40 mil arquivos sem casar nada. O resultado segue a ordem dos caminhos.
         const allowed = await checkedInChunks(walked.names, (name) => {
           const abs = resolveInside(root, join(checked.abs, name))
-          return listable(abs, root, own, permitted) ? abs : undefined
+          return listable(abs, root, own, permitted, !!(machine || protect)) ? abs : undefined
         })
         for (let at = 0; at < allowed.length && !truncated; at += SEARCH_WINDOW) {
           const read = (
@@ -546,8 +554,8 @@ function writeFileTool(deps: IFileToolDeps): ILocalTool {
       additionalProperties: false,
     },
     async execute(args, context): Promise<IToolResult> {
-      const { root, own, machine, show } = placeOf(deps, context, args.path)
-      const checked = guard(root, args.path, (rel) => deps.access?.(context, 'write', rel, true), true, own, false, !!machine)
+      const { root, own, machine, protect, show } = placeOf(deps, context, args.path)
+      const checked = guard(root, args.path, (rel) => deps.access?.(context, 'write', rel, true), true, own, false, !!machine, !!(machine || protect))
       if ('error' in checked) return checked.error
       if (typeof args.content !== 'string') return fail('content is required.')
       const bytes = Buffer.byteLength(args.content)
@@ -555,7 +563,7 @@ function writeFileTool(deps: IFileToolDeps): ILocalTool {
       try {
         await mkdir(dirname(checked.abs), { recursive: true })
         // Revalida depois do mkdir: o pai agora existe e pode ser um symlink que escapa.
-        const again = guard(root, args.path, (rel) => deps.access?.(context, 'write', rel, false), true, own, false, !!machine)
+        const again = guard(root, args.path, (rel) => deps.access?.(context, 'write', rel, false), true, own, false, !!machine, !!(machine || protect))
         if ('error' in again) return again.error
         await writeChecked(again.abs, args.content)
         return { status: 'success', result: `Wrote ${bytes} bytes to ${show(again.abs)}` }
@@ -583,8 +591,8 @@ function editFileTool(deps: IFileToolDeps): ILocalTool {
       additionalProperties: false,
     },
     async execute(args, context): Promise<IToolResult> {
-      const { root, own, machine, show } = placeOf(deps, context, args.path)
-      const checked = guard(root, args.path, (rel) => deps.access?.(context, 'write', rel, true), true, own, false, !!machine)
+      const { root, own, machine, protect, show } = placeOf(deps, context, args.path)
+      const checked = guard(root, args.path, (rel) => deps.access?.(context, 'write', rel, true), true, own, false, !!machine, !!(machine || protect))
       if ('error' in checked) return checked.error
       const { old_string: from, new_string: to } = args
       if (typeof from !== 'string' || typeof to !== 'string' || !from) return fail('old_string and new_string are required (old_string cannot be empty).')
@@ -640,7 +648,7 @@ function checkAgentFile(
   const inConversation = !!own && (isAbsolute(path) ? isInside(own, realOf(resolve(path))) : realOf(resolve(place.root)) === own)
   const checked = inConversation
     ? guard(own!, path, undefined, false, place.own)
-    : guard(place.root, path, (rel) => deps.access?.(context, 'read', rel, true), false, place.own, !!place.shared, !!place.machine)
+    : guard(place.root, path, (rel) => deps.access?.(context, 'read', rel, true), false, place.own, !!place.shared, !!place.machine, !!(place.machine || place.protect))
   return 'error' in checked ? checked : { abs: checked.abs, show: place.show }
 }
 
