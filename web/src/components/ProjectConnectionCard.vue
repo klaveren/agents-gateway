@@ -129,9 +129,24 @@
       </ul>
       <p v-if="connection.changesTruncated" class="text-xs text-zinc-500">E mais mudanças: a atualização traz todas.</p>
     </div>
-    <p v-else class="text-xs text-zinc-500">
+    <p v-else-if="!connection.pendingWidenings?.length" class="text-xs text-zinc-500">
       Na última versão (v{{ connection.syncedVersion }}){{ connection.lastCheckedAt ? ` · conferido ${fullTime(connection.lastCheckedAt)}` : '' }}.
     </p>
+
+    <div v-if="connection.pendingWidenings?.length" class="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3" data-test="connection-widenings">
+      <div class="flex flex-wrap items-center gap-2">
+        <strong class="text-amber-200">{{ connection.pendingWidenings.length }} ampliação(ões) da origem esperam a sua confirmação</strong>
+        <button type="button" class="btn btn-primary btn-sm ml-auto" :disabled="!!busy" data-test="connection-confirm-widenings" @click="update">
+          {{ busy === 'sync' ? 'Confirmando…' : 'Confirmar ampliações' }}
+        </button>
+      </div>
+      <ul class="flex flex-col gap-0.5 text-xs text-zinc-300">
+        <li v-for="item in connection.pendingWidenings" :key="item.ref">
+          <code class="text-zinc-200">{{ item.ref }}</code>
+          : {{ item.message }}
+        </li>
+      </ul>
+    </div>
 
     <details v-if="connection.skipped.length" class="text-xs">
       <summary class="cursor-pointer text-amber-300">{{ connection.skipped.length }} item(ns) da origem não entraram aqui</summary>

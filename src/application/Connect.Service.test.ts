@@ -56,3 +56,56 @@ describe('ConnectService (a origem de um projeto conectado)', () => {
     assert.deepEqual(written, ['restrito', 'comum'])
   })
 })
+
+describe('ConnectService: ⛔ o pacote do membro não leva o agente adminOnly', () => {
+  const project = [
+    doc('agent', 'aberto', 'logiccus', { allowedTools: ['mcp:comum/x'] }),
+    doc('agent', 'restrito', 'logiccus', { adminOnly: true, allowedTools: ['mcp:so-restrito/x'], files: [{ path: 'a.md', sha256: 'a'.repeat(64), bytes: 1 }] }),
+  ]
+  const global = [doc('mcp', 'comum', undefined, { url: 'https://c' }), doc('mcp', 'so-restrito', undefined, { url: 'https://r' })]
+  const build = () => {
+    const exported: string[][] = []
+    const service = new ConnectService({
+      history: {
+        versionOf: () => 3,
+        since: () =>
+          [
+            { kind: 'agent', itemId: 'restrito', op: 'update', at: new Date(), by: 'x' },
+            { kind: 'agent', itemId: 'aberto', op: 'update', at: new Date(), by: 'x' },
+          ] as never,
+      },
+      exporter: {
+        run: (_scope, _by, extra = [], exclude) => {
+          exported.push([...project, ...extra].filter((item) => !exclude?.(item)).map((item) => `${item.kind}/${item.id}`))
+          return { manifest: {} as never, files: {} }
+        },
+      },
+      reader: { list: (scope) => (scope.kind === 'global' ? global : project) },
+      files: { read: () => undefined },
+    })
+    return { service, exported }
+  }
+
+  it('membro: sem o agente, sem os arquivos, sem a linha dele no "o que mudou" e sem o MCP que só ele usa', () => {
+    const { service, exported } = build()
+    const pack = service.package('logiccus', 'm@x', 0, 'member')
+    assert.deepEqual(exported[0], ['agent/aberto', 'mcp/comum'])
+    assert.deepEqual(pack.files, [])
+    assert.deepEqual(
+      pack.changes?.map((change) => change.id),
+      ['aberto'],
+    )
+    assert.deepEqual(service.package('logiccus', 'm@x').package && exported[1], ['agent/aberto', 'mcp/comum'])
+  })
+
+  it('admin: recebe tudo', () => {
+    const { service, exported } = build()
+    const pack = service.package('logiccus', 'a@x', 0, 'admin')
+    assert.deepEqual(exported[0], ['agent/aberto', 'agent/restrito', 'mcp/comum', 'mcp/so-restrito'])
+    assert.equal(pack.files.length, 1)
+    assert.deepEqual(
+      pack.changes?.map((change) => change.id),
+      ['restrito', 'aberto'],
+    )
+  })
+})

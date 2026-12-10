@@ -63,6 +63,11 @@ export interface IProjectConnection {
   changes: IConnectionChange[]
   changesTruncated?: boolean
   skipped: IConnectionSkipped[]
+  /**
+   * ⛔ O que a origem mandou e AMPLIA acesso (permissão, ferramenta, MCP...): não entra sozinho. Fica aqui (item e o que
+   * amplia) até o admin atualizar pela tela. Vazio = nada esperando.
+   */
+  pendingWidenings?: IConnectionSkipped[]
   secrets: IConnectionSecret[]
   /** `provider/modelo` da origem → `provider/modelo` daqui (ver `Connect.Policy`). */
   modelMap: Record<string, string>

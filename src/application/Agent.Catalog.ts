@@ -73,6 +73,12 @@ export class AgentCatalog implements IAgentDirectory {
     this.shareHooks = hooks
   }
 
+  /** ⛔ Avisa quem guarda o id do agente em outro lugar (a ponte entre projetos) que ele foi apagado. */
+  useRemoved(hook: (agentId: string, by: string) => void): void {
+    this.removedHook = hook
+  }
+
+  private removedHook?: (agentId: string, by: string) => void
   private shareHooks?: { exists: (projectId: string) => boolean; changed: (agentId: string, projects: readonly string[]) => void }
 
   /** O depósito e as pastas dos arquivos de recurso (ver `ResourceFile.Model`). Sem ele, agente com arquivo é recusado. */
@@ -372,6 +378,7 @@ export class AgentCatalog implements IAgentDirectory {
     if (stored) this.files?.remove('agent', id, stored.projectId)
     // ⛔ Apagado: os valores secretos que os projetos que recebiam configuraram vão junto.
     if (stored?.sharedWith?.length) this.shareHooks?.changed(id, [])
+    this.removedHook?.(id, by)
     this.history.record([{ kind: 'agent', id }], { by })
   }
 }

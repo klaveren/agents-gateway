@@ -115,6 +115,7 @@
         <span class="min-w-0 flex-1">
           <strong>{{ connection.projectId }}</strong>
           <template v-if="connection.state === 'unauthorized'">o token de conexão não vale mais: troque-o no projeto.</template>
+          <template v-else-if="!connection.updateAvailable">{{ connection.pendingWidenings?.length }} ampliação(ões) da origem esperam a sua confirmação.</template>
           <template v-else>atualização disponível: v{{ connection.syncedVersion }} → v{{ connection.latestVersion }} ({{ connection.changes.length }} mudança(s))</template>
         </span>
         <RouterLink :to="`/projects/${connection.projectId}`" class="shrink-0 rounded-md px-2 py-1 font-medium underline underline-offset-2 hover:bg-amber-500/15">Ver</RouterLink>

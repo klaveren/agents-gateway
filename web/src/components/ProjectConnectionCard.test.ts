@@ -159,3 +159,29 @@ describe('ProjectConnectionCard — as variáveis que o projeto pede', () => {
     expect([...host.querySelectorAll<HTMLInputElement>('[data-test="secret-input"]')].every((input) => input.value === '')).toBe(true)
   })
 })
+
+describe('ProjectConnectionCard: ampliações pendentes', () => {
+  beforeEach(() => vi.mocked(api).mockReset())
+
+  it('⛔ mostra a pendência (tipo e nome) com o botão que confirma pela rota de sync, e o selo da conexão a conta', async () => {
+    const { host, app } = (await mount()) as unknown as { host: HTMLElement; app: ReturnType<typeof createApp> }
+    const store = useConnectionsStore()
+    store.list = [connection({ updateAvailable: false, pendingWidenings: [{ ref: 'agent/sre', message: 'ferramenta nova' }] })]
+    app.mount(host)
+    await nextTick()
+    const box = host.querySelector('[data-test="connection-widenings"]')!
+    expect(box.textContent).toContain('1 ampliação(ões) da origem esperam a sua confirmação')
+    expect(box.textContent).toContain('agent/sre')
+    expect(store.attention).toHaveLength(1)
+    vi.mocked(api).mockResolvedValueOnce({
+      result: { version: 45, applied: 1, removed: [], skipped: [] },
+      connection: connection({ updateAvailable: false, pendingWidenings: [] }),
+    })
+    ;(host.querySelector('[data-test="connection-confirm-widenings"]') as HTMLButtonElement).click()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    await nextTick()
+    expect(vi.mocked(api).mock.calls[0][0]).toContain('/connections/logiccus/sync')
+    expect(host.querySelector('[data-test="connection-widenings"]')).toBeNull()
+    expect(store.attention).toHaveLength(0)
+  })
+})

@@ -13,7 +13,7 @@ export const CONNECT_CHANGES_LIMIT = 500
 
 export interface IConnectDeps {
   history: Pick<ICatalogHistoryRepository, 'versionOf' | 'since'>
-  exporter: { run(scope: TCatalogScope, by?: string, extra?: readonly ICatalogDocument[]): ICatalogPackage }
+  exporter: { run(scope: TCatalogScope, by?: string, extra?: readonly ICatalogDocument[], exclude?: (document: ICatalogDocument) => boolean): ICatalogPackage }
   reader: { list(scope: TCatalogScope): ICatalogDocument[] }
   /** O conteúdo de um arquivo de recurso, pelo sha256 (o blob store). */
   files: { read(sha256: string): Buffer | undefined }
@@ -70,12 +70,18 @@ export class ConnectService {
     return { version: this.deps.history.versionOf(projectId) }
   }
 
-  package(projectId: string, by: string, since?: number): IConnectPackage {
+  /**
+   * ⛔ O agente só de admin (`adminOnly`) é de quem ADMINISTRA o projeto: o pacote de quem não é admin (`role`) vem SEM ele
+   * — nem o documento, nem os arquivos e variáveis dele, nem a linha dele no "o que mudou" — e sem os MCPs globais que só
+   * ele usa. O admin recebe tudo.
+   */
+  package(projectId: string, by: string, since?: number, role?: string): IConnectPackage {
     const scope: TCatalogScope = { kind: 'project', projectId }
     const version = this.deps.history.versionOf(projectId)
-    const borrowed = this.globalMcps(projectId)
-    const pack = this.deps.exporter.run(scope, by, borrowed)
-    const documents = [...this.deps.reader.list(scope), ...borrowed]
+    const hidden = role === 'admin' ? undefined : (document: ICatalogDocument) => document.kind === 'agent' && (document.body as Record<string, unknown>).adminOnly === true
+    const borrowed = this.globalMcps(projectId, hidden)
+    const pack = this.deps.exporter.run(scope, by, borrowed, hidden)
+    const documents = [...this.deps.reader.list(scope), ...borrowed].filter((document) => !hidden?.(document))
     const files = [...filesOf(documents).values()]
     const secrets = documents
       .filter((document) => SECRET_KINDS.has(document.kind))
@@ -90,7 +96,16 @@ export class ConnectService {
     const result: IConnectPackage = { version, package: pack, files, secrets }
     if (since === undefined) return result
     const revisions = this.deps.history.since(projectId, since, CONNECT_CHANGES_LIMIT)
-    return { ...result, changes: collapse(revisions), ...(revisions.length >= CONNECT_CHANGES_LIMIT ? { truncated: true } : {}) }
+    const hiddenIds = hidden
+      ? new Set(
+          this.deps.reader
+            .list(scope)
+            .filter(hidden)
+            .map((document) => `${document.kind}:${document.id}`),
+        )
+      : undefined
+    const changes = collapse(revisions).filter((change) => !hiddenIds?.has(`${change.kind}:${change.id}`))
+    return { ...result, changes, ...(revisions.length >= CONNECT_CHANGES_LIMIT ? { truncated: true } : {}) }
   }
 
   /** O que mudou desde `since`, sem o pacote: é o que o aviso mostra antes de a pessoa atualizar. */
@@ -135,11 +150,11 @@ export class ConnectService {
    * Os MCPs GLOBAIS que os agentes do projeto usam (`mcp:<id>/…`), como se fossem do projeto: a cópia conectada não tem
    * os globais da origem, e o agente que cita um MCP que não existe lá não entra. O do projeto, com o mesmo id, vence.
    */
-  private globalMcps(projectId: string): ICatalogDocument[] {
+  private globalMcps(projectId: string, hidden?: (document: ICatalogDocument) => boolean): ICatalogDocument[] {
     const own = this.deps.reader.list({ kind: 'project', projectId })
     const used = new Set(
       own
-        .filter((document) => document.kind === 'agent')
+        .filter((document) => document.kind === 'agent' && !hidden?.(document))
         .flatMap((document) => ((document.body as Record<string, unknown>).allowedTools as string[] | undefined) ?? [])
         .map((tool) => /^mcp:([^/]+)\//.exec(tool)?.[1])
         .filter((id): id is string => !!id),

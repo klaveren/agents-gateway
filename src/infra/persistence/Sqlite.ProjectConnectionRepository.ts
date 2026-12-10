@@ -66,6 +66,7 @@ export class SqliteProjectConnectionRepository implements IProjectConnectionRepo
     if (!columns.some((column) => column.name === 'auto_update')) this.db.exec('ALTER TABLE project_connections ADD COLUMN auto_update INTEGER NOT NULL DEFAULT 1')
     // 🔌 Desde quando os modelos são desta máquina (ver `IProjectConnection.modelsLocalAt`): as que já existiam ficam sem, para a manutenção.
     if (!columns.some((column) => column.name === 'models_local_at')) this.db.exec('ALTER TABLE project_connections ADD COLUMN models_local_at TEXT')
+    if (!columns.some((column) => column.name === 'pending_widenings')) this.db.exec("ALTER TABLE project_connections ADD COLUMN pending_widenings TEXT NOT NULL DEFAULT '[]'")
     if (!columns.some((column) => column.name === 'last_update')) this.db.exec('ALTER TABLE project_connections ADD COLUMN last_update TEXT')
   }
 
@@ -114,6 +115,7 @@ export class SqliteProjectConnectionRepository implements IProjectConnectionRepo
     set('changes', patch.changes && JSON.stringify(patch.changes))
     if ('changesTruncated' in patch) columns.push(['changes_truncated', patch.changesTruncated ? 1 : 0])
     set('skipped', patch.skipped && JSON.stringify(patch.skipped))
+    set('pending_widenings', patch.pendingWidenings && JSON.stringify(patch.pendingWidenings))
     set('secrets', patch.secrets && JSON.stringify(patch.secrets))
     set('model_map', patch.modelMap && JSON.stringify(patch.modelMap))
     set('local_env', patch.localEnv && JSON.stringify(patch.localEnv))
@@ -206,6 +208,7 @@ function toConnection(row: TRow): IProjectConnection {
     changes: json(row.changes, []),
     ...(Number(row.changes_truncated) ? { changesTruncated: true } : {}),
     skipped: json(row.skipped, []),
+    pendingWidenings: json(row.pending_widenings, []),
     secrets: json(row.secrets, []),
     modelMap: json(row.model_map, {}),
     ...(localEnv && typeof localEnv === 'object' && Object.keys(localEnv).length ? { localEnv } : {}),

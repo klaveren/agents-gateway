@@ -28,6 +28,8 @@ export interface IProjectConnection {
   changes: IConnectionChange[]
   changesTruncated?: boolean
   skipped: Array<{ ref: string; message: string }>
+  /** ⛔ O que a origem mandou e AMPLIA acesso: não entrou, espera a confirmação do admin (Atualizar). */
+  pendingWidenings?: Array<{ ref: string; message: string }>
   /** As variáveis secretas que o projeto pede; `configured`: já tem valor NESTA máquina. */
   secrets: Array<{ kind: string; id: string; name: string; description?: string; configured?: boolean }>
   modelMap: Record<string, string>
@@ -70,7 +72,7 @@ export const useConnectionsStore = defineStore('connections', () => {
 
   const byProject = computed(() => new Map(list.value.map((connection) => [connection.projectId, connection])))
   /** O que pede atenção no aviso global: atualização disponível ou conexão que parou de valer. */
-  const attention = computed(() => list.value.filter((connection) => connection.updateAvailable || connection.state === 'unauthorized'))
+  const attention = computed(() => list.value.filter((connection) => connection.updateAvailable || connection.state === 'unauthorized' || connection.pendingWidenings?.length))
 
   /** 🔄 O que atualizou sozinho e a pessoa ainda não viu. */
   const updated = computed(() => list.value.filter((connection) => connection.lastUpdate && !connection.lastUpdate.seen))
