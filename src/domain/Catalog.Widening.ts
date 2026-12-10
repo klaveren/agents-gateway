@@ -348,7 +348,7 @@ function rulesWidenings(out: Collector, field: string, before: readonly IPermiss
     out.add(
       'permission',
       `${field}+allow:${rule.category}:${rule.pattern.trim()}`,
-      `permite ${CATEGORY_LABEL[rule.category]} "${rule.pattern.trim()}"${had ? ' (mais amplo ou não comparável com o que havia)' : ''}`,
+      `permite ${CATEGORY_LABEL[rule.category]} "${rule.pattern.trim()}"${had ? ' (mais amplo ou não comparável com o que havia)' : ''}${publishNotice(rule)}`,
     )
   }
   for (const rule of of(before, 'deny')) {
@@ -360,6 +360,15 @@ function rulesWidenings(out: Collector, field: string, before: readonly IPermiss
       `${has ? 'estreita' : 'remove'} a negação de ${CATEGORY_LABEL[rule.category]} "${rule.pattern.trim()}"`,
     )
   }
+}
+
+/**
+ * 🔌 A regra EXATA `localhost:<porta>` (ou `127.0.0.1:<porta>`) vale mais no Linux: com a porta livre, o comando a PUBLICA no
+ * 127.0.0.1 do servidor (ver `Port.Publisher`), e processos de fora do cerco passam a alcançá-la. A pessoa precisa saber disso ao aprovar.
+ */
+export function publishNotice(rule: Pick<IPermissionRule, 'category' | 'pattern'>): string {
+  const port = rule.category === 'network' ? /^(?:localhost|127\.0\.0\.1):(\d{1,5})$/.exec(rule.pattern.trim())?.[1] : undefined
+  return port ? ` — no Linux, liberar também PUBLICA a porta ${port} no 127.0.0.1 do servidor (visível a processos fora do cerco)` : ''
 }
 
 // --- Comparar globs ------------------------------------------------------------------------------------------------

@@ -22,6 +22,7 @@ import {
   forBubblewrap,
   withWriteGlobsExpanded,
   globLister,
+  hostPrivateRoots,
   hostSocketDirs,
   writeConnector,
   localForwards,
@@ -75,7 +76,7 @@ describe('ProjectSandbox', () => {
     const project = join(root, 'projects', 'xpto')
     assert.deepStrictEqual(policy.filesystem.allowWrite, [project])
     // ⛔ Sem agente aqui: as pastas privadas dos agentes do projeto ficam fechadas.
-    assert.deepStrictEqual(policy.filesystem.denyRead, [root, process.cwd(), homedir(), ...hostSocketDirs(), join(project, 'agents')])
+    assert.deepStrictEqual(policy.filesystem.denyRead, [root, process.cwd(), homedir(), ...hostSocketDirs(), ...hostPrivateRoots(), join(project, 'agents')])
     // As de recurso só leitura: skills e commands (globais e do projeto); nunca a pasta de agente.
     assert.deepStrictEqual(policy.filesystem.allowRead.slice(0, 6), [
       project,
@@ -201,6 +202,28 @@ describe('ProjectSandbox', () => {
     assert.deepStrictEqual(hostSocketDirs('darwin'), [])
     const base = new ProjectSandbox(env, fakeSrt().load).base('/w/p')
     for (const dir of hostSocketDirs()) assert.ok(base.alwaysDeny.includes(dir), dir)
+  })
+
+  it('⛔ B-04: no Mac, os volumes e a casa das outras contas fecham para leitura (o Linux tem a lista de leitura)', () => {
+    assert.deepStrictEqual(
+      hostPrivateRoots('darwin', () => true),
+      ['/Volumes', '/Users'],
+    )
+    assert.deepStrictEqual(
+      hostPrivateRoots('darwin', (path) => path === '/Users'),
+      ['/Users'],
+    )
+    assert.deepStrictEqual(
+      hostPrivateRoots('linux', () => true),
+      [],
+    )
+    const mac = new ProjectSandbox(env, fakeSrt().load, 'darwin').base('/w/p')
+    for (const dir of hostPrivateRoots('darwin')) assert.ok(mac.alwaysDeny.includes(dir), dir)
+    const linux = new ProjectSandbox(env, fakeSrt().load, 'linux').base('/w/p')
+    assert.ok(!linux.alwaysDeny.includes('/Volumes') && !linux.alwaysDeny.includes('/Users'))
+    // O agente de máquina segue com o cerco dele (lê o disco, menos o que protege o gateway).
+    const machine = new ProjectSandbox(env, fakeSrt().load, 'darwin').base('/w/p', { machine: true })
+    assert.ok(!machine.alwaysDeny.includes('/Volumes'))
   })
 
   it('⚖️ o git manda o token do proxy já no CONNECT (sem isto caía com "Proxy CONNECT aborted"), sem apagar o que havia', () => {

@@ -39,6 +39,13 @@ describe('PermissionRequest.Policy — o que restringe vale já, o que amplia fi
     )
   })
 
+  it('🔌 regra exata localhost:<porta> avisa que, no Linux, publica a porta no 127.0.0.1 do servidor', () => {
+    const [exact] = ruleWidenings(theo, current, [...current, allow('network', 'localhost:7099')])
+    assert.match(exact.description, /PUBLICA a porta 7099 no 127\.0\.0\.1 do servidor/)
+    const [other] = ruleWidenings(theo, current, [...current, allow('network', 'api.x.com')])
+    assert.doesNotMatch(other.description, /PUBLICA/)
+  })
+
   it('allow já coberto por outro não amplia: vale já, sem pedido', () => {
     const split = splitRuleChange(theo, [allow('terminal', 'git *')], { add: [allow('terminal', 'git status')], remove: [] })
     assert.deepStrictEqual(split.widenings, [])

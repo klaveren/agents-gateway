@@ -68,6 +68,11 @@ export interface IClaudeAgentAdapterDeps {
   permissions?: IPermissionChecker
   /** O detector de laço (ver `Loop.Guard`): o `PreToolUse` recusa a chamada repetida. Ausente = sem detector. */
   loops?: { check(sessionId: string | undefined, tool: string, args: unknown): string | undefined }
+  /**
+   * ⛔ A máscara de segredos (ver `Secret.Mask`): o resultado das nativas (Read, Grep, Glob…) vai ao modelo pelo CLI, fora das
+   * ferramentas do gateway; o `PostToolUse` troca o resultado pelo mascarado. Ausente = o resultado vai como veio.
+   */
+  mask?: { deep<T>(value: T, sessionId?: string): T }
   /** O diagnóstico depois de editar (ver `Edit.Diagnostics`): o `PostToolUse` das nativas de edição. Ausente = nenhum. */
   diagnostics?: IEditDiagnostics
   /** ⛔ A pasta privada do agente e o que ele faz nela (ver `agentFolderAccess`): as nativas de arquivo a alcançam. */
@@ -99,6 +104,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
   private readonly permissions?: IPermissionChecker
   private readonly loops?: IClaudeAgentAdapterDeps['loops']
   private readonly diagnostics?: IEditDiagnostics
+  private readonly mask?: IClaudeAgentAdapterDeps['mask']
   private readonly agentFolder?: (agentId: string, conversationProject?: string) => IOwnFolder | undefined
   private readonly sharedFolders?: (projectId: string | undefined, agentId?: string) => string[]
 
@@ -115,6 +121,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
     this.permissions = deps.permissions
     this.loops = deps.loops
     this.diagnostics = deps.diagnostics
+    this.mask = deps.mask
     this.agentFolder = deps.agentFolder
     this.sharedFolders = deps.sharedFolders
   }
@@ -251,6 +258,8 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         ...(expectedServers.size ? { UserPromptSubmit: [{ hooks: [mcpPendingContext(mcpNote)] }] } : {}),
         PreToolUse: [{ hooks: [preToolUse(gate, (tool, args) => (tool.startsWith(`mcp__${LOCAL_SERVER_NAME}__`) ? undefined : this.loops?.check(sessionId, tool, args)))] }],
         PostToolUse: [
+          // ⛔ O que as nativas leem (Read, Grep…) sai mascarado antes de chegar ao modelo.
+          ...(this.mask ? [{ hooks: [postMask(this.mask, sessionId)] }] : []),
           // A mensagem que a pessoa mandou com o turno rodando entra depois da próxima ferramenta (ver `Interjection.Policy`).
           ...(input.interjections ? [{ hooks: [postInterjection(input.interjections)] }] : []),
           // O diagnóstico depois de editar nas nativas (as locais já o trazem no resultado).
@@ -783,6 +792,23 @@ export function windowOf(modelUsage: Record<string, { contextWindow?: number }> 
   const match = entries.find(([id]) => id === model) ?? entries.find(([id]) => bare(id) === model || bare(id).startsWith(`${model}-`))
   const window = match?.[1].contextWindow
   return typeof window === 'number' && window > 0 ? { contextWindow: window } : {}
+}
+
+/**
+ * O `PostToolUse` das nativas: o resultado passa pela máscara (`deep`: cada texto dentro dele) e só vai ao modelo trocado se
+ * algo mudou. As ferramentas do gateway (`mcp__…`) já saem mascaradas por quem as roda.
+ */
+export function postMask(mask: { deep<T>(value: T, sessionId?: string): T }, sessionId: string): HookCallback {
+  return async (input) => {
+    if (input.hook_event_name !== 'PostToolUse' || input.tool_name.startsWith('mcp__')) return {}
+    try {
+      const masked = mask.deep(input.tool_response, sessionId)
+      if (JSON.stringify(masked) === JSON.stringify(input.tool_response)) return {}
+      return { hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: masked } }
+    } catch {
+      return {}
+    }
+  }
 }
 
 /** O `PostToolUse` de toda ferramenta: a mensagem que chegou com o turno rodando vai ao modelo como contexto do resultado. */

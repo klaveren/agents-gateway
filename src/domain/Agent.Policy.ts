@@ -1,4 +1,5 @@
 import { NO_MODEL_GROUP } from './Fallback.Policy'
+import { isCodeInjectingEnv } from './Env.Reserved'
 import { AUTO_TOOL_OFF, isAutoToolOff, OFF_ABLE_TOOLS } from './Auto.Tools'
 import { fileIssues } from './models/ResourceFile.Model'
 import { permissionIssues } from './Permission.Policy'
@@ -285,7 +286,7 @@ export function envIssues(env: Readonly<Record<string, string>> | undefined): IA
   const issue = (message: string) => issues.push({ field: 'env', message })
   for (const [name, value] of Object.entries(env ?? {})) {
     if (!AGENT_ENV_NAME.test(name)) issue(`${name}: uppercase letters, digits and _, starting with a letter or _ (up to 64)`)
-    else if (RESERVED_AGENT_ENV.test(name)) issue(`${name}: reserved by the gateway`)
+    else if (RESERVED_AGENT_ENV.test(name) || isCodeInjectingEnv(name)) issue(`${name}: reserved by the gateway`)
     else if (SECRET_LIKE_ENV.test(name)) issue(`${name}: looks like a secret — keep it in Secrets, not in the agent`)
     // O processo não nasce com um NUL no ambiente (o `spawn` recusa): o comando falharia em todo turno.
     if (typeof value !== 'string') issue(`${name}: the value must be text`)

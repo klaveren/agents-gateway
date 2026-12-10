@@ -23,7 +23,7 @@ const ORIGIN = [
  * O aplicador falso: grava na ordem e PARA no item de `failOn` (como o de verdade); o plano não bloqueia nada.
  * `synced` = a conexão já terminou uma atualização (a primeira é a que traz os MCPs).
  */
-function build(localGlobals: ICatalogDocument[], localProject: ICatalogDocument[] = [], synced = false) {
+function build(localGlobals: ICatalogDocument[], localProject: ICatalogDocument[] = [], synced = false, widens: ReadonlySet<string> = new Set()) {
   const exporter = new CatalogExportUseCase({
     reader: { list: () => ORIGIN, read: () => ORIGIN[0] } as never,
     mask: { scan: (value: string) => ({ text: value, hits: [] }) } as never,
@@ -33,6 +33,7 @@ function build(localGlobals: ICatalogDocument[], localProject: ICatalogDocument[
   const failOn = 'spec/quebrada'
   const planned: string[][] = []
   const written: string[] = []
+  const confirms: string[][] = []
   /** A ordem do que a camada local e o espelho fizeram. */
   const steps: string[] = []
   const repository = new SqliteProjectConnectionRepository(':memory:')
@@ -51,9 +52,16 @@ function build(localGlobals: ICatalogDocument[], localProject: ICatalogDocument[
     applier: {
       plan: async ({ documents }: { documents: ICatalogDocument[] }) => {
         planned.push(documents.map(refOfDocument))
-        return { plan: { items: documents.map((document) => ({ ref: refOfDocument(document), op: 'create', issues: [] })), planHash: 'h', widenings: [] } }
+        const items = documents.map((document) => ({
+          ref: refOfDocument(document),
+          op: 'create',
+          issues: [],
+          widenings: widens.has(refOfDocument(document)) ? [{ key: `k:${refOfDocument(document)}`, description: 'ferramenta nova' }] : [],
+        }))
+        return { plan: { items, planHash: 'h', widenings: items.flatMap((item) => item.widenings) } }
       },
-      apply: async ({ documents }: { documents: ICatalogDocument[] }) => {
+      apply: async ({ documents, confirm }: { documents: ICatalogDocument[]; confirm?: string[] }) => {
+        confirms.push(confirm ?? [])
         const refs = documents.map(refOfDocument).filter((ref) => !written.includes(ref))
         const stop = refs.indexOf(failOn)
         const done = stop < 0 ? refs : refs.slice(0, stop)
@@ -89,7 +97,7 @@ function build(localGlobals: ICatalogDocument[], localProject: ICatalogDocument[
     'agc_x',
   )
   if (synced) repository.update('logiccus', { lastSyncedAt: new Date() })
-  return { service, planned, written, steps, repository, modelsAsked }
+  return { service, planned, written, steps, repository, modelsAsked, confirms }
 }
 
 describe('projeto conectado: a cópia', () => {
@@ -205,5 +213,34 @@ describe('projeto conectado: 🔐 o mapa de modelos respeita o projeto daqui', (
     assert.strictEqual(modelsAsked.at(-1), 'logiccus')
     await assert.rejects(service.setModelMap('logiccus', { 'claude/opus': 'claude/proibido' }), /não está liberado ao projeto: claude\/proibido/)
     assert.deepStrictEqual((await service.setModelMap('logiccus', { 'claude/opus': 'claude/haiku' })).modelMap, { 'claude/opus': 'claude/haiku' })
+  })
+})
+
+describe('projeto conectado: ⛔ ampliação da origem não entra sozinha', () => {
+  const widens = new Set(['agent/sre'])
+
+  it('automática (sem confirmação): o item que amplia fica pendente e visível, o resto entra e nada é confirmado', async () => {
+    const { service, written, confirms, repository } = build([], [], false, widens)
+    const result = await service.sync('logiccus', 'atualização automática')
+    assert.ok(!written.includes('agent/sre'), written.join(', '))
+    assert.ok(written.includes('mcp/logiccus.agents-mcp'))
+    assert.ok(confirms.every((confirm) => confirm.length === 0))
+    assert.deepEqual(repository.get('logiccus')?.pendingWidenings, [{ ref: 'agent/sre', message: 'ferramenta nova' }])
+    assert.ok(!result.skipped.some((item) => item.ref === 'agent/sre'))
+  })
+
+  it('o admin na tela (Atualizar) confirma: o item entra e a pendência some', async () => {
+    const { service, written, repository } = build([], [], false, widens)
+    await service.sync('logiccus', 'auto')
+    await service.sync('logiccus', 'admin', { confirmWidenings: true })
+    assert.ok(written.includes('agent/sre'))
+    assert.deepEqual(repository.get('logiccus')?.pendingWidenings, [])
+  })
+
+  it('o que não amplia continua automático', async () => {
+    const { service, written, repository } = build([], [], false)
+    await service.sync('logiccus', 'auto')
+    assert.ok(written.includes('agent/sre'))
+    assert.deepEqual(repository.get('logiccus')?.pendingWidenings, [])
   })
 })

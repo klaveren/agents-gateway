@@ -61,6 +61,27 @@ describe('deliver_file', () => {
     assert.match(String((await deliver(project, { path: '../outside.txt' })).result), /outside/)
   })
 
+  it('⛔ arquivo de texto com segredo da conversa sai mascarado; binário e sem segredo, como estão', async () => {
+    saved = []
+    writeFileSync(join(conversation, 'leak.txt'), 'token=SEGREDO-MUITO-LONGO-123 fim')
+    writeFileSync(join(conversation, 'bin.dat'), Buffer.from([0, 1, 2, 3]))
+    const mask = { text: (text: string) => text.replaceAll('SEGREDO-MUITO-LONGO-123', '[MASKED: X]') }
+    const run = (path: string) =>
+      deliverFileTool(
+        { rootFor: () => conversation },
+        { files: async () => [], saveFile: async (file, data) => void saved.push({ file, data }) },
+        () => conversation,
+        mask,
+      ).execute({ path }, context)
+    assert.equal((await run('leak.txt')).status, 'success')
+    assert.equal(saved[0]!.data.toString(), 'token=[MASKED: X] fim')
+    assert.equal(saved[0]!.file.size, saved[0]!.data.length)
+    assert.equal((await run('quotes.csv')).status, 'success')
+    assert.equal(saved[1]!.data.toString(), 'a,b\n1,2\n')
+    assert.equal((await run('bin.dat')).status, 'success')
+    assert.deepEqual([...saved[2]!.data], [0, 1, 2, 3])
+  })
+
   it('sem conversa, recusa', async () => {
     assert.equal((await deliver(conversation, { path: 'quotes.csv' }, undefined, false)).status, 'error')
   })

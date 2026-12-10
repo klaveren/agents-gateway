@@ -162,7 +162,8 @@ export class ProjectConnectionService {
       },
       this.deps.box.seal(token, owner(projectId)),
     )
-    await this.sync(projectId, by.email)
+    // Quem conecta é o admin, na tela: aceita o que o projeto traz.
+    await this.sync(projectId, by.email, { confirmWidenings: true })
     return this.require(projectId)
   }
 
@@ -285,12 +286,18 @@ export class ProjectConnectionService {
     }
   }
 
-  /** Atualiza para a ÚLTIMA versão da origem, em espelho. */
-  async sync(projectId: string, by: string): Promise<ISyncResult> {
+  /**
+   * Atualiza para a ÚLTIMA versão da origem, em espelho.
+   *
+   * ⛔ AMPLIAÇÃO NÃO ENTRA SOZINHA: o item da origem que AMPLIA acesso (`Catalog.Widening`: permissão, ferramenta, MCP...)
+   * só é gravado com `confirmWidenings` — o botão Atualizar do admin, na tela. A atualização automática e a manutenção
+   * não confirmam: o item fica de fora, listado em `pendingWidenings` (o que o admin vai aceitar), e o resto entra.
+   */
+  async sync(projectId: string, by: string, options: { confirmWidenings?: boolean } = {}): Promise<ISyncResult> {
     if (this.syncing.has(projectId)) throw new ProjectConnectionError('busy', `${projectId} já está atualizando`)
     this.syncing.add(projectId)
     try {
-      return await this.mirror(projectId, by)
+      return await this.mirror(projectId, by, !!options.confirmWidenings)
     } finally {
       this.syncing.delete(projectId)
     }
@@ -649,7 +656,7 @@ export class ProjectConnectionService {
     }
   }
 
-  private async mirror(projectId: string, by: string): Promise<ISyncResult> {
+  private async mirror(projectId: string, by: string, confirmWidenings: boolean): Promise<ISyncResult> {
     const connection = this.require(projectId)
     const pack = await this.talk(projectId, (client) => client.package(connection.syncedVersion))
     if (!pack)
@@ -691,6 +698,7 @@ export class ProjectConnectionService {
     let documents = parsed.documents
       .filter((document) => document.kind !== 'mcp' || (first && !globals.has(document.id) && !here.has(document.id)))
       .map((document) => forLocal(document, models))
+    const pendingWidenings: IConnectionSkipped[] = []
     const skipped: IConnectionSkipped[] = parsed.errors.map((error) => ({ ref: error.path, message: error.message }))
     const leave = (refs: ReadonlySet<string>) => (documents = documents.filter((document) => !refs.has(itemRef(document.kind, document.id, document.projectId))))
 
@@ -706,6 +714,15 @@ export class ProjectConnectionService {
         for (const item of blocked) skipped.push({ ref: item.ref, message: item.issues.map((issue) => `${issue.field}: ${issue.message}`).join('; ') || item.op })
         leave(new Set(blocked.map((item) => item.ref)))
         continue
+      }
+      // ⛔ Sem a confirmação do admin, o item que amplia sai do lote e fica pendente (replaneja: o resto segue).
+      if (!confirmWidenings) {
+        const widening = planned.plan.items.filter((item) => (item.widenings?.length ?? 0) > 0)
+        if (widening.length) {
+          for (const item of widening) pendingWidenings.push({ ref: item.ref, message: item.widenings.map((entry) => entry.description).join('; ') })
+          leave(new Set(widening.map((item) => item.ref)))
+          continue
+        }
       }
       const result = await this.deps.applier.apply(
         {
@@ -748,6 +765,7 @@ export class ProjectConnectionService {
       changes: [],
       changesTruncated: false,
       skipped,
+      pendingWidenings,
       secrets: pack.secrets,
       lastSyncedAt: this.now(),
       lastCheckedAt: this.now(),

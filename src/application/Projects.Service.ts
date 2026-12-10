@@ -369,8 +369,23 @@ export class ProjectsService {
       )
     const touched = this.history.keysOf({ kind: 'project', projectId: id })
     this.projects.delete(id)
+    // ⛔ Quem citava o projeto apagado como origem da ponte perde a liberação: um projeto novo com o mesmo id não herda.
+    this.dropInboundTalk({ project: id }, by)
     this.workspace.remove(id)
     this.history.record(touched, { by })
+  }
+
+  /**
+   * ⛔ Tira das listas de `inboundTalk` (ponte entre projetos) as entradas que citam um projeto de origem ou um agente
+   * (origem ou destino) que deixou de existir: a liberação é por id, e quem recriar o mesmo id não pode herdá-la.
+   */
+  dropInboundTalk(gone: { project?: string; agent?: string }, by: string): void {
+    for (const project of this.projects.list()) {
+      const kept = (project.inboundTalk ?? []).filter(
+        (entry) => !(gone.project && entry.fromProject === gone.project) && !(gone.agent && (entry.fromAgent === gone.agent || entry.toAgent === gone.agent)),
+      )
+      if (kept.length !== (project.inboundTalk ?? []).length) this.projects.update(project.id, { inboundTalk: kept, updatedAt: this.now(), updatedBy: by })
+    }
   }
 
   /** Os padrões que a varredura do importador ignora neste projeto. */

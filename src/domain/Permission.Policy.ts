@@ -94,13 +94,27 @@ export const SECRET_TEMPLATES: readonly string[] = ['**/*.example', '**/*.sample
 /** `secrets.*` só em arquivo de DADOS: `secrets.js`, `secrets.sh` são código (quem lê o valor), não o segredo. */
 const SECRET_DATA = ['json', 'yaml', 'yml', 'toml', 'env', 'txt', 'ini'].map((extension) => `**/secrets.${extension}`)
 
+/** Credenciais de ferramentas de cliente: token de registro, nuvem, cluster, git e docker (B-15). */
+const SECRET_CLIENT_FILES = [
+  '**/.netrc',
+  '**/.pypirc',
+  '**/.git-credentials',
+  '**/.aws/credentials',
+  '**/.kube/config',
+  '**/kubeconfig',
+  '**/kubeconfig.*',
+  '**/.docker/config.json',
+  '**/*.p12',
+  '**/*.pfx',
+]
+
 const SECRETS: readonly { pattern: string; except?: readonly string[]; envFile?: boolean }[] = [
   { pattern: '**/.env', envFile: true },
   { pattern: '**/.env.*', except: SECRET_TEMPLATES, envFile: true },
   // ⛔ A pasta de credenciais: o env do PRÓPRIO gateway mora num `.credentials/` do repositório do projeto (lido no
   // cerco em 07/11). ⚖️ Não `**/*.env`: o repositório versiona perfis `*.env` sem segredo, e mascará-los suja o git.
   { pattern: '**/.credentials/**' },
-  ...['**/*.key', '**/*.pem', '**/id_rsa*', '**/id_ed25519*', ...SECRET_DATA].map((pattern) => ({ pattern })),
+  ...['**/*.key', '**/*.pem', '**/id_rsa*', '**/id_ed25519*', ...SECRET_DATA, ...SECRET_CLIENT_FILES].map((pattern) => ({ pattern })),
 ]
 
 export const SYSTEM_RULES: readonly ISystemRule[] = [

@@ -318,6 +318,26 @@ describe('LocalTools', () => {
       }
     }
 
+    it('⛔ porta publicada: só com a decisão final de rede em allow; a negação de outra camada barra', async () => {
+      // O agente nega a 7100 que o PROJETO libera: `layers` mostra as duas liberações, mas o `check` decide por todas (a negação vence).
+      const agent = [rule('terminal', 'git *'), rule('network', 'localhost:7099'), rule('network', 'localhost:7100', 'deny')]
+      const project = [rule('network', 'localhost:7100')]
+      const layered: IPermissionChecker = {
+        check: (_asker, subject) => decide(subject, { agent, project }),
+        layers: () => ({ agent, project, system: [] }),
+      }
+      const seen: { place?: { localPorts?: readonly number[]; publishablePorts?: readonly number[] } } = {}
+      const sandbox: IProjectSandbox = {
+        status: async () => ({ available: true, mechanism: 'seatbelt' }),
+        wrap: async () => 'x',
+        wrapWith: async (command, _root, _plan, _token, place) => ((seen.place = place), `cercado(${command})`),
+      }
+      const tools = makeLocalTools({ exec: async () => ({ stdout: 'ok', stderr: '' }), fetchHtml: async () => '', policy: { ...policy, cwd: root }, sandbox, permissions: layered })
+      await find(tools, 'run_bash').execute({ command: 'git status' }, { sessionId: 's1', agentId: 'dev' })
+      assert.deepStrictEqual(seen.place?.localPorts, [7099, 7100])
+      assert.deepStrictEqual(seen.place?.publishablePorts, [7099])
+    })
+
     it('⚠️ pedir mais tempo que o limite não é cortado calado: o resultado diz o que valeu e aponta o bash_start', async () => {
       const { run } = setup([rule('terminal', 'git *')])
       const long = await run('git status', 600)

@@ -156,7 +156,7 @@ export class ProjectConnectionsController {
     await this.respond(res, async () => {
       const connection = await this.owned(req, 'syncConnection')
       const by = await requireProjectAdmin(this.deps.proof, connection.projectId, 'syncConnection')
-      const result = await this.service().sync(connection.projectId, by)
+      const result = await this.service().sync(connection.projectId, by, { confirmWidenings: true })
       return { result, connection: this.dto(this.service().get(connection.projectId)!) }
     })
   }

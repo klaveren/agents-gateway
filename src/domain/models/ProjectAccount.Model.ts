@@ -8,6 +8,7 @@
  *
  * ⚖️ Quem usa cada conta: as permissões (`account <id>`), nas camadas do agente e do projeto. Sem regra, ninguém.
  */
+import { isCodeInjectingEnv } from '../Env.Reserved'
 import { isAlwaysBlockedHost } from '../Url.Policy'
 
 export type TProjectAccountKind = 'github-app' | 'github-token' | 'git-https' | 'gcp-service-account' | 'ssh-ca' | 'ssh-key' | 'secret-env' | 'turn-callback'
@@ -157,17 +158,16 @@ export function gitBaseUrl(raw: string | undefined): { url: string } | { issue: 
 
 /** Loopback, link-local, não especificado e o de metadados: nunca (como no portão de rede). */
 function blockedGitHost(host: string): boolean {
-  if (host === 'localhost' || host.endsWith('.localhost') || host === 'metadata.google.internal') return true
-  const ip = host.replace(/^::ffff:(?=\d+\.)/, '')
-  return /^(127|0)\.\d+\.\d+\.\d+$/.test(ip) || /^169\.254\.\d+\.\d+$/.test(ip) || ip === '::1' || ip === '::' || /^fe[89ab][0-9a-f]?:/.test(ip)
+  return isAlwaysBlockedHost(host)
 }
 
 /**
  * ⛔ Nomes que uma variável secreta não pode tomar: os que o cerco e o gateway montam (HOME, o proxy, o ssh do git) e
  * os que mudam o que o shell ou o Node executam.
  */
-export const RESERVED_ENV =
+const GATEWAY_ENV =
   /^(HOME|PATH|TMPDIR|SHELL|ENV|BASH_ENV|IFS|PS4|PROMPT_COMMAND|NODE_OPTIONS|NODE_USE_ENV_PROXY|NO_PROXY|GIT_SSH_COMMAND|GH_TOKEN|GITHUB_TOKEN|GOOGLE_CLOUD_PROJECT)$|PROXY$|^(LD_|DYLD_|GIT_CONFIG|GATEWAY_|npm_config_|CLOUDSDK_)/i
+export const RESERVED_ENV = { test: (name: string): boolean => GATEWAY_ENV.test(name) || isCodeInjectingEnv(name) }
 
 /** O que se valida no cadastro: o público e o segredo de cada tipo. Devolve os problemas (vazio = ok). */
 export function accountIssues(kind: TProjectAccountKind, input: IProjectAccountPublic, secret: string | undefined, creating: boolean): string[] {

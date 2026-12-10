@@ -11,9 +11,8 @@ import { ProjectsService } from './Projects.Service'
 
 describe('ProjectsService — quem pode chamar agentes do projeto (ponte)', () => {
   const agent = (id: string, projectId?: string): IAgent => ({ ...CLAUDE_TEST_AGENT, id, ...(projectId ? { projectId } : {}) })
-  const build = () => {
+  const build = (agents: IAgent[] = [agent('assistente', 'pessoal'), agent('maya', 'logiccus'), agent('zeus', 'logiccus'), agent('global')]) => {
     const root = mkdtempSync(join(tmpdir(), 'gw-inbound-'))
-    const agents = [agent('assistente', 'pessoal'), agent('maya', 'logiccus'), agent('zeus', 'logiccus'), agent('global')]
     const service = new ProjectsService(
       new SqliteProjectRepository(':memory:'),
       () => agents,
@@ -50,5 +49,19 @@ describe('ProjectsService — quem pode chamar agentes do projeto (ponte)', () =
     assert.strictEqual(service.get('logiccus').inboundTalk, undefined)
     // Agente global vale nos dois lados.
     assert.strictEqual(service.setInboundTalk('logiccus', [{ ...entry, toAgent: 'global' }], 'root').inboundTalk?.length, 1)
+  })
+
+  it('⛔ apagar o projeto de origem tira a liberação dele; apagar o agente (origem ou destino) também — recriar o mesmo id não herda', () => {
+    const agents = [agent('assistente', 'pessoal'), agent('maya', 'logiccus'), agent('zeus', 'logiccus')]
+    const service = build(agents)
+    service.setInboundTalk('logiccus', [entry, { ...entry, toAgent: 'zeus' }], 'root')
+    service.dropInboundTalk({ agent: 'zeus' }, 'root')
+    assert.deepStrictEqual(service.get('logiccus').inboundTalk, [entry])
+    service.dropInboundTalk({ agent: 'assistente' }, 'root')
+    assert.strictEqual(service.get('logiccus').inboundTalk, undefined)
+    service.setInboundTalk('logiccus', [entry], 'root')
+    agents.shift() // o projeto `pessoal` esvazia e pode ser apagado
+    service.remove('pessoal', 'root')
+    assert.strictEqual(service.get('logiccus').inboundTalk, undefined)
   })
 })

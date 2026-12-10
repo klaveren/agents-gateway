@@ -31,6 +31,10 @@ export const PUBLISH_POLL_MS = 500
 export const PUBLISH_POOL = 4
 /** Quanto um cliente espera por uma conexão do auxiliar quando todas estão em uso. */
 export const PUBLISH_WAIT_MS = 5000
+/** Teto de conexões simultâneas (ligadas) por porta publicada: o excedente é fechado. */
+export const PUBLISH_MAX_CONNECTIONS = 64
+/** Quanto uma conexão publicada pode ficar sem tráfego antes de ser fechada (10 min). */
+export const PUBLISH_IDLE_MS = 10 * 60 * 1000
 /** O byte que o host manda ao auxiliar: "chegou cliente, liga à porta". */
 const SIGNAL = 0x01
 
@@ -122,11 +126,16 @@ export function hostPortBusy(port: number, timeoutMs = 300): Promise<boolean> {
 }
 
 /** Separa as portas liberadas: as ocupadas no host são de cliente (encaminhador); as livres, o comando publica. */
-export async function splitLocalPorts(ports: readonly number[], busy: (port: number) => Promise<boolean> = hostPortBusy): Promise<{ client: number[]; publish: number[] }> {
+export async function splitLocalPorts(
+  ports: readonly number[],
+  busy: (port: number) => Promise<boolean> = hostPortBusy,
+  /** ⛔ As portas que a decisão final de rede libera (todas as camadas): fora dela, nunca publica (vai como cliente, e o portão nega). */
+  publishable?: readonly number[],
+): Promise<{ client: number[]; publish: number[] }> {
   const unique = [...new Set(ports)]
   // Porta fora da faixa não publica: segue para o encaminhador, que a descarta como sempre.
   const valid = (port: number) => Number.isInteger(port) && port > 0 && port < 65536
-  const marks = await Promise.all(unique.map((port) => (valid(port) ? busy(port) : Promise.resolve(true))))
+  const marks = await Promise.all(unique.map((port) => (valid(port) && (!publishable || publishable.includes(port)) ? busy(port) : Promise.resolve(true))))
   return { client: unique.filter((_, index) => marks[index]), publish: unique.filter((_, index) => !marks[index]) }
 }
 
@@ -154,6 +163,8 @@ export class PortPublisher {
     private readonly ports: readonly number[],
     private readonly log: (message: string) => void = (message) => console.warn(message),
     private readonly waitMs = PUBLISH_WAIT_MS,
+    private readonly maxConnections = PUBLISH_MAX_CONNECTIONS,
+    private readonly idleMs = PUBLISH_IDLE_MS,
   ) {}
 
   start(): this {
@@ -220,6 +231,8 @@ export class PortPublisher {
   /** Um cliente chegou na porta do host: pega uma conexão do auxiliar, ou espera a próxima (até `waitMs`). */
   private serve(port: number, entry: IPublishedPort, client: Socket): void {
     client.on('error', () => client.destroy())
+    // ⛔ Teto por porta: cliente ligado ou esperando conta; passou do teto, fecha (nada de descritor sem fim).
+    if (entry.active + entry.waiting.length >= this.maxConnections) return void client.destroy()
     const helper = entry.idle.shift()
     if (helper) return this.join(port, entry, client, helper)
     const timer = setTimeout(() => {
@@ -235,6 +248,11 @@ export class PortPublisher {
     client.pipe(helper).pipe(client)
     client.once('close', () => helper.destroy())
     helper.once('close', () => client.destroy())
+    // ⛔ Ocioso demais (sem byte nenhum nos dois sentidos) fecha a conexão.
+    client.setTimeout(this.idleMs, () => client.destroy())
+    helper.setTimeout(this.idleMs, () => helper.destroy())
+    client.on('data', () => helper.setTimeout(this.idleMs))
+    helper.on('data', () => client.setTimeout(this.idleMs))
     let done = false
     const end = () => {
       if (done) return
