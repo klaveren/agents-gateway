@@ -41,8 +41,8 @@
       .join(' · ')
     return `${count} · ${detail(next.value).split(' · ').slice(-1)[0]}`
   })
-  const iconOf = (watch: IWatchItem) => (watch.kind === 'timer' ? 'clock' : 'refresh')
-  const kindOf = (watch: IWatchItem) => (watch.kind === 'timer' ? 'Despertador' : 'Vigiando')
+  const iconOf = (watch: IWatchItem) => (watch.kind === 'timer' ? 'clock' : watch.kind === 'browser' ? 'globe' : 'refresh')
+  const kindOf = (watch: IWatchItem) => (watch.kind === 'timer' ? 'Despertador' : watch.kind === 'browser' ? 'Vigiando o título da aba' : 'Vigiando')
 
   const asking = ref<IWatchItem>()
   const busy = ref(false)
@@ -71,7 +71,7 @@
     <ul v-if="open" class="mt-1.5 flex max-h-44 flex-col gap-1 overflow-y-auto">
       <li v-for="watch in items" :key="watch.id" class="flex items-center gap-2 py-0.5">
         <Icon :name="iconOf(watch)" class="h-3.5 w-3.5 shrink-0 text-zinc-500" :aria-label="kindOf(watch)" />
-        <span class="max-w-[50%] shrink-0 truncate text-[13px] font-medium text-zinc-200" :title="watch.command">{{ watch.label }}</span>
+        <span class="max-w-[50%] shrink-0 truncate text-[13px] font-medium text-zinc-200" :title="watch.command ?? (watch.titleMatches ? `Título da aba: ${watch.titleMatches}` : undefined)">{{ watch.label }}</span>
         <span class="min-w-0 flex-1 truncate text-xs text-zinc-500">{{ detail(watch) }}</span>
         <button type="button" class="btn btn-ghost btn-sm shrink-0" @click="asking = watch">Desligar</button>
       </li>

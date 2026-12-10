@@ -74,17 +74,22 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
       origin: 'local',
       name: WATCH_START_TOOL,
       description:
-        'Arms a watch: the gateway runs `command` every `everySeconds` (no tokens spent waiting); when it exits 0, this conversation wakes with a notice and you continue. The command runs once right away: if it already exits 0, nothing is armed, proceed now. It also fires when the deadline passes without the condition. The command must be quick (30 s limit) and only check, never change anything. It runs exactly like run_bash (same folder, same access rules): what run_bash cannot see or run reads as "not yet" until the deadline, so test it with run_bash first when unsure.',
+        'Arms a watch: the gateway runs `command` every `everySeconds` (no tokens spent waiting); when it exits 0, this conversation wakes with a notice and you continue. The command runs once right away: if it already exits 0, nothing is armed, proceed now. It also fires when the deadline passes without the condition. The command must be quick (30 s limit) and only check, never change anything. It runs exactly like run_bash (same folder, same access rules): what run_bash cannot see or run reads as "not yet" until the deadline, so test it with run_bash first when unsure. Instead of `command`, pass `titleMatches` to watch the title of a tab of THIS conversation\'s browser (nothing runs in the page): it fires when the title starts matching, not while it keeps matching; the notice carries the title, then re-arm. Example for WhatsApp Web: titleMatches "^\\(\\d+\\)". The browser must already be open.',
       inputSchema: {
         type: 'object',
         properties: {
           label: { type: 'string', description: "What is awaited, in few words, in the person's language (shown on screen)" },
-          command: { type: 'string', description: 'Bash check: exit 0 = happened, other = not yet' },
-          everySeconds: { type: 'number', description: `Seconds between checks (min ${WATCH_LIMITS.minEverySeconds}, default ${WATCH_LIMITS.defaultEverySeconds})` },
+          command: { type: 'string', description: 'Bash check: exit 0 = happened, other = not yet (not with titleMatches)' },
+          titleMatches: { type: 'string', description: 'Browser tab title regex, max 200 chars, e.g. "^\\(\\d+\\)" (instead of command)' },
+          urlContains: { type: 'string', description: 'With titleMatches: only tabs whose address contains this, e.g. "web.whatsapp.com"' },
+          everySeconds: {
+            type: 'number',
+            description: `Seconds between checks (min ${WATCH_LIMITS.minEverySeconds}, default ${WATCH_LIMITS.defaultEverySeconds}, 45 with titleMatches)`,
+          },
           deadlineMinutes: { type: 'number', description: `Give up after N minutes (default ${WATCH_LIMITS.defaultDeadlineMinutes}, max 7 days)` },
           then: { type: 'string', description: 'Note to yourself: what to do when it happens (returned in the notice)' },
         },
-        required: ['label', 'command', 'then'],
+        required: ['label', 'then'],
         additionalProperties: false,
       },
       async execute(args, context): Promise<IToolResult> {
@@ -102,7 +107,9 @@ export function makeWatchTools(desk: WatchDesk, now: () => Date = () => new Date
         const { watch } = armed
         return success(
           [
-            `Watch armed (${watch.id}): "${watch.label}". The check ran just now and has not passed yet.`,
+            watch.kind === 'browser'
+              ? `Watch armed (${watch.id}): "${watch.label}". The tab title was read just now${watch.lastOutput ? ` ("${watch.lastOutput}")` : ''}; it fires when a title starts matching, so a title that already matches does not fire.`
+              : `Watch armed (${watch.id}): "${watch.label}". The check ran just now and has not passed yet.`,
             `The gateway checks every ${watch.everySeconds} s, for up to ${watchSpan(watch.deadlineAt.getTime() - watch.createdAt.getTime())}.`,
             'When it happens (or the deadline passes), this conversation gets a notice and you continue. You may end the turn, telling the person what is being watched.',
           ].join('\n'),

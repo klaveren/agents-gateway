@@ -2655,6 +2655,7 @@ export class AgentController {
       kind: watch.kind,
       label: watch.label,
       ...(watch.command ? { command: this.usecases.maskText?.(watch.command) ?? watch.command } : {}),
+      ...(watch.titleMatches ? { titleMatches: watch.titleMatches } : {}),
       ...(watch.everySeconds ? { everySeconds: watch.everySeconds } : {}),
       status: watch.status,
       createdAt: watch.createdAt,

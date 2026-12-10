@@ -2,6 +2,7 @@ import { WatchRunner } from '@application/Watch.Runner'
 import { IWatchConversation, WatchService } from '@application/Watch.Service'
 import { DELEGATED_BY } from '@domain/models/Delegation.Model'
 import { IConversationRepository } from '@domain/ports/ConversationRepository.Port'
+import { liveBrowsers } from '@infra/mcp/LiveBrowser.Adapter'
 import { drain } from '@infra/http/Drain.State'
 import { DEFAULT_DB_PATH } from '@infra/persistence/Sqlite.ConversationRepository'
 import { SqliteWatchRepository } from '@infra/persistence/Sqlite.WatchRepository'
@@ -66,6 +67,7 @@ export function makeWatches(): WatchService {
     workFolder: workFolderOf,
     secretEnv: (agentId, sessionId, projectId) => makeResourceSecrets().envFor(agentId, sessionId, projectId).env,
     bash: (command, context) => desk.check(command, context),
+    browserTabs: (sessionId) => liveBrowsers().get(sessionId)?.tabs().tabs,
     sessionFor: (userId) => makeAuth().accounts?.sessionForHook(userId),
     notice: (token, sessionId, text) => {
       if (!notice) throw new Error('a entrega das vigias ainda não foi ligada')
