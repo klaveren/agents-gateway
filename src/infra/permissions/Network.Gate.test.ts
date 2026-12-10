@@ -1,8 +1,9 @@
+import { networkInterfaces } from 'node:os'
 import assert from 'node:assert'
 import { connect, createServer, Socket } from 'node:net'
 import { after, before, describe, it } from 'node:test'
 import { setGatewayReach } from './Gateway.Reach'
-import { addressKind, browserEgressProxy, NetworkGate, preferredAddress, releaseBrowserEgress, setBrowserLoopbackRule } from './Network.Gate'
+import { addressKind, browserEgressProxy, NetworkGate, preferredAddress, releaseBrowserEgress, setBrowserExactRule } from './Network.Gate'
 
 /** Um CONNECT cru na porta, com ou sem token; devolve a linha de status da resposta. */
 function connectThrough(port: number, target: string, token?: string): Promise<string> {
@@ -302,7 +303,7 @@ describe('navegador: loopback só com a regra exata', () => {
     const allowed = (open.address() as { port: number }).port
     const gatePort = Number(new URL(await browserEgressProxy('s-loop')).port)
     // A regra diz sim para tudo nesta conversa: só a decisão do portão separa o resto.
-    setBrowserLoopbackRule((id, port) => id === 's-loop' && (port === allowed || port === gatePort))
+    setBrowserExactRule((id, _host, port) => id === 's-loop' && (port === allowed || port === gatePort))
     try {
       const proxy = Number(new URL(await browserEgressProxy('s-loop')).port)
       assert.match(await connectThrough(proxy, `127.0.0.1:${allowed}`), /200/)
@@ -314,9 +315,34 @@ describe('navegador: loopback só com a regra exata', () => {
       const other = Number(new URL(await browserEgressProxy('s-other')).port)
       assert.match(await connectThrough(other, `127.0.0.1:${allowed}`), /403/)
     } finally {
-      setBrowserLoopbackRule(() => false)
+      setBrowserExactRule(() => false)
       releaseBrowserEgress('s-loop')
       releaseBrowserEgress('s-other')
+      open.close()
+    }
+  })
+})
+
+describe('navegador: rede local só com a regra exata (como o terminal)', () => {
+  it('o IP da LAN com regra `host:porta` passa; sem ela, ou em outra porta, 403', async (t) => {
+    const lan = Object.values(networkInterfaces())
+      .flat()
+      .find((one) => one && one.family === 'IPv4' && !one.internal && addressKind(one.address) === 'private')?.address
+    if (!lan) return t.skip('sem IPv4 de rede local nesta máquina')
+    const open = createServer((socket) => socket.end())
+    await new Promise<void>((resolve) => open.listen(0, lan, resolve))
+    const port = (open.address() as { port: number }).port
+    setBrowserExactRule((id, host, asked) => id === 's-lan' && host === lan && asked === port)
+    try {
+      const proxy = Number(new URL(await browserEgressProxy('s-lan')).port)
+      assert.match(await connectThrough(proxy, `${lan}:${port}`), /200/)
+      assert.match(await connectThrough(proxy, `${lan}:${port + 1}`), /403/)
+      const other = Number(new URL(await browserEgressProxy('s-lan-other')).port)
+      assert.match(await connectThrough(other, `${lan}:${port}`), /403/)
+    } finally {
+      setBrowserExactRule(() => false)
+      releaseBrowserEgress('s-lan')
+      releaseBrowserEgress('s-lan-other')
       open.close()
     }
   })
