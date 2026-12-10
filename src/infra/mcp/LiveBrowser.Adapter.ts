@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { delimiter, join } from 'node:path'
+import { browserEgressProxy } from '@infra/permissions/Network.Gate'
 
 /** Um quadro da tela: JPEG em base64, com a página que ele mostra. */
 export interface ILiveBrowserFrame {
@@ -109,6 +110,14 @@ export const INPUT_BATCH_BUDGET_MS = 20_000
 /** 🎞️ JPEG 70: o quadro fica ~40% menor que no 85, sem diferença visível no painel; na rede lenta, é o que pesa. */
 const SCREENCAST = { format: 'jpeg', quality: 70, maxWidth: 1280, maxHeight: 900, everyNthFrame: 1 }
 
+/**
+ * 🌐 As opções que prendem o Chromium ao portão: o proxy, e `<-loopback>` porque o Chromium NÃO usa proxy para
+ * localhost/127.0.0.1 por padrão (era o caminho para a API do gateway e para os serviços locais).
+ */
+export function egressFlags(proxyServer: string): string[] {
+  return [`--proxy-server=${proxyServer}`, '--proxy-bypass-list=<-loopback>']
+}
+
 /** O pacote é o Playwright MCP (`@playwright/mcp`, com ou sem versão). */
 export const isPlaywrightMcp = (spec: string | undefined): boolean => !!spec && /^@playwright\/mcp(@|$)/.test(spec)
 
@@ -129,6 +138,16 @@ export function takesExternalBrowser(args: string[]): boolean {
  */
 export function argsForOutputDir(args: string[], dir: string): string[] {
   return args.some((arg) => /^--output-dir(=|$)/.test(arg)) ? args : [...args, '--output-dir', dir]
+}
+
+/**
+ * 🌐 O Playwright MCP que abre o PRÓPRIO navegador (compartilhado, ou o gateway não abriu) vai pelo portão também:
+ * `--proxy-server` dele (o Playwright já proxia o loopback quando há proxy). Quem já definiu o seu, ou aponta para um
+ * navegador externo (CDP, extensão), fica como está.
+ */
+export function argsForEgress(args: string[], proxyServer: string): string[] {
+  if (takesExternalBrowser(args) || args.some((arg) => /^--proxy-server(=|$)/.test(arg))) return args
+  return [...args, '--proxy-server', proxyServer]
 }
 
 /** Os argumentos do MCP com o navegador do gateway: tira os de abrir navegador e aponta para o CDP. */
@@ -237,8 +256,17 @@ export class LiveBrowser {
     readonly endpoint: string,
   ) {}
 
-  static async launch(options: { executable: string; userDataDir: string; noSandbox?: boolean; env?: NodeJS.ProcessEnv; url?: string }): Promise<LiveBrowser> {
+  static async launch(options: {
+    executable: string
+    userDataDir: string
+    noSandbox?: boolean
+    env?: NodeJS.ProcessEnv
+    url?: string
+    proxyServer?: string
+  }): Promise<LiveBrowser> {
     mkdirSync(options.userDataDir, { recursive: true, mode: 0o700 })
+    // 🌐 Todo tráfego do navegador passa pelo portão de rede (loopback, metadados e LAN negados; ver `browserEgressProxy`).
+    const proxyServer = options.proxyServer ?? (await browserEgressProxy())
     const args = [
       '--headless=new',
       '--remote-debugging-port=0',
@@ -248,6 +276,7 @@ export class LiveBrowser {
       '--no-default-browser-check',
       '--disable-features=Translate,MediaRouter',
       '--window-size=1280,900',
+      ...egressFlags(proxyServer),
       ...(options.noSandbox ? ['--no-sandbox'] : []),
       options.url ?? 'about:blank',
     ]

@@ -257,3 +257,40 @@ describe('Network.Gate', () => {
     assert.throws(() => preferredAddress([]))
   })
 })
+
+describe('porta de rede do navegador', () => {
+  const gate = new NetworkGate({ implicit: () => ({ allowed: true, reason: 'public destination' }) })
+  const token = gate['implicitToken']
+
+  it('passa o host público', async () => {
+    assert.strictEqual((await gate.decide(token, '8.8.8.8', 443)).allowed, true)
+  })
+
+  it('nega loopback, metadado, rede privada e as grafias numéricas', async () => {
+    for (const host of [
+      '127.0.0.1',
+      'localhost',
+      'app.localhost',
+      '[::1]',
+      '10.0.0.5',
+      '192.168.1.10',
+      '172.16.0.1',
+      '169.254.169.254',
+      'metadata.google.internal',
+      '2130706433',
+      '0x7f000001',
+      '::ffff:7f00:1',
+    ])
+      assert.strictEqual((await gate.decide(token, host, 8080)).allowed, false, host)
+  })
+
+  it('sem credencial de proxy cai no token implícito; o portão comum segue pedindo token (407)', async () => {
+    const port = await gate.start()
+    assert.match(await connectThrough(port, '127.0.0.1:80'), /403/)
+    const plain = new NetworkGate()
+    const plainPort = await plain.start()
+    assert.match(await connectThrough(plainPort, '127.0.0.1:80'), /407/)
+    gate.stop()
+    plain.stop()
+  })
+})
