@@ -264,9 +264,15 @@
       <span class="truncate">{{ offered }}</span>
     </button>
     <div v-if="files.length" class="mb-2 flex flex-wrap gap-1.5">
-      <span v-for="(file, index) in files" :key="index" class="flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs">
-        {{ file.name }}
-        <button type="button" class="-mr-2 grid h-7 w-7 place-items-center rounded-full text-zinc-400 hover:text-white" :title="`Remover ${file.name}`" :aria-label="`Remover ${file.name}`" @click="files.splice(index, 1)">
+      <span v-for="(file, index) in files" :key="index" class="flex max-w-full min-w-0 items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs">
+        <span class="truncate">{{ file.name }}</span>
+        <button
+          type="button"
+          class="-mr-2 grid h-7 w-7 place-items-center rounded-full text-zinc-400 hover:text-white"
+          :title="`Remover ${file.name}`"
+          :aria-label="`Remover ${file.name}`"
+          @click="files.splice(index, 1)"
+        >
           <Icon name="x" class="h-3.5 w-3.5" />
         </button>
       </span>

@@ -56,6 +56,12 @@ html[data-short-viewport] {
 
 body {
   @apply bg-zinc-950 text-zinc-100 antialiased;
+  /*
+   * ⚖️ PALAVRA LONGA SEM ESPAÇO (JSON de erro, URL, caminho, id) quebra em vez de passar da caixa. `break-word` só age
+   * quando a linha estouraria e não mexe no tamanho mínimo dos itens: botão e rótulo curto seguem inteiros. Caixa que
+   * se ajusta ao conteúdo (balão `w-fit`/`mr-auto`, item flex) precisa de `wrap-anywhere` na própria classe.
+   */
+  overflow-wrap: break-word;
 }
 
 /*

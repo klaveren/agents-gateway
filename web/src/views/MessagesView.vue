@@ -473,8 +473,8 @@
             <Icon name="archive" class="h-4 w-4" />
           </IconButton>
         </header>
-        <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          <div class="mx-auto flex max-w-3xl flex-col gap-3">
+        <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-4">
+          <div class="mx-auto flex max-w-3xl min-w-0 flex-col gap-3">
             <!-- O contexto: o que estava acontecendo na conversa quando o agente escreveu. -->
             <section v-if="origin" class="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900/40 p-3 text-xs text-zinc-400" data-test="message-origin">
               <span>
@@ -512,7 +512,7 @@
                   Ler mais acima
                 </button>
                 <div v-for="item in context" :key="item.index" class="mb-3 flex flex-col gap-1.5 text-sm">
-                  <div class="self-end rounded-2xl rounded-br-md bg-violet-500/15 px-3 py-1.5 text-zinc-200 max-w-[85%] whitespace-pre-wrap">
+                  <div class="self-end rounded-2xl rounded-br-md bg-violet-500/15 px-3 py-1.5 text-zinc-200 max-w-[85%] whitespace-pre-wrap wrap-anywhere">
                     {{ snippet(item.request) }}{{ item.request.length > 140 ? '…' : '' }}
                   </div>
                   <div
@@ -536,7 +536,7 @@
                   </span>
                 </div>
                 <div class="rounded-2xl rounded-bl-md bg-zinc-800/90 px-3.5 py-2 text-sm" :class="replyTarget === message.id ? 'ring-1 ring-emerald-500/60' : ''">
-                  <strong v-if="message.title" class="mb-1 block">{{ message.title }}</strong>
+                  <strong v-if="message.title" class="mb-1 block wrap-anywhere">{{ message.title }}</strong>
                   <div class="prose-agent wrap-anywhere" v-html="renderMarkdown(message.body)" />
                 </div>
                 <div class="flex items-center gap-2 text-xs text-zinc-400">
@@ -568,11 +568,17 @@
                 >
                   ↳ em resposta a {{ requestLabel(requestOf(message)!) }}
                 </button>
-                <div v-if="message.body" class="rounded-2xl rounded-br-md bg-violet-600/80 px-3.5 py-2 text-sm whitespace-pre-wrap text-white">{{ message.body }}</div>
+                <div v-if="message.body" class="rounded-2xl rounded-br-md bg-violet-600/80 px-3.5 py-2 text-sm whitespace-pre-wrap wrap-anywhere text-white">
+                  {{ message.body }}
+                </div>
                 <div v-if="message.files?.length" class="flex flex-wrap justify-end gap-1.5" data-test="message-person-files">
-                  <span v-for="(file, index) in message.files" :key="index" class="flex items-center gap-1 rounded-full bg-violet-600/30 px-2.5 py-1 text-xs text-violet-100">
-                    <Icon name="clip" class="h-3.5 w-3.5" />
-                    {{ file.name }}
+                  <span
+                    v-for="(file, index) in message.files"
+                    :key="index"
+                    class="flex max-w-full min-w-0 items-center gap-1 rounded-full bg-violet-600/30 px-2.5 py-1 text-xs text-violet-100"
+                  >
+                    <Icon name="clip" class="h-3.5 w-3.5 shrink-0" />
+                    <span class="truncate">{{ file.name }}</span>
                   </span>
                 </div>
                 <span class="text-xs text-zinc-400">{{ shortTime(message.createdAt) }}</span>
@@ -584,21 +590,25 @@
                 <span v-if="outgoingTarget(item)" class="text-xs text-zinc-400">↳ em resposta a {{ requestLabel(outgoingTarget(item)!) }}</span>
                 <div
                   v-if="item.body"
-                  class="rounded-2xl rounded-br-md px-3.5 py-2 text-sm whitespace-pre-wrap text-white"
+                  class="rounded-2xl rounded-br-md px-3.5 py-2 text-sm whitespace-pre-wrap wrap-anywhere text-white"
                   :class="item.state === 'failed' ? 'bg-violet-600/40 ring-1 ring-rose-500/60' : item.state === 'sending' ? 'bg-violet-600/60' : 'bg-violet-600/80'"
                 >
                   {{ item.body }}
                 </div>
                 <div v-if="item.files?.length" class="flex flex-wrap justify-end gap-1.5" data-test="message-outgoing-files">
-                  <span v-for="(name, index) in item.files" :key="index" class="flex items-center gap-1 rounded-full bg-violet-600/30 px-2.5 py-1 text-xs text-violet-100">
-                    <Icon name="clip" class="h-3.5 w-3.5" />
-                    {{ name }}
+                  <span
+                    v-for="(name, index) in item.files"
+                    :key="index"
+                    class="flex max-w-full min-w-0 items-center gap-1 rounded-full bg-violet-600/30 px-2.5 py-1 text-xs text-violet-100"
+                  >
+                    <Icon name="clip" class="h-3.5 w-3.5 shrink-0" />
+                    <span class="truncate">{{ name }}</span>
                   </span>
                 </div>
                 <span v-if="item.state === 'sending'" class="text-xs text-zinc-400">Enviando…</span>
                 <span v-else-if="item.state === 'sent'" class="text-xs text-zinc-400">{{ item.queued ? 'Enviada · entra no turno em andamento' : 'Enviada' }}</span>
                 <span v-else class="flex items-center gap-2 text-xs text-rose-300" data-test="message-outgoing-error">
-                  Não enviada: {{ item.error }}
+                  <span class="min-w-0 wrap-anywhere">Não enviada: {{ item.error }}</span>
                   <IconButton size="sm" class="text-zinc-400 hover:text-zinc-100" label="Remover a mensagem não enviada" @click="messages.dismissOutgoing(item.id)">
                     <Icon name="x" class="h-3.5 w-3.5" />
                   </IconButton>
@@ -635,8 +645,8 @@
             </IconButton>
           </div>
           <div v-if="replyFiles.length" class="mx-auto mb-2 flex max-w-3xl flex-wrap gap-1.5" data-test="message-reply-files">
-            <span v-for="(file, index) in replyFiles" :key="index" class="flex items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs">
-              {{ file.name }}
+            <span v-for="(file, index) in replyFiles" :key="index" class="flex max-w-full min-w-0 items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs">
+              <span class="truncate">{{ file.name }}</span>
               <IconButton size="sm" class="-mr-1.5 text-zinc-400 hover:text-white" :label="`Remover ${file.name}`" @click="replyFiles.splice(index, 1)">
                 <Icon name="x" class="h-3.5 w-3.5" />
               </IconButton>

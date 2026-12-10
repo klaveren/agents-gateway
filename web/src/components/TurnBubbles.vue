@@ -127,8 +127,9 @@
 <template>
   <div class="flex flex-col gap-2">
     <div v-if="notice" class="mx-auto max-w-[85%] rounded-xl border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-center text-xs text-zinc-400" data-test="gateway-notice">
-      <span class="font-semibold text-zinc-300">Aviso do gateway</span> · {{ notice.what }}
-      <span v-if="turn" class="text-zinc-500"> · {{ shortTime(turn.at) }}</span>
+      <span class="font-semibold text-zinc-300">Aviso do gateway</span>
+      · {{ notice.what }}
+      <span v-if="turn" class="text-zinc-500">· {{ shortTime(turn.at) }}</span>
       <details v-if="notice.detail" class="mt-1 text-left">
         <summary class="cursor-pointer text-center text-zinc-500 select-none">o que o agente recebeu</summary>
         <pre class="mt-1 max-h-48 overflow-auto font-mono text-[11px] whitespace-pre-wrap wrap-anywhere text-zinc-400">{{ notice.detail }}</pre>
@@ -148,7 +149,7 @@
       <div v-if="turn" class="mt-0.5 text-right text-[11px] text-zinc-500">{{ shortTime(turn.at) }}</div>
     </div>
 
-    <div class="mr-auto flex max-w-[85%] flex-col gap-1.5">
+    <div class="mr-auto flex max-w-[85%] min-w-0 flex-col gap-1.5">
       <details v-if="reasoning" class="w-fit max-w-full rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-1.5 text-xs text-zinc-400">
         <summary class="cursor-pointer select-none">Raciocínio</summary>
         <p class="mt-1 whitespace-pre-wrap wrap-anywhere">{{ reasoning }}</p>
@@ -209,7 +210,7 @@
         <p class="mt-1 font-mono whitespace-pre-wrap wrap-anywhere">{{ failed.message || 'Sem mensagem de erro.' }}</p>
       </div>
 
-      <div v-if="text || thinking || error || aborted || segments.length" class="rounded-2xl rounded-bl-md bg-zinc-800/90 px-3.5 py-2 text-sm leading-relaxed shadow">
+      <div v-if="text || thinking || error || aborted || segments.length" class="rounded-2xl rounded-bl-md bg-zinc-800/90 px-3.5 py-2 text-sm leading-relaxed wrap-anywhere shadow">
         <template v-for="(part, index) in segments" :key="index">
           <!-- eslint-disable-next-line vue/no-v-html -- renderMarkdown escapa antes de marcar -->
           <div v-if="part.kind === 'text'" class="prose-agent wrap-anywhere" v-html="renderMarkdown(part.text)" />
@@ -273,7 +274,7 @@
         </div>
       </div>
 
-      <p v-for="(warning, index) in warnings" :key="index" class="text-xs text-amber-300/80">⚠ {{ warning }}</p>
+      <p v-for="(warning, index) in warnings" :key="index" class="text-xs wrap-anywhere text-amber-300/80">⚠ {{ warning }}</p>
     </div>
   </div>
 </template>
