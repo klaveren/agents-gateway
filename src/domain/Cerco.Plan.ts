@@ -1,5 +1,5 @@
 import { basename, isAbsolute, join, relative } from 'node:path'
-import { siblingDir, siblingPattern } from './SiblingRepository.Policy'
+import { siblingDir } from './SiblingRepository.Policy'
 import { decide, globToRegex, IPermissionLayers, IPermissionRule, ISystemRule, opened, pathMatches, SYSTEM_RULES } from './Permission.Policy'
 
 /**
@@ -140,23 +140,21 @@ export function projectAnchored(pattern: string, root: string, projectRoot: stri
  * nega; sem regra, vale o padrão aberto), a pasta dele se lê e se grava. Nada se o repositório é negado.
  * - `work`: a pasta da conversa quando ela é um repositório (ou uma worktree dele), ou cada repositório liberado dentro da
  *   raiz quando a conversa é a do projeto.
- * - `siblings`: os outros repositórios do projeto que o agente pode entrar (só leitura; a escrita nunca).
+ * ⛔ O OUTRO repositório do projeto não abre nada (nem leitura): a conversa fica no contexto em que começou ou no que trocou
+ *   com `switch_context`.
  * O que o sistema, o `.git/config`, os hooks e uma negação de leitura/escrita fecham continua fechado: as listas de negação
  * do cerco seguem valendo por cima destas pastas.
  */
-export function repositoryFolders(layers: IPermissionLayers, base: Pick<ICercoBase, 'root' | 'repositories' | 'system'>): { work: string[]; siblings: string[] } {
-  if (layers.machine) return { work: [], siblings: [] }
-  const repositories = base.repositories ?? []
+export function repositoryFolders(layers: IPermissionLayers, base: Pick<ICercoBase, 'root' | 'repositories' | 'system'>): { work: string[] } {
+  if (layers.machine) return { work: [] }
   const may = (dir: string) => decide({ category: 'repository', value: basename(dir) }, layers, base.system).allowed
   const work: string[] = []
-  const siblings: string[] = []
-  for (const dir of repositories) {
+  for (const dir of base.repositories ?? []) {
     if (!may(dir)) continue
     if (contains(dir, base.root)) work.push(base.root)
     else if (contains(base.root, dir)) work.push(dir)
-    else siblings.push(dir)
   }
-  return { work: [...new Set(work)], siblings }
+  return { work: [...new Set(work)] }
 }
 
 /**
@@ -199,29 +197,13 @@ export function cercoPlan(layers: IPermissionLayers, base: ICercoBase): ICercoPl
         const anchored = projectAnchored(rule.pattern, base.root, base.projectRoot)
         return anchored ? (both ? [toSandboxPath(rule.pattern, base.root), anchored] : [anchored]) : [toSandboxPath(rule.pattern, base.root)]
       })
-    // ⚖️ O REPOSITÓRIO IRMÃO (ver `SiblingRepository.Policy`): só a LEITURA o abre. A liberação que o nomeia vale pelo caminho
-    // absoluto (`repositories/B/**` ancorado na raiz não existe), e as negações valem também nele, ancoradas na pasta dele.
-    // A ESCRITA nunca: nenhuma liberação de escrita fica numa pasta de irmão.
+    // ⛔ O OUTRO REPOSITÓRIO do projeto: nenhuma liberação (leitura ou escrita) abre a pasta dele, nem por caminho absoluto.
+    // Ler ou gravar lá é trocar o contexto da conversa (`switch_context`).
     const projectRoot = base.projectRoot
-    const sibling = (pattern: string) => (projectRoot ? siblingPattern(pattern, projectRoot, base.root) : undefined)
-    const siblingDirs =
-      category === 'read'
-        ? [...new Set([...(projectRoot ? [...agentAllow, ...projectAllow].flatMap((rule) => siblingDir(rule.pattern, projectRoot, base.root) ?? []) : []), ...opens.siblings])]
-        : []
     const allowPaths = paths([...agentAllow, ...projectAllow], false)
     return {
-      allow:
-        category === 'read'
-          ? [...new Set([...allowPaths, ...[...agentAllow, ...projectAllow].flatMap((rule) => sibling(rule.pattern) ?? [])])]
-          : [...new Set(allowPaths)].filter((path) => !(projectRoot && siblingDir(path, projectRoot, base.root))),
-      deny: [
-        ...new Set([
-          ...paths(deny, true),
-          ...(category === 'read'
-            ? deny.flatMap((rule) => [...[sibling(rule.pattern)].filter((path): path is string => !!path), ...siblingDirs.map((dir) => toSandboxPath(rule.pattern, dir))])
-            : []),
-        ]),
-      ],
+      allow: [...new Set(allowPaths)].filter((path) => !(projectRoot && siblingDir(path, projectRoot, base.root))),
+      deny: [...new Set(paths(deny, true))],
     }
   }
   const read = lists('read')
@@ -232,11 +214,13 @@ export function cercoPlan(layers: IPermissionLayers, base: ICercoBase): ICercoPl
   const repositories = base.repositories ?? []
   // Conversa SEM repositório (a raiz é o projeto): o `.git` de cada repositório dentro dela, como no caso de um só (ver `gitWriteDenies`).
   const inner = repositories.filter((dir) => dir !== base.root && contains(base.root, dir)).flatMap((dir) => gitWriteDenies(join(dir, '.git')))
-  // Conversa NUM repositório: os irmãos não se gravam, nem por regra absoluta.
+  // Conversa NUM repositório: os outros repositórios não se leem nem se gravam, nem por regra absoluta.
   const siblings = repositories.filter((dir) => !contains(dir, base.root) && !contains(base.root, dir))
+  // Na leitura, o repositório da PRÓPRIA worktree (a que mora fora dele) não conta: o `.git` e a raiz do checkout se leem.
+  const others = siblings.filter((dir) => !(base.gitCommonDir && contains(dir, base.gitCommonDir)) && dir !== base.checkout?.dir)
   return {
     // A raiz fechada para leitura por padrão: só o que as regras liberam (e as pastas de trabalho) se lê dentro dela.
-    readDeny: [...new Set([...(base.readAllowlist ? ['/'] : []), ...base.alwaysDeny, base.root, ...read.deny, ...checkoutDeny])],
+    readDeny: [...new Set([...(base.readAllowlist ? ['/'] : []), ...base.alwaysDeny, base.root, ...read.deny, ...checkoutDeny, ...others])],
     readAllow: [
       ...new Set([
         ...(base.readAllowlist ?? []),
@@ -245,7 +229,6 @@ export function cercoPlan(layers: IPermissionLayers, base: ICercoBase): ICercoPl
         ...git,
         ...read.allow,
         ...opens.work,
-        ...opens.siblings,
         // ⛔ A entrada que uma negação pega não se reabre (o `.env` da raiz: no Linux o runtime só casa `**/.env` abaixo da pasta).
         ...(base.checkout?.entries ?? []).filter((entry) => !checkoutDeny.some((pattern) => pathMatches(pattern, entry))),
         ...(base.readOnly ?? []),

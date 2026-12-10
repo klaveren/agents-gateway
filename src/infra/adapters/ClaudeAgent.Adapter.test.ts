@@ -210,7 +210,7 @@ describe('ClaudeAgentAdapter', () => {
     assert.match((await reader('Write', { file_path: join(mine, 'b.md'), content: 'x' }, {})).message ?? '', /read-only for you/)
   })
 
-  it('⛔ repositório irmão: só o Read lê, só com regra de leitura que o nomeia; escrever, .env e regra com curinga seguem negados', async () => {
+  it('⛔ repositório irmão: nenhuma nativa o alcança, nem com regra de leitura que o nomeia (trocar é `switch_context`)', async () => {
     const seen: TQueryParams[] = []
     const init = { type: 'system', subtype: 'init', session_id: 'cli-1', tools: ['Read', 'Write'] }
     mkdirSync(dataDir(), { recursive: true })
@@ -234,7 +234,7 @@ describe('ClaudeAgentAdapter', () => {
       const session = await adapter.createSession(agent, { agentId: CLAUDE_TEST_AGENT.id })
       await drain(adapter.sendMessage(agent, session.id, { text: 'hi' }, { workFolder: { dir: repoA, projectDir: project, repository: 'A' } }))
       const gate = seen.at(-1)!.options?.canUseTool as (name: string, input: Record<string, unknown>, options: unknown) => Promise<{ behavior: string; message?: string }>
-      assert.strictEqual((await gate('Read', { file_path: join(repoB, 'README.md') }, {})).behavior, 'allow')
+      assert.strictEqual((await gate('Read', { file_path: join(repoB, 'README.md') }, {})).behavior, 'deny')
       assert.strictEqual((await gate('Write', { file_path: join(repoB, 'novo.md'), content: 'x' }, {})).behavior, 'deny')
       assert.strictEqual((await gate('Read', { file_path: join(repoB, '.env') }, {})).behavior, 'deny')
       assert.strictEqual((await gate('Read', { file_path: join(repoB, '.git', 'config') }, {})).behavior, 'deny')

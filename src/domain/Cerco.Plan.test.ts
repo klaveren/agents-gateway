@@ -191,23 +191,32 @@ describe('machinePlan — o cerco aberto do agente de máquina', () => {
     assert.ok(plan.readAllow.includes('/w/p/.git'))
   })
 
-  it('⚖️ repositório irmão: a leitura nomeada abre o caminho absoluto dele; a escrita nunca; as negações valem nele', () => {
+  it('⛔ outro repositório do projeto: nenhuma regra o abre, nem a de leitura que o nomeia (trocar é `switch_context`)', () => {
     const repo = '/w/p/repositories/A'
     const common = { ...base, root: repo, projectRoot: '/w/p', gitCommonDir: `${repo}/.git`, repositories: [repo, '/w/p/repositories/B'] }
     const plan = cercoPlan(
       {
         agent: [rule('read', 'repositories/B/**'), rule('write', 'repositories/B/**'), rule('write', '/w/p/repositories/B/**')],
-        project: [rule('read', 'repositories/B/infra/**', 'deny'), rule('read', '/w/p/repositories/C/**')],
+        project: [rule('read', '/w/p/repositories/C/**')],
       },
       common,
     )
-    assert.ok(plan.readAllow.includes('/w/p/repositories/B/**'))
-    assert.ok(plan.readAllow.includes('/w/p/repositories/C/**'))
-    assert.ok(plan.readDeny.includes('/w/p/repositories/B/infra/**'), 'a negação que nomeia o irmão vale nele')
-    assert.ok(plan.readDeny.includes('/w/p/repositories/B/**/.env'), 'os segredos do sistema valem na pasta do irmão')
-    assert.ok(!plan.writeAllow.some((path) => path.startsWith('/w/p/repositories/B')), 'sem liberação de escrita no irmão')
-    assert.ok(plan.writeDeny.includes('/w/p/repositories/B'), 'o irmão fechado para escrita')
-    assert.ok(!plan.writeDeny.includes(repo))
+    assert.ok(!plan.readAllow.some((path) => path.startsWith('/w/p/repositories/B') || path.startsWith('/w/p/repositories/C')))
+    assert.ok(plan.readDeny.includes('/w/p/repositories/B'), 'o outro repositório fechado para leitura')
+    assert.ok(!plan.writeAllow.some((path) => path.startsWith('/w/p/repositories/B')))
+    assert.ok(plan.writeDeny.includes('/w/p/repositories/B'))
+    assert.ok(!plan.writeDeny.includes(repo) && !plan.readDeny.includes('/w/p/repositories/A/.git'))
+  })
+
+  it('worktree fora do repositório: o repositório dela não se fecha para leitura (o `.git` e o checkout se leem)', () => {
+    const repo = '/w/p/repositories/A'
+    const tree = '/w/p/_worktrees/EP-1'
+    const plan = cercoPlan(
+      {},
+      { ...base, root: tree, projectRoot: '/w/p', gitCommonDir: `${repo}/.git`, worktreeGitDir: `${repo}/.git/worktrees/EP-1`, repositories: [repo, '/w/p/repositories/B'] },
+    )
+    assert.ok(!plan.readDeny.includes(repo))
+    assert.ok(plan.readDeny.includes('/w/p/repositories/B'))
   })
 
   it('⛔ curinga no nome, o próprio repositório e `_worktrees` não viram irmão no cerco', () => {
@@ -269,11 +278,10 @@ describe('repositório liberado dá a pasta de trabalho', () => {
     assert.ok(!denied.readAllow.includes(repo) && !denied.writeAllow.includes(repo))
   })
 
-  it('irmão: lê (com as negações ancoradas nele) e nunca grava', () => {
+  it('⛔ irmão: nem lê nem grava', () => {
     const plan = cercoPlan({}, inRepo)
-    assert.ok(plan.readAllow.includes(other))
+    assert.ok(!plan.readAllow.includes(other) && plan.readDeny.includes(other))
     assert.ok(!plan.writeAllow.includes(other) && plan.writeDeny.includes(other))
-    assert.ok(plan.readDeny.some((path) => path.startsWith(`${other}/`) && path.includes('.env')))
   })
 
   it('Negar explícito (leitura ou escrita) vence a liberação do repositório', () => {
@@ -294,7 +302,7 @@ describe('repositório liberado dá a pasta de trabalho', () => {
   })
 
   it('agente de máquina e projeto sem repositório: nada muda', () => {
-    assert.deepStrictEqual(repositoryFolders({ machine: true }, inRepo), { work: [], siblings: [] })
+    assert.deepStrictEqual(repositoryFolders({ machine: true }, inRepo), { work: [] })
     const plan = cercoPlan({}, base)
     assert.ok(!plan.readAllow.includes('/w/p') && !plan.writeAllow.includes('/w/p'))
   })

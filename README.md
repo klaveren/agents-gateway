@@ -540,13 +540,17 @@ the rules, so they are never enabled.
   conversation, 8 hours, and they die with the conversation and with the gateway. On Linux each
   command has its own network, so a server started in the background is not reachable from
   another command: run the server and its tests in one command.
-- **Switching worktree:** `switch_worktree` moves the conversation's working folder to another
-  worktree that already exists in the project, or back to the main checkout (`@main`). It is
-  opt-in: you turn it on per agent on the Tools screen, and no agent gets it by default.
-  Creating the worktree stays with the project's script. Only worktrees that git lists for the
-  repository, inside the project, are accepted.
-  - From then on `run_bash`, the file tools and git work in the new worktree, in the same turn.
-  - The runtime's own built-in tools follow from the next turn.
+- **Switching context:** `switch_context` moves the conversation to another repository of the
+  project, to an existing worktree (by folder or by branch), back to the main checkout (`@main`),
+  or, for a conversation that started there, back to the project root (`@project`). Called with
+  no arguments, it lists the repositories, worktrees and branches.
+  - It is opt-in: you turn it on per agent on the Tools screen, and no agent gets it by default.
+  - Creating worktrees stays with the project's script, and it never changes the branch of a main
+    checkout.
+  - The conversation is held to its context: no rule opens another repository, not even for
+    reading. Working there means switching to it.
+  - From then on `run_bash`, the file tools and git work in the new context, in the same turn.
+    The runtime's own built-in tools follow from the next turn.
   - Background commands that are already running keep their folder.
 
 **Secrets are masked on the way out.** Whatever a tool returns goes to the model provider, to the

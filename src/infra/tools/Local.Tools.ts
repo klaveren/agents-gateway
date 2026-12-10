@@ -1,4 +1,4 @@
-import { type IWorktreeDesk, switchWorktreeTool } from './Worktree.Tool'
+import { type IContextDesk, switchContextTool } from './Context.Tool'
 import { BOARD_SECTIONS, boardEntryMarkdown, boardListMarkdown, planListMarkdown, touchedLine } from '@domain/models/BoardRead.Model'
 import { applyPanelOp, BOARD_TOOL, IConversationPanel, PANEL_ITEM_STATUSES, plansMarkdown, TPanelItemStatus, TPanelOp } from '@domain/models/ConversationPanel.Model'
 import { PLAN_TOOL } from '@domain/models/ConversationPlan.Model'
@@ -25,7 +25,7 @@ import { bashPolicy, privilegedOf, PRIVILEGE_ESCALATION, remoteOf, sshRemoteStar
 import { allowTerminalRules, exactRemoteRule, lockRefusal, REMOTE_PLAIN_WORD, remoteShape, remoteSudoGap } from './Lock.Guard'
 import { subscriptionEnv, workspaceFor } from '@infra/adapters/support/Subscription.Workspace'
 import { cliToolResultDirs } from '@infra/adapters/support/Cli.ToolResults'
-import { projectAliases, repositoryDirs, siblingReader } from '@infra/workspace/Work.Folder'
+import { projectAliases, repositoryDirs } from '@infra/workspace/Work.Folder'
 import type { IHostApprovals } from '@application/HostApprovals.Service'
 import { commandDirOf, ISshKitIdentity, removeSshKit, writeSshKit, writeSshRoute } from '@infra/accounts/Ssh.Kit'
 import { commandLimits } from '@infra/sandbox/Command.Limits'
@@ -152,8 +152,8 @@ export interface ILocalToolDeps {
   messages?: INotifyDesk
   /** 🌐 Os perfis guardados do navegador (ver `browser_profile`). Ausente = sem a ferramenta. */
   browserProfiles?: IBrowserProfileDesk
-  /** 🌿 Trocar a worktree da própria conversa (ver `switch_worktree`). Ausente = sem a ferramenta. */
-  worktrees?: IWorktreeDesk
+  /** 🧭 Trocar o contexto da própria conversa (ver `switch_context`). Ausente = sem a ferramenta. */
+  contexts?: IContextDesk
   /** O balcão das vigias (ver `Watch.Tools`). Ausente = sem `watch_start`, `wake_me`, `watch_list` nem `watch_stop`. */
   watches?: WatchDesk
   /**
@@ -618,10 +618,10 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     const folder = context?.workFolder
     if (!layers || !folder) return false
     const root = fileRoot(context)
-    const { work, siblings } = repositoryFolders(layers, { root: realOf(root), repositories: repositoryDirs(folder.projectDir) })
+    const { work } = repositoryFolders(layers, { root: realOf(root), repositories: repositoryDirs(folder.projectDir) })
     const abs = realOf(resolve(root, path))
     const within = (dirs: readonly string[]) => dirs.some((dir) => abs === dir || abs.startsWith(`${dir}/`))
-    if (kind === 'read') return within(work) || within(siblings)
+    if (kind === 'read') return within(work)
     return within(work) && !/(^|\/)\.git(\/(config|config\.worktree|hooks|modules|info\/attributes|worktrees\/[^/]+\/(config\.worktree|commondir|gitdir))(\/|$)|$)/.test(abs)
   }
 
@@ -631,8 +631,6 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     // 🖥️ O agente de máquina: o caminho absoluto fora da pasta vale (ver `IFileToolDeps.machine`).
     machine: (context) => deps.permissions?.layers?.(askerOf(context)).machine === true,
     ownFolder: (context) => (context?.agentId ? deps.agentFolder?.(context.agentId, context.conversationProjectId) : undefined),
-    // ⛔ Só leitura: o repositório irmão liberado por regra (ver `siblingReader`).
-    siblingRead: (context) => siblingReader(context?.workFolder, deps.permissions?.layers?.(askerOf(context))),
     // Junto das pastas compartilhadas, a saída grande que o CLI do Claude guardou DESTA conversa (ver `Cli.ToolResults`).
     sharedFolders: (context) => [...(deps.sharedFolders?.(askerOf(context).projectId, context?.agentId) ?? []), ...cliToolResultDirs(context?.sessionId)],
     ...(deps.permissions
@@ -799,7 +797,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     ...(deps.imports ? makeImportTools(deps.imports, deps.repositoryBrowse) : []),
     ...(deps.todos?.saveTodos ? [updateTodosTool(deps.todos)] : []),
     ...(deps.panels ? [boardTool(deps.panels), planTool(deps.panels)] : []),
-    ...(deps.worktrees ? [switchWorktreeTool(deps.worktrees)] : []),
+    ...(deps.contexts ? [switchContextTool(deps.contexts)] : []),
     ...(deps.deliveries ? [deliverFileTool(fileDeps, deps.deliveries, (sessionId) => workspaceFor(undefined, sessionId))] : []),
     ...(deps.deliveries ? [renderDocumentTool(deps.deliveries, deps.documentTemplate)] : []),
     ...(deps.deliveries && deps.images ? [generateImageTool(deps.deliveries, deps.images)] : []),
