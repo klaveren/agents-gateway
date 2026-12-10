@@ -100,7 +100,7 @@ export interface ICercoPlace {
   agentFolder?: { dir: string; read: boolean; write: boolean }
   /** ⛔ As pastas de skills e commands que outro projeto compartilhou com este: só leitura (entram em `readOnly`). */
   sharedFolders?: readonly string[]
-  /** Os repositórios de verdade do projeto (ver `ICercoBase.repositories`): irmãos só leitura e `.git` protegido. */
+  /** Os repositórios de verdade do projeto (ver `ICercoBase.repositories`): irmãos fechados (nem leitura) e `.git` protegido. */
   repositories?: readonly string[]
   /**
    * As portas de serviço LOCAL que as regras liberam exatas (`localhost:<porta>`): no Linux ganham um encaminhador; no Mac,
