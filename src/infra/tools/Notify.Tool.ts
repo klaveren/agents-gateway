@@ -5,7 +5,7 @@ import type { ILocalTool, IToolResult } from './Tool.Types'
 export interface INotifyDesk {
   send(input: { sessionId: string; agentId: string; to: string; title?: string; body: string; level?: string; turn?: number; replyTo?: string }): Promise<string[]>
   /** Dá por resolvido um pedido do próprio agente (ver `PersonMessagesService.resolveByAgent`). */
-  resolve?(input: { sessionId: string; agentId: string; messageId: string; note?: string }): { resolved: boolean; id: string }
+  resolve?(input: { sessionId: string; agentId: string; messageId: string; note?: string; projectId?: string }): { resolved: boolean; id: string }
   turnOf?(sessionId: string): number | undefined
   /** 📤 O que o agente mandou (ver `PersonMessagesService.sentByAgent`). Ausente = sem o `list_notify`. */
   sent?(input: {
@@ -69,6 +69,7 @@ export function notifyTool(desk: INotifyDesk): ILocalTool {
             sessionId,
             agentId: context.agentId,
             messageId: args.resolve.trim(),
+            ...((context.conversationProjectId ?? context.projectId) ? { projectId: context.conversationProjectId ?? context.projectId } : {}),
             ...(typeof args.note === 'string' && args.note.trim() ? { note: args.note.trim() } : {}),
           })
           return { status: 'success', result: done.resolved ? `Request ${done.id} marked as resolved.` : `Request ${done.id} was already resolved.` }

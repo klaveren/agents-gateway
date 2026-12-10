@@ -137,6 +137,11 @@ export class SqlitePersonMessageRepository implements IPersonMessageRepository {
     ).map(toMessage)
   }
 
+  byId(messageId: string): IPersonMessage | undefined {
+    const row = this.db.prepare('SELECT * FROM person_messages WHERE id = ? LIMIT 1').get(messageId) as TRow | undefined
+    return row ? toMessage(row) : undefined
+  }
+
   item(recipientId: string, key: string): IPersonMessage[] {
     const conversationId = isRequestKey(key)
       ? (this.db.prepare('SELECT conversation_id FROM person_messages WHERE recipient_id = ? AND id = ?').get(recipientId, key) as TRow | undefined)?.conversation_id
