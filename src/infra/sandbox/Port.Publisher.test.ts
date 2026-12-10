@@ -34,6 +34,8 @@ describe('porta local publicada (Linux)', () => {
     assert.deepStrictEqual(split, { client: [4000], publish: [7099] })
     // Fora da faixa nem pergunta ao host: vai ao encaminhador, que a descarta.
     assert.deepStrictEqual(await splitLocalPorts([70000, 0]), { client: [70000, 0], publish: [] })
+    // ⛔ Porta que a decisão final de rede nega (fora de `publishable`) nunca publica, mesmo livre.
+    assert.deepStrictEqual(await splitLocalPorts([7099, 7100], async () => false, [7099]), { client: [7100], publish: [7099] })
   })
 
   it('o auxiliar entra no prelúdio junto dos encaminhadores e morre com o comando (o mesmo trap)', () => {
@@ -92,6 +94,50 @@ describe('porta local publicada (Linux)', () => {
     a.destroy()
     b.destroy()
     await new Promise((resolve) => other.close(resolve))
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('teto de conexões simultâneas por porta: o excedente é fechado', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-'))
+    const port = await freePort()
+    const publisher = new PortPublisher(join(dir, 'ports'), [port], () => {}, 5000, 2, 60_000).start()
+    const sock = join(dir, 'ports', `${port}.sock`)
+    const helpers: Socket[] = []
+    for (let i = 0; i < 3; i += 1) helpers.push(connect(sock))
+    await wait(60)
+    const clients: Socket[] = []
+    const closed: boolean[] = [false, false, false]
+    for (let i = 0; i < 3; i += 1) {
+      const client = connect(port, '127.0.0.1')
+      client.on('error', () => {})
+      client.on('close', () => (closed[i] = true))
+      clients.push(client)
+      await wait(40)
+    }
+    await wait(60)
+    assert.deepStrictEqual(closed.map(Boolean), [false, false, true], 'o terceiro passou do teto de 2')
+    for (const socket of [...clients, ...helpers]) socket.destroy()
+    publisher.stop()
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('conexão ociosa além do tempo máximo é fechada', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pp-'))
+    const port = await freePort()
+    const publisher = new PortPublisher(join(dir, 'ports'), [port], () => {}, 5000, 64, 150).start()
+    const helper = connect(join(dir, 'ports', `${port}.sock`))
+    helper.on('error', () => {})
+    await wait(60)
+    const client = connect(port, '127.0.0.1')
+    client.on('error', () => {})
+    let closed = false
+    client.on('close', () => (closed = true))
+    await wait(60)
+    assert.ok(!closed, 'ainda dentro do tempo')
+    await wait(300)
+    assert.ok(closed, 'ocioso além do tempo: fechada')
+    helper.destroy()
+    publisher.stop()
     rmSync(dir, { recursive: true, force: true })
   })
 })
