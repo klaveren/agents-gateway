@@ -5,6 +5,7 @@ import { promisify } from 'node:util'
 import { getDefaultEnvironment } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { IMcpProcess } from '@domain/models/McpServer.Model'
 import { dataDir } from '@infra/adapters/support/Subscription.Workspace'
+import { NPM_PACKAGE_VERSION } from '@infra/packages/Npm.Adapter'
 
 const run = promisify(execFile)
 const INSTALL_TIMEOUT_MS = 10 * 60_000
@@ -36,7 +37,19 @@ const installing = new Map<string, Promise<IInstallResult>>()
  * ⚖️ INSTALA AO LADO E TROCA NO FIM: um reinstall que falha (rede, versão inexistente) deixa a instalação
  * anterior de pé. ⚠️ O cache do npm vai para `<dados>/mcp/.npm`: no pod o HOME é só leitura.
  */
+/**
+ * ⛔ C-2: o pacote do registro só se instala com versão EXATA (`nome@1.2.3`, `@escopo/nome@1.2.3`), como a guia Pacotes. Sem
+ * ela, o próximo "Instalar" traz o que o dono do pacote publicou depois (o pacote comprometido entra sozinho). Pasta local
+ * (caminho absoluto) passa: é do próprio servidor.
+ */
+export function exactPackageSpec(spec: string): boolean {
+  if (spec.trim().startsWith('/')) return true
+  const match = /^((?:@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*)@(.+)$/i.exec(spec.trim())
+  return !!match && NPM_PACKAGE_VERSION.test(match[2]!)
+}
+
 export function installPackage(serverId: string, spec: string, root = mcpRoot()): Promise<IInstallResult> {
+  if (!exactPackageSpec(spec)) return Promise.resolve({ ok: false, log: `The package needs an exact version (name@1.2.3): ${spec}` })
   const pending = installing.get(serverId)
   if (pending) return pending
   const work = doInstall(serverId, spec, root).finally(() => installing.delete(serverId))
@@ -54,7 +67,11 @@ async function doInstall(serverId: string, spec: string, root: string): Promise<
   const env = { ...getDefaultEnvironment(), npm_config_cache: join(root, '.npm'), npm_config_update_notifier: 'false' }
   let log: string
   try {
-    const out = await run('npm', ['install', '--prefix', staging, '--no-audit', '--no-fund', '--omit=dev', spec], { env, timeout: INSTALL_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 })
+    const out = await run('npm', ['install', '--prefix', staging, '--no-audit', '--no-fund', '--omit=dev', '--ignore-scripts', spec], {
+      env,
+      timeout: INSTALL_TIMEOUT_MS,
+      maxBuffer: 8 * 1024 * 1024,
+    })
     log = `${out.stdout}${out.stderr}`
   } catch (error: unknown) {
     rmSync(staging, { recursive: true, force: true })

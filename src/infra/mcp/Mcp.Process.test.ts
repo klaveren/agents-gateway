@@ -8,7 +8,7 @@ import { IMcpProcess, IMcpServerConfig } from '@domain/models/McpServer.Model'
 import { SqliteCredentialStore } from '@infra/persistence/Sqlite.CredentialStore'
 import { SqliteMcpServerRepository } from '@infra/persistence/Sqlite.McpServerRepository'
 import { SecretBox } from '@infra/secrets/Aes.SecretBox'
-import { installDir, installPackage, installStatus, resolveCommand } from './Mcp.Install'
+import { installDir, exactPackageSpec, installPackage, installStatus, resolveCommand } from './Mcp.Install'
 import { McpRegistry } from './Mcp.Registry'
 import { projectWorkspacePath } from '@infra/adapters/support/Subscription.Workspace'
 
@@ -270,6 +270,11 @@ describe('MCP processo local', () => {
       assert.deepStrictEqual([result.ok, result.version], [true, '3.2.1'], result.log)
       assert.deepStrictEqual([installStatus('local', source).installed, installStatus('local', source).version], [true, '3.2.1'])
       assert.ok(resolveCommand('local', { package: source }).endsWith(join('.bin', 'mcp-local-teste')))
+
+      // ⛔ C-2: do registro, só com versão exata (e o `npm install` vai com `--ignore-scripts`).
+      for (const spec of ['@playwright/mcp', '@playwright/mcp@latest', 'mcp-x@^1.2.0', 'mcp-x@1'])
+        assert.strictEqual((await installPackage('nunca-registro', spec)).ok, false, spec)
+      assert.ok(exactPackageSpec('@playwright/mcp@0.0.41') && exactPackageSpec('mcp-x@1.2.3-beta.1'))
 
       const failed = await installPackage('local', join(root, 'nao-existe'))
       assert.strictEqual(failed.ok, false)

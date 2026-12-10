@@ -236,3 +236,8 @@ test('aspas desbalanceadas = parse-error', async () => {
 test('vazio', async () => {
   assert.deepEqual(await analyzeShell(''), { commands: [], redirects: [], opaque: [] })
 })
+
+test('⛔ B-N5: GIT_CONFIG_* na frente do git torna o comando opaco (core.fsmonitor rodaria qualquer coisa)', async () => {
+  const out = await analyzeShell('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0="touch /tmp/x" git status')
+  assert.ok(out.opaque.length > 0, JSON.stringify(out))
+})
