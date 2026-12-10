@@ -308,6 +308,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
   private static let localId = "local"
   private static let localName = "Este Mac"
   private var servers: [Server] = []
+  /// "Não perguntar de novo por 1 hora": o par (tela de origem → servidor) e até quando. Só na memória: fechar o app esquece.
+  private var trustedUntil: [String: Date] = [:]
   /// O servidor da aba da frente (cada aba tem o seu).
   private var current: String {
     get { (front ?? tabs.first)?.server ?? Self.localId }
@@ -542,13 +544,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     guard filtered.ok else { return replyHandler(nil, "recusado: corpo fora do que a ponte leva") }
     let source = server(of: page)
     if BridgePolicy.needsConfirmation(method: method, path: path, pageIsHome: isHome(page), pageServerId: source?.id, targetId: id) {
-      let target = id == Self.localId ? Self.localName : (servers.first { $0.id == id }?.name ?? id)
-      let alert = NSAlert()
-      alert.messageText = "\(BridgePolicy.writeLabel(path: path)) em “\(target)”?"
-      alert.informativeText = "O pedido vem da tela de “\(source?.name ?? "outro servidor")” e vai ser feito com o seu login de “\(target)”. Confirme só se foi você quem clicou."
-      alert.addButton(withTitle: "Confirmar")
-      alert.addButton(withTitle: "Cancelar")
-      guard alert.runModal() == .alertFirstButtonReturn else { return replyHandler(["status": 403, "body": ["error": "cancelado no app"]], nil) }
+      let key = BridgePolicy.trustKey(pageServerId: source?.id, targetId: id)
+      let widening = (filtered.body?["confirm"] as? [String]) ?? []
+      // ⚖️ Liberado por 1 hora (só na memória do app): não pergunta de novo — exceto ampliação de acesso, que pergunta sempre.
+      let trusted = (trustedUntil[key].map { $0 > Date() } ?? false) && !BridgePolicy.alwaysConfirm(path: path, body: filtered.body)
+      if !trusted {
+        let target = id == Self.localId ? Self.localName : (servers.first { $0.id == id }?.name ?? id)
+        let alert = NSAlert()
+        alert.messageText = "\(BridgePolicy.writeLabel(path: path)) em “\(target)”?"
+        var text = "O pedido vem da tela de “\(source?.name ?? "outro servidor")” e vai ser feito com o seu login de “\(target)”. Confirme só se foi você quem clicou."
+        if !widening.isEmpty {
+          let shown = widening.prefix(12).map { "• \($0)" }.joined(separator: "\n")
+          text += "\n\nAmplia o acesso em:\n\(shown)\(widening.count > 12 ? "\n• e mais \(widening.count - 12)" : "")"
+        }
+        alert.informativeText = text
+        alert.addButton(withTitle: "Confirmar")
+        alert.addButton(withTitle: "Cancelar")
+        if widening.isEmpty {
+          alert.showsSuppressionButton = true
+          alert.suppressionButton?.title = "Não perguntar de novo por 1 hora"
+        }
+        guard alert.runModal() == .alertFirstButtonReturn else { return replyHandler(["status": 403, "body": ["error": "cancelado no app"]], nil) }
+        if alert.suppressionButton?.state == .on { trustedUntil[key] = Date().addingTimeInterval(3600) }
+      }
     }
     var payload: Data?
     if let content = filtered.body {
@@ -678,7 +696,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     case "list":
       break
     case "switch":
-      guard let id = body["id"] as? String, show(id, project: body["project"] as? String) else { return replyHandler(nil, "Servidor não encontrado.") }
+      guard let id = body["id"] as? String, show(id, project: body["project"] as? String, path: BridgePolicy.switchPath(body["path"] as? String)) else { return replyHandler(nil, "Servidor não encontrado.") }
     case "openTab":
       // 🗂️ Cmd+clique num projeto: aba nova no servidor e no projeto pedidos, na tela em que a pessoa está.
       guard let id = body["id"] as? String else { return replyHandler(nil, "Servidor não encontrado.") }

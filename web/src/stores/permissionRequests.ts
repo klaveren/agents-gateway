@@ -137,10 +137,16 @@ export const usePermissionRequestsStore = defineStore('permissionRequests', () =
   async function approve(id: string, confirm: string[], value?: string): Promise<{ request: IPermissionRequest; permissions?: IPermissionRule[] }> {
     const origin = splitRemoteKey(id)
     if (origin.serverId) {
-      // ⛔ A ponte só leva `{note?}`: ampliação e segredo se aprovam na tela do servidor de origem.
+      // ⛔ A ponte leva `{note?, confirm?}` (o app mostra as ampliações na própria confirmação); o VALOR de uma variável
+      // secreta nunca atravessa servidores: ela se aprova na tela do servidor de origem.
       const entry = remote.value[origin.serverId]?.items.find((item) => item.id === id)
-      if (confirm.length || value !== undefined || (entry && needsOwnScreen(entry))) throw new ApiError(0, 'own_screen', 'Abra no servidor de origem para aprovar.')
-      const result = await remoteWrite<{ request: IPermissionRequest; permissions?: IPermissionRule[] }>(origin.serverId, 'POST', `/permission-requests/${encodeURIComponent(origin.id)}/approve`, {})
+      if (value !== undefined || (entry && needsOwnScreen(entry))) throw new ApiError(0, 'own_screen', 'Abra no servidor de origem para aprovar.')
+      const result = await remoteWrite<{ request: IPermissionRequest; permissions?: IPermissionRule[] }>(
+        origin.serverId,
+        'POST',
+        `/permission-requests/${encodeURIComponent(origin.id)}/approve`,
+        confirm.length ? { confirm } : {},
+      )
       putRemote(origin.serverId, result.request)
       return result
     }
@@ -150,7 +156,10 @@ export const usePermissionRequestsStore = defineStore('permissionRequests', () =
     })
     put(result.request)
     // Valor de secreta gravado: a contagem de pendentes do projeto conectado muda.
-    if (value !== undefined) void useConnectionsStore().refresh().catch(() => undefined)
+    if (value !== undefined)
+      void useConnectionsStore()
+        .refresh()
+        .catch(() => undefined)
     return result
   }
 

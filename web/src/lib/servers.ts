@@ -66,8 +66,8 @@ export function loadServers(): Promise<void> {
 }
 
 /** A janela passa a mostrar o início desse servidor (com `project`, já nele): esta tela sai. */
-export function switchServer(id: string, project?: string): Promise<void> {
-  return ask({ op: 'switch', id, ...(project ? { project } : {}) })
+export function switchServer(id: string, project?: string, path?: 'notifications' | 'messages'): Promise<void> {
+  return ask({ op: 'switch', id, ...(project ? { project } : {}), ...(path ? { path } : {}) })
 }
 
 /**

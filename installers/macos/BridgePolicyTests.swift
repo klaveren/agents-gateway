@@ -96,7 +96,17 @@ check(!allow("GET", "/v1/messages/a b"), "id com espaço")
 
 // R1: corpo por rota
 let approve = BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/approve", body: ["note": "ok", "confirm": ["a"], "value": "segredo", "x": 1])
-check(approve.ok && (approve.body as? [String: String]) == ["note": "ok"], "approve só leva note")
+check(approve.ok && approve.body?["note"] as? String == "ok" && approve.body?["confirm"] as? [String] == ["a"] && approve.body?["value"] == nil && approve.body?["x"] == nil, "approve leva note e confirm; value (segredo) nunca")
+check(!BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/approve", body: ["confirm": "a"]).ok, "confirm que não é lista recusado")
+check(!BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/approve", body: ["confirm": [1]]).ok, "confirm com item não-texto recusado")
+check(!BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/approve", body: ["confirm": [""]]).ok, "confirm com item vazio recusado")
+check(!BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/approve", body: ["confirm": Array(repeating: "a", count: 501)]).ok, "confirm com mais de 500 recusado")
+// Liberar por 1 hora não vale para ampliação: ela pergunta sempre.
+check(BridgePolicy.alwaysConfirm(path: "/v1/permission-requests/x/approve", body: ["confirm": ["a"]]), "ampliação pergunta sempre")
+check(!BridgePolicy.alwaysConfirm(path: "/v1/permission-requests/x/approve", body: [:]), "aprovar sem ampliação segue a liberação")
+check(!BridgePolicy.alwaysConfirm(path: "/v1/messages/m/reply", body: ["confirm": ["a"]]), "responder segue a liberação")
+check(BridgePolicy.trustKey(pageServerId: "a", targetId: "b") != BridgePolicy.trustKey(pageServerId: "b", targetId: "a"), "a liberação é por par e por sentido")
+check(BridgePolicy.switchPath("notifications") == "notifications" && BridgePolicy.switchPath("../x") == nil && BridgePolicy.switchPath(nil) == nil, "troca só abre caminho da lista")
 let reject = BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/reject", body: ["confirm": ["a"], "value": "s"])
 check(reject.ok && reject.body?.isEmpty == true, "reject sem note vira {}")
 let reply = BridgePolicy.filteredBody(method: "POST", path: "/v1/messages/m/reply", body: ["message": "oi", "replyTo": "r", "files": [["name": "a"]], "agentId": "z"])

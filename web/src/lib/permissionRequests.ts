@@ -163,10 +163,12 @@ export const originLabel = (request: Pick<IPermissionRequest, 'origin'>): string
 export const batchKey = (request: Pick<IPermissionRequest, 'batchId'>): string => request.batchId ?? ''
 
 /**
- * ⛔ Pedido de OUTRO servidor que pede confirmação de ampliação ou valor secreto: a ponte do app não leva `confirm` nem
- * `value` (só `{note?}`), então a aprovação acontece na tela do servidor de origem. Pedido daqui (ou sem ampliação) aprova normal.
+ * ⛔ Variável secreta de OUTRO servidor: o valor nunca atravessa servidores pela ponte do app, então ela se aprova na tela
+ * do servidor de origem. A ampliação de outro servidor aprova aqui (o app mostra a lista na confirmação dele).
  */
-export const needsOwnScreen = (request: IPermissionRequest): boolean =>
-  !!request.server && !request.server.current && (request.kind === 'secret' || request.widenings.length > 0)
+export const needsOwnScreen = (request: IPermissionRequest): boolean => !!request.server && !request.server.current && request.kind === 'secret'
 
-export const ownScreenLine = (request: IPermissionRequest): string => `Abra no servidor ${request.server?.name ?? 'de origem'} para aprovar.`
+export const ownScreenLine = (request: IPermissionRequest): string => `O valor só se digita na tela de ${request.server?.name ?? 'origem'}.`
+
+/** ⏳ Quanto tempo o "Desfazer" fica na tela antes de o aprovar/recusar de UM item ir ao servidor (0 = na hora; os testes usam). */
+export const undoWindow = { ms: 5000 }
