@@ -201,6 +201,10 @@ export function makeTools(): ITools {
             permissions: lazyPermissions,
             agentTerminal: (agentId) => makeAgents().get(agentId)?.terminal,
             agentFolder: (agentId, conversationProject) => agentFolderOf(agentId, conversationProject),
+            agentIds: () =>
+              makeAgents()
+                .list()
+                .map((agent) => agent.id),
             sharedFolders: sharedFoldersOf,
             // As fixas do projeto da conversa por baixo, as do agente por cima.
             agentEnv: (agentId, project) => {

@@ -169,6 +169,8 @@ export interface ILocalToolDeps {
   agentTerminal?: (agentId: string) => { timeoutSeconds?: number; maxOutputChars?: number } | undefined
   /** ⛔ A pasta privada do agente e o que ele faz nela (ver `agentFolderAccess`): a ferramenta de arquivo e o cerco a abrem. */
   agentFolder?: (agentId: string, conversationProject?: string) => IOwnFolder | undefined
+  /** ⛔ Os ids dos agentes do gateway: o rascunho (`.home/<id>`) de cada um é criado antes do comando (ver `claimScratch`). */
+  agentIds?: () => string[]
   /**
    * ⛔ As pastas de arquivos das skills e commands que outro projeto COMPARTILHOU com o projeto da conversa (ver
    * `sharedResources`): só leitura, uma por item, lidas a cada chamada. Ausente = nenhuma.
@@ -319,6 +321,14 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       // Os repositórios do projeto: irmãos só leitura e o `.git` de cada um protegido (ver `ICercoBase.repositories`).
       ...(repositories.length ? { repositories } : {}),
       ...(agentScratchKey(context?.agentId) ? { agentKey: agentScratchKey(context?.agentId)! } : {}),
+      ...(deps.agentIds
+        ? {
+            agentKeys: deps
+              .agentIds()
+              .map(agentScratchKey)
+              .filter((key): key is string => !!key),
+          }
+        : {}),
       ...(own ? { agentFolder: { ...own, dir: realOf(own.dir) } } : {}),
       ...(shared.length ? { sharedFolders: shared } : {}),
     }

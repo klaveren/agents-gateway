@@ -1,4 +1,5 @@
 import { exec } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   closeSync,
   constants as fsc,
@@ -100,6 +101,8 @@ export interface ICercoPlace {
    * agentes do projeto ficam fechados. Sem ele, o HOME segue o do projeto (`.home`), como antes.
    */
   agentKey?: string
+  /** ⛔ Os agentes conhecidos (chaves): o gateway cria o `.home/<chave>` e o `.tmp/<chave>` de TODOS antes do comando, para ninguém criar a pasta de outro. */
+  agentKeys?: readonly string[]
   gitCommonDir?: string
   worktreeGitDir?: string
   /** A pasta privada do agente do comando e o que ele faz nela (ver `agentFolderAccess`). As dos outros, fechadas. */
@@ -416,6 +419,8 @@ export class ProjectSandbox implements IProjectSandbox {
     if (!status.available) throw new Error(`${SANDBOX_UNAVAILABLE}: ${status.reason ?? 'no reason given'}`)
     const manager = await this.ready()
     const port = await networkGate().start()
+    // ⛔ ANTES do plano: as pastas de rascunho de cada agente existem (criadas por AQUI, fora do cerco) e entram na lista de fechadas.
+    if (place.agentKey) claimScratch(this.env, place.scratchBase ?? root, [place.agentKey, ...(place.agentKeys ?? [])])
     // A varredura dos modelos poupados, sem travar o servidor (ver `TreeIndexCache`): o plano abaixo é síncrono.
     await this.trees.warm(root)
     const planned = plan(this.base(root, place))
@@ -1433,6 +1438,30 @@ export function agentScratchKey(agentId: string | undefined): string | undefined
 /** HOME, TMPDIR e cache de um comando: `[home, tmp, cache]`. Com agente, o HOME e o TMPDIR ficam numa pasta dele. */
 export function scratchDirs(base: string, agentKey?: string): [string, string, string] {
   return agentKey ? [join(base, '.home', agentKey), join(base, '.tmp', agentKey), join(base, '.cache')] : [join(base, '.home'), join(base, '.tmp'), join(base, '.cache')]
+}
+
+/**
+ * ⛔ B-07: cria `.home/<chave>` e `.tmp/<chave>` de cada agente conhecido (por aqui, fora do cerco). Se a pasta já existia e o
+ * gateway não a criou (sem marcador, guardado na pasta de dados, fora do alcance do agente), foi plantada por um agente antes
+ * de o dono existir: é esvaziada e recriada. Com todas existindo, `otherScratch` as fecha: ninguém cria a de outro.
+ */
+export function claimScratch(env: NodeJS.ProcessEnv, base: string, keys: readonly string[]): void {
+  const marks = join(dataDir(env), 'scratch-marks')
+  try {
+    mkdirSync(marks, { recursive: true, mode: 0o700 })
+    for (const key of new Set(keys)) {
+      for (const name of ['.home', '.tmp']) {
+        const dir = join(base, name, key)
+        const mark = join(marks, createHash('sha256').update(dir).digest('hex'))
+        if (existsSync(mark) && isRealDirectory(dir)) continue
+        rmSync(dir, { recursive: true, force: true })
+        mkdirSync(dir, { recursive: true, mode: 0o700 })
+        writeFileSync(mark, `${new Date().toISOString()}\n`, { mode: 0o600 })
+      }
+    }
+  } catch {
+    // Sem a marca, o próximo comando tenta de novo; o cerco segue fechando as pastas que existem.
+  }
 }
 
 /** ⛔ Os HOME/TMPDIR dos OUTROS agentes do projeto: fechados para ler e gravar (um agente não planta dotfile no HOME de outro). */
