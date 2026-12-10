@@ -47,6 +47,7 @@ describe('PermissionRequestsService — o agente pede, a pessoa confirma na tela
   let projectRules: IPermissionRule[]
   let service: PermissionRequestsService
   let savedSecrets: Array<{ scope: string; scopeId: string; name: string; value?: string; by: string }>
+  let plainValues: Array<{ id: string; name: string; value: string; by: string }>
 
   beforeEach(() => {
     agents = new AgentCatalog(new NullAgentRepository())
@@ -82,8 +83,10 @@ describe('PermissionRequestsService — o agente pede, a pessoa confirma na tela
         save: (scope, scopeId, input, by) => savedSecrets.push({ scope, scopeId, name: input.name, ...(input.value ? { value: input.value } : {}), by }),
         exists: (scope, id) => (scope === 'agent' && id === 'theo') || (scope === 'skill' && id === 'gitlab'),
       },
+      plainEnv: { resource: (id, name, value, by) => void plainValues.push({ id, name, value, by }) },
     })
     savedSecrets = []
+    plainValues = []
     service.useAgentValidation(async () => ({ rules: agentRules, issues: () => [] }))
   })
 
@@ -432,6 +435,36 @@ describe('PermissionRequestsService — o agente pede, a pessoa confirma na tela
       assert.strictEqual(approved.request.status, 'approved')
       assert.deepStrictEqual(savedSecrets, [{ scope: 'skill', scopeId: 'gitlab', name: 'GITLAB_TOKEN', value: 'glpat-valor-real', by: 'root@x.test' }])
       assert.ok(!JSON.stringify(service.get(request.id)).includes('glpat-valor-real'), 'o valor não fica no pedido')
+    })
+
+    it('📝 valor de TEXTO (`text: true`): digitado em claro, vira variável comum do agente, nunca vai ao cofre', async () => {
+      const request = service.requestSecret({ scope: 'agent', scopeId: 'theo', name: 'TELEGRAM_CHAT_ID', description: 'chat dos alarmes', reason: 'alertas', text: true }, asker)
+      assert.deepStrictEqual(request.secret, { scope: 'agent', scopeId: 'theo', name: 'TELEGRAM_CHAT_ID', description: 'chat dos alarmes', plain: true })
+      const keys = request.widenings.map((item) => item.key)
+      assert.deepStrictEqual(keys, ['env/agent/theo#TELEGRAM_CHAT_ID'])
+      assert.match(request.widenings[0].description, /variável de texto TELEGRAM_CHAT_ID/)
+      await assert.rejects(service.approve(request.id, keys, screen, '  '), InvalidPermissionsError)
+      await assert.rejects(service.approve(request.id, keys, { by: 'root@x.test', onScreen: false }, '-100'), PermissionRequestForbiddenError)
+      const approved = await service.approve(request.id, keys, screen, ' -1001234 ')
+      assert.strictEqual(approved.request.status, 'approved')
+      assert.deepStrictEqual(agents.entry('theo')!.agent.env, { TELEGRAM_CHAT_ID: '-1001234' })
+      assert.deepStrictEqual(savedSecrets, [], 'nada no cofre')
+      assert.deepStrictEqual(revisions.at(-1)!.change.widenings, keys)
+    })
+
+    it('📝 valor de texto de skill vai para o `env` dela; o de skill RECEBIDA (com `project`) é recusado', async () => {
+      const request = service.requestSecret({ scope: 'skill', scopeId: 'gitlab', name: 'GITLAB_HOST', reason: 'api', text: true }, asker)
+      await service.approve(
+        request.id,
+        request.widenings.map((item) => item.key),
+        screen,
+        'gitlab.example.test',
+      )
+      assert.deepStrictEqual(plainValues, [{ id: 'gitlab', name: 'GITLAB_HOST', value: 'gitlab.example.test', by: 'root@x.test' }])
+      assert.throws(
+        () => service.requestSecret({ scope: 'skill', scopeId: 'gitlab', name: 'GITLAB_HOST', reason: 'api', text: true, project: 'beta' }, asker),
+        (error: unknown) => error instanceof InvalidPermissionsError && /owner project/.test(JSON.stringify(error.issues)),
+      )
     })
 
     it('nome inválido, recurso que não existe e sem motivo: recusados', () => {

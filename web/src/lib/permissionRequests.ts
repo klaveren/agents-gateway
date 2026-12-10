@@ -28,7 +28,8 @@ export interface IPermissionRequest {
   entries?: { field: string; add: string[] }
   /** `secret.project`: skill/command compartilhado — o projeto que recebe e cujo valor o pedido preenche (ausente = a origem). */
   /** `secret`: a variável pedida (só o nome — ⛔ o valor é digitado por quem aprova, nunca vem no pedido). */
-  secret?: { scope: 'agent' | 'skill' | 'command'; scopeId: string; name: string; description?: string; project?: string }
+  /** `plain`: valor de TEXTO (não secreto) — digitado em claro, vira variável comum do recurso. */
+  secret?: { scope: 'agent' | 'skill' | 'command'; scopeId: string; name: string; description?: string; project?: string; plain?: boolean }
   widenings: IWideningRef[]
   requestedWidenings: IWideningRef[]
   /** As regras do agente mudaram desde o pedido: `widenings` foi recalculado. */
@@ -95,7 +96,7 @@ const entryKind = (entry: string | undefined) => (entry?.startsWith('agent:') ? 
 
 /** O tipo do pedido, em uma palavra: "Regra", "Delegação", "MCP", "Ferramenta", "Campo do agente", "Variável secreta". */
 export function kindLabel(request: IPermissionRequest): string {
-  if (request.kind === 'secret') return 'Variável secreta'
+  if (request.kind === 'secret') return request.secret?.plain ? 'Variável de texto' : 'Variável secreta'
   if (request.entries) return entryKind(request.entries.add[0])
   return request.kind === 'agent-patch' ? 'Campo do agente' : 'Regra'
 }
@@ -145,7 +146,7 @@ const SECRET_SCOPE: Record<NonNullable<IPermissionRequest['secret']>['scope'], s
 
 /** "Variável secreta pedida: GITLAB_TOKEN para skill gitlab" — o título do pedido `secret`. */
 export function secretLine(secret: NonNullable<IPermissionRequest['secret']>): string {
-  return `Variável secreta pedida: ${secret.name} para ${SECRET_SCOPE[secret.scope] ?? secret.scope} ${secret.scopeId}`
+  return `Variável ${secret.plain ? 'de texto' : 'secreta'} pedida: ${secret.name} para ${SECRET_SCOPE[secret.scope] ?? secret.scope} ${secret.scopeId}`
 }
 
 /** "valor do projeto Beta" — só quando o pedido é de um projeto que RECEBE o compartilhamento (`secret.project`). */

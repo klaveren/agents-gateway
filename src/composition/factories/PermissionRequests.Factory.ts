@@ -34,6 +34,12 @@ export function makePermissionRequests(): PermissionRequestsService {
       save: (scope, scopeId, input, by, project) => makeResourceSecrets().save(scope, scopeId, input, by, project),
       exists: (scope, scopeId) => (scope === 'agent' ? !!makeAgents().get(scopeId) : makeGuidance().resourceKindOf(scopeId) === scope),
     },
+    plainEnv: {
+      resource: (id, name, value, by) => {
+        const guidance = makeGuidance()
+        guidance.updateResource(id, { env: { ...(guidance.resource(id).env ?? {}), [name]: value } }, by)
+      },
+    },
   })
   return service
 }

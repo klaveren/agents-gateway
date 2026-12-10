@@ -40,6 +40,11 @@ export interface IPermissionRequestSecret {
   description?: string
   /** Skill ou command compartilhado: o projeto que RECEBEU e cujos valores o pedido preenche. Ausente = a origem. */
   project?: string
+  /**
+   * 📝 VALOR DE TEXTO (não secreto: id de chat, URL, nome de conta): a pessoa digita em claro e ele vira variável COMUM
+   * (`env`) do agente ou da skill/command — visível na tela do recurso, sem cofre nem máscara. Ausente = secreta.
+   */
+  plain?: boolean
 }
 
 /**

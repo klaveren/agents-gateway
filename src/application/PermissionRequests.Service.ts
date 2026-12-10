@@ -162,6 +162,8 @@ export interface IPermissionRequestsDeps {
     save(scope: 'agent' | 'skill' | 'command', scopeId: string, input: { name: string; description?: string; value?: string }, by: string, project?: string): unknown
     exists(scope: 'agent' | 'skill' | 'command', scopeId: string): boolean
   }
+  /** 📝 O valor de TEXTO aprovado de uma skill ou de um command: entra no `env` dele (o do agente grava pelo catálogo). */
+  plainEnv?: { resource(id: string, name: string, value: string, by: string): void }
   repository: IPermissionRequestRepository
   agents: Pick<AgentCatalog, 'entry' | 'save' | 'savePermissions'>
   /**
@@ -455,7 +457,7 @@ export class PermissionRequestsService {
    * `request_secret`: o agente pede uma VARIÁVEL SECRETA pelo nome (ver `ResourceSecret.Model`). ⛔ Nada de valor aqui: a
    * pessoa digita o valor na tela, ao aprovar. Já existe? O pedido troca o valor (a pessoa decide).
    */
-  requestSecret(input: IPermissionRequestSecret & { reason: string }, requester: IPermissionRequester): IPermissionRequestView {
+  requestSecret(input: Omit<IPermissionRequestSecret, 'plain'> & { reason: string; text?: boolean }, requester: IPermissionRequester): IPermissionRequestView {
     const reason = input.reason.trim()
     const issues: Array<{ field: string; message: string }> = []
     if (!this.deps.secrets) throw new PermissionRequestForbiddenError()
@@ -463,6 +465,8 @@ export class PermissionRequestsService {
     const nameIssue = secretNameIssue(input.name)
     if (nameIssue) issues.push({ field: 'name', message: nameIssue })
     if (!this.deps.secrets.exists(input.scope, input.scopeId)) issues.push({ field: 'scopeId', message: `${input.scope} not found: ${input.scopeId}` })
+    // 📝 O valor de texto mora no `env` do recurso, que é um só: num projeto que RECEBEU a skill, quem preenche é a origem.
+    if (input.text && input.project) issues.push({ field: 'project', message: 'a text value of a shared skill/command is set by its owner project; ask there, or ask a secret' })
     if (issues.length) throw new InvalidPermissionsError(issues)
     const secret: IPermissionRequestSecret = {
       scope: input.scope,
@@ -470,6 +474,7 @@ export class PermissionRequestsService {
       name: input.name,
       ...(input.description?.trim() ? { description: input.description.trim() } : {}),
       ...(input.project ? { project: input.project } : {}),
+      ...(input.text ? { plain: true } : {}),
     }
     const agentId = input.scope === 'agent' ? input.scopeId : requester.agentId
     const agent = agentId ? this.deps.agents.entry(agentId)?.agent : undefined
@@ -517,6 +522,35 @@ export class PermissionRequestsService {
     if (!decider.onScreen) throw new PermissionRequestForbiddenError()
     // ⛔ A variável pedida: o valor que a pessoa digitou na tela vai direto ao cofre — nunca ao pedido, nunca ao histórico.
     const pending = this.open(id)
+    if (pending.kind === 'secret' && pending.secret?.plain) {
+      gate([secretWidening(pending.secret)], confirm)
+      const text = value?.trim()
+      if (!text) throw new InvalidPermissionsError([{ field: 'value', message: 'type the value of the variable' }])
+      const validation = pending.secret.scope === 'agent' ? await this.agentValidation() : undefined
+      // Depois de esperar: daqui até gravar, nada assíncrono.
+      const request = this.open(id)
+      const secret = request.secret!
+      if (secret.scope === 'agent') {
+        const agent = this.agent(secret.scopeId)
+        // ⛔ O `env` do agente de projeto conectado é da origem: o texto se pede lá.
+        if (this.deps.localRules?.(agent)) throw new PermissionRequestForbiddenError()
+        const target: IAgent = { ...agent, env: { ...(agent.env ?? {}), [secret.name]: text } }
+        const issues = validation!.issues(target)
+        if (issues.length) throw new InvalidAgentError(issues)
+        this.deps.agents.save(target, {
+          rules: validation!.rules,
+          by: decider.by,
+          creating: false,
+          change: { source: 'api', note: `valor de texto ${secret.name} (pedido ${request.id}): ${request.reason}`, widenings: [secretWidening(secret).key] },
+        })
+      } else {
+        if (!this.deps.plainEnv) throw new PermissionRequestForbiddenError()
+        this.deps.plainEnv.resource(secret.scopeId, secret.name, text, decider.by)
+      }
+      this.deps.repository.decide(id, { status: 'approved', by: decider.by, at: this.now() })
+      this.publish(request)
+      return { request: this.settled(id, decider) }
+    }
     if (pending.kind === 'secret' && pending.secret) {
       gate([secretWidening(pending.secret)], confirm)
       if (!value?.trim()) throw new InvalidPermissionsError([{ field: 'value', message: 'type the value of the variable' }])
@@ -842,6 +876,14 @@ export function itemLine(item: IPermissionRequestView): string {
 /** A ampliação de um pedido `secret`: o recurso passa a ter a variável (o valor que a pessoa digitar). */
 function secretWidening(secret: IPermissionRequestSecret): IWidening {
   const target = secret.scope === 'agent' ? `o agente ${secret.scopeId}` : `a ${secret.scope === 'skill' ? 'skill' : 'command'} ${secret.scopeId}`
+  if (secret.plain)
+    return {
+      kind: secret.scope,
+      id: secret.scopeId,
+      category: 'environment',
+      key: `env/${secret.scope}/${secret.scopeId}#${secret.name}`,
+      description: `variável de texto ${secret.name} para ${target}`,
+    }
   return {
     kind: secret.scope,
     id: secret.scopeId,
