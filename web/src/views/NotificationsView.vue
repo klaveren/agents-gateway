@@ -1,6 +1,6 @@
 <script setup lang="ts">
   import TabBar from '@/components/ui/TabBar.vue'
-  import { computed, onMounted, ref } from 'vue'
+  import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
   import ConfirmDialog from '@/components/ConfirmDialog.vue'
   import ListPager from '@/components/ListPager.vue'
   import { ApiError } from '@/lib/api'
@@ -20,7 +20,9 @@
     secretLine,
     secretProjectLine,
     targetTitle,
+    undoWindow,
   } from '@/lib/permissionRequests'
+  import { switchServer } from '@/lib/servers'
   import { PAGE_SIZE, usePaged } from '@/composables/usePaged'
   import { useResource } from '@/composables/useResource'
   import { useProjectsStore } from '@/stores/projects'
@@ -65,7 +67,7 @@
   }
 
   const newestFirst = (a: IPermissionRequest, b: IPermissionRequest) => b.createdAt.localeCompare(a.createdAt)
-  const pending = computed(() => (data.value ?? []).filter((request) => request.status === 'pending').sort(newestFirst))
+  const pending = computed(() => (data.value ?? []).filter((request) => request.status === 'pending' && !deferred.value[request.id]).sort(newestFirst))
   const expired = computed(() => (data.value ?? []).filter((request) => request.status === 'expired').sort(newestFirst))
 
   /** Por lote; a ordem é a do pedido mais novo de cada um. O "sem origem" vai por último. */
@@ -109,8 +111,13 @@
 
   const keysOf = (request: IPermissionRequest) => request.widenings.map((item) => item.key)
   const isChecked = (request: IPermissionRequest, key: string) => (checked.value[request.id] ?? []).includes(key)
-  /** ⛔ O Aprovar do item: todas as ampliações dele marcadas e, no pedido `secret`, o valor digitado. */
-  const ready = (request: IPermissionRequest) => keysOf(request).every((key) => isChecked(request, key)) && (request.kind !== 'secret' || !!valueOf(request))
+  /**
+   * ⛔ O Aprovar do item: com DUAS ou mais ampliações, todas marcadas; com UMA, ela está escrita logo acima do botão e o
+   * clique é a confirmação. No pedido `secret`, o valor digitado.
+   */
+  const ready = (request: IPermissionRequest) =>
+    (request.widenings.length <= 1 || keysOf(request).every((key) => isChecked(request, key))) && (request.kind !== 'secret' || !!valueOf(request))
+  const markAll = (request: IPermissionRequest) => (checked.value = { ...checked.value, [request.id]: keysOf(request) })
 
   function toggleKey(request: IPermissionRequest, key: string, on: boolean) {
     const current = (checked.value[request.id] ?? []).filter((item) => item !== key)
@@ -163,8 +170,49 @@
     }
   }
   const rejectRequest = async (request: IPermissionRequest) => void (await store.reject(request.id))
-  const approve = (request: IPermissionRequest) => act(request, () => approveRequest(request))
-  const reject = (request: IPermissionRequest) => act(request, () => rejectRequest(request))
+
+  /**
+   * ⏳ DESFAZER: o aprovar/recusar de UM item daqui sai da lista na hora e só vai ao servidor depois de `undoWindow.ms`;
+   * "Desfazer" devolve o item. O de outro servidor vai na hora: a confirmação do app já é o ponto de volta. Sair da tela
+   * manda o que estava esperando.
+   */
+  type TItemVerb = 'approve' | 'reject'
+  interface IDeferred {
+    verb: TItemVerb
+    request: IPermissionRequest
+    timer: ReturnType<typeof setTimeout>
+  }
+  const deferred = ref<Record<string, IDeferred>>({})
+  const runNow = (request: IPermissionRequest, verb: TItemVerb) => act(request, () => (verb === 'approve' ? approveRequest(request) : rejectRequest(request)))
+  function settle(id: string): IDeferred | undefined {
+    const entry = deferred.value[id]
+    if (!entry) return undefined
+    clearTimeout(entry.timer)
+    const { [id]: _gone, ...rest } = deferred.value
+    deferred.value = rest
+    return entry
+  }
+  function later(request: IPermissionRequest, verb: TItemVerb) {
+    if (isRemote(request) || undoWindow.ms <= 0) return void runNow(request, verb)
+    const timer = setTimeout(() => {
+      const entry = settle(request.id)
+      if (entry) void runNow(entry.request, entry.verb)
+    }, undoWindow.ms)
+    deferred.value = { ...deferred.value, [request.id]: { verb, request, timer } }
+  }
+  const undo = (id: string) => void settle(id)
+  onBeforeUnmount(() => {
+    for (const id of Object.keys(deferred.value)) {
+      const entry = settle(id)
+      if (entry) void runNow(entry.request, entry.verb)
+    }
+  })
+  const undoable = computed(() => Object.values(deferred.value))
+
+  const approve = (request: IPermissionRequest) => later(request, 'approve')
+  const reject = (request: IPermissionRequest) => later(request, 'reject')
+  /** Variável secreta de outro servidor: a janela passa a mostrar as Notificações de lá, já no projeto do pedido. */
+  const openOrigin = (request: IPermissionRequest) => request.server && void switchServer(request.server.id, request.projectId, 'notifications')
 
   /**
    * EM LOTE: a lista é FOTOGRAFADA ao abrir a confirmação — o que chegar depois não entra, e cada aprovação manda as
@@ -264,6 +312,18 @@
         <template v-if="outcome.failed">{{ count(outcome.failed, 'não passou', 'não passaram') }}: o motivo está em cada um.</template>
       </p>
 
+      <div v-if="undoable.length" class="sticky top-0 z-10 flex flex-col gap-1" data-test="undo-bar">
+        <p
+          v-for="entry in undoable"
+          :key="entry.request.id"
+          class="flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 shadow-lg"
+          :data-request="entry.request.id"
+        >
+          <span class="min-w-0 flex-1 truncate">{{ entry.verb === 'approve' ? 'Aprovado' : 'Recusado' }}: {{ itemSummary(entry.request) }}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-test="undo" @click="undo(entry.request.id)">Desfazer</button>
+        </p>
+      </div>
+
       <p v-if="loading" class="text-sm text-zinc-500">Carregando…</p>
 
       <template v-else-if="showing === 'pending'">
@@ -314,11 +374,12 @@
                 </p>
                 <p class="text-sm whitespace-pre-wrap text-zinc-100" data-test="request-reason">{{ batch.head.reason }}</p>
               </template>
-              <div class="flex flex-wrap items-center gap-2 pt-1">
+              <div v-if="batch.items.length > 1" class="flex flex-wrap items-center gap-2 pt-1" data-test="batch-actions">
                 <button
+                  v-if="restorations(batch.items).length"
                   type="button"
                   class="btn btn-primary btn-sm"
-                  :disabled="!restorations(batch.items).length || bulkBusy"
+                  :disabled="bulkBusy"
                   data-test="batch-approve"
                   @click="openBulk('restorations', batch.items)"
                 >
@@ -394,10 +455,23 @@
                   sobre o que vale agora.
                 </p>
 
-                <p v-if="needsOwnScreen(request)" class="text-xs text-amber-200" data-test="own-screen">{{ ownScreenLine(request) }}</p>
+                <div v-if="needsOwnScreen(request)" class="flex flex-wrap items-center gap-2" data-test="own-screen">
+                  <p class="text-xs text-amber-200">{{ ownScreenLine(request) }}</p>
+                  <button type="button" class="btn btn-secondary btn-sm" data-test="open-origin" @click="openOrigin(request)">Abrir em {{ request.server?.name }}</button>
+                </div>
                 <div v-else-if="request.widenings.length" class="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-2.5" data-test="widening-confirm">
-                  <p class="text-xs text-amber-200/80">Esta troca amplia acesso. Confirme cada item: sem todos marcados, nada é gravado.</p>
-                  <ul class="flex flex-col gap-1.5">
+                  <template v-if="request.widenings.length === 1">
+                    <p class="text-xs text-amber-200/80">Aprovar amplia o acesso em:</p>
+                    <p class="text-sm text-zinc-100" data-test="widening-single">
+                      {{ request.widenings[0].description }}
+                      <code class="block truncate text-[11px] text-zinc-500" :title="request.widenings[0].key">{{ request.widenings[0].key }}</code>
+                    </p>
+                  </template>
+                  <div v-else class="flex flex-wrap items-center gap-2">
+                    <p class="flex-1 text-xs text-amber-200/80">Esta troca amplia acesso. Confirme cada item: sem todos marcados, nada é gravado.</p>
+                    <button type="button" class="btn btn-ghost btn-sm" data-test="mark-all" @click="markAll(request)">Marcar todos</button>
+                  </div>
+                  <ul v-if="request.widenings.length > 1" class="flex flex-col gap-1.5">
                     <li v-for="item in request.widenings" :key="item.key">
                       <label class="flex items-start gap-2 text-sm text-zinc-100">
                         <input
@@ -422,6 +496,7 @@
                       class="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono font-normal text-zinc-100 outline-none focus:border-emerald-500/60"
                       :value="valueOf(request)"
                       data-test="secret-value"
+                      @keydown.enter.prevent="ready(request) && approve(request)"
                       @input="values = { ...values, [request.id]: ($event.target as HTMLInputElement).value }"
                     />
                     <span class="text-xs text-zinc-500">Só você digita: o valor vai criptografado e não aparece de novo, nem aqui.</span>

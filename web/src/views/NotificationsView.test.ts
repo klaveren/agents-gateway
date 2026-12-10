@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api, ApiError } from '@/lib/api'
-import type { IPermissionRequest } from '@/lib/permissionRequests'
+import { type IPermissionRequest, undoWindow } from '@/lib/permissionRequests'
 import { useAuthStore } from '@/stores/auth'
 import { useProjectsStore } from '@/stores/projects'
 import AccountMenu from '@/components/AccountMenu.vue'
@@ -76,6 +76,7 @@ const approveBody = (id: string) => vi.mocked(api).mock.calls.find(([path]) => p
 
 describe('NotificationsView', () => {
   beforeEach(() => {
+    undoWindow.ms = 0
     order = []
     all = [
       request('a1', { batchId: 'b1', origin: 'restoration', restoredRevision: 3, createdAt: '2026-11-03T12:00:00Z' }),
@@ -186,8 +187,10 @@ describe('NotificationsView', () => {
     expect(approve.disabled).toBe(true)
     await tick(y)
     expect(approve.disabled).toBe(false)
-    // o irmão da mesma chamada não foi tocado
-    expect(item(host, 'a1').querySelector<HTMLButtonElement>('[data-test="item-approve"]')!.disabled).toBe(true)
+    // o irmão tem UMA ampliação: sem caixa, ela está escrita acima do botão e o clique confirma
+    expect(item(host, 'a1').querySelector('input[data-key]')).toBeNull()
+    expect(item(host, 'a1').querySelector('[data-test="widening-single"]')?.textContent).toContain('abre a1')
+    expect(item(host, 'a1').querySelector<HTMLButtonElement>('[data-test="item-approve"]')!.disabled).toBe(false)
     // sem ampliação, não há o que marcar
     expect(item(host, 's1').querySelector<HTMLButtonElement>('[data-test="item-approve"]')!.disabled).toBe(false)
     await click(approve)
@@ -224,15 +227,16 @@ describe('NotificationsView', () => {
     expect(item(host, 'a2')).toBeTruthy()
     expect(item(host, 's1')).toBeTruthy()
     expect(host.querySelector('[data-test="bulk-outcome"]')?.textContent?.trim()).toBe('1 aprovado.')
-    // sem restauração no lote, o botão desliga
-    expect(batch(host, 'b1').querySelector<HTMLButtonElement>('[data-test="batch-approve"]')!.disabled).toBe(true)
+    // sem restauração no lote, o botão some
+    expect(batch(host, 'b1').querySelector('[data-test="batch-approve"]')).toBeNull()
   })
 
   it('o pedido sem `origin` (servidor antigo) conta como ampliação nova: fora do "Aprovar este lote"', async () => {
-    all = [request('o1', { batchId: 'b9' })]
+    all = [request('o1', { batchId: 'b9' }), request('o2', { batchId: 'b9' })]
     const host = await mount(NotificationsView)
     expect(item(host, 'o1').querySelector('[data-test="request-origin"]')?.textContent).toBe('ampliação nova')
-    expect(batch(host, 'b9').querySelector<HTMLButtonElement>('[data-test="batch-approve"]')!.disabled).toBe(true)
+    expect(batch(host, 'b9').querySelector('[data-test="batch-approve"]')).toBeNull()
+    expect(batch(host, 'b9').querySelector('[data-test="batch-approve-new"]')).toBeTruthy()
   })
 
   it('"Aprovar as N ampliações novas" é à parte e explícito: lista cada nome antes; confirmada, aprova só as novas, e a falha fica no item', async () => {
@@ -251,7 +255,7 @@ describe('NotificationsView', () => {
     expect(approveBody('a2')).toEqual({ confirm: ['k:a2:x', 'k:a2:y'] })
     // o que o servidor recalculou fica, com o erro nele e a lista nova por confirmar
     expect(item(host, 'a2').querySelector('[data-test="request-error"]')?.textContent).toContain('a lista foi recalculada')
-    expect([...item(host, 'a2').querySelectorAll('input[data-key]')].map((box) => box.getAttribute('data-key'))).toEqual(['k:novo'])
+    expect(item(host, 'a2').querySelector('[data-test="widening-single"] code')?.textContent).toBe('k:novo')
     expect(text(host.querySelector('[data-test="bulk-outcome"]'))).toBe('0 aprovados. 1 não passou: o motivo está em cada um.')
     expect(item(host, 'a1')).toBeTruthy()
   })
@@ -263,6 +267,32 @@ describe('NotificationsView', () => {
     expect(dialog()).toBeNull()
     expect(order).toEqual([])
     expect(host.querySelectorAll('[data-test="request-item"]')).toHaveLength(3)
+  })
+
+  it('⏳ aprovar ou recusar UM item: sai da lista na hora, com "Desfazer"; só vai ao servidor depois do prazo', async () => {
+    undoWindow.ms = 40
+    const host = await mount(NotificationsView)
+    await click(item(host, 'a1').querySelector('[data-test="item-reject"]'))
+    expect(host.querySelector('[data-test="request-item"][data-request="a1"]')).toBeNull()
+    expect(host.querySelector('[data-test="undo-bar"]')?.textContent).toContain('Recusado')
+    await click(host.querySelector('[data-test="undo"]'))
+    expect(item(host, 'a1')).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(order).toEqual([])
+    await click(item(host, 'a1').querySelector('[data-test="item-approve"]'))
+    expect(order).toEqual([])
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await flush()
+    expect(order).toEqual(['approve:a1'])
+    expect(host.querySelector('[data-test="undo-bar"]')).toBeNull()
+  })
+
+  it('"Marcar todos" marca as ampliações do item e liga o Aprovar', async () => {
+    const host = await mount(NotificationsView)
+    const approve = item(host, 'a2').querySelector<HTMLButtonElement>('[data-test="item-approve"]')!
+    expect(approve.disabled).toBe(true)
+    await click(item(host, 'a2').querySelector('[data-test="mark-all"]'))
+    expect(approve.disabled).toBe(false)
   })
 
   it('"Recusar o lote" recusa o lote inteiro, restaurações e novas; o outro lote fica', async () => {
@@ -390,13 +420,11 @@ describe('NotificationsView', () => {
       expect(host.textContent).toContain('preciso disto')
       expect(item(host, 'v1').querySelector<HTMLInputElement>('[data-test="secret-value"]')!.type).toBe('password')
       const approve = item(host, 'v1').querySelector<HTMLButtonElement>('[data-test="item-approve"]')!
-      await tick(item(host, 'v1').querySelector('input[data-key]'))
+      // uma ampliação só (a própria variável): sem caixa; o Aprovar liga com o valor digitado
+      expect(item(host, 'v1').querySelector('input[data-key]')).toBeNull()
       expect(approve.disabled).toBe(true)
       await typeValue(host, 'v1', 's3gredo')
       expect(approve.disabled).toBe(false)
-      await tick(item(host, 'v1').querySelector('input[data-key]'), false)
-      expect(approve.disabled).toBe(true)
-      await tick(item(host, 'v1').querySelector('input[data-key]'))
       await click(approve)
       expect(vi.mocked(api)).toHaveBeenCalledWith('/permission-requests/v1/approve', { method: 'POST', body: { confirm: ['secret/skill/gitlab#GITLAB_TOKEN'], value: 's3gredo' } })
       expect(host.innerHTML).not.toContain('s3gredo')
@@ -405,6 +433,10 @@ describe('NotificationsView', () => {
     it('fica fora de toda aprovação em lote (só vale com o valor digitado), e a confirmação avisa; entra no "Recusar o lote"', async () => {
       all = [secret('v1'), request('a1', { origin: 'new' })].map((one) => ({ ...one, batchId: 'b1' }))
       const host = await mount(NotificationsView)
+      await click(host.querySelector('[data-test="batch-reject"]'))
+      expect(listed()).toEqual(['v1', 'a1'])
+      expect(dialog()?.querySelector('[data-test="bulk-skipped"]')).toBeNull()
+      await click(dialog()?.querySelector('.btn:first-child'))
       expect(item(host, 'v1').querySelector('[data-test="request-origin"]')?.textContent).toBe('ampliação nova')
       expect(text(host.querySelector('[data-test="batch-approve-new"]'))).toBe('Aprovar a ampliação nova deste lote')
       await click(host.querySelector('[data-test="batch-approve-new"]'))
@@ -413,17 +445,14 @@ describe('NotificationsView', () => {
       await confirmDialog()
       expect(order).toEqual(['approve:a1'])
       expect(item(host, 'v1')).toBeTruthy()
-
-      await click(host.querySelector('[data-test="batch-reject"]'))
-      expect(listed()).toEqual(['v1'])
-      expect(dialog()?.querySelector('[data-test="bulk-skipped"]')).toBeNull()
     })
 
     it('só variável secreta esperando: nada a aprovar em lote', async () => {
       all = [{ ...secret('v1'), batchId: 'v1', origin: 'new' }]
       const host = await mount(NotificationsView)
-      expect(host.querySelector<HTMLButtonElement>('[data-test="batch-approve"]')!.disabled).toBe(true)
-      expect(host.querySelector('[data-test="batch-approve-new"]')).toBeNull()
+      // lote de um item: sem a barra do lote, o item tem os botões dele
+      expect(host.querySelector('[data-test="batch-actions"]')).toBeNull()
+      expect(item(host, 'v1').querySelector('[data-test="item-reject"]')).toBeTruthy()
     })
   })
 })

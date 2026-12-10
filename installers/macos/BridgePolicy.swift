@@ -100,6 +100,18 @@ enum BridgePolicy {
     return !(method == "POST" && bare.hasPrefix("/v1/messages/") && bare.hasSuffix("/read"))
   }
 
+  /// ⛔ Ampliação de acesso (`confirm` com chaves) pede a confirmação SEMPRE, mesmo com o par de servidores liberado por 1 hora.
+  static func alwaysConfirm(path: String, body: [String: Any]?) -> Bool {
+    let bare = String(path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
+    return bare.hasSuffix("/approve") && !((body?["confirm"] as? [String]) ?? []).isEmpty
+  }
+
+  /// O par (tela de origem → servidor de destino) que "Não perguntar de novo por 1 hora" libera.
+  static func trustKey(pageServerId: String?, targetId: String) -> String { "\(pageServerId ?? "?")→\(targetId)" }
+
+  /// Os caminhos que a troca de servidor pode abrir direto (a tela de lá, sem item): só os da lista.
+  static func switchPath(_ path: String?) -> String? { path == "notifications" || path == "messages" ? path : nil }
+
   /// O que a confirmação diz que vai acontecer.
   static func writeLabel(path: String) -> String {
     let bare = String(path.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
@@ -125,7 +137,8 @@ enum BridgePolicy {
 
   /// Os campos que cada rota de ESCRITA aceita (o resto é descartado). `nil` = a rota não leva corpo.
   private static let bodyFields: [(pattern: String, fields: [String: String])] = [
-    ("/v1/permission-requests/\(id)/approve", ["note": "string"]),
+    // `confirm`: as chaves das ampliações que a pessoa marcou (o app as mostra na própria confirmação, sempre).
+    ("/v1/permission-requests/\(id)/approve", ["note": "string", "confirm": "strings"]),
     ("/v1/permission-requests/\(id)/reject", ["note": "string"]),
     ("/v1/messages/\(id)/read", [:]),
     ("/v1/messages/\(id)/reply", ["message": "string", "replyTo": "string", "resolve": "bool"]),
@@ -145,6 +158,14 @@ enum BridgePolicy {
       switch kind {
       case "string": guard let text = value as? String, text.utf8.count <= 20_000 else { return (false, nil) }; output[key] = text
       case "bool": guard let flag = value as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return (false, nil) }; output[key] = flag.boolValue
+      case "strings":
+        guard let list = value as? [Any], list.count <= 500 else { return (false, nil) }
+        var texts: [String] = []
+        for item in list {
+          guard let text = item as? String, !text.isEmpty, text.utf8.count <= 1000 else { return (false, nil) }
+          texts.append(text)
+        }
+        output[key] = texts
       default: return (false, nil)
       }
     }

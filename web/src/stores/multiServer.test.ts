@@ -108,18 +108,19 @@ describe('notificações de vários servidores', () => {
     expect(store.all?.find((item) => item.id === 'b::r1')).toBeUndefined()
   })
 
-  it('⛔ ampliação ou segredo de outro servidor não aprova pela ponte: pede a tela de origem e nada é enviado', async () => {
+  it('ampliação de outro servidor aprova pela ponte com as chaves marcadas; o VALOR de variável secreta nunca vai: pede a tela de origem', async () => {
     reads.set('b /permission-requests', {
       state: 'ok',
       result: [request('r1'), { ...request('r2'), kind: 'secret' }, { ...request('r3'), widenings: [{ key: 'k', description: 'd' }] }],
     })
+    reads.set('POST b /permission-requests/r3/approve', { state: 'ok', result: { request: { ...request('r3'), status: 'approved' } } })
     const store = usePermissionRequestsStore()
     await store.loadRemote()
-    await expect(store.approve('b::r1', ['x'])).rejects.toThrow(/Abra no servidor/)
     await expect(store.approve('b::r1', [], 'segredo')).rejects.toThrow(/Abra no servidor/)
     await expect(store.approve('b::r2', [])).rejects.toThrow(/Abra no servidor/)
-    await expect(store.approve('b::r3', ['k'])).rejects.toThrow(/Abra no servidor/)
     expect(writes).toEqual([])
+    await store.approve('b::r3', ['k'])
+    expect(writes).toEqual([{ serverId: 'b', method: 'POST', path: '/permission-requests/r3/approve', body: { confirm: ['k'] } }])
   })
 
   it('evento de outro servidor relê só a lista dele', async () => {
