@@ -362,8 +362,8 @@ export interface IUsageCapGate {
 /** Quem mascara o turno (ver `Secret.Masker`). */
 export interface ITurnMask {
   text(text: string, sessionId?: string): string
-  /** O tamanho do maior segredo conhecido da conversa: quanto do fim do stream se segura (ver `StreamMask`). */
-  window?(sessionId?: string): number
+  /** Os valores secretos conhecidos da conversa: o fim do stream que pode ser o começo de um deles fica retido (ver `StreamMask`). */
+  knownValues?(sessionId?: string): string[]
   deep<T>(value: T, sessionId?: string): T
 }
 

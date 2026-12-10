@@ -97,7 +97,6 @@ const SECRET_DATA = ['json', 'yaml', 'yml', 'toml', 'env', 'txt', 'ini'].map((ex
 /** Credenciais de ferramentas de cliente: token de registro, nuvem, cluster, git e docker (B-15). */
 const SECRET_CLIENT_FILES = [
   '**/.netrc',
-  '**/.npmrc',
   '**/.pypirc',
   '**/.git-credentials',
   '**/.aws/credentials',

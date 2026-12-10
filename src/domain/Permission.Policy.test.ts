@@ -6,10 +6,9 @@ const rule = (category: IPermissionRule['category'], pattern: string, decision: 
 const cmd = (text: string) => ({ category: 'terminal' as const, value: text, argv: text.split(' ') })
 
 describe('arquivos de segredo de cliente (B-15)', () => {
-  it('⛔ .netrc, .npmrc, .aws/credentials, kubeconfig, .p12… são segredo', () => {
+  it('⛔ .netrc, .aws/credentials, kubeconfig, .p12… são segredo', () => {
     for (const path of [
       '.netrc',
-      'home/.npmrc',
       'a/.pypirc',
       '.git-credentials',
       'u/.aws/credentials',
@@ -21,6 +20,7 @@ describe('arquivos de segredo de cliente (B-15)', () => {
       'c/cert.pfx',
     ])
       assert.ok(isSecretPath(path), path)
+    assert.ok(!isSecretPath('app/.npmrc'))
     assert.ok(!isSecretPath('src/config.json'))
     assert.ok(!isSecretPath('u/.aws/config'))
   })

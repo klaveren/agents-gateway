@@ -6,7 +6,7 @@ import { StreamMask } from './Stream.Mask'
 const SECRET = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789'
 const source = {
   text: (text: string) => maskText(text, [{ value: 'SEGREDO-DO-GATEWAY-9876', label: 'SECRET.X' }]),
-  window: () => 23,
+  knownValues: () => ['SEGREDO-DO-GATEWAY-9876'],
 }
 
 /** Passa os pedaços pelo stream e junta o que saiu (com o resto no fim). */
@@ -38,10 +38,24 @@ describe('StreamMask', () => {
     assert.strictEqual(run(text.split(/(?<=.{7})/)), text)
   })
 
-  it('segura só o fim: o começo já sai antes do fim do stream', () => {
+  it('texto que termina em espaço ou quebra de linha, sem ser começo de segredo, sai na hora', () => {
+    const mask = new StreamMask(source, 's1')
+    assert.strictEqual(mask.push('text.delta', 'olá, mundo '), 'olá, mundo ')
+    assert.strictEqual(mask.push('text.delta', 'segunda linha\n'), 'segunda linha\n')
+    assert.ok(mask.idle)
+  })
+
+  it('segura só a última palavra e o prefixo de valor conhecido', () => {
+    const mask = new StreamMask(source, 's1')
+    assert.strictEqual(mask.push('text.delta', 'veja o resultado fi'), 'veja o resultado ')
+    assert.strictEqual(mask.push('text.delta', 'nal. SEGREDO-DO'), 'final. ')
+    assert.strictEqual(mask.flush()[0]!.text, 'SEGREDO-DO')
+  })
+
+  it('a palavra retida tem teto de 512 caracteres', () => {
     const mask = new StreamMask(source, 's1')
     const first = mask.push('text.delta', 'x'.repeat(1000))
-    assert.ok(first.length >= 700 && first.length < 1000)
+    assert.strictEqual(first.length, 488)
     assert.strictEqual(first + mask.flush()[0]!.text, 'x'.repeat(1000))
   })
 

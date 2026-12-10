@@ -1,13 +1,13 @@
 import { IAgentEvent } from '@domain/models/AgentEvent.Model'
 
-/** Quem mascara texto (ver `Secret.Masker`); `window` diz o tamanho do maior segredo conhecido da conversa. */
+/** Quem mascara texto (ver `Secret.Masker`); `knownValues` lista os valores secretos da conversa. */
 export interface IStreamMaskSource {
   text(text: string, sessionId?: string): string
-  window?(sessionId?: string): number
+  knownValues?(sessionId?: string): string[]
 }
 
-/** O mínimo que se segura quando a origem não diz o tamanho: cobre os formatos de token (`ghp_`, `sk-`, JWT curto). */
-export const STREAM_HOLD_MIN = 256
+/** Teto da "última palavra" retida: o token de formato conhecido (`ghp_`, `sk-`, JWT) não tem espaço. */
+const WORD_HOLD_MAX = 512
 /** Teto do que se segura esperando o `END` de um bloco de chave privada. */
 const PRIVATE_KEY_HOLD_MAX = 16_384
 const BEGIN_KEY = '-----BEGIN '
@@ -17,8 +17,7 @@ type TKind = 'text.delta' | 'reasoning.delta'
 
 /**
  * ⛔ A MÁSCARA DO STREAM: mascarar cada delta sozinho deixa passar o segredo partido entre dois deltas (`ghp_ab` + `cd…`).
- * Aqui cada tipo de texto guarda o FIM do que chegou (o tamanho do maior segredo menos 1, no mínimo `STREAM_HOLD_MIN`; e,
- * dentro de um bloco de chave privada que ainda não fechou, desde o `BEGIN`), mascara o conjunto e só solta o que já não pode
+ * Aqui cada tipo de texto guarda o FIM do que chegou (só o que pode ser o começo de um segredo: prefixo de valor conhecido, a última palavra e o bloco de chave privada aberto), mascara o conjunto e só solta o que já não pode
  * ser o começo de um segredo. `flush` solta o resto (antes de qualquer outro evento e no fim do turno).
  */
 export class StreamMask {
@@ -53,10 +52,23 @@ export class StreamMask {
     return !this.pending['text.delta'] && !this.pending['reasoning.delta']
   }
 
+  /**
+   * Quanto do fim segurar: só o que pode ser o começo de um segredo. (a) o maior sufixo que é prefixo de um valor conhecido;
+   * (b) a última palavra (sem espaço em branco, até `WORD_HOLD_MAX`) — o texto que termina em espaço ou quebra sai na hora;
+   * (c) o bloco `-----BEGIN` sem o `END`.
+   */
   private hold(masked: string): number {
-    const known = this.source.window?.(this.sessionId) ?? 0
-    let keep = Math.min(masked.length, Math.max(known - 1, STREAM_HOLD_MIN))
-    // Um bloco de chave privada aberto e sem o `END`: segura desde o `BEGIN` (até o teto).
+    let keep = 0
+    for (const value of this.source.knownValues?.(this.sessionId) ?? []) {
+      for (let size = Math.min(value.length - 1, masked.length); size > keep; size -= 1) {
+        if (masked.endsWith(value.slice(0, size))) {
+          keep = size
+          break
+        }
+      }
+    }
+    const word = /\S+$/.exec(masked)
+    if (word) keep = Math.max(keep, Math.min(word[0].length, WORD_HOLD_MAX))
     const begin = masked.lastIndexOf(BEGIN_KEY)
     if (begin >= 0 && !masked.slice(begin).includes(END_KEY)) keep = Math.max(keep, Math.min(masked.length - begin, PRIVATE_KEY_HOLD_MAX))
     return keep

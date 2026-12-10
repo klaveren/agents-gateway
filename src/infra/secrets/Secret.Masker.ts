@@ -76,9 +76,9 @@ export class SecretMasker {
     return maskText(text, known, options)
   }
 
-  /** O maior valor conhecido (com as formas codificadas) da conversa: o stream segura o fim desse tamanho. */
-  window(sessionId?: string): number {
-    return this.context(sessionId).known.reduce((max, secret) => Math.max(max, secret.value.length), 0)
+  /** Os valores conhecidos (com as formas codificadas) da conversa: o stream segura o fim que pode ser o começo de um deles. */
+  knownValues(sessionId?: string): string[] {
+    return this.context(sessionId).known.map((secret) => secret.value)
   }
 
   deep<T>(value: T, sessionId?: string): T {

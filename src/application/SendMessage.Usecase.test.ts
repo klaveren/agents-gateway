@@ -183,16 +183,15 @@ describe('SendMessageUseCase', () => {
 
     assert.deepStrictEqual(
       signals.map((signal) => signal.type),
-      ['turn.started', 'turn.event', 'turn.event', 'turn.event', 'turn.finished'],
+      ['turn.started', 'turn.event', 'turn.event', 'turn.event', 'turn.event', 'turn.finished'],
     )
     assert.strictEqual(signals[0].type === 'turn.started' && signals[0].turn.request, 'oi')
     assert.ok(!JSON.stringify(signals).includes('chave-abc'))
-    // ⛔ O fim do texto fica retido na janela (um segredo pode estar partido entre os pedaços): o retrato do meio ainda não o tem,
-    // e ele sai inteiro e mascarado antes da ferramenta.
-    assert.ok(!JSON.stringify(middle).includes('chave-abc'))
+    // ⛔ A última palavra fica retida (um segredo pode estar partido entre os pedaços): o retrato do meio ainda não a tem, e ela
+    // sai inteira e mascarada antes da ferramenta.
     assert.deepStrictEqual(
-      signals.filter((signal) => signal.type === 'turn.event').map((signal) => (signal.type === 'turn.event' ? signal.event.type : '')),
-      ['text.delta', 'tool.started', 'message.completed'],
+      middle?.events.map((event) => [event.type, event.payload]),
+      [['text.delta', { text: 'olá, ' }]],
     )
     assert.strictEqual(signals[signals.length - 1].storedTurns, 1)
     assert.strictEqual(live.snapshot('s'), undefined)
