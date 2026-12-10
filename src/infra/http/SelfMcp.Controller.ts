@@ -1440,7 +1440,7 @@ export function registerTools(
     'request_secret',
     {
       description:
-        'Ask for a SECRET VARIABLE (token, password) by NAME for an agent, skill or command. ⛔ You never send or see the value: an administrator types it on the screen (account menu → Notificações). Tell the person what you asked and where; until then the variable does not exist.',
+        'Ask a person for the VALUE of a variable, by NAME, for an agent, skill or command: an administrator types it on the screen (account menu → Notificações). SECRET (token, password, key — the default): you never send or see the value; it goes to the vault and is masked. NOT SECRET (chat or group id, URL, host, account or user name, region): pass `text: true` — typed in the open, it becomes a regular variable (`env`) of the agent/skill/command. Already know a non-secret value? Do not ask: set it with patch_agent `env` (or save_resource). Tell the person what you asked and where; until approved the variable does not exist.',
       inputSchema: {
         scope: z.enum(['agent', 'skill', 'command']),
         scopeId: z.string().describe('The agent id, or the skill/command id.'),
@@ -1451,6 +1451,7 @@ export function registerTools(
         name: z.string().describe('UPPERCASE_WITH_UNDERSCORES, e.g. GITLAB_TOKEN.'),
         description: z.string().optional().describe('What it is (shown with it).'),
         reason: z.string().describe('Why; shown to whoever fills it.'),
+        text: z.boolean().optional().describe('true = NOT a secret (chat id, URL, account name): typed in the open, saved as a regular variable. Absent = secret.'),
       },
     },
     async (body) => reply(await api('POST', '/secret-requests', { body })),

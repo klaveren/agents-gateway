@@ -491,15 +491,19 @@
                   <label v-if="request.kind === 'secret'" class="flex flex-col gap-1 text-sm text-zinc-200">
                     Valor da variável
                     <input
-                      type="password"
-                      autocomplete="new-password"
+                      :type="request.secret?.plain ? 'text' : 'password'"
+                      :autocomplete="request.secret?.plain ? 'off' : 'new-password'"
                       class="rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono font-normal text-zinc-100 outline-none focus:border-emerald-500/60"
                       :value="valueOf(request)"
                       data-test="secret-value"
                       @keydown.enter.prevent="ready(request) && approve(request)"
                       @input="values = { ...values, [request.id]: ($event.target as HTMLInputElement).value }"
                     />
-                    <span class="text-xs text-zinc-500">Só você digita: o valor vai criptografado e não aparece de novo, nem aqui.</span>
+                    <span class="text-xs text-zinc-500">{{
+                      request.secret?.plain
+                        ? 'Não é segredo: o valor fica visível na tela do recurso, como variável comum.'
+                        : 'Só você digita: o valor vai criptografado e não aparece de novo, nem aqui.'
+                    }}</span>
                   </label>
                 </div>
                 <p v-else class="text-xs text-zinc-400">Com as regras de agora, isto não amplia mais nada.</p>

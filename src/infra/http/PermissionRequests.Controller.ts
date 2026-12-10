@@ -71,6 +71,8 @@ const secretRequestSchema = z.object({
   name: z.string().min(1).max(64),
   description: z.string().max(SECRET_LIMITS.description).optional(),
   reason: z.string().max(1000),
+  /** 📝 Valor de TEXTO (não secreto): vira variável comum do recurso, digitada em claro na tela. */
+  text: z.boolean().optional(),
 })
 const rejectSchema = z.object({ note: z.string().max(500).optional() })
 

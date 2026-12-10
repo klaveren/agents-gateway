@@ -393,6 +393,14 @@ describe('NotificationsView', () => {
       await flush()
     }
 
+    it('📝 valor de texto: rótulo próprio e o campo em claro', async () => {
+      all = [{ ...secret('t1'), secret: { scope: 'agent', scopeId: 'theo', name: 'CHAT_ID', plain: true } }]
+      const host = await mount(NotificationsView)
+      expect(item(host, 't1').querySelector('[data-test="request-kind"]')?.textContent).toBe('Variável de texto')
+      expect(item(host, 't1').textContent).toContain('Variável de texto pedida: CHAT_ID')
+      expect(item(host, 't1').querySelector<HTMLInputElement>('[data-test="secret-value"]')!.type).toBe('text')
+    })
+
     it('pedido de um projeto que recebe o compartilhamento diz "valor do projeto <nome>"; o da origem não diz', async () => {
       all = [
         request('p1', {

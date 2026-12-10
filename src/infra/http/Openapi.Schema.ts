@@ -5086,6 +5086,11 @@ export const OPENAPI_DOCUMENT = {
               name: { type: 'string' },
               description: { type: 'string' },
               reason: { type: 'string' },
+              text: {
+                type: 'boolean',
+                description:
+                  'A PLAIN TEXT value (chat id, URL, account name), not a secret: typed in the open and saved as a regular variable (`env`) of the agent/skill/command. Not with `project`.',
+              },
             },
           }),
         },
