@@ -246,6 +246,8 @@
           :key="badge.key"
           class="flex items-center gap-0.5 text-[11px]"
           :class="'tone' in badge && badge.tone ? badge.tone : 'text-sky-300'"
+          role="img"
+          :aria-label="badge.title"
           :title="badge.title"
           :data-activity="badge.key"
         >

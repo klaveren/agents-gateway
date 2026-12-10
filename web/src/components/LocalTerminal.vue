@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
   import type { Terminal } from '@xterm/xterm'
   import type { FitAddon } from '@xterm/addon-fit'
   import '@xterm/xterm/css/xterm.css'
@@ -10,6 +10,7 @@
   import { api } from '@/lib/api'
   import { watchLive } from '@/lib/liveChannel'
   import IconButton from './ui/IconButton.vue'
+  import { onTabKey, tabIndexOf } from '@/composables/useTabKeys'
 
   /**
    * ⌨️ O TERMINAL LOCAL, na coluna da conversa: o seu shell de login, como abrir o Terminal do Mac (ver `Local.Terminal`).
@@ -37,6 +38,19 @@
   const available = ref<boolean>()
   const tabs = ref<ISession[]>([])
   const activeId = ref<string>()
+  const activeIndex = computed(() => tabs.value.findIndex((tab) => tab.id === activeId.value))
+  const tabKeys = () => ({
+    count: tabs.value.length,
+    follow: true,
+    select: (index: number) => {
+      const tab = tabs.value[index]
+      if (tab) show(tab.id)
+    },
+    close: (index: number) => {
+      const tab = tabs.value[index]
+      if (tab) void closeTab(tab.id)
+    },
+  })
   const error = ref<string>()
   const stage = ref<HTMLElement>()
   const views = new Map<string, IView>()
@@ -214,21 +228,23 @@
     <div class="mk-tabs flex h-8 shrink-0">
       <div class="flex min-w-0 flex-1 overflow-x-auto" role="tablist">
         <div
-          v-for="tab in tabs"
+          v-for="(tab, tabIndex) in tabs"
           :key="tab.id"
           role="tab"
           :aria-selected="tab.id === activeId"
+          :tabindex="tabIndexOf(tabIndex, activeIndex)"
           class="mk-editor-tab group flex shrink-0 cursor-pointer items-center gap-1.5 pr-1 pl-3 text-xs"
           :class="{ 'mk-editor-tab-on': tab.id === activeId }"
           :title="tab.cwd"
           data-test="terminal-tab"
           @click="show(tab.id)"
+          @keydown="onTabKey($event, tabIndex, tabKeys())"
           @auxclick.middle.prevent="closeTab(tab.id)"
         >
           <span class="font-mono">{{ tab.title }}</span>
           <span class="mk-dim max-w-32 truncate text-[10px]">{{ tab.cwd.split('/').pop() }}</span>
           <span v-if="tab.exited !== undefined" class="mk-dim text-[10px]">(encerrado)</span>
-          <IconButton size="sm" class="mk-hover rounded" label="Encerrar" data-test="terminal-tab-close" @click.stop="closeTab(tab.id)">
+          <IconButton class="mk-hover rounded" :label="`Fechar ${tab.title}`" tabindex="-1" data-test="terminal-tab-close" @click.stop="closeTab(tab.id)">
             <Icon name="x" class="h-3 w-3" />
           </IconButton>
         </div>

@@ -2,11 +2,12 @@
   import { computed, nextTick, onMounted, ref, watch } from 'vue'
   import { useRoute } from 'vue-router'
   import { api } from '@/lib/api'
+  import InlineRows from './ui/InlineRows.vue'
   import { useProjectsStore } from '@/stores/projects'
 
   /**
    * 📬 Os agentes que leem a MINHA caixa de Mensagens (o `list_notify` com `inbox`), cada um num projeto meu. Só a própria
-   * pessoa libera ou tira: o servidor grava sempre para quem está logado.
+   * pessoa libera ou remove: o servidor grava sempre para quem está logado.
    */
   interface IGrant {
     agentId: string
@@ -93,18 +94,20 @@
 <template>
   <section id="inbox-grants" ref="root" class="card scroll-mt-4" data-test="inbox-grants">
     <h2 class="card-title">Agentes que leem minha caixa</h2>
-    <p class="text-xs text-zinc-400">O agente liberado aqui pode ler a sua caixa de Mensagens, só os itens daquele projeto. Só você libera ou tira esse acesso.</p>
+    <p class="text-xs text-zinc-400">O agente liberado aqui pode ler a sua caixa de Mensagens, só os itens daquele projeto. Só você libera ou remove esse acesso.</p>
     <p v-if="error" class="text-sm text-rose-300" role="alert">{{ error }}</p>
 
-    <ul v-if="grants.length" class="divide-y divide-zinc-800 rounded-xl border border-zinc-800">
-      <li v-for="item in grants" :key="`${item.projectId}/${item.agentId}`" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2" data-test="inbox-grant-row">
+    <InlineRows v-if="grants.length">
+      <li v-for="item in grants" :key="`${item.projectId}/${item.agentId}`" class="flex flex-wrap items-center gap-x-3 gap-y-1" data-test="inbox-grant-row">
         <div class="min-w-0 flex-1 basis-48">
           <div class="truncate text-sm font-medium">{{ item.agentName }}</div>
           <div class="truncate text-xs text-zinc-500">{{ projectName(item.projectId) }}</div>
         </div>
-        <button class="btn btn-secondary btn-sm" data-test="inbox-grant-remove" :disabled="busy" @click="revoke(item)">Tirar</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-test="inbox-grant-remove" :disabled="busy" :aria-label="`Remover ${item.agentName}`" @click="revoke(item)">
+          Remover
+        </button>
       </li>
-    </ul>
+    </InlineRows>
     <p v-else class="text-sm text-zinc-500" data-test="inbox-grants-empty">Nenhum agente lê a sua caixa.</p>
 
     <form class="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end" @submit.prevent="grant">
@@ -122,7 +125,7 @@
           <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
         </select>
       </label>
-      <button type="submit" class="btn btn-secondary" data-test="inbox-grant-add" :disabled="busy || !projectId || !agentId">Liberar</button>
+      <button type="submit" class="btn btn-primary" data-test="inbox-grant-add" :disabled="busy || !projectId || !agentId">Liberar</button>
     </form>
   </section>
 </template>

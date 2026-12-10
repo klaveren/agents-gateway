@@ -13,6 +13,13 @@
    * ⛔ Ver sem executar (ver `fileViewer.ts`): imagem como `<img>`, PDF no pdf.js, texto no Monaco somente leitura, HTML
    * como código e a prévia só no clique, num `iframe` com `sandbox=""`.
    */
+  /** Baixar sem sair da tela: um link temporário com `download`, o mesmo endereço de antes. */
+  function download(file: IDeliveredFile) {
+    const link = document.createElement('a')
+    link.href = downloadUrl(props.conversationId, file.id)
+    link.download = file.name
+    link.click()
+  }
   const props = defineProps<{ conversationId: string; selected?: string; refreshKey?: number }>()
   const emit = defineEmits<{ count: [number] }>()
 
@@ -171,15 +178,15 @@
         <span class="w-14 shrink-0 text-right text-zinc-500">{{ bytes(file.size) }}</span>
         <span class="w-14 shrink-0 text-right text-zinc-500">{{ file.turn !== undefined ? `turno ${file.turn + 1}` : '' }}</span>
         <span class="w-16 shrink-0 text-right text-zinc-500" :title="new Date(file.createdAt).toLocaleString('pt-BR')">{{ shortTime(file.createdAt) }}</span>
-        <a
-          :href="downloadUrl(conversationId, file.id)"
-          :download="file.name"
-          class="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-          :title="`Baixar ${file.name}`"
-          @click.stop
+        <IconButton
+          size="sm"
+          class="rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+          :label="`Baixar ${file.name}`"
+          data-test="conversation-file-download"
+          @click.stop="download(file)"
         >
           <Icon name="download" class="h-3.5 w-3.5" />
-        </a>
+        </IconButton>
       </li>
     </ul>
 

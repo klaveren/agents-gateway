@@ -8,6 +8,7 @@
   import EditorFolderPicker, { type IEditorFolder } from './EditorFolderPicker.vue'
   import '@/styles/monokai.css'
   import IconButton from './ui/IconButton.vue'
+  import { onTabKey, tabIndexOf } from '@/composables/useTabKeys'
 
   /**
    * 📁 Os arquivos do repositório da conversa, no Monaco (o editor do VS Code). A árvore vem do `.gitignore` (sem segredo);
@@ -127,6 +128,18 @@
   }
   const tabs = ref<ITab[]>([])
   const activeKey = ref<string>()
+  const activeTabIndex = computed(() => tabs.value.findIndex((one) => one.key === activeKey.value))
+  const tabKeys = () => ({
+    count: tabs.value.length,
+    select: (index: number) => {
+      const one = tabs.value[index]
+      if (one) void activate(one.key)
+    },
+    close: (index: number) => {
+      const one = tabs.value[index]
+      if (one) void closeTab(one.key)
+    },
+  })
   const buffers = new Map<string, IBuffer>()
   const active = computed(() => tabs.value.find((one) => one.key === activeKey.value))
   const opened = computed(() => (active.value?.kind === 'file' ? active.value.file : undefined))
@@ -186,6 +199,14 @@
     changes: IScmEntry[]
   }
   const tab = ref<'files' | 'search' | 'scm' | 'settings'>('files')
+  const SIDE_TABS = ['files', 'search', 'scm', 'settings'] as const
+  const sideKeys = {
+    count: SIDE_TABS.length,
+    follow: true,
+    select: (index: number) => {
+      tab.value = SIDE_TABS[index] ?? 'files'
+    },
+  }
 
   /**
    * 🔍 BUSCAR (como o Search do VS Code): o termo, com Aa / palavra inteira / regex; arquivos a incluir e excluir (glob);
@@ -1206,17 +1227,31 @@
           <template v-if="folderNow.branch">· {{ folderNow.branch }}</template>
         </p>
         <div class="mk-border flex border-b text-[11px] font-medium tracking-wide uppercase" role="tablist">
-          <button type="button" role="tab" class="mk-tab flex-1 py-2" :class="{ 'mk-tab-on': tab === 'files' }" title="Arquivos" data-test="files-tab-files" @click="tab = 'files'">
+          <button
+            type="button"
+            role="tab"
+            class="mk-tab flex-1 py-2"
+            :aria-selected="tab === 'files'"
+            :tabindex="tab === 'files' ? 0 : -1"
+            :class="{ 'mk-tab-on': tab === 'files' }"
+            title="Arquivos"
+            data-test="files-tab-files"
+            @click="tab = 'files'"
+            @keydown="onTabKey($event, 0, sideKeys)"
+          >
             <Icon name="folder" class="mx-auto h-4 w-4" />
           </button>
           <button
             type="button"
             role="tab"
             class="mk-tab flex-1 py-2"
+            :aria-selected="tab === 'search'"
+            :tabindex="tab === 'search' ? 0 : -1"
             :class="{ 'mk-tab-on': tab === 'search' }"
             title="Buscar nos arquivos"
             data-test="files-tab-search"
             @click="tab = 'search'"
+            @keydown="onTabKey($event, 1, sideKeys)"
           >
             <Icon name="search" class="mx-auto h-4 w-4" />
           </button>
@@ -1224,10 +1259,13 @@
             type="button"
             role="tab"
             class="mk-tab relative flex-1 py-2"
+            :aria-selected="tab === 'scm'"
+            :tabindex="tab === 'scm' ? 0 : -1"
             :class="{ 'mk-tab-on': tab === 'scm' }"
             title="Alterações"
             data-test="files-tab-scm"
             @click="tab = 'scm'"
+            @keydown="onTabKey($event, 2, sideKeys)"
           >
             <Icon name="git" class="mx-auto h-4 w-4" />
             <span v-if="scm && scm.staged.length + scm.changes.length" class="badge-count mk-count absolute top-0.5 right-1/2 translate-x-4">
@@ -1238,10 +1276,13 @@
             type="button"
             role="tab"
             class="mk-tab flex-1 py-2"
+            :aria-selected="tab === 'settings'"
+            :tabindex="tab === 'settings' ? 0 : -1"
             :class="{ 'mk-tab-on': tab === 'settings' }"
             title="Configurações do editor"
             data-test="files-tab-settings"
             @click="tab = 'settings'"
+            @keydown="onTabKey($event, 3, sideKeys)"
           >
             <Icon name="settings" class="mx-auto h-4 w-4" />
           </button>
@@ -1622,21 +1663,29 @@
           </IconButton>
           <div class="flex min-w-0 flex-1 overflow-x-auto" role="tablist" data-test="files-tabs">
             <div
-              v-for="item in tabs"
+              v-for="(item, itemIndex) in tabs"
               :key="item.key"
               role="tab"
               :aria-selected="item.key === activeKey"
+              :tabindex="tabIndexOf(itemIndex, activeTabIndex)"
               class="mk-editor-tab group flex shrink-0 cursor-pointer items-center gap-1.5 pr-1 pl-3 text-xs"
               :class="{ 'mk-editor-tab-on': item.key === activeKey }"
               :title="item.kind === 'diff' ? `${item.path} (${item.commit ? `commit ${item.commit.slice(0, 7)}` : item.staged ? 'preparado' : 'alterações'})` : item.path"
               data-test="files-tab"
               @click="activate(item.key)"
+              @keydown="onTabKey($event, itemIndex, tabKeys())"
               @auxclick.middle.prevent="closeTab(item.key)"
             >
               <img v-if="iconSet" :src="iconSet.fileIcon(item.path)" alt="" class="h-3.5 w-3.5 shrink-0" />
               <span class="max-w-40 truncate" :class="{ italic: item.kind === 'diff' }">{{ nameOf(item.path) }}</span>
               <span v-if="item.kind === 'diff'" class="mk-dim text-[10px]">{{ item.commit ? item.commit.slice(0, 7) : item.staged ? 'prep.' : 'diff' }}</span>
-              <IconButton size="sm" class="mk-hover rounded" :label="item.dirty ? 'Não salvo — fechar' : 'Fechar'" data-test="files-tab-close" @click.stop="closeTab(item.key)">
+              <IconButton
+                class="mk-hover rounded"
+                :label="item.dirty ? `Fechar ${nameOf(item.path)} (não salvo)` : `Fechar ${nameOf(item.path)}`"
+                tabindex="-1"
+                data-test="files-tab-close"
+                @click.stop="closeTab(item.key)"
+              >
                 <span v-if="item.dirty" class="mk-fg h-2 w-2 rounded-full bg-current group-hover:hidden" />
                 <Icon name="x" class="h-3 w-3" :class="{ 'hidden group-hover:block': item.dirty }" />
               </IconButton>

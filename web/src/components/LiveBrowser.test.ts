@@ -371,3 +371,81 @@ describe('LiveBrowser — a fila de entrada não trava', () => {
     }
   })
 })
+
+describe('LiveBrowser — acessibilidade', () => {
+  async function mountWithTabs() {
+    vi.mocked(api).mockResolvedValue({} as never)
+    vi.mocked(openStream).mockResolvedValue(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          const enc = new TextEncoder()
+          controller.enqueue(enc.encode('event: browser.state\ndata: {"live":true}\n\n'))
+          controller.enqueue(
+            enc.encode(
+              'event: browser.tabs\ndata: ' +
+                JSON.stringify({
+                  tabs: [
+                    { id: 'a', title: 'Alfa', url: 'https://a.test' },
+                    { id: 'b', title: 'Beta', url: 'https://b.test' },
+                    { id: 'c', title: 'Gama', url: 'https://c.test' },
+                  ],
+                  current: 'b',
+                }) +
+                '\n\n',
+            ),
+          )
+        },
+      }),
+    )
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({ render: () => h(LiveBrowser, { sessionId: 's1', interactive: true }) }).use(createPinia())
+    app.mount(host)
+    await flush()
+    return host
+  }
+  const key = (el: Element, name: string) => el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+
+  it('⌨️ abas: foco móvel, setas, Home/End e Enter; × com nome e sempre visível', async () => {
+    const host = await mountWithTabs()
+    const tabs = [...host.querySelectorAll<HTMLElement>('[data-test="live-browser-tab"]')]
+    expect(tabs.map((tab) => tab.tabIndex)).toEqual([-1, 0, -1])
+    tabs[1]!.focus()
+    key(tabs[1]!, 'ArrowRight')
+    await flush()
+    expect(document.activeElement).toBe(tabs[2])
+    key(tabs[2]!, 'ArrowRight')
+    await flush()
+    expect(document.activeElement).toBe(tabs[0])
+    key(tabs[0]!, 'End')
+    await flush()
+    expect(document.activeElement).toBe(tabs[2])
+    key(tabs[2]!, 'Home')
+    await flush()
+    expect(document.activeElement).toBe(tabs[0])
+    vi.mocked(api).mockClear()
+    key(tabs[0]!, 'Enter')
+    await flush()
+    expect(vi.mocked(api).mock.calls[0]![1]).toMatchObject({ body: { events: [{ type: 'tab-select', targetId: 'a' }] } })
+    const close = host.querySelector<HTMLElement>('[data-test="live-browser-tab-close"]')!
+    expect(close.getAttribute('aria-label')).toBe('Fechar Alfa')
+    expect(close.className).toContain('h-8')
+    expect(close.className).not.toContain('opacity-0')
+  })
+
+  it('♿ "Ao vivo" também em texto e o erro de conexão é um alerta', async () => {
+    const host = await mountWithTabs()
+    expect(host.querySelector('[data-test="live-browser-state-text"]')!.textContent).toBe('Ao vivo')
+    expect(host.querySelector('[data-test="live-browser-state"]')!.getAttribute('aria-hidden')).toBe('true')
+    app?.unmount()
+    document.body.innerHTML = ''
+    vi.mocked(openStream).mockRejectedValue(new Error('A conexão caiu.'))
+    vi.mocked(api).mockRejectedValue(new Error('A conexão caiu.'))
+    const failed = document.createElement('div')
+    document.body.appendChild(failed)
+    app = createApp({ render: () => h(LiveBrowser, { sessionId: 's1', interactive: false }) }).use(createPinia())
+    app.mount(failed)
+    await flush()
+    expect(failed.querySelector('[data-test="live-browser-message"]')!.getAttribute('role')).toBe('alert')
+  })
+})

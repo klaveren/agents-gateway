@@ -127,3 +127,20 @@ describe('ConversationFiles — a lista e o visualizador', () => {
     expect(vi.mocked(apiBlob)).not.toHaveBeenCalled()
   })
 })
+
+describe('ConversationFiles — baixar', () => {
+  it('♿ o botão de baixar é um IconButton com aria-label do arquivo e baixa pelo endereço certo', async () => {
+    const { host } = await mount()
+    const button = host.querySelector<HTMLButtonElement>('[data-test="conversation-file-f_zip"] [data-test="conversation-file-download"]')!
+    expect(button.getAttribute('aria-label')).toBe('Baixar pacote.zip')
+    expect(button.className).toContain('h-7')
+    const clicked: Array<{ href: string; download: string }> = []
+    const click = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
+      clicked.push({ href: this.getAttribute('href')!, download: this.download })
+    }
+    button.click()
+    HTMLAnchorElement.prototype.click = click
+    expect(clicked).toEqual([{ href: '/v1/conversations/gw_1/files/f_zip', download: 'pacote.zip' }])
+  })
+})
