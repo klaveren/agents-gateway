@@ -1,4 +1,4 @@
-import { IAudienceRules } from '@domain/models/Settings.Model'
+import { IAgentSettings, IAudienceRules } from '@domain/models/Settings.Model'
 import { requireProvenOwner } from './Caller.Access'
 
 /**
@@ -15,6 +15,16 @@ export function listFromEnv(name: string, fallback: readonly string[]): string[]
     .filter(Boolean)
 }
 
+/** Os papéis de `AUDIENCE_ROLES` (padrão `admin`): o que vale quando a tela não definiu nenhum. */
+export function envAudienceRoles(): string[] {
+  return listFromEnv('AUDIENCE_ROLES', ['admin'])
+}
+
+/** Os papéis sempre recusados (`DENIED_ROLES`, só do ambiente). */
+export function envDeniedRoles(): string[] {
+  return listFromEnv('DENIED_ROLES', [])
+}
+
 /**
  * As regras de audiência, vindas do ambiente.
  *
@@ -22,10 +32,11 @@ export function listFromEnv(name: string, fallback: readonly string[]): string[]
  * é recusado sob QUALQUER audiência. Os nomes dos papéis são do produto que emite o token — o
  * gateway não conhece nenhum, e o papel lido é o de `CALLER_ROLE_CLAIM`.
  */
-export function audienceRules(): IAudienceRules {
+export function audienceRules(settings?: Pick<IAgentSettings, 'audienceRoles'>): IAudienceRules {
   return {
-    audienceRoles: listFromEnv('AUDIENCE_ROLES', ['admin']),
-    deniedRoles: listFromEnv('DENIED_ROLES', []),
+    // 🔐 A lista da tela (`audienceRoles`), quando há, substitui a do ambiente; vazia ou ausente, vale o ambiente.
+    audienceRoles: settings?.audienceRoles?.length ? settings.audienceRoles : envAudienceRoles(),
+    deniedRoles: envDeniedRoles(),
     requireProven: requireProvenOwner(),
   }
 }

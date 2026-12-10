@@ -75,8 +75,11 @@ export class UsageCapReachedError extends DomainError {
  * É erro de quem pediu (422), e não do serviço.
  */
 export class InvalidSettingsError extends DomainError {
-  constructor(public readonly field: string) {
-    super(`Settings field cannot be cleared: ${field}`)
+  constructor(
+    public readonly field: string,
+    reason?: string,
+  ) {
+    super(reason ? `Invalid settings field ${field}: ${reason}` : `Settings field cannot be cleared: ${field}`)
   }
 }
 

@@ -418,6 +418,10 @@ export interface ISettings {
   agentsReachGatewayApi?: boolean
   /** 🌐 O idioma de resposta padrão do sistema (código; ausente = `pt-BR`). */
   replyLanguage?: string
+  /** 🔐 Os papéis admitidos sob "Restrito". Ausente ou vazio = vale o `AUDIENCE_ROLES` do servidor. */
+  audienceRoles?: string[]
+  /** Só leitura: quem passa sob "Restrito" (e de onde vem cada papel), o padrão do servidor e os papéis sempre negados. */
+  audienceInEffect?: { roles: Array<{ role: string; source: 'screen' | 'env' }>; envRoles: string[]; deniedRoles: string[] }
   /** Os provedores sem cota agora, e quando voltam (só leitura). */
   benched?: Array<{ provider: string; until: string }>
   updatedAt?: string

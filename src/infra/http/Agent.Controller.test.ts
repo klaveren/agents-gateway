@@ -975,8 +975,8 @@ describe('AgentController', () => {
 
     const settingsOf = (value: IAgentSettings) => ({ settings: new NullSettingsRepository(value) })
 
-    const attempt = async (audience: IAgentSettings['audience'], identity: object | undefined, withProof: ICallerProof | null = proof) => {
-      const controller = controllerWith({}, fakeCatalog(), withProof ?? undefined, settingsOf({ audience }))
+    const attempt = async (audience: IAgentSettings['audience'], identity: object | undefined, withProof: ICallerProof | null = proof, extra: Partial<IAgentSettings> = {}) => {
+      const controller = controllerWith({}, fakeCatalog(), withProof ?? undefined, settingsOf({ audience, ...extra }))
       const created = mockResponse()
       const availability = mockResponse()
       const run = (work: () => Promise<void>) => (identity ? withCaller(identity, work) : work())
@@ -1000,6 +1000,16 @@ describe('AgentController', () => {
       process.env.AUDIENCE_ROLES = 'member, ops'
       assert.strictEqual((await attempt('restricted', MEMBER)).status, 201)
       assert.strictEqual((await attempt('restricted', ADMIN)).status, 403)
+    })
+
+    it('restricted: os papéis da tela substituem o ambiente; DENIED_ROLES continua vencendo', async () => {
+      process.env.AUDIENCE_ROLES = 'ops'
+      assert.strictEqual((await attempt('restricted', MEMBER, proof, { audienceRoles: ['member'] })).status, 201)
+      assert.strictEqual((await attempt('restricted', ADMIN, proof, { audienceRoles: ['member'] })).status, 403, 'o ambiente não soma')
+      assert.strictEqual((await attempt('restricted', MEMBER, proof, { audienceRoles: [] })).status, 403, 'vazio volta ao ambiente')
+
+      process.env.DENIED_ROLES = 'member'
+      assert.strictEqual((await attempt('restricted', MEMBER, proof, { audienceRoles: ['member'] })).status, 403)
     })
 
     it('restricted: token forjado com o papel certo não passa — 401 na criação, não na disponibilidade', async () => {
@@ -1078,6 +1088,51 @@ describe('AgentController', () => {
         assert.strictEqual(result.audience, 'restricted')
         assert.strictEqual(result.model, 'm-x')
         assert.ok(result.defaults.agentId && result.defaults.model)
+      })
+
+      it('🔐 audienceRoles: só o admin muda; o admin grava, lê o que vale e a origem, e vazio volta ao ambiente', async () => {
+        for (const [identity, withProof] of [
+          [MEMBER, proof],
+          [FORGED_ADMIN, proof],
+          [ADMIN, null],
+          [undefined, proof],
+        ] as const) {
+          const settings = new NullSettingsRepository()
+          assert.strictEqual((await call(identity, put({ audienceRoles: ['member'] }), settings, withProof)).statusCode, 404)
+          assert.strictEqual('audienceRoles' in (await settings.read()), false)
+        }
+
+        process.env.DENIED_ROLES = 'blocked'
+        const settings = new NullSettingsRepository()
+        type TView = { audienceInEffect: { roles: Array<{ role: string; source: string }>; envRoles: string[]; deniedRoles: string[] } }
+
+        let view = (await call(ADMIN, get, settings)).body?.result as TView
+        assert.deepStrictEqual(view.audienceInEffect, { roles: [{ role: 'admin', source: 'env' }], envRoles: ['admin'], deniedRoles: ['blocked'] })
+
+        assert.strictEqual((await call(ADMIN, put({ audienceRoles: ['member', 'ops'] }), settings)).statusCode, 200)
+        assert.deepStrictEqual((await settings.read()).audienceRoles, ['member', 'ops'])
+        view = (await call(ADMIN, get, settings)).body?.result as TView
+        assert.deepStrictEqual(view.audienceInEffect.roles, [
+          { role: 'member', source: 'screen' },
+          { role: 'ops', source: 'screen' },
+        ])
+
+        assert.strictEqual((await call(ADMIN, put({ audienceRoles: [] }), settings)).statusCode, 200)
+        assert.strictEqual('audienceRoles' in (await settings.read()), false)
+
+        await call(ADMIN, put({ audienceRoles: ['x'] }), settings)
+        await call(ADMIN, put({ audienceRoles: null }), settings)
+        assert.strictEqual('audienceRoles' in (await settings.read()), false)
+      })
+
+      it('🔐 audienceRoles: papel inválido é 422 e nada é gravado', async () => {
+        for (const roles of [['Admin'], ['com espaço'], [''], ['a'.repeat(65)], Array.from({ length: 21 }, (_, index) => `r${index}`), 'admin']) {
+          const settings = new NullSettingsRepository()
+          const locals = await call(ADMIN, put({ audienceRoles: roles }), settings)
+
+          assert.strictEqual(locals.statusCode, 422)
+          assert.strictEqual('audienceRoles' in (await settings.read()), false)
+        }
       })
 
       it('ADMIN_ROLES e ADMIN_USERS (id ou e-mail) também abrem a porta', async () => {
