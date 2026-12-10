@@ -97,7 +97,9 @@ export class NetworkGate {
     const decide = token ? this.runs.get(token) : undefined
     if (!decide) return { allowed: false, reason: 'command has no network authorization' }
     const raw = host.replace(/^\[|\]$/g, '').toLowerCase()
-    if (raw === 'metadata.google.internal' || raw.endsWith('.localhost')) return { allowed: false, reason: `${raw} is always denied` }
+    if (METADATA_NAMES.has(raw.replace(/\.$/, '')) || raw.endsWith('.localhost')) return { allowed: false, reason: `${raw} is always denied` }
+    // ⛔ Grafias numéricas (decimal, hex, octal) do metadado/loopback: o `getaddrinfo` as aceita, então valem pelo endereço.
+    if (/^[0-9a-fx.]+$/.test(raw) && isIP(raw) === 0 && isAlwaysBlockedKind(classifyAddress(raw))) return { allowed: false, reason: `${raw} aponta para um endereço sempre negado` }
     // O loopback tem um nome só para as regras: `localhost` (127.0.0.1 e ::1 também chegam aqui).
     // ⛔ Pelo endereço lido em binário, não pelo texto: `::ffff:7f00:1` e `0:0:0:0:0:0:0:1` também são o loopback.
     const loopbackName = raw === 'localhost' || (isIP(raw) !== 0 && classifyAddress(raw) === 'loopback')
@@ -237,6 +239,8 @@ function deniedReason(target: string, port: number, gatePort: number | undefined
   return `${target} is the gateway itself: always denied, unless the admin turns on "Agentes alcançam a API deste gateway" (Sistema → Configurações) and the exact rule exists`
 }
 
+/** Nomes de metadado da nuvem: sempre negados, antes de qualquer regra. */
+const METADATA_NAMES = new Set(['metadata.google.internal', 'metadata.goog', 'metadata', 'instance-data', 'metadata.azure.com'])
 const SOCKS_VERSION = 0x05
 const SOCKS_USER_PASSWORD = 0x02
 /** O cliente SOCKS tem este tempo para dizer quem é e aonde vai; depois, a conexão cai. */

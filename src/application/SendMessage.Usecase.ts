@@ -8,6 +8,7 @@ import { IConversationRepository } from '@domain/ports/ConversationRepository.Po
 import { ITurnClassifier } from '@domain/ports/TurnClassifier.Port'
 import { ITurnLive } from '@domain/ports/TurnLive.Port'
 import { aggregateTurn } from './Turn.Aggregator'
+import { deltaEvent, StreamMask } from './Stream.Mask'
 
 const TITLE_MAX = 60
 /** O título que quem abre a conversa escolhe (`POST /sessions` ou renomear): mais folga que o tirado da pergunta. */
@@ -129,13 +130,29 @@ export class SendMessageUseCase {
 
     let busy = false
     try {
-      for await (const event of this.agentProvider.sendMessage(sessionId, sent)) {
-        // ⛔ O que sai daqui (a tela, o histórico) já sai mascarado: o argumento e o resultado das ferramentas e o texto.
-        const shown = this.mask ? maskEvent(event, this.mask, sessionId) : event
+      // ⛔ O texto e o raciocínio passam por uma janela (ver `StreamMask`): o segredo partido entre dois deltas não escapa.
+      const stream = this.mask ? new StreamMask(this.mask, sessionId) : undefined
+      const deliver = (shown: IAgentEvent) => {
         events.push(shown)
         this.live?.push(sessionId, shown)
-        yield shown
+        return shown
       }
+      let last: IAgentEvent | undefined
+      for await (const event of this.agentProvider.sendMessage(sessionId, sent)) {
+        last = event
+        if (stream && (event.type === 'text.delta' || event.type === 'reasoning.delta')) {
+          // Trocou de tipo (raciocínio → texto): o que o outro segurava sai antes, para manter a ordem.
+          for (const rest of stream.flush(event.type === 'text.delta' ? 'reasoning.delta' : 'text.delta')) yield deliver(deltaEvent(event, rest.kind, rest.text))
+          const out = stream.push(event.type, event.payload.text)
+          if (out) yield deliver(deltaEvent(event, event.type, out))
+          continue
+        }
+        // Qualquer outro evento (ferramenta, fim, erro): o que a janela segurava sai primeiro.
+        if (stream) for (const rest of stream.flush()) yield deliver(deltaEvent(event, rest.kind, rest.text))
+        // ⛔ O que sai daqui (a tela, o histórico) já sai mascarado: o argumento e o resultado das ferramentas e o texto.
+        yield deliver(this.mask ? maskEvent(event, this.mask, sessionId) : event)
+      }
+      if (stream && last) for (const rest of stream.flush()) yield deliver(deltaEvent(last, rest.kind, rest.text))
     } catch (error: unknown) {
       // Dois pedidos juntos passaram pela conferência acima: o segundo sai sem tocar no turno ao vivo do primeiro.
       busy = error instanceof SessionBusyError && !events.length
@@ -345,6 +362,8 @@ export interface IUsageCapGate {
 /** Quem mascara o turno (ver `Secret.Masker`). */
 export interface ITurnMask {
   text(text: string, sessionId?: string): string
+  /** O tamanho do maior segredo conhecido da conversa: quanto do fim do stream se segura (ver `StreamMask`). */
+  window?(sessionId?: string): number
   deep<T>(value: T, sessionId?: string): T
 }
 

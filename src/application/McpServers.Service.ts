@@ -1,4 +1,5 @@
 import { normalizeTags, tagIssues } from '@domain/Tag.Policy'
+import { isCodeInjectingEnv } from '@domain/Env.Reserved'
 import { InvalidMcpServerError, McpServerInUseError, McpServerNotFoundError } from '@domain/errors/Domain.Error'
 import { IAgent } from '@domain/models/Agent.Model'
 import {
@@ -356,7 +357,7 @@ const ENV_NAME = /^[A-Z_][A-Z0-9_]{0,63}$/
  * e com eles o admin redirecionaria o cliente do Docker (`DOCKER_HOST`), injetaria código (`LD_PRELOAD`,
  * `NODE_OPTIONS`) ou trocaria o proxy de egresso.
  */
-const RESERVED_ENV = /^(DOCKER_.*|PATH|HOME|USER|SHELL|LD_.*|DYLD_.*|NODE_OPTIONS|NODE_PATH|.*_PROXY|.*_proxy)$/i
+const RESERVED_ENV = { test: (name: string): boolean => /^(DOCKER_.*|PATH|HOME|USER|SHELL|.*_PROXY|.*_proxy)$/i.test(name) || isCodeInjectingEnv(name) }
 const HOST_PATTERN = /^(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$|^\{meta:[A-Za-z0-9_]+\}$/
 /** Caminhos que nunca viram graváveis: são do kernel e do sistema. */
 const FORBIDDEN_PATHS = /^\/(proc|sys|dev|etc|bin|sbin|usr|lib|var\/run|run)(\/|$)/
@@ -389,7 +390,7 @@ const VAR_VALUE_MAX = 4096
 const VARS_MAX = 20
 
 /** As variáveis: nome em maiúsculas, um tipo só por nome, a fixa sem cara de segredo e com valor de texto, até 20. */
-function varsIssues(vars: Pick<IMcpContainer, 'vars' | 'projectVars' | 'env'>, reserved?: RegExp): Array<{ field: string; message: string }> {
+function varsIssues(vars: Pick<IMcpContainer, 'vars' | 'projectVars' | 'env'>, reserved?: { test(name: string): boolean }): Array<{ field: string; message: string }> {
   const issues: Array<{ field: string; message: string }> = []
   const fixed = Object.entries(vars.vars ?? {})
   const names = [...fixed.map(([name]) => name), ...(vars.projectVars ?? []), ...vars.env]

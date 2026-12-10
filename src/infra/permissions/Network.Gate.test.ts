@@ -68,7 +68,23 @@ describe('Network.Gate', () => {
 
   it('⛔ o próprio servidor, link-local e metadados da nuvem: negados mesmo com regra "*"', async () => {
     const token = gate.register(() => ({ allowed: true, reason: 'tudo', pattern: '*' }))
-    for (const host of ['localhost', 'api.localhost', '127.0.0.1', '169.254.169.254', 'metadata.google.internal', '::1', '0.0.0.0']) {
+    for (const host of [
+      'localhost',
+      'api.localhost',
+      '127.0.0.1',
+      '169.254.169.254',
+      'metadata.google.internal',
+      '::1',
+      '0.0.0.0',
+      '2852039166',
+      '0xa9fea9fe',
+      '0251.0376.0251.0376',
+      '::ffff:a9fe:a9fe',
+      'fd00:ec2::254',
+      '100.100.100.200',
+      'metadata.goog',
+      'metadata.google.internal.',
+    ]) {
       assert.strictEqual((await gate.decide(token, host, 80)).allowed, false, host)
     }
     gate.release(token)

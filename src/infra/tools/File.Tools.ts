@@ -746,11 +746,34 @@ export interface IFileDeliveries {
 }
 
 /**
+ * ⛔ O arquivo de texto (UTF-8 válido, sem NUL) passa pela máscara antes de virar download; o binário segue como está (não
+ * há o que mascarar sem corromper). Sem máscara, igual.
+ */
+export function maskedDelivery(data: Buffer, mask: { text(text: string, sessionId?: string): string } | undefined, sessionId: string): Buffer {
+  if (!mask || data.includes(0)) return data
+  const text = new TextDecoder('utf-8', { fatal: true })
+  let content: string
+  try {
+    content = text.decode(data)
+  } catch {
+    return data
+  }
+  const masked = mask.text(content, sessionId)
+  return masked === content ? data : Buffer.from(masked, 'utf8')
+}
+
+/**
  * `deliver_file`: o agente passa à pessoa um arquivo que criou (ver `ConversationFile.Model`); a tela mostra o botão de
  * baixar. ⛔ Lê pelas mesmas travas do `read_file` (raiz, lista protegida, pasta de outro agente, regra de leitura). A
  * pasta da PRÓPRIA conversa (`conversationDir`, onde o agente sem projeto trabalha) entra sem regra: só ela grava ali.
  */
-export function deliverFileTool(deps: IFileToolDeps, deliveries: IFileDeliveries, conversationDir: (sessionId: string) => string): ILocalTool {
+export function deliverFileTool(
+  deps: IFileToolDeps,
+  deliveries: IFileDeliveries,
+  conversationDir: (sessionId: string) => string,
+  /** ⛔ A máscara de segredos (ver `Secret.Mask`): o arquivo de TEXTO entregue sai como as outras saídas, mascarado. */
+  mask?: { text(text: string, sessionId?: string): string },
+): ILocalTool {
   return {
     origin: 'local',
     name: DELIVER_FILE_TOOL,
@@ -772,8 +795,9 @@ export function deliverFileTool(deps: IFileToolDeps, deliveries: IFileDeliveries
       try {
         if ((await deliveries.files(sessionId)).length >= DELIVERED_FILES_PER_CONVERSATION)
           return fail(`this conversation already has ${DELIVERED_FILES_PER_CONVERSATION} delivered files: put the rest in one archive (zip)`)
-        const data = await readChecked(checked.abs, DELIVERED_FILE_MAX_BYTES)
-        if (typeof data === 'number') return fail(`file is larger than 20 MB (${data} bytes): compress it or split it`)
+        const raw = await readChecked(checked.abs, DELIVERED_FILE_MAX_BYTES)
+        if (typeof raw === 'number') return fail(`file is larger than 20 MB (${raw} bytes): compress it or split it`)
+        const data = maskedDelivery(raw, mask, sessionId)
         const name = fileName(typeof args.name === 'string' && args.name.trim() ? args.name : basename(checked.abs))
         const turn = deliveries.turnOf?.(sessionId)
         const file: IConversationFile = {
