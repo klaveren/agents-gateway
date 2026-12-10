@@ -10,6 +10,16 @@ describe('SqliteAuditRepository — as páginas', () => {
     return repository
   }
 
+  it('a via volta como foi gravada; sem via, o campo some', () => {
+    const repository = new SqliteAuditRepository()
+    repository.append({ at: new Date(), action: 'POST /agents', status: 201, via: 'token' })
+    repository.append({ at: new Date(), action: 'POST /agents', status: 201 })
+    assert.deepStrictEqual(
+      repository.query({}).map((event) => event.via),
+      [undefined, 'token'],
+    )
+  })
+
   it('`offset` pula os mais novos; `count` é o recorte inteiro, sem a página', () => {
     const repository = seeded()
     const ids = (offset: number) => repository.query({ limit: 3, offset }).map((event) => event.id)

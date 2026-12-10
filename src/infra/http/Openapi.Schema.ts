@@ -6132,7 +6132,7 @@ export const OPENAPI_DOCUMENT = {
     '/audit': {
       get: {
         summary:
-          'The audit trail, newest first: every route that changes something (create, save, delete, sign in, share, approve, send a message) and every view of a conversation shared by link — who (the account, and the agent and conversation when an agent called), the action (method and route), the target (route parameters), the status, the duration and the client IP. Never the request body. Gateway administrators only',
+          'The audit trail, newest first: every route that changes something (create, save, delete, sign in, share, approve, send a message) and every view of a conversation shared by link — who (the account, and the agent and conversation when an agent called), the action (method and route), the target (route parameters), the status, the duration, the client IP and `via` (`screen` = session cookie, `token` = access token, `agent` = turn token). Never the request body. Gateway administrators only',
         parameters: [
           { name: 'since', in: 'query', schema: { type: 'string', format: 'date-time' }, description: 'From this instant (ISO date-time)' },
           { name: 'until', in: 'query', schema: { type: 'string', format: 'date-time' }, description: 'Before this instant (ISO date-time)' },

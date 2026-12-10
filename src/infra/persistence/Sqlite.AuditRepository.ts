@@ -19,7 +19,8 @@ const SCHEMA = `
     duration_ms      INTEGER,
     ip               TEXT,
     detail           TEXT,
-    error            TEXT
+    error            TEXT,
+    via              TEXT
   );
   CREATE INDEX IF NOT EXISTS audit_events_at ON audit_events (at);
   CREATE INDEX IF NOT EXISTS audit_events_actor ON audit_events (actor_id);
@@ -39,13 +40,14 @@ export class SqliteAuditRepository implements IAuditRepository {
     // A coluna que um arquivo de antes ainda não tem.
     const columns = this.db.prepare('PRAGMA table_info(audit_events)').all() as TRow[]
     if (!columns.some((column) => column.name === 'error')) this.db.exec('ALTER TABLE audit_events ADD COLUMN error TEXT')
+    if (!columns.some((column) => column.name === 'via')) this.db.exec('ALTER TABLE audit_events ADD COLUMN via TEXT')
   }
 
   append(event: TNewAuditEvent): void {
     try {
       this.db
         .prepare(
-          'INSERT INTO audit_events (at, actor_id, actor_email, agent_id, conversation_id, action, target, status, duration_ms, ip, detail, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO audit_events (at, actor_id, actor_email, agent_id, conversation_id, action, target, status, duration_ms, ip, detail, error, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
         .run(
           event.at.toISOString(),
@@ -60,6 +62,7 @@ export class SqliteAuditRepository implements IAuditRepository {
           event.ip ?? null,
           event.detail ?? null,
           event.error ?? null,
+          event.via ?? null,
         )
     } catch (error) {
       // ⚖️ Perder um evento é melhor que derrubar a rota que ele descreve.
@@ -122,5 +125,6 @@ function toEvent(row: TRow): IAuditEvent {
     ...(text(row.ip) ? { ip: text(row.ip) } : {}),
     ...(text(row.detail) ? { detail: text(row.detail) } : {}),
     ...(text(row.error) ? { error: text(row.error) } : {}),
+    ...(row.via === 'screen' || row.via === 'token' || row.via === 'agent' ? { via: row.via } : {}),
   }
 }

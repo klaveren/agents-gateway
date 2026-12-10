@@ -2,7 +2,7 @@ import assert from 'node:assert'
 import { afterEach, describe, it } from 'node:test'
 import { NextFunction, Request, Response } from 'express'
 import { HttpError } from './Http.Error'
-import { corsOptions, requireCaller, securityHeaders } from './Security.Middleware'
+import { corsOptions, failureLimit, hostAllowlist, requireCaller, securityHeaders } from './Security.Middleware'
 
 describe('security middleware', () => {
   it('blocks every cross-origin request by default', () => {
@@ -87,5 +87,70 @@ describe('security middleware', () => {
         assert.strictEqual(run({}).passed, false, value)
       }
     })
+  })
+})
+
+describe('hostAllowlist (GATEWAY_ALLOWED_HOSTS)', () => {
+  const run = (env: NodeJS.ProcessEnv, host: string | undefined, path = '/v1/agents') => {
+    let status = 200
+    let passed = false
+    const res = { status: (code: number) => ((status = code), { json: () => undefined }) } as unknown as Response
+    hostAllowlist(env)({ headers: { host }, path } as unknown as Request, res, () => (passed = true))
+    return { status, passed }
+  }
+
+  it('sem a variável, qualquer Host passa (o comportamento de antes)', () => {
+    assert.strictEqual(run({}, 'qualquer.coisa').passed, true)
+  })
+
+  it('Host fora da lista leva 421; dentro (com ou sem porta, caixa qualquer) passa', () => {
+    const env = { GATEWAY_ALLOWED_HOSTS: 'gateway.example.com, localhost:3100' }
+    assert.deepStrictEqual(run(env, 'evil.example'), { status: 421, passed: false })
+    assert.deepStrictEqual(run(env, undefined), { status: 421, passed: false })
+    assert.strictEqual(run(env, 'Gateway.Example.com:8443').passed, true)
+    assert.strictEqual(run(env, 'localhost:3100').passed, true)
+    assert.strictEqual(run(env, 'localhost:9999').passed, false)
+  })
+
+  it('a sonda de saúde não depende do Host', () => {
+    assert.strictEqual(run({ GATEWAY_ALLOWED_HOSTS: 'a.test' }, '10.1.2.3:3100', '/v1/health').passed, true)
+  })
+})
+
+describe('failureLimit', () => {
+  const make = () => {
+    let clock = 0
+    return { limit: failureLimit({ windowMs: 60_000, max: 2, codes: ['unauthorized'] }, () => clock), tick: (ms: number) => (clock += ms) }
+  }
+  const hit = (limit: ReturnType<typeof failureLimit>, code?: string) => {
+    let status = 200
+    const fake = {
+      statusCode: 200,
+      setHeader: () => undefined,
+      status(value: number) {
+        status = value
+        fake.statusCode = value
+        return fake
+      },
+      json: (body: unknown) => body,
+    }
+    const res = fake as unknown as Response
+    let passed = false
+    limit({ ip: '1.2.3.4', socket: {} } as unknown as Request, res, () => (passed = true))
+    if (passed && code) {
+      fake.status(401)
+      res.json({ ok: false, code })
+    }
+    return { passed, status }
+  }
+
+  it('só a credencial recusada conta: depois do teto, 429 — e a janela vira', () => {
+    const { limit, tick } = make()
+    for (let n = 0; n < 5; n++) assert.strictEqual(hit(limit).passed, true) // sucesso nunca conta
+    assert.strictEqual(hit(limit, 'unauthorized').passed, true)
+    assert.strictEqual(hit(limit, 'unauthorized').passed, true)
+    assert.deepStrictEqual(hit(limit), { passed: false, status: 429 })
+    tick(61_000)
+    assert.strictEqual(hit(limit).passed, true)
   })
 })

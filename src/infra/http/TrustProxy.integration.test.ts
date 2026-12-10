@@ -88,4 +88,16 @@ describe('TRUST_PROXY — o IP real atrás do proxy', () => {
     assert.strictEqual(res.status, 200)
     assert.match(res.headers.get('set-cookie') ?? '', /; Secure$/)
   })
+
+  it('em http puro o cookie sai sem `Secure`', async () => {
+    const post = (base: string, headers: Record<string, string>) =>
+      fetch(`${base}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Gateway-Client': 'web', ...headers },
+        body: JSON.stringify({ email: 'root@x.test', password: PASSWORD }),
+      })
+    const direct = await post(trusted.base(), {})
+    assert.strictEqual(direct.status, 200)
+    assert.doesNotMatch(direct.headers.get('set-cookie') ?? '', /Secure/)
+  })
 })

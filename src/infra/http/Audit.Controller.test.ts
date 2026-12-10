@@ -4,6 +4,7 @@ import { describe, it } from 'node:test'
 import type { Request, Response } from 'express'
 import { SqliteAuditRepository } from '@infra/persistence/Sqlite.AuditRepository'
 import { AUDIT_ERROR_LOCAL, AUDIT_STATUS_LOCAL, AuditController, errorOf } from './Audit.Controller'
+import { TURN_GRANT_LOCAL } from './Security.Middleware'
 
 describe('AuditController.trail', () => {
   const fire = (locals: Record<string, unknown>, statusCode = 200, answer?: unknown) => {
@@ -16,6 +17,13 @@ describe('AuditController.trail', () => {
     ;(res as unknown as EventEmitter).emit('finish')
     return repository.query({})[0]
   }
+
+  it('🧭 a via: agente (concessão do turno), token de acesso, tela (cookie); o cabeçalho de sessão puro fica sem via', () => {
+    assert.strictEqual(fire({ [TURN_GRANT_LOCAL]: { agentId: 'a' }, viaAccessToken: true, viaSessionCookie: true }).via, 'agent')
+    assert.strictEqual(fire({ viaAccessToken: true }).via, 'token')
+    assert.strictEqual(fire({ viaSessionCookie: false }).via, 'screen')
+    assert.strictEqual(fire({}).via, undefined)
+  })
 
   it('o erro devolvido pela API entra no registro (com os campos do 422); o corpo de sucesso, nunca', () => {
     const invalid = {

@@ -15,7 +15,7 @@ async function flush() {
   await nextTick()
 }
 
-const event = (id: number) => ({ id, at: '2026-11-12T10:00:00Z', action: 'PUT /settings', status: 200 })
+const event = (id: number) => ({ id, at: '2026-11-12T10:00:00Z', action: 'PUT /settings', status: 200, ...(id % 2 ? { via: 'token' } : {}) })
 
 async function mount() {
   vi.mocked(api).mockImplementation((async (_path: string, init?: { query?: Record<string, string> }) => {
@@ -48,5 +48,13 @@ describe('Logs da API — as páginas', () => {
     await flush()
     expect(vi.mocked(api).mock.calls.at(-1)?.[1]).toMatchObject({ query: { limit: '50', offset: '50' } })
     expect(host.querySelector('[data-test="pager"]')?.textContent).toContain('51–100 de 120')
+  })
+
+  it('mostra a via como selo curto, só nos eventos que a têm', async () => {
+    const host = await mount()
+    const badges = [...host.querySelectorAll('[data-testid="audit-via"]')]
+    expect(badges).toHaveLength(25)
+    expect(badges[0].textContent).toBe('token')
+    expect(badges[0].classList.contains('badge-neutral')).toBe(true)
   })
 })

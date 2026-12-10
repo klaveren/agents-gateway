@@ -6,6 +6,9 @@
  * ⛔ SEM O CORPO da requisição: senha, chave de API e o texto da conversa não moram aqui. O que identifica o alvo são
  * os parâmetros da rota (os ids). O texto das conversas tem o seu próprio registro (os turnos gravados).
  */
+/** Por onde a chamada entrou. ⚠️ O app do Mac usa o mesmo cabeçalho da tela (`X-Gateway-Client: web`): não dá para distingui-lo, então não há `app`. */
+export type TAuditVia = 'screen' | 'token' | 'agent'
+
 export interface IAuditEvent {
   id: number
   at: Date
@@ -22,6 +25,8 @@ export interface IAuditEvent {
   status: number
   durationMs?: number
   ip?: string
+  /** Por onde a chamada entrou: a tela (cookie de sessão), um token de acesso (`agw_`) ou um agente (token de turno). Ausente: cabeçalho de sessão (curl, MCP) ou registro antigo. */
+  via?: TAuditVia
   /** O e-mail que tentou entrar (login e setup): a conta ainda não existe na credencial. */
   detail?: string
   /** Recusado ou com falha: a mensagem que a API devolveu (e, num 422, os campos), cortada. */

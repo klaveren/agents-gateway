@@ -6,6 +6,7 @@ import { makeAuthController, makeController } from '@composition/factories/Contr
 import { SqliteAuditRepository } from '@infra/persistence/Sqlite.AuditRepository'
 import { AuditController } from './Audit.Controller'
 import { HttpServer } from './Http.Server'
+import { sessionCookieName } from './Session.Cookie'
 
 const PASSWORD = 'frase longa o bastante'
 
@@ -69,5 +70,23 @@ describe('auditoria (integração)', () => {
 
     const anaToken = (await call('/auth/login', { method: 'POST', body: { email: 'ana@x.test', password: PASSWORD } })).body.result.token
     assert.strictEqual((await call('/audit', { token: anaToken })).status, 404)
+  })
+
+  it('🧭 grava a via: tela (cookie com a mesma origem) e sem marca no cabeçalho de sessão', async () => {
+    const root = (await call('/auth/login', { method: 'POST', body: { email: 'root@x.test', password: PASSWORD } })).body.result.token
+    const host = new URL(base).host
+    const res = await fetch(`${base}/settings`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: `${sessionCookieName()}=${encodeURIComponent(root)}`, Origin: `http://${host}` },
+      body: JSON.stringify({ audience: 'all' }),
+    })
+    assert.strictEqual(res.status, 200)
+    await call('/settings', { method: 'PUT', token: root, body: { audience: 'all' } })
+    await settle()
+    const events = (await call('/audit?action=settings', { token: root })).body.result.events as Array<{ via?: string }>
+    assert.deepStrictEqual(
+      events.slice(0, 2).map((event) => event.via),
+      [undefined, 'screen'],
+    )
   })
 })
