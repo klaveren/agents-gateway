@@ -1,4 +1,5 @@
 import { gatewayNotice } from '@domain/Gateway.Notice'
+import { UPDATE_TODOS_TOOL } from '@domain/models/ConversationTodo.Model'
 import { applyPlanOp, freshPlanFeedback, IPlan, isPlanOp, normalizePlans, PLAN_STATUS_LABEL, PLAN_TOOL, planMarkdown, planStatusOf, TPlanOp } from './ConversationPlan.Model'
 
 /**
@@ -258,6 +259,17 @@ function finish(panel: IConversationPanel, changed: string, context: { by: strin
   return { panel, changed }
 }
 
+/**
+ * O que o turno anterior fez com o board (ver `panelTurnNote`): `skipped` = a pessoa falou e o board não mudou;
+ * `worked` = rodou ferramenta fora do board; `touched` = mexeu no board ou num plano; `todos` = usou o `update_todos`.
+ */
+export interface IPanelLastTurn {
+  skipped?: boolean
+  worked?: boolean
+  touched?: boolean
+  todos?: boolean
+}
+
 /** O teto de itens por grupo (e de perguntas abertas) na nota do começo do turno. */
 const TURN_NOTE_CAP = 15
 
@@ -269,12 +281,29 @@ const itemLine = (item: IPanelItem) =>
  * abertas) e o que a pessoa decidiu no board desde o último turno. Curto de propósito: o entregue, as decisões e o texto
  * dos planos ficam no `read`. Vazio = nada (conversa sem board ainda).
  */
-export function panelTurnNote(panel: IConversationPanel | undefined, skippedLastTurn = false): string {
-  const reminder = skippedLastTurn
-    ? gatewayNotice(
-        `the person's previous message was not recorded on the conversation board. Record each request as an item (${BOARD_TOOL} add, one per request) or what changed (update).`,
-      )
-    : ''
+export function panelTurnNote(panel: IConversationPanel | undefined, last: boolean | IPanelLastTurn = false): string {
+  const turn: IPanelLastTurn = typeof last === 'boolean' ? { skipped: last } : last
+  const items = panel?.items ?? []
+  const doing = items.filter((item) => item.status === 'doing')
+  const anyOpen = items.some((item) => ['queued', 'doing', 'blocked'].includes(item.status))
+  const anyLivePlan = (panel?.plans ?? []).some((plan) => !['done', 'dropped'].includes(planStatusOf(plan, statusOf(panel!))))
+  const notices = [
+    turn.skipped
+      ? `the person's previous message was not recorded on the conversation board. Record each request as an item (${BOARD_TOOL} add, one per request) or what changed (update).`
+      : '',
+    // ⚖️ FECHAMENTO: trabalhou (ferramentas rodaram) sem tocar no board e ficou item em andamento.
+    turn.worked && !turn.touched && doing.length
+      ? `last turn you worked without updating the conversation board, and these items are still In progress: ${doing
+          .slice(0, TURN_NOTE_CAP)
+          .map((item) => item.id)
+          .join(', ')}. Close what was delivered (${BOARD_TOOL} update status=done, note=what was delivered) or mark it blocked with the reason.`
+      : '',
+    // ⚖️ TRABALHO FORA DO BOARD: passos no update_todos sem item aberto que os contenha.
+    turn.todos && !anyOpen && !anyLivePlan
+      ? `last turn you tracked steps with ${UPDATE_TODOS_TOOL} but the conversation board has no open item for that work. Record the request (${BOARD_TOOL} add, status=doing); the todos are its sub-steps.`
+      : '',
+  ].filter(Boolean)
+  const reminder = notices.length ? gatewayNotice(notices.join('\n')) : ''
   const plans = panel?.plans ?? []
   if (!panel || (!panel.goal && !panel.items.length && !panel.questions.length && !plans.length)) return reminder
   const fresh = freshAnswers(panel)

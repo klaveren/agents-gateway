@@ -1,3 +1,4 @@
+import { IPanelLastTurn } from '@domain/models/ConversationPanel.Model'
 import type { IFileAttachment } from '@domain/models/MessageInput.Model'
 import { newSessionId } from './Session.Key'
 import { EMode } from '@domain/enums/EMode.Enum'
@@ -49,6 +50,8 @@ export interface ISessionRecord {
   compactNext?: boolean
   /** O turno anterior teve mensagem da pessoa e o agente não mexeu no painel da conversa (o próximo começa com o aviso). */
   panelSkipped?: boolean
+  /** O que o turno anterior fez com o board: o aviso de pedido não anotado, de item que ficou em andamento e de passos fora do board (ver `panelTurnNote`). */
+  panelLast?: IPanelLastTurn
   /** 🔑 Os nomes das variáveis secretas que o agente já conhece (o prompt da abertura e os avisos depois). Ver `secretsChangedNote`. */
   secretNames?: string[]
   /** O perfil de login do navegador que o agente já sabe que a conversa usa (ver `browserProfileChangedNote`). */

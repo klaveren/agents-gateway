@@ -17,6 +17,7 @@ describe('AgentProvider — painel da conversa', () => {
     const store = new SessionStore()
     const seen: Array<{ text: string; tools: string[] }> = []
     let touchPanel = false
+    let otherTool = ''
     const adapter: IAgentAdapter = {
       async createSession(created, input) {
         const record = store.create({
@@ -33,6 +34,7 @@ describe('AgentProvider — painel da conversa', () => {
       async *sendMessage(running, sessionId, input): AsyncIterable<IAgentEvent> {
         seen.push({ text: input.text, tools: running.allowedTools })
         if (touchPanel) yield { type: 'tool.started', sessionId, timestamp: new Date(), payload: { tool: 'conversation_panel', args: { op: 'add' } } }
+        if (otherTool) yield { type: 'tool.started', sessionId, timestamp: new Date(), payload: { tool: otherTool, args: {} } }
         yield { type: 'message.completed', sessionId, timestamp: new Date() }
       },
       async cancel() {},
@@ -69,6 +71,20 @@ describe('AgentProvider — painel da conversa', () => {
     await run('mais uma')
     assert.doesNotMatch(seen[3].text, /not recorded on the conversation board/, 'o turno anterior mexeu no painel')
     assert.ok(!seen[3].text.includes('<conversation board>'), 'painel vazio não entra')
+
+    // Trabalhou (run_bash) sem tocar no board, com item em andamento: o próximo cobra o fechamento.
+    touchPanel = false
+    otherTool = 'run_bash'
+    panel = applyPanelOp(emptyPanel(), { op: 'add', title: 'Migrar os ledgers', status: 'doing' }, { by: 'maya', now: new Date() }).panel
+    await run('faz')
+    await run('e aí?')
+    assert.match(seen[5].text, /still In progress: p1/)
+    // Só update_todos, sem item aberto: o próximo pede o item.
+    otherTool = 'update_todos'
+    panel = emptyPanel()
+    await run('outra coisa')
+    await run('pronto?')
+    assert.match(seen[7].text, /tracked steps with update_todos but the conversation board has no open item/)
   })
 
   it('⚖️ MCP que não respondeu no começo do turno: o agente recebe o aviso na entrada do modelo, e a pessoa, no turno', async () => {

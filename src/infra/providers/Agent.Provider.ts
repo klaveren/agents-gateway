@@ -2,6 +2,7 @@ import { gatewayNotice } from '@domain/Gateway.Notice'
 import { DELIVER_FILE_TOOL } from '@domain/models/ConversationFile.Model'
 import { emptyTurnSummary, type ITurnFailure } from '@domain/EmptyTurn.Policy'
 import { BOARD_TOOL, freshIds, IConversationPanel, LEGACY_BOARD_TOOL, panelMarkdown, panelTurnNote } from '@domain/models/ConversationPanel.Model'
+import { UPDATE_TODOS_TOOL } from '@domain/models/ConversationTodo.Model'
 import { PLAN_TOOL } from '@domain/models/ConversationPlan.Model'
 import { deprecatedCitedIn } from '@domain/Tool.Deprecations'
 import { autoToolOff, isAutoToolOff, withoutOffMarks } from '@domain/Auto.Tools'
@@ -281,7 +282,7 @@ export class AgentProvider implements IAgentProvider {
     // ⚖️ O PAINEL DA CONVERSA no começo de cada turno (ver `ConversationPanel.Model`): a rota — objetivo, em andamento,
     // fila, perguntas —, e o aviso quando o turno anterior não o atualizou. Só na entrada do modelo, nunca no turno gravado.
     const panelNow = this.panels ? await this.panels.get(record.id).catch(() => undefined) : undefined
-    const panelNote = this.panels ? panelTurnNote(panelNow, record.panelSkipped) : ''
+    const panelNote = this.panels ? panelTurnNote(panelNow, record.panelLast ?? { skipped: record.panelSkipped }) : ''
     // A resposta que a pessoa deu no painel vai UMA vez: entregue neste turno, sai do próximo aviso.
     const delivered = panelNow ? freshIds(panelNow) : []
     if (delivered.length) await this.panels?.markDelivered?.(record.id, delivered).catch(() => undefined)
@@ -560,7 +561,17 @@ export class AgentProvider implements IAgentProvider {
     } finally {
       releaseTurnToken()
       // A pessoa falou e o painel não mudou: o próximo turno começa com o aviso (o agente corrige sozinho).
-      if (this.panels) record.panelSkipped = !panelTouched && !!asked.text.trim()
+      // E o fechamento: trabalhou sem tocar no board, ou anotou passos (update_todos) sem item no board.
+      if (this.panels) {
+        const boardTools = [BOARD_TOOL, LEGACY_BOARD_TOOL, PLAN_TOOL]
+        record.panelLast = {
+          skipped: !panelTouched && !!asked.text.trim(),
+          touched: panelTouched,
+          worked: turn.tools.some((tool) => !boardTools.includes(tool) && tool !== UPDATE_TODOS_TOOL),
+          todos: turn.tools.includes(UPDATE_TODOS_TOOL),
+        }
+        record.panelSkipped = undefined
+      }
       record.status = 'idle'
       record.queued = undefined
       record.queuedFiles = undefined
