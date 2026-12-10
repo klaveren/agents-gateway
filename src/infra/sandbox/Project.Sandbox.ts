@@ -461,7 +461,8 @@ export class ProjectSandbox implements IProjectSandbox {
     const mine = scratchDirs(place.scratchBase ?? root, place.agentKey)
     for (const dir of mine) mkdirSync(dir, { recursive: true, mode: 0o700 })
     const home = mine[0]!
-    const cache = scratch('.cache')
+    scratch('.cache')
+    const cache = mine[2]!
     cleanLegacyScratch(place.scratchBase ?? root)
     // ⚠️ No Linux o comando roda noutro namespace de rede: o runtime põe lá dentro uma ponte (socat) em `localhost:3128`
     // que leva à porta do gateway no host. No Mac o seatbelt divide a rede com o host, e a porta é a própria.
@@ -1156,8 +1157,26 @@ export function hostSocketDirs(platform: NodeJS.Platform = process.platform): st
  * inteiro (os repositórios em `/Volumes`, a casa de outras contas em `/Users`, com os `.env` deles). Estas raízes fecham como
  * a casa; a pasta de trabalho, o rascunho e as ferramentas que moram nelas reabrem pela liberação, como já reabrem na casa.
  */
-export function hostPrivateRoots(platform: NodeJS.Platform = process.platform, has: (path: string) => boolean = existsSync): string[] {
-  return platform === 'darwin' ? ['/Volumes', '/Users'].filter((path) => has(path)) : []
+export function hostPrivateRoots(platform: NodeJS.Platform = process.platform, has: (path: string) => boolean = existsSync, temp: string = tmpdir()): string[] {
+  if (platform !== 'darwin') return []
+  return [...new Set(['/Volumes', '/Users', ...macTempRoots(temp)])].filter((path) => has(path))
+}
+
+/**
+ * ⛔ B-N2 — o temporário do gateway no Mac (`/var/folders/…/T`): lá moram as pastas das conversas sem projeto, o perfil do
+ * Chromium de cada conversa (cookies), a casa dos MCPs e os documentos gerados. Fecha pelos dois nomes (o link `/var` e o
+ * real `/private/var`). Só o de `/var/folders`: um `TMPDIR=/tmp` fecharia o `/tmp` que o próprio runtime usa.
+ */
+export function macTempRoots(temp: string): string[] {
+  const names = [temp.replace(/\/+$/, '')]
+  try {
+    names.push(realpathSync(temp))
+  } catch {
+    // Sem o real, fica o nome dado.
+  }
+  return [...new Set(names.flatMap((name) => [name, name.replace(/^\/private\/var\//, '/var/'), name.replace(/^\/var\//, '/private/var/')]))].filter((name) =>
+    /^\/(private\/)?var\/folders\/[^/]+\/[^/]+\/T$/.test(name),
+  )
 }
 
 /** A ponte do proxy mora no `/tmp` do host, que o cerco fecha: só os sockets dela voltam (sem eles, a rede cai). */
@@ -1454,7 +1473,8 @@ export function agentScratchKey(agentId: string | undefined): string | undefined
 
 /** HOME, TMPDIR e cache de um comando: `[home, tmp, cache]`. Com agente, o HOME e o TMPDIR ficam numa pasta dele. */
 export function scratchDirs(base: string, agentKey?: string): [string, string, string] {
-  return agentKey ? [join(base, '.home', agentKey), join(base, '.tmp', agentKey), join(base, '.cache')] : [join(base, '.home'), join(base, '.tmp'), join(base, '.cache')]
+  // ⛔ B-N3: o cache também é do agente (o `npx` executa o que está no cache: um agente plantaria pacote para outro rodar).
+  return agentKey ? [join(base, '.home', agentKey), join(base, '.tmp', agentKey), join(base, '.cache', agentKey)] : [join(base, '.home'), join(base, '.tmp'), join(base, '.cache')]
 }
 
 /**
@@ -1467,7 +1487,7 @@ export function claimScratch(env: NodeJS.ProcessEnv, base: string, keys: readonl
   try {
     mkdirSync(marks, { recursive: true, mode: 0o700 })
     for (const key of new Set(keys)) {
-      for (const name of ['.home', '.tmp']) {
+      for (const name of ['.home', '.tmp', '.cache']) {
         const dir = join(base, name, key)
         const mark = join(marks, createHash('sha256').update(dir).digest('hex'))
         if (existsSync(mark) && isRealDirectory(dir)) continue
@@ -1481,10 +1501,10 @@ export function claimScratch(env: NodeJS.ProcessEnv, base: string, keys: readonl
   }
 }
 
-/** ⛔ Os HOME/TMPDIR dos OUTROS agentes do projeto: fechados para ler e gravar (um agente não planta dotfile no HOME de outro). */
+/** ⛔ Os HOME/TMPDIR/cache dos OUTROS agentes do projeto: fechados para ler e gravar (um agente não planta dotfile no HOME de outro). */
 export function otherScratch(base: string, agentKey: string | undefined): string[] {
   if (!agentKey) return []
-  return ['.home', '.tmp'].flatMap((name) => {
+  return ['.home', '.tmp', '.cache'].flatMap((name) => {
     try {
       return readdirSync(join(base, name), { withFileTypes: true })
         .filter((entry) => entry.isDirectory() && entry.name !== agentKey && !entry.name.startsWith('.'))

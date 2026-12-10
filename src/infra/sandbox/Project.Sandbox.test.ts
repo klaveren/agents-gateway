@@ -23,6 +23,7 @@ import {
   withWriteGlobsExpanded,
   globLister,
   hostPrivateRoots,
+  macTempRoots,
   hostSocketDirs,
   writeConnector,
   localForwards,
@@ -116,7 +117,7 @@ describe('ProjectSandbox', () => {
     mkdirSync(join(project, '.home', 'leo'), { recursive: true })
     mkdirSync(join(project, '.tmp', 'leo'), { recursive: true })
     const maya = sandbox.base(project, { agentKey: 'maya' })
-    assert.deepStrictEqual(maya.scratch, [join(project, '.home', 'maya'), join(project, '.tmp', 'maya'), join(project, '.cache')])
+    assert.deepStrictEqual(maya.scratch, [join(project, '.home', 'maya'), join(project, '.tmp', 'maya'), join(project, '.cache', 'maya')])
     const plan = cercoPlan({ project: [{ category: 'write' as const, pattern: '**', decision: 'allow' as const }] }, maya)
     for (const other of [join(project, '.home', 'leo'), join(project, '.tmp', 'leo')]) assert.ok(plan.writeDeny.includes(other) && plan.readDeny.includes(other), other)
     assert.ok(!plan.writeDeny.includes(join(project, '.home', 'maya')))
@@ -142,6 +143,10 @@ describe('ProjectSandbox', () => {
     const plan = cercoPlan({ project: [{ category: 'write' as const, pattern: '**', decision: 'allow' as const }] }, sandbox.base(project, { agentKey: 'maya' }))
     assert.ok(plan.writeDeny.includes(join(project, '.home', 'leo')) && plan.writeDeny.includes(join(project, '.tmp', 'leo')))
     assert.ok(plan.writeAllow.includes(join(project, '.home', 'maya')) && !plan.writeDeny.includes(join(project, '.home', 'maya')))
+    // ⛔ B-N3: o cache também é por agente (o npx do Leo não roda o pacote que a Maya plantou).
+    assert.ok(existsSync(join(project, '.cache', 'leo')))
+    assert.ok(plan.writeDeny.includes(join(project, '.cache', 'leo')) && plan.readDeny.includes(join(project, '.cache', 'leo')))
+    assert.ok(plan.writeAllow.includes(join(project, '.cache', 'maya')))
   })
 
   it('⛔ a pasta privada: a do agente pela capacidade (ler, gravar); as dos outros fechadas, mesmo com a regra `**`', () => {
@@ -206,13 +211,19 @@ describe('ProjectSandbox', () => {
 
   it('⛔ B-04: no Mac, os volumes e a casa das outras contas fecham para leitura (o Linux tem a lista de leitura)', () => {
     assert.deepStrictEqual(
-      hostPrivateRoots('darwin', () => true),
+      hostPrivateRoots('darwin', () => true, '/tmp'),
       ['/Volumes', '/Users'],
     )
     assert.deepStrictEqual(
-      hostPrivateRoots('darwin', (path) => path === '/Users'),
+      hostPrivateRoots('darwin', (path) => path === '/Users', '/tmp'),
       ['/Users'],
     )
+    // ⛔ B-N2: o temporário do gateway no Mac (os dois nomes); o `/tmp` do runtime nunca.
+    assert.deepStrictEqual(
+      hostPrivateRoots('darwin', () => true, '/var/folders/ab/cd/T/'),
+      ['/Volumes', '/Users', '/var/folders/ab/cd/T', '/private/var/folders/ab/cd/T'],
+    )
+    assert.deepStrictEqual(macTempRoots('/tmp'), [])
     assert.deepStrictEqual(
       hostPrivateRoots('linux', () => true),
       [],

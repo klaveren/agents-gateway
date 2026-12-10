@@ -42,7 +42,9 @@ describe('terminal — apelido do git contra a negação', () => {
       assert.strictEqual(await refusal(command, [rule('git *', 'allow')]), undefined, `${command} sem deny`)
     }
     assert.strictEqual(await refusal('git config user.name Maya', rules), undefined)
-    assert.match((await refusal('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git status', rules)) ?? '', /aliases/)
+    // B-N5: GIT_CONFIG_* nunca passa (nem sem negação de git): o comando fica opaco antes de qualquer regra.
+    for (const ruleset of [rules, [rule('git *', 'allow')]])
+      assert.match((await refusal('GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.p GIT_CONFIG_VALUE_0=push git status', ruleset)) ?? '', /GIT_CONFIG_COUNT/)
   })
 })
 
