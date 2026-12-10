@@ -81,7 +81,7 @@
   <div ref="root" class="relative flex justify-center" :class="placement === 'up' ? 'min-w-0 flex-1' : ''">
     <button
       type="button"
-      class="flex flex-col items-center gap-0.5 text-[10px] font-medium"
+      class="flex flex-col items-center gap-0.5 text-xs font-medium"
       :class="placement === 'up' ? 'w-full py-2.5 text-zinc-400' : ''"
       :aria-expanded="open"
       :aria-haspopup="fixed ? undefined : 'menu'"
@@ -91,7 +91,7 @@
     >
       <span
         class="grid place-items-center rounded-xl bg-gradient-to-br from-emerald-400 to-accent-end font-bold text-zinc-950"
-        :class="[placement === 'up' ? 'h-[22px] w-[22px] rounded-md text-[9px]' : 'h-8 w-8 text-xs', open ? 'ring-2 ring-emerald-300/60' : '']"
+        :class="[placement === 'up' ? 'h-[22px] w-[22px] rounded-md text-xs' : 'h-8 w-8 text-xs', open ? 'ring-2 ring-emerald-300/60' : '']"
       >
         {{ projects.currentProject ? initials(projects.currentProject.name) : 'AG' }}
       </span>
@@ -140,7 +140,7 @@
         >
           <!-- 🎨 As iniciais na cor do projeto: dá para achar o projeto pela cor. Sem cor, o cinza de antes. -->
           <span
-            class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[10px] font-semibold"
+            class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-xs font-semibold"
             :class="paletteOf(entry.project.color) ? 'text-zinc-950' : 'bg-zinc-800'"
             :style="paletteOf(entry.project.color) ? { background: paletteOf(entry.project.color)!['500'] } : undefined"
             :data-test="entry.serverId ? undefined : 'project-swatch'"

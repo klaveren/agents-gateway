@@ -3,6 +3,7 @@
   import { api } from '@/lib/api'
   import { shortTime } from '@/lib/format'
   import Icon from './Icon.vue'
+  import IconButton from './ui/IconButton.vue'
 
   /**
    * 🔎 PESQUISAR NA CONVERSA: a faixa no alto, no desenho das delegações e dos despertadores. A frase é buscada no servidor
@@ -80,31 +81,31 @@
         ref="input"
         v-model="query"
         type="search"
-        class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-500"
+        class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-400"
         placeholder="Pesquisar nesta conversa"
         aria-label="Pesquisar nesta conversa"
         data-test="search-input"
         @keydown.esc.prevent="emit('close')"
       />
-      <span v-if="busy" class="shrink-0 text-xs text-zinc-500">Pesquisando…</span>
-      <span v-else-if="hits" class="shrink-0 text-xs text-zinc-500" data-test="search-count">
+      <span v-if="busy" class="shrink-0 text-xs text-zinc-400" role="status">Pesquisando…</span>
+      <span v-else-if="hits" class="shrink-0 text-xs text-zinc-400" role="status" data-test="search-count">
         {{ hits.length }}{{ truncated ? '+' : '' }} {{ hits.length === 1 ? 'resultado' : 'resultados' }}
       </span>
-      <button type="button" class="grid h-8 w-8 shrink-0 place-items-center text-zinc-400 hover:text-white" title="Fechar" aria-label="Fechar a pesquisa" @click="emit('close')">
+      <IconButton class="text-zinc-400 hover:text-white" label="Fechar a pesquisa" @click="emit('close')">
         <Icon name="x" class="h-4 w-4" />
-      </button>
+      </IconButton>
     </div>
-    <p v-if="error" class="mt-1 text-xs text-rose-300">{{ error }}</p>
+    <p v-if="error" class="mt-1 text-xs text-rose-300" role="alert">{{ error }}</p>
     <ul v-else-if="hits?.length" class="mt-1.5 flex max-h-56 flex-col gap-0.5 overflow-y-auto" data-test="search-hits">
       <li v-for="hit in hits" :key="`${hit.index}-${hit.role}`">
         <button type="button" class="flex w-full items-baseline gap-2 rounded px-1 py-1 text-left hover:bg-zinc-800/70" data-test="search-hit" @click="emit('go', hit.index)">
-          <span class="shrink-0 text-[11px] text-zinc-500">#{{ hit.index + 1 }} · {{ hit.role === 'person' ? 'pedido' : 'resposta' }} · {{ shortTime(hit.at) }}</span>
+          <span class="shrink-0 text-xs text-zinc-400">#{{ hit.index + 1 }} · {{ hit.role === 'person' ? 'pedido' : 'resposta' }} · {{ shortTime(hit.at) }}</span>
           <span class="min-w-0 flex-1 truncate text-xs text-zinc-300">
             {{ hit.before }}<mark class="rounded bg-amber-400/30 px-0.5 text-amber-100">{{ hit.match }}</mark>{{ hit.after }}
           </span>
         </button>
       </li>
     </ul>
-    <p v-else-if="hits && !busy" class="mt-1 text-xs text-zinc-500">Nada encontrado.</p>
+    <p v-else-if="hits && !busy" class="mt-1 text-xs text-zinc-400" role="status">Nada encontrado.</p>
   </div>
 </template>

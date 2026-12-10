@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import ImportDraftAside from '@/components/ImportDraftAside.vue'
 import ThreadView from '@/components/ThreadView.vue'
 import { useResource } from '@/composables/useResource'
@@ -159,8 +159,20 @@ async function startAll() {
 // ── O painel da conversa ────────────────────────────────────────────────────
 
 const opened = computed(() => runs.value.find((run) => run.conversationId === drawer.value))
-watch(drawer, (id) => {
+const drawerEl = ref<HTMLElement>()
+const drawerClose = ref<HTMLButtonElement>()
+let drawerOpener: HTMLElement | null = null
+watch(drawer, async (id, was) => {
   if (id && thread.sessionId !== id) void thread.open(id, undefined, { all: true })
+  // ♿ Foco: entra no painel ao abrir (Esc fecha), e volta a quem o abriu ao fechar.
+  if (id && !was) {
+    drawerOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    await nextTick()
+    drawerClose.value?.focus()
+  } else if (!id && was) {
+    drawerOpener?.focus()
+    drawerOpener = null
+  }
 })
 const RUN_LABEL: Record<NonNullable<IImportBatchRun['run']>['state'], string> = { queued: 'na fila', running: 'trabalhando', ok: 'terminou', error: 'erro', aborted: 'interrompida' }
 </script>
@@ -222,13 +234,13 @@ const RUN_LABEL: Record<NonNullable<IImportBatchRun['run']>['state'], string> = 
 
     <Teleport to="body">
       <div v-if="drawer" class="fixed inset-0 z-40 flex justify-end bg-black/50" data-test="desk-drawer" @click.self="drawer = undefined" @keydown.esc="drawer = undefined">
-        <aside class="flex h-full w-full max-w-3xl flex-col overflow-hidden border-l border-zinc-700 bg-zinc-950" aria-label="Conversa do construtor">
+        <aside ref="drawerEl" role="dialog" aria-modal="true" aria-label="Conversa do construtor" tabindex="-1" class="flex h-full w-full max-w-3xl flex-col overflow-hidden border-l border-zinc-700 bg-zinc-950">
           <header class="flex flex-col gap-2 border-b border-zinc-800 px-3 py-2">
             <div class="flex items-center gap-2 text-sm">
               <span class="font-medium text-zinc-200">{{ opened ? BUILD_KINDS[opened.kind].builder : 'Conversa' }}</span>
               <span v-if="opened?.run" class="text-xs text-zinc-400" :title="opened.run.error">· {{ RUN_LABEL[opened.run.state] }}</span>
               <span class="flex-1" />
-              <button type="button" class="btn btn-ghost btn-sm" data-test="desk-drawer-close" @click="drawer = undefined">Fechar</button>
+              <button ref="drawerClose" type="button" class="btn btn-ghost btn-sm" data-test="desk-drawer-close" @click="drawer = undefined">Fechar</button>
             </div>
             <nav class="flex gap-1 overflow-x-auto" aria-label="Conversas da migração">
               <button
