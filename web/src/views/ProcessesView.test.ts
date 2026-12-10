@@ -93,12 +93,26 @@ describe('ProcessesView', () => {
     const others = host.querySelector('[data-test="others"]')!.textContent!
     expect(others).toContain('esbuild')
     expect(others).toContain('gateway')
+    // Carga e swap altos também por texto, não só pela cor; o nome interno da ferramenta não aparece.
+    expect(host.querySelector('[data-test="load-high"]')?.textContent).toContain('com fila')
+    expect(host.querySelector('[data-test="swap-used"]')).not.toBeNull()
+    expect(commands).not.toContain('run_bash')
+  })
+
+  it('📱 no celular, quem abriu vai na linha pequena do comando; a região rolável tem foco e nome', async () => {
+    const host = await mount()
+    const lines = [...host.querySelectorAll('[data-test="owner-line"]')].map((line) => line.textContent)
+    expect(lines[0]).toBe('ana@x · Logiccus · Zeus')
+    const region = host.querySelector('[role="region"]')!
+    expect(region.getAttribute('tabindex')).toBe('0')
+    expect(region.getAttribute('aria-label')).toBe('Comandos dos agentes')
+    expect(host.querySelector('[data-test="commands"]')!.className).not.toContain('min-w-')
+    expect([...host.querySelectorAll('th')].every((th) => th.getAttribute('scope') === 'col')).toBe(true)
   })
 
   it('agrupa por pessoa', async () => {
     const host = await mount()
-    const person = [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Pessoa')!
-    person.click()
+    ;(host.querySelector('[data-test="group-user"]') as HTMLElement).click()
     await flush()
     const totals = [...host.querySelectorAll('[data-test="totals"] tbody tr')].map((row) => row.textContent!)
     expect(totals[0]).toContain('ana@x')
@@ -115,9 +129,24 @@ describe('ProcessesView', () => {
     expect(reads()).toBe(before + 1)
   })
 
-  it('mostra o erro da leitura', async () => {
+  it('mostra o erro da leitura, com Tentar de novo', async () => {
     vi.mocked(api).mockRejectedValue(new Error('Not found'))
     const host = await mount()
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Not found')
+    vi.mocked(api).mockImplementation((async (path: string) => (path === '/system/processes' ? snapshot() : null)) as never)
+    ;(host.querySelector('[data-test="retry"]') as HTMLButtonElement).click()
+    await flush()
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.querySelector('[data-test="machine"]')).not.toBeNull()
+  })
+
+  it('falha depois de uma leitura boa: mantém os números e diz de quando são', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] })
+    const host = await mount()
+    vi.mocked(api).mockRejectedValue(new Error('caiu'))
+    vi.advanceTimersByTime(5000)
+    await flush()
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/caiu Os números abaixo são de \d{2}:\d{2}:\d{2}/)
+    expect(host.querySelector('[data-test="machine"]')).not.toBeNull()
   })
 })
