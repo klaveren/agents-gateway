@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { MODEL_GROUP_BOUNDS, MODEL_GROUP_ID, NO_MODEL_GROUP, SWITCHABLE_FAILURES } from '@domain/Fallback.Policy'
 import type { TProviderFailure } from '@domain/Provider.Failure'
 import { LIMIT_BOUNDS, LIMIT_NAMES, limitInBounds, TLimitName, UNLIMITED } from '@domain/models/Limits.Model'
+import { isReplyLanguage } from '@domain/ReplyLanguage.Policy'
 import { EMode } from '@domain/enums/EMode.Enum'
 import { AUDIENCES } from '@domain/models/Settings.Model'
 import { PERMISSION_CATEGORIES, TPermissionCategory } from '@domain/Permission.Policy'
@@ -29,7 +30,8 @@ export const createSessionSchema = z.object({
   provider: z.string().min(1).optional(),
   model: z.string().min(1).optional(),
   reasoning: z.string().min(1).optional(),
-  language: z.string().min(1).optional(),
+  // ⛔ N-7: só os códigos da lista (ver `ReplyLanguage.Policy`): o texto livre ia direto para o system prompt.
+  language: z.string().refine(isReplyLanguage, 'unsupported language').optional(),
   systemPrompt: z.string().min(1).optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
   /** O projeto em que a conversa nasce (o seletor da tela). Num agente de projeto vale o dele; num global, este, se quem abre for membro. */

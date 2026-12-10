@@ -52,7 +52,8 @@ describe('browser_profile', () => {
     const listed = await run('s1')
     assert.strictEqual(listed.status, 'success')
     assert.match(listed.result, /- principal \(this conversation\)/)
-    assert.match(listed.result, /- viagem \(in use by conversation s2\)/)
+    assert.match(listed.result, /- viagem \(in use by another conversation\)/)
+    assert.doesNotMatch(listed.result, /s2/)
   })
 
   it('cria e troca: slug, escolha gravada (a tela lê a mesma), sem navegador aberto não fecha nada', async () => {
@@ -83,7 +84,8 @@ describe('browser_profile', () => {
     running.add('s1')
     const refused = await run('s2', { name: 'principal' })
     assert.strictEqual(refused.status, 'error')
-    assert.match(refused.result, /running turn in conversation s1/)
+    assert.match(refused.result, /running turn in another conversation/)
+    assert.doesNotMatch(refused.result, /s1/, 'R7: o id da conversa de outra pessoa não vaza')
     assert.match(refused.result, /browser_profile/)
     assert.deepStrictEqual(closed, [])
     assert.strictEqual(profiles.chosen('s2'), 'principal')

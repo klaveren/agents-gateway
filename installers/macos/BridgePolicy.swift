@@ -86,7 +86,7 @@ enum BridgePolicy {
     (["GET"], "/v1/usage/by/\(id)"),
     (["GET"], "/v1/usage/by/\(id)/\(id)"),
     (["GET"], "/v1/errors"),
-    (["GET"], "/v1/system/processes"),
+    // ⛔ N2: `/v1/system/processes` (comandos dos agentes e e-mails de quem os abriu) fica FORA da ponte: só a tela do próprio servidor.
     (["GET"], "/v1/audit"),
   ]
 

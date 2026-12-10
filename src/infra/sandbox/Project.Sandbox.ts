@@ -95,6 +95,11 @@ interface IRunningCommand {
 export interface ICercoPlace {
   /** A pasta do projeto: o rascunho mora nela, nunca dentro da worktree (sujaria o `git status`). Ausente = a raiz. */
   scratchBase?: string
+  /**
+   * ⛔ O agente do comando (ver `agentScratchKey`): o HOME e o TMPDIR são DELE (`.home/<chave>`, `.tmp/<chave>`), e os dos outros
+   * agentes do projeto ficam fechados. Sem ele, o HOME segue o do projeto (`.home`), como antes.
+   */
+  agentKey?: string
   gitCommonDir?: string
   worktreeGitDir?: string
   /** A pasta privada do agente do comando e o que ele faz nela (ver `agentFolderAccess`). As dos outros, fechadas. */
@@ -350,18 +355,28 @@ export class ProjectSandbox implements IProjectSandbox {
     return {
       root,
       ...(place.scratchBase && place.scratchBase !== root ? { projectRoot: place.scratchBase } : {}),
-      scratch: ['.home', '.tmp', '.cache'].map((name) => join(place.scratchBase ?? root, name)),
+      scratch: [...scratchDirs(place.scratchBase ?? root, place.agentKey)],
       ...(place.gitCommonDir ? { gitCommonDir: place.gitCommonDir } : {}),
       ...(place.gitCommonDir && place.worktreeGitDir ? { worktreeGitDir: place.worktreeGitDir } : {}),
       ...(place.repositories?.length ? { repositories: place.repositories } : {}),
       ...(place.gitCommonDir && place.worktreeGitDir && !place.machine ? { checkout: mainCheckout(dirname(place.gitCommonDir), root) } : {}),
       // A instalação do Node em uso (num Mac com nvm, fica na pasta pessoal, que o cerco fecha) e as ferramentas.
-      alwaysRead: [join(dataDir(this.env), 'tools'), dirname(dirname(process.execPath)), ...runtimeHelpers()],
+      // Com agente, o `.tmp` do projeto se lê (as capturas do Playwright caem nele); os `.tmp/<outro>` seguem fechados (`otherScratch`).
+      alwaysRead: [join(dataDir(this.env), 'tools'), dirname(dirname(process.execPath)), ...runtimeHelpers(), ...(place.agentKey ? [join(place.scratchBase ?? root, '.tmp')] : [])],
       // ⛔ As pastas privadas dos OUTROS agentes: fechadas para ler e gravar, mesmo com regra que as cubra (`**`).
       alwaysDeny: place.machine
         ? // ⛔ Nunca o que contém a pasta de trabalho (o `/`, a casa de quem roda num servidor de desenvolvimento): fecharia tudo.
-          machineDenied(this.env, agentFolders(root, place.agentFolder?.dir, this.env).others).filter((path) => path !== '/' && !isAtOrUnder(root, path))
-        : [dataDir(this.env), process.cwd(), homedir(), ...hostSocketDirs(), ...agentFolders(root, place.agentFolder?.dir, this.env).others],
+          [...machineDenied(this.env, agentFolders(root, place.agentFolder?.dir, this.env).others), ...otherScratch(place.scratchBase ?? root, place.agentKey)].filter(
+            (path) => path !== '/' && !isAtOrUnder(root, path),
+          )
+        : [
+            dataDir(this.env),
+            process.cwd(),
+            homedir(),
+            ...hostSocketDirs(),
+            ...agentFolders(root, place.agentFolder?.dir, this.env).others,
+            ...otherScratch(place.scratchBase ?? root, place.agentKey),
+          ],
       ...(place.agentFolder ? { agentFolder: place.agentFolder } : {}),
       ...(this.readAllowlistOn() && !place.machine ? { readAllowlist: systemReadAllowlist() } : {}),
       ...(place.machine ? { anywhere: this.platform === 'darwin' ? ['/'] : [homedir(), dataDir(this.env)] } : {}),
@@ -430,7 +445,9 @@ export class ProjectSandbox implements IProjectSandbox {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       return dir
     }
-    const home = scratch('.home')
+    const mine = scratchDirs(place.scratchBase ?? root, place.agentKey)
+    for (const dir of mine) mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const home = mine[0]!
     const cache = scratch('.cache')
     cleanLegacyScratch(place.scratchBase ?? root)
     // ⚠️ No Linux o comando roda noutro namespace de rede: o runtime põe lá dentro uma ponte (socat) em `localhost:3128`
@@ -446,7 +463,7 @@ export class ProjectSandbox implements IProjectSandbox {
     const scoped: Record<string, string> = {
       // 🖥️ O agente de máquina usa a casa de verdade (o git, o brew, as configurações de quem roda o gateway).
       HOME: place.machine ? homedir() : home,
-      TMPDIR: scratch('.tmp'),
+      TMPDIR: mine[1]!,
       npm_config_cache: join(cache, 'npm'),
       PIP_CACHE_DIR: join(cache, 'pip'),
       UV_CACHE_DIR: join(cache, 'uv'),
@@ -1402,6 +1419,36 @@ function isRealDirectory(path: string): boolean {
  * só estes caminhos exatos. Não segue link: se `.home` ou `.cache` não é pasta de verdade, nada se apaga; um link dentro deles
  * sai como link (o alvo fica). Falha de apagar não derruba o comando.
  */
+/**
+ * ⛔ A chave do agente nas pastas de rascunho (`.home/<chave>`, `.tmp/<chave>`): o HOME e o TMPDIR de um comando são do AGENTE,
+ * não do projeto. Num HOME de projeto, um agente plantava `.gitconfig`, `.bashrc` ou hooks que o git/shell de outro agente
+ * do mesmo projeto executava. Só caracteres seguros; sem agente (ou id estranho), vale o rascunho do projeto.
+ */
+export function agentScratchKey(agentId: string | undefined): string | undefined {
+  if (!agentId) return undefined
+  const key = agentId.replace(/[^A-Za-z0-9._-]/g, '_')
+  return key && !/^\.+$/.test(key) ? key : undefined
+}
+
+/** HOME, TMPDIR e cache de um comando: `[home, tmp, cache]`. Com agente, o HOME e o TMPDIR ficam numa pasta dele. */
+export function scratchDirs(base: string, agentKey?: string): [string, string, string] {
+  return agentKey ? [join(base, '.home', agentKey), join(base, '.tmp', agentKey), join(base, '.cache')] : [join(base, '.home'), join(base, '.tmp'), join(base, '.cache')]
+}
+
+/** ⛔ Os HOME/TMPDIR dos OUTROS agentes do projeto: fechados para ler e gravar (um agente não planta dotfile no HOME de outro). */
+export function otherScratch(base: string, agentKey: string | undefined): string[] {
+  if (!agentKey) return []
+  return ['.home', '.tmp'].flatMap((name) => {
+    try {
+      return readdirSync(join(base, name), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory() && entry.name !== agentKey && !entry.name.startsWith('.'))
+        .map((entry) => join(base, name, entry.name))
+    } catch {
+      return []
+    }
+  })
+}
+
 export function cleanLegacyScratch(base: string): void {
   if (cleanedProjects.has(base)) return
   cleanedProjects.add(base)

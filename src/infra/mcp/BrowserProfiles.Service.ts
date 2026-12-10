@@ -54,12 +54,13 @@ export interface IBrowserProfilesOptions {
 export class BrowserProfileBusyError extends Error {
   constructor(
     readonly agentId: string,
+    // ⛔ R7: o id da conversa que segura o perfil NUNCA entra na mensagem (o agente a leria): fica só no campo, para o servidor.
     readonly holder: string,
     readonly profile: string = PRINCIPAL_PROFILE,
     why: string = 'a running turn',
   ) {
     super(
-      `Browser profile "${profile}" of ${agentId} (saved login) is in use by ${why} in conversation ${holder}. Pick or create another profile with \`browser_profile\` (name), or wait.`,
+      `Browser profile "${profile}" of ${agentId} (saved login) is in use by ${why} in another conversation. Pick or create another profile with \`browser_profile\` (name), or wait.`,
     )
     this.name = 'BrowserProfileBusyError'
   }

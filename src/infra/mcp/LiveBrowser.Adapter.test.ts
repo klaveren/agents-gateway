@@ -105,6 +105,22 @@ describe('LiveBrowser.input — nenhum evento trava a entrada da tela', () => {
     assert.strictEqual(typeof result.ms, 'number')
   })
 
+  it('⏱️ N6: o lote tem orçamento total: passou dele, o resto dos eventos cai e o lote termina', async () => {
+    const { browser } = fakeBrowser(() => true)
+    const ran: number[] = []
+    ;(browser as unknown as { input(event: { x: number }): Promise<undefined> }).input = async (event) => {
+      ran.push(event.x)
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      return undefined
+    }
+    const events = Array.from({ length: 50 }, (_, index) => ({ type: 'click' as const, x: index, y: 0 }))
+    const started = Date.now()
+    const result = await browser.inputBatch(events as never, 100)
+    assert.ok(Date.now() - started < 1000, 'terminou perto do orçamento, não nos 50 × 30 ms')
+    assert.ok(ran.length >= 2 && ran.length < 10, `rodou ${ran.length}`)
+    assert.strictEqual(result.results.length, 50)
+  })
+
   it('a rolagem responde na hora, mesmo que a aba nunca confirme', async () => {
     const { browser, sent } = fakeBrowser((_method, params) => params.type !== 'mouseWheel')
     const started = Date.now()

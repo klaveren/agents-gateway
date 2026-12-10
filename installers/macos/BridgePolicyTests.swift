@@ -62,7 +62,7 @@ check(allow("PUT", "/v1/messages/a/b/status"), "status")
 check(allow("PUT", "/v1/messages/a/archive"), "archive")
 check(allow("GET", "/v1/usage/by/model/gpt-4.1?days=7"), "uso por")
 check(allow("GET", "/v1/errors?days=7&kind=tool"), "erros")
-check(allow("GET", "/v1/system/processes"), "processos")
+check(!allow("GET", "/v1/system/processes"), "N2: processos (comandos e e-mails) só pela tela, fora da ponte")
 // ⛔ Escrita em outro servidor, da página de um servidor salvo: confirmação do app.
 let confirm = BridgePolicy.needsConfirmation
 check(confirm("POST", "/v1/messages/a/reply", false, "s4", "local"), "responder em outro servidor pede confirmação")

@@ -104,6 +104,8 @@ export const INPUT_TIMEOUT_MS = 4_000
 export const SLOW_INPUT_MS = 1_000
 /** O maior lote aceito de uma vez. */
 export const MAX_INPUT_BATCH = 200
+/** ⏱️ N6: o orçamento TOTAL de um lote (200 eventos × 4 s prendiam o navegador por 13 min): passou disto, o resto do lote cai. */
+export const INPUT_BATCH_BUDGET_MS = 20_000
 /** 🎞️ JPEG 70: o quadro fica ~40% menor que no 85, sem diferença visível no painel; na rede lenta, é o que pesa. */
 const SCREENCAST = { format: 'jpeg', quality: 70, maxWidth: 1280, maxHeight: 900, everyNthFrame: 1 }
 
@@ -529,7 +531,7 @@ export class LiveBrowser {
    * o resto (clique, navegação, abas) espera o que veio antes dele, como sempre. ⏱️ `ms`: quanto o lote levou aqui, para a
    * medição (ver `SLOW_INPUT_MS`).
    */
-  async inputBatch(events: readonly TLiveBrowserInput[]): Promise<{ results: Array<{ editable?: boolean } | undefined>; ms: number }> {
+  async inputBatch(events: readonly TLiveBrowserInput[], budgetMs: number = INPUT_BATCH_BUDGET_MS): Promise<{ results: Array<{ editable?: boolean } | undefined>; ms: number }> {
     const started = Date.now()
     const results: Array<{ editable?: boolean } | undefined> = []
     let typing: Array<Promise<unknown>> = []
@@ -539,7 +541,14 @@ export class LiveBrowser {
       typing = []
       if (outcome.some((item) => item.status === 'rejected')) stalled = true
     }
+    let dropped = 0
     for (const event of events) {
+      // ⏱️ Orçamento esgotado: o que falta do lote não roda (a pessoa vê a tela parar e repete o que importa).
+      if (Date.now() - started >= budgetMs) {
+        results.push(undefined)
+        dropped += 1
+        continue
+      }
       if (event.type === 'key' || event.type === 'text') {
         typing.push(this.input(event))
         results.push(undefined)
@@ -552,6 +561,7 @@ export class LiveBrowser {
     // 🪟 Tecla sem confirmação: a aba pode ter ido para trás (o agente abriu outra). Volta à frente para o próximo lote.
     if (stalled && this.attached) await this.bringToFront(this.attached.targetId, this.attached.sessionId)
     const ms = Date.now() - started
+    if (dropped) console.warn(`[LiveBrowser] lote passou do orçamento de ${budgetMs} ms: ${dropped} de ${events.length} evento(s) descartado(s)`)
     if (ms >= SLOW_INPUT_MS) console.warn(`[LiveBrowser] entrada lenta: ${events.length} evento(s) em ${ms} ms${stalled ? ' (a aba não confirmou alguma tecla)' : ''}`)
     return { results, ms }
   }
