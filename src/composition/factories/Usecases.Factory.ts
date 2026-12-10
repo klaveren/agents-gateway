@@ -26,7 +26,7 @@ import { makeOrchestrator } from './Orchestrator.Factory'
 import { makeTools } from './Tools.Factory'
 import { makePermissions } from './Permissions.Factory'
 import { deniedGatewayPorts } from '@infra/permissions/Gateway.Reach'
-import { setBrowserLoopbackRule } from '@infra/permissions/Network.Gate'
+import { setBrowserExactRule } from '@infra/permissions/Network.Gate'
 import { makeAgents } from './Agents.Factory'
 import { browserProfiles } from '@infra/mcp/BrowserProfiles.Service'
 import { keepsBrowserLogin } from '@domain/models/Agent.Model'
@@ -181,18 +181,19 @@ export function makeUsecases() {
     }
   })
   // 🌐 O navegador alcança `localhost:<porta>` só com a regra EXATA liberada (a mesma do terminal; a negação vence; nunca curinga).
-  setBrowserLoopbackRule((sessionId, port) => {
+  setBrowserExactRule((sessionId, host, port) => {
     if (!sessionId || deniedGatewayPorts().includes(port)) return false
+    const name = host.trim().toLowerCase()
     try {
       const live = agentProvider.describe(sessionId)
       const project = live.metadata?.[PROJECT_METADATA_KEY]
       const asker = { agentId: live.agentId, sessionId, ...(typeof project === 'string' && project ? { projectId: project } : {}) }
       const { system, ...layers } = makePermissions().layers(asker)
-      const exact = new RegExp(`^(?:localhost|127\\.0\\.0\\.1):${port}$`)
+      const accepted = name === 'localhost' ? [`localhost:${port}`, `127.0.0.1:${port}`] : [`${name}:${port}`]
       const declared = [...system, ...(layers.agent ?? []), ...(layers.project ?? [])].some(
-        (rule) => rule.category === 'network' && rule.decision === 'allow' && exact.test(rule.pattern.trim()),
+        (rule) => rule.category === 'network' && rule.decision === 'allow' && accepted.includes(rule.pattern.trim().toLowerCase()),
       )
-      return declared && makePermissions().check(asker, { category: 'network', value: `localhost:${port}` }).allowed
+      return declared && makePermissions().check(asker, { category: 'network', value: `${name}:${port}` }).allowed
     } catch {
       return false
     }

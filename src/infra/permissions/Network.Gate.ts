@@ -346,18 +346,22 @@ export function addressKind(address: string): 'blocked' | 'private' | 'public' {
   return kind === 'public' ? 'public' : 'private'
 }
 
-/** 🌐 Quem diz se a conversa tem a regra EXATA `localhost:<porta>` liberada (ligado na composição; relida a cada conexão). */
-export type TBrowserLoopbackRule = (sessionId: string | undefined, port: number) => boolean
-let browserLoopbackRule: TBrowserLoopbackRule = () => false
-export function setBrowserLoopbackRule(rule: TBrowserLoopbackRule): void {
-  browserLoopbackRule = rule
+/**
+ * 🌐 Quem diz se a conversa tem a regra EXATA `<host>:<porta>` liberada — `localhost:<porta>` para o loopback, `10.10.0.4:3001`
+ * para a rede local (o mesmo que o terminal exige). Ligado na composição; relido a cada conexão. `host` chega como as regras
+ * o escrevem: `localhost` para o loopback, o nome/IP pedido para o resto.
+ */
+export type TBrowserExactRule = (sessionId: string | undefined, host: string, port: number) => boolean
+let browserExactRule: TBrowserExactRule = () => false
+export function setBrowserExactRule(rule: TBrowserExactRule): void {
+  browserExactRule = rule
 }
 
 /**
  * 🌐 O portão do NAVEGADOR (o ao vivo e o do Playwright MCP): um por conversa, só com os bloqueios fixos. Passa o host
- * público; link-local/metadados e rede privada saem negados, e o endereço é resolvido e fixado aqui (nada de DNS
- * rebinding). O loopback só passa na porta com regra EXATA `localhost:<porta>` (a mesma do terminal), nunca curinga e
- * nunca as portas do gateway (o `decide` as nega antes). Devolve a URL para o `--proxy-server`.
+ * público; link-local/metadados saem sempre negados, e o endereço é resolvido e fixado aqui (nada de DNS rebinding). O
+ * loopback e a rede local só passam com a regra EXATA `<host>:<porta>` (a mesma do terminal), nunca curinga e nunca as
+ * portas do gateway (o `decide` as nega antes). Devolve a URL para o `--proxy-server`.
  */
 const browserGates = new Map<string, { gate: NetworkGate; url: Promise<string> }>()
 export function browserEgressProxy(sessionId?: string): Promise<string> {
@@ -368,7 +372,8 @@ export function browserEgressProxy(sessionId?: string): Promise<string> {
       implicit: (host, port) => ({
         allowed: true,
         reason: 'public destination',
-        ...(host === 'localhost' && browserLoopbackRule(sessionId, port) ? { pattern: `localhost:${port}` } : {}),
+        // O `decide` só deixa passar loopback e rede local com o padrão exato, sem curinga: é o que a regra exata dá.
+        ...(browserExactRule(sessionId, host, port) ? { pattern: `${host}:${port}` } : {}),
       }),
     })
     entry = { gate, url: gate.start().then((port) => `http://127.0.0.1:${port}`) }
