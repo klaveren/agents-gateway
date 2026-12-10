@@ -47,15 +47,16 @@ export const SYSTEM_ITEMS: IRailMenuItem[] = [
   { to: '/packages', key: 'packages', label: 'Pacotes', hint: 'Ferramentas do servidor', icon: 'box' },
   { to: '/security/secrets', key: 'security', label: 'Segurança', hint: 'Segredos: o que a máscara esconde da saída das ferramentas', icon: 'shield' },
   { to: '/settings', key: 'settings', label: 'Configuração', hint: 'Operação, limites e implantação', icon: 'settings' },
+  // ⚖️ Estado ao vivo, não registro: fica no Sistema, fora dos Logs.
+  { to: '/processes', key: 'processes', label: 'Processos', hint: 'CPU e memória de cada comando dos agentes, agora', icon: 'bolt' },
   {
     key: 'logs',
     label: 'Logs',
-    hint: 'API, erros, processos e catálogo',
+    hint: 'API, erros e catálogo',
     icon: 'list',
     children: [
       { to: '/audit', key: 'audit', label: 'API', hint: 'Quem fez o quê, quando e de onde', icon: 'globe' },
       { to: '/errors', key: 'errors', label: 'Erros', hint: 'Ferramentas e turnos que falharam', icon: 'warn' },
-      { to: '/processes', key: 'processes', label: 'Processos', hint: 'CPU e memória de cada comando dos agentes, agora', icon: 'bolt' },
       { to: '/catalog/history', key: 'catalog-history', label: 'Catálogo', hint: 'O que mudou, quem mudou, restaurar', icon: 'clock' },
     ],
   },

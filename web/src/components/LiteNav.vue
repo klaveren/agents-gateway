@@ -32,25 +32,26 @@
   })
 
   // Agentes e Modelos para o admin do gateway também: no gateway que acabou de nascer não há projeto (os agentes são globais).
-  const links = computed<Array<{ to: string; key: string; label: string; icon: 'inbox' | 'chart' | 'agents' | 'bell' | 'users' | 'key' | 'plug' | 'settings'; badge: number }>>(
-    () => [
-      { to: '/', key: 'inbox', label: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
-      ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
-      ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
-      ...(projects.manages || auth.isAdmin ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0 }] : []),
-      ...(auth.isAdmin ? [{ to: '/users', key: 'users', label: 'Usuários', icon: 'users' as const, badge: 0 }] : []),
-      ...(auth.isAdmin ? [{ to: '/models', key: 'providers', label: 'Modelos', icon: 'key' as const, badge: 0 }] : []),
-      // MCPs só para quem administra: na lite, todo usuário é membro do Geral, e o membro não tem o que fazer ali.
-      ...(auth.isAdmin || projects.manages ? [{ to: '/mcp', key: 'mcp', label: 'MCPs', icon: 'plug' as const, badge: 0 }] : []),
-      ...(auth.isAdmin ? [{ to: '/settings', key: 'settings', label: 'Configuração', icon: 'settings' as const, badge: 0 }] : []),
-    ],
-  )
+  const links = computed<
+    Array<{ to: string; key: string; label: string; icon: 'inbox' | 'chart' | 'agents' | 'bell' | 'users' | 'key' | 'plug' | 'settings' | 'bolt'; badge: number }>
+  >(() => [
+    { to: '/', key: 'inbox', label: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
+    ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
+    ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
+    ...(projects.manages || auth.isAdmin ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0 }] : []),
+    ...(auth.isAdmin ? [{ to: '/users', key: 'users', label: 'Usuários', icon: 'users' as const, badge: 0 }] : []),
+    ...(auth.isAdmin ? [{ to: '/models', key: 'providers', label: 'Modelos', icon: 'key' as const, badge: 0 }] : []),
+    // MCPs só para quem administra: na lite, todo usuário é membro do Geral, e o membro não tem o que fazer ali.
+    ...(auth.isAdmin || projects.manages ? [{ to: '/mcp', key: 'mcp', label: 'MCPs', icon: 'plug' as const, badge: 0 }] : []),
+    ...(auth.isAdmin ? [{ to: '/settings', key: 'settings', label: 'Configuração', icon: 'settings' as const, badge: 0 }] : []),
+    // Estado ao vivo, não registro: junto da administração, fora dos Logs.
+    ...(auth.isAdmin ? [{ to: '/processes', key: 'processes', label: 'Processos', icon: 'bolt' as const, badge: 0 }] : []),
+  ])
 
   /** Os logs num menu só (o que aconteceu, e o que falhou): só de quem administra. */
   const AUDIT_ITEMS: IRailMenuItem[] = [
     { to: '/audit', key: 'audit', label: 'Logs', hint: 'Quem fez o quê, quando e de onde', icon: 'shield' },
     { to: '/errors', key: 'errors', label: 'Erros', hint: 'Ferramentas e turnos que falharam, por período', icon: 'warn' },
-    { to: '/processes', key: 'processes', label: 'Processos', hint: 'CPU e memória de cada comando dos agentes, agora', icon: 'bolt' },
   ]
 
   /**
