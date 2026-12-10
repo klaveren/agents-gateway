@@ -1,13 +1,15 @@
 import { NextFunction, Request, RequestHandler, Response } from 'express'
 import { IDENTITY_HEADERS } from '@domain/Agent.Identity'
-import { AUDIT_PAGE_MAX, IAuditQuery } from '@domain/models/Audit.Model'
+import { AUDIT_PAGE_MAX, IAuditQuery, TAuditVia } from '@domain/models/Audit.Model'
 import { IAuditRepository } from '@domain/ports/AuditRepository.Port'
 import { caller } from '@infra/mcp/Caller.Identity'
 import { checkAdminAccess } from './Caller.Admin'
 import { ICallerProof } from './Caller.Proof'
 import { HttpError, toHttpFailure } from './Http.Error'
 import { fail, ok } from './Http.Response'
-import { clientIp } from './Security.Middleware'
+import { viaAccessToken } from './Auth.Controller'
+import { clientIp, TURN_GRANT_LOCAL } from './Security.Middleware'
+import { cameViaSessionCookie } from './Session.Cookie'
 
 /**
  * ⚖️ O QUE ENTRA NA AUDITORIA: toda rota que MUDA algo (POST, PUT, PATCH, DELETE) e a leitura de uma conversa
@@ -44,6 +46,17 @@ export function errorOf(body: unknown): string | undefined {
     : []
   const text = [typeof message === 'string' ? message : '', ...fields].filter(Boolean).join(' — ')
   return text ? text.slice(0, ERROR_MAX) : undefined
+}
+
+/**
+ * Por onde a chamada entrou: o agente (concessão do turno) vence; depois o token de acesso (`agw_`); depois o cookie da
+ * tela. Cabeçalho de sessão puro (curl, MCP) fica sem marca.
+ */
+export function auditViaOf(res: Response): TAuditVia | undefined {
+  if (res.locals[TURN_GRANT_LOCAL]) return 'agent'
+  if (viaAccessToken(res)) return 'token'
+  if (cameViaSessionCookie(res)) return 'screen'
+  return undefined
 }
 
 export interface IAuditControllerDeps {
@@ -90,6 +103,7 @@ export class AuditController {
           status: typeof res.locals[AUDIT_STATUS_LOCAL] === 'number' ? (res.locals[AUDIT_STATUS_LOCAL] as number) : res.statusCode,
           durationMs: Date.now() - started,
           ip: clientIp(req),
+          ...(auditViaOf(res) ? { via: auditViaOf(res) } : {}),
           ...(email ? { detail: email } : {}),
           ...(() => {
             const streamed = typeof res.locals[AUDIT_ERROR_LOCAL] === 'string' ? (res.locals[AUDIT_ERROR_LOCAL] as string).slice(0, ERROR_MAX) : undefined

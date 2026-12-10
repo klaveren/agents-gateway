@@ -248,4 +248,12 @@ describe('projeto conectado: a origem (/connect)', () => {
     await call('/projects/logiccus/members', { method: 'PUT', token: admin, body: { members: [{ userId: rootId, role: 'admin' }] } })
     assert.strictEqual((await call('/connect/logiccus/version', { token: connection })).status, 404)
   })
+
+  it('⛔ token de conexão errado: depois de 10 recusas no minuto, 429 — até o token certo espera', async () => {
+    const statuses: number[] = []
+    for (let n = 0; n < 12; n++) statuses.push((await call('/connect/logiccus/version', { token: 'agc_errado' })).status)
+    assert.ok(statuses.includes(429), String(statuses))
+    assert.strictEqual(statuses.at(-1), 429)
+    assert.strictEqual((await call('/connect/logiccus/version', { token: connection })).status, 429)
+  })
 })

@@ -23,6 +23,7 @@
     status: number
     durationMs?: number
     ip?: string
+    via?: 'screen' | 'token' | 'agent'
     detail?: string
     error?: string
   }
@@ -71,6 +72,8 @@
     'POST /projects': 'Criou um projeto',
     'PUT /projects/:id/members': 'Alterou os membros de um projeto',
   }
+  /** Por onde a chamada entrou, em palavra curta. */
+  const VIA: Record<string, string> = { screen: 'tela', token: 'token', agent: 'agente' }
   // O login recusado não "entrou": é uma tentativa.
   const label = (event: IAuditEvent) => (event.action === 'POST /auth/login' && event.status >= 400 ? 'Tentou entrar' : (ACTIONS[event.action] ?? event.action))
   const target = (event: IAuditEvent) =>
@@ -159,6 +162,7 @@
             </span>
             <span class="text-zinc-400">{{ fullTime(event.at) }}</span>
             <span class="font-medium text-zinc-200">{{ label(event) }}</span>
+            <span v-if="event.via" class="badge badge-neutral" data-testid="audit-via">{{ VIA[event.via] }}</span>
             <span v-if="target(event)" class="min-w-0 truncate font-mono text-zinc-400">{{ target(event) }}</span>
           </div>
           <div class="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-zinc-500">

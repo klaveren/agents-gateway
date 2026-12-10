@@ -96,6 +96,31 @@ export function rateLimit(options: { windowMs: number; max: number; key?: (req: 
 }
 
 /**
+ * ⛔ Limite de FALHAS por origem: conta só a resposta cujo `code` está em `codes` (aqui, a credencial recusada) e, passado
+ * `max` na janela, responde 429 antes de olhar o token. Quem conecta com o token certo nunca é contado — o vigia do
+ * projeto conectado reconecta o tempo todo. Em memória; restart zera.
+ */
+export function failureLimit(options: { windowMs: number; max: number; codes: readonly string[] }, now: () => number = Date.now): RequestHandler {
+  const counter = new WindowCounter(options.windowMs, options.max, now)
+  return (req, res, next) => {
+    const origin = clientIp(req)
+    const wait = counter.over(origin)
+    if (wait !== undefined) {
+      res.setHeader('Retry-After', String(wait))
+      res.status(429).json({ ok: false, message: 'Too many requests', code: 'rate_limited' })
+      return
+    }
+    const json = res.json.bind(res)
+    res.json = (body: unknown) => {
+      const code = (body as { code?: unknown } | undefined)?.code
+      if (res.statusCode >= 400 && typeof code === 'string' && options.codes.includes(code)) counter.hit(origin)
+      return json(body)
+    }
+    next()
+  }
+}
+
+/**
  * Janela fixa por chave, em memória: `over` só olha (não conta), `hit` conta. Para quem precisa contar DEPOIS de decidir
  * (o hook público conta a falha por IP e o sucesso por hook, em baldes separados).
  */
@@ -212,6 +237,33 @@ export function corsOptions(): CorsOptions {
 
 export function corsMiddleware(): RequestHandler {
   return cors(corsOptions())
+}
+
+/** As rotas que a sonda de saúde chama com o `Host` que ela tiver (IP do pod): ficam fora da lista de hosts. */
+const HOST_EXEMPT = /\/health(?:\/drain)?\/?$/
+
+/** A lista de `GATEWAY_ALLOWED_HOSTS` (vírgulas, minúsculas); vazia = sem lista. */
+export function allowedHosts(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env.GATEWAY_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+/**
+ * ⛔ Allowlist de `Host` (`GATEWAY_ALLOWED_HOSTS`, vírgulas; `host` ou `host:porta`). Fecha o DNS rebinding e o `Host`
+ * forjado por proxy mal configurado: pedido com `Host` fora da lista leva 421. Sem a variável, nada muda.
+ * Entrada sem porta vale para qualquer porta do host. A lista é lida a cada pedido (o teste e o operador mudam o ambiente).
+ */
+export function hostAllowlist(env: NodeJS.ProcessEnv = process.env): RequestHandler {
+  return (req, res, next) => {
+    const allowed = allowedHosts(env)
+    if (!allowed.length || HOST_EXEMPT.test(req.path)) return next()
+    const given = (req.headers.host ?? '').trim().toLowerCase()
+    const name = given.startsWith('[') ? given.slice(0, given.indexOf(']') + 1) : given.split(':')[0]
+    if (given && (allowed.includes(given) || allowed.includes(name))) return next()
+    res.status(421).json({ ok: false, message: 'Host not allowed', code: 'host_not_allowed' })
+  }
 }
 
 /** O header com a credencial do PRÓPRIO chamador — a que o gateway repassa às tools. */

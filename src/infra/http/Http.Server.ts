@@ -72,6 +72,8 @@ import {
   jsonLimit,
   requireCaller,
   messageJsonLimit,
+  failureLimit,
+  hostAllowlist,
   rateLimit,
   securityHeaders,
   trustProxySetting,
@@ -179,6 +181,7 @@ export class HttpServer {
     // Atrás de um proxy listado em `TRUST_PROXY`, `req.ip` e `req.secure` vêm do `X-Forwarded-*` dele.
     const trusted = trustProxySetting()
     if (trusted) this.app.set('trust proxy', trusted)
+    this.app.use(hostAllowlist())
     this.app.use(securityHeaders())
     this.app.use(corsMiddleware())
     this.app.use(compressJson())
@@ -352,13 +355,16 @@ export class HttpServer {
     const throttled = rateLimit({ windowMs: 60_000, max: Number(process.env.AUTH_RATE_LIMIT) || 20 })
     // ⛔ Hook: a cota fica no `HooksController.receive` — a de sucesso por hook (`HOOK_RATE_LIMIT`), a de falha por IP
     // (`HOOK_FAIL_LIMIT`), contadas DEPOIS de conferir a chave: um anônimo não esgota a cota do webhook legítimo.
+    // ⛔ `/connect`: token de conexão errado, vencido ou de outro projeto, 10 por minuto por origem (`CONNECT_FAIL_LIMIT`); depois, 429.
+    // Só a recusa conta: o gateway conectado com o token certo faz poll e SSE sem limite.
+    const connectGuard = failureLimit({ windowMs: 60_000, max: Number(process.env.CONNECT_FAIL_LIMIT) || 10, codes: ['unauthorized', 'connection_unauthorized'] })
     for (const { method, path: routePath, handler } of this.routes) {
       // A auditoria anota a rota DENTRO do escopo da credencial (quem fez), e no fim da resposta (como terminou).
       const trail = this.audit.trail(method, routePath)
       const done = trail ? [trail, handler] : [handler]
       // 🔌 O `/connect` tem portão próprio (o token de conexão nunca vira sessão): nada do portão de sempre.
       const open = routePath.startsWith(CONNECT_PREFIX)
-        ? [handler]
+        ? [connectGuard, handler]
         : PUBLIC_PATHS.includes(routePath)
           ? [exchange, callerScope, ...done]
           : [exchange, identity, callerScope, ...done]
