@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { deniedPath, makeFileTools, resolveInside } from './File.Tools'
 
 describe('File.Tools', () => {
@@ -374,6 +374,32 @@ describe('File.Tools — agente de máquina', () => {
     assert.equal(deniedPath(join(data, 'conversations.db'), '/', true), 'gateway data')
     assert.equal(deniedPath(join(data, 'run', 'commands', 'x', 'id'), '/', true), 'gateway data')
     assert.equal(deniedPath(join(data, 'projects', 'xpto', 'a.txt'), '/', true), undefined)
+  })
+
+  it('⛔ a instalação do gateway (a pasta de onde ele roda, com o `dist/`) fechada para o agente de máquina; não para os outros', () => {
+    const code = realpathSync(process.cwd())
+    assert.equal(deniedPath(join(code, 'dist', 'server.js'), '/', true), 'gateway installation')
+    assert.equal(deniedPath(join(code, 'dist', 'server.js'), '/tmp', true), 'gateway installation')
+    // Raiz DENTRO da instalação (servidor de desenvolvimento): não se fecha a própria pasta de trabalho.
+    assert.equal(deniedPath(join(code, 'src', 'a.ts'), join(code, 'src'), true), undefined)
+    assert.equal(deniedPath(join(code, 'dist', 'server.js'), code, false), undefined)
+  })
+
+  it('⛔ B-01: listar e buscar escondem o que ler recusa ao agente de máquina (mesma lista)', async () => {
+    const data = realpathSync(dataDirForTest())
+    writeFileSync(join(data, 'secrets.key'), 'SEGREDO-CANARIO')
+    writeFileSync(join(data, 'conversations.db'), 'SEGREDO-CANARIO')
+    try {
+      // A raiz CONTÉM os dados (a casa, num Mac): a proteção de máquina vale dentro dela também.
+      const tools = makeFileTools({ rootFor: () => dirname(data), machine: () => true })
+      const list = await tools.find((tool) => tool.name === 'list_files')!.execute({ pattern: '*', path: data })
+      assert.doesNotMatch(String(list.result), /secrets\.key|conversations\.db/)
+      const search = await tools.find((tool) => tool.name === 'search_files')!.execute({ pattern: 'SEGREDO-CANARIO', path: data })
+      assert.doesNotMatch(String(search.result), /SEGREDO-CANARIO/)
+    } finally {
+      rmSync(join(data, 'secrets.key'), { force: true })
+      rmSync(join(data, 'conversations.db'), { force: true })
+    }
   })
 })
 

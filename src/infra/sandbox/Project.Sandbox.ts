@@ -32,6 +32,7 @@ import type { ICercoBase, ICercoPlan } from '@domain/Cerco.Plan'
 import { ENV_FILE_PATTERNS, globToRegex, pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
 import { FILE_DIRS } from '@domain/models/ResourceFile.Model'
 import { discoveredGitSync } from '@infra/workspace/Git.Safe'
+import { gatewayInstallPaths } from '@infra/workspace/Gateway.Install'
 import { agentFolders, globalResourcesDir, projectResourceDirs, readOnlyResourceDirs } from '@infra/workspace/Resource.Files'
 
 const run = promisify(exec)
@@ -365,7 +366,9 @@ export class ProjectSandbox implements IProjectSandbox {
       ...(this.readAllowlistOn() && !place.machine ? { readAllowlist: systemReadAllowlist() } : {}),
       ...(place.machine ? { anywhere: this.platform === 'darwin' ? ['/'] : [homedir(), dataDir(this.env)] } : {}),
       // Os arquivos de recurso: o global sempre; os do projeto quando a raiz é dele. Lê, não grava.
-      readOnly: existing([...readOnlyResourceDirs(root, this.env), ...(place.sharedFolders ?? [])]),
+      // ⛔ No Linux, o agente de máquina não grava nos cgroups: sairia do teto do próprio comando e alcançaria o `cgroup.kill`
+      // do gateway. Ler segue livre.
+      readOnly: existing([...readOnlyResourceDirs(root, this.env), ...(place.sharedFolders ?? []), ...(place.machine && this.platform === 'linux' ? ['/sys/fs/cgroup'] : [])]),
       find: (pattern) => this.trees.find(root, pattern),
     }
   }
@@ -1587,13 +1590,5 @@ function realOrNearest(path: string): string {
  */
 export function machineDenied(env: NodeJS.ProcessEnv = process.env, others: readonly string[] = [], execPath: string = process.execPath): string[] {
   const data = dataDir(env)
-  const app = /^(.*?\.app)\//.exec(execPath)?.[1]
-  return [
-    ...['*.db', '*.db-*', 'secrets*', 'backup*', '*-home', 'run'].map((name) => join(data, name)),
-    join(homedir(), 'Library', 'Application Support', 'Agents Gateway'),
-    join(homedir(), 'Library', 'LaunchAgents', 'com.agents-gateway.server.plist'),
-    process.cwd(),
-    ...(app ? [app] : []),
-    ...others,
-  ]
+  return [...['*.db', '*.db-*', 'secrets*', 'backup*', '*-home', 'run'].map((name) => join(data, name)), ...gatewayInstallPaths(execPath), ...others]
 }
