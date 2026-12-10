@@ -108,7 +108,7 @@
         </template>
         com a conta {{ request.requestedBy.by }}, em {{ when(request.createdAt) }}.
       </p>
-      <p class="text-sm whitespace-pre-wrap text-zinc-100" data-test="request-reason">{{ request.reason }}</p>
+      <p class="text-sm whitespace-pre-wrap wrap-anywhere text-zinc-100" data-test="request-reason">{{ request.reason }}</p>
       <div v-if="request.secret" class="flex flex-col gap-0.5" data-test="secret-request">
         <p class="text-sm text-zinc-100">{{ secretLine(request.secret) }}</p>
         <p v-if="secretProjectLine(request.secret, projectNameOf)" class="text-xs text-amber-300" data-test="secret-project">{{ secretProjectLine(request.secret, projectNameOf) }}</p>

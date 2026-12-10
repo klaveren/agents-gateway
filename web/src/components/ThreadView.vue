@@ -995,7 +995,7 @@
         </button>
       </div>
       <div v-if="actionError" class="flex items-center gap-2 border-b border-rose-500/20 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
-        {{ actionError }}
+        <span class="min-w-0 flex-1 wrap-anywhere">{{ actionError }}</span>
         <button class="ml-auto grid h-8 w-8 place-items-center hover:text-white" title="Fechar" aria-label="Fechar" @click="actionError = undefined">
           <Icon name="x" class="h-4 w-4" />
         </button>
@@ -1003,7 +1003,7 @@
 
       <div v-if="shareUrl" class="flex items-center gap-2 border-b border-emerald-500/20 bg-emerald-500/10 px-4 py-2 text-xs text-emerald-200">
         Qualquer pessoa com o link pode ler esta conversa.
-        <code class="truncate text-emerald-300">{{ shareUrl }}</code>
+        <code class="min-w-0 truncate text-emerald-300">{{ shareUrl }}</code>
         <button class="btn btn-secondary btn-sm ml-auto" @click="copyShare">
           <Icon :name="copied ? 'check' : 'copy'" class="h-4 w-4" />
           {{ copied ? 'Copiado' : 'Copiar' }}
@@ -1014,9 +1014,9 @@
         ref="scroller"
         data-test="thread-scroller"
         @scroll.passive="scrolled"
-        class="min-h-0 flex-1 overflow-y-auto bg-[radial-gradient(circle_at_1px_1px,rgb(39_39_42/0.6)_1px,transparent_0)] [background-size:22px_22px] px-4 py-5"
+        class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto bg-[radial-gradient(circle_at_1px_1px,rgb(39_39_42/0.6)_1px,transparent_0)] [background-size:22px_22px] px-4 py-5"
       >
-        <div ref="content" class="mx-auto flex max-w-3xl flex-col gap-5">
+        <div ref="content" class="mx-auto flex max-w-3xl min-w-0 flex-col gap-5">
           <p v-if="thread.loading" class="text-center text-sm text-zinc-500">Carregando…</p>
           <!-- Os turnos anteriores vêm ao rolar até aqui; o botão é o caminho para quem não rola (teclado, leitor de tela). -->
           <p v-if="thread.hasOlder" class="text-center text-xs text-zinc-500" data-test="thread-older">
@@ -1031,7 +1031,7 @@
             </div>
           </template>
           <TurnBubbles v-if="thread.pending" :pending="thread.pending" :show-cost="projects.manages" />
-          <p v-if="thread.error" class="mx-auto text-sm text-rose-300">{{ thread.error }}</p>
+          <p v-if="thread.error" class="mx-auto max-w-full text-sm wrap-anywhere text-rose-300">{{ thread.error }}</p>
         </div>
         <!-- A pessoa subiu para ler e chegou coisa nova embaixo: o atalho de volta ao fim (e a rolagem volta a seguir). -->
         <div v-if="!pinned" class="pointer-events-none sticky bottom-2 flex justify-center">

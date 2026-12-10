@@ -372,7 +372,7 @@
                   </template>
                   · com a conta {{ batch.head.requestedBy.by }}
                 </p>
-                <p class="text-sm whitespace-pre-wrap text-zinc-100" data-test="request-reason">{{ batch.head.reason }}</p>
+                <p class="text-sm whitespace-pre-wrap wrap-anywhere text-zinc-100" data-test="request-reason">{{ batch.head.reason }}</p>
               </template>
               <div v-if="batch.items.length > 1" class="flex flex-wrap items-center gap-2 pt-1" data-test="batch-actions">
                 <button
@@ -414,7 +414,7 @@
                   </template>
                   com a conta {{ request.requestedBy.by }}, em {{ when(request.createdAt) }}.
                 </p>
-                <p class="text-sm whitespace-pre-wrap text-zinc-100" data-test="request-reason">{{ request.reason }}</p>
+                <p class="text-sm whitespace-pre-wrap wrap-anywhere text-zinc-100" data-test="request-reason">{{ request.reason }}</p>
               </div>
 
               <article class="flex flex-col gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/40 px-3 py-2.5" :data-request="request.id" data-test="request-item">
@@ -558,7 +558,7 @@
             </template>
             com a conta {{ request.requestedBy.by }}, em {{ when(request.createdAt) }}.
           </p>
-          <p class="text-sm whitespace-pre-wrap text-zinc-100">{{ request.reason }}</p>
+          <p class="text-sm whitespace-pre-wrap wrap-anywhere text-zinc-100">{{ request.reason }}</p>
           <p class="text-xs text-zinc-300" data-test="expired-summary">{{ itemSummary(request) }}</p>
           <p class="text-xs text-amber-300">Vencido em {{ when(request.expiresAt) }}.</p>
           <div>
