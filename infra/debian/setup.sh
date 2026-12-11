@@ -127,13 +127,13 @@ STAGE="$GATEWAY_HOME.next"
 LOCAL_PATHS=(data .env)
 if [[ ! -d "$STAGE" && -d "$GATEWAY_HOME" ]]; then
   log "Pasta da próxima versão: $STAGE (copiada da atual, para aproveitar o node_modules)"
-  rsync -a --exclude data --exclude .env "$GATEWAY_HOME/" "$STAGE/"
+  rsync -a --exclude /data --exclude /.env "$GATEWAY_HOME/" "$STAGE/"
 fi
 mkdir -p "$STAGE"
 log "Código em $STAGE"
 rsync -a --delete \
   --exclude node_modules --exclude dist --exclude web/node_modules --exclude web/dist \
-  --exclude data --exclude .git --exclude .env --exclude 'docs/integration' \
+  --exclude /data --exclude .git --exclude /.env --exclude 'docs/integration' \
   "$SOURCE/" "$STAGE/"
 chown -R "$GATEWAY_USER:$GATEWAY_USER" "$STAGE"
 as_user() { sudo -u "$GATEWAY_USER" -H env PATH="$NODE_DIR:/usr/local/bin:/usr/bin:/bin" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1 "$@"; }
