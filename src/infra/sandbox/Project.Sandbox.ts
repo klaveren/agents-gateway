@@ -20,7 +20,7 @@ import {
 } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { CONVERSATIONS_DIR, dataDir, projectWorkspace } from '@infra/adapters/support/Subscription.Workspace'
 import { esmImport } from '@infra/adapters/support/Esm.Import'
@@ -30,7 +30,7 @@ import { commandDirOf } from '@infra/accounts/Ssh.Kit'
 import { PortPublisher, portsDir, publishPrelude, PUBLISHER_NAME, PUBLISHER_SOURCE, splitLocalPorts } from '@infra/sandbox/Port.Publisher'
 import { drainConcurrently, expandReadDenyGlobs, READ_DENY_WALK_CONCURRENCY } from '@infra/sandbox/ReadDeny.Globs'
 import type { ICercoBase, ICercoPlan } from '@domain/Cerco.Plan'
-import { ENV_FILE_PATTERNS, globToRegex, pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
+import { ENV_FILE_PATTERNS, globToRegex, isSecretPath, pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
 import { FILE_DIRS } from '@domain/models/ResourceFile.Model'
 import { discoveredGitSync } from '@infra/workspace/Git.Safe'
 import { gatewayInstallPaths } from '@infra/workspace/Gateway.Install'
@@ -565,7 +565,10 @@ export class ProjectSandbox implements IProjectSandbox {
     const sweep = () => {
       for (const dir of this.sweepDirs) {
         const related = entry.dirs.some((own) => isAtOrUnder(own, dir) || isAtOrUnder(dir, own))
-        if (related && !this.busy(dir)) sweepMountPoints(dir)
+        if (related && !this.busy(dir)) {
+          sweepMountPoints(dir)
+          for (const dead of deadWorktreeCandidates(dir)) if (!this.busy(dead)) removeDeadWorktree(dead)
+        }
       }
     }
     if (!this.manager) return sweep()
@@ -1381,6 +1384,57 @@ export function sweepMountPoints(dir: string, log: (message: string) => void = (
   return paths
 }
 
+/**
+ * As pastas de worktree ligadas a `dir`: as filhas de `dir/_worktrees` (e `.worktrees`) e o próprio `dir`, quando ele é uma
+ * delas. Quem decide se está morta é `removeDeadWorktree`.
+ */
+export function deadWorktreeCandidates(dir: string): string[] {
+  const inside = [...WORKTREE_DIRS].flatMap((name) => listDir(join(dir, name)).map((child) => join(dir, name, child)))
+  return WORKTREE_DIRS.has(basename(dirname(dir))) ? [dir, ...inside] : inside
+}
+
+/** Teto da varredura de uma pasta candidata: a sobra são poucos arquivos; pasta grande é trabalho de alguém. */
+const DEAD_WORKTREE_MAX_ENTRIES = 200
+
+/**
+ * ⛔ A sobra que o cerco deixa quando o agente apaga uma worktree (`git worktree remove`, `rm -rf`): o arquivo de segredo
+ * VERSIONADO (`infra/mongodb/mongo-repl.key`) fica coberto pela máscara durante o comando, o apagar dá "Device or resource
+ * busy" e a pasta fica só com ele. De fora do cerco o servidor apaga — só quando a pasta: não tem mais `.git` (não é cópia
+ * registrada), não tem link nem nada além de pastas e arquivos de segredo (`isSecretPath`), tem ao menos um, e é pequena.
+ * Qualquer outra coisa (trabalho de alguém) fica. Devolve o que apagou.
+ */
+export function removeDeadWorktree(dir: string, log: (message: string) => void = (message) => console.warn(message)): string[] {
+  if (!isRealDirectory(dir) || existsSync(join(dir, '.git'))) return []
+  let secrets = 0
+  let seen = 0
+  const queue = ['']
+  while (queue.length) {
+    const rel = queue.pop()!
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(join(dir, rel), { withFileTypes: true })
+    } catch {
+      return []
+    }
+    for (const entry of entries) {
+      if (++seen > DEAD_WORKTREE_MAX_ENTRIES) return []
+      const path = rel ? `${rel}/${entry.name}` : entry.name
+      if (entry.isDirectory()) queue.push(path)
+      else if (entry.isFile() && isSecretPath(path)) secrets++
+      else return []
+    }
+  }
+  if (!secrets) return []
+  try {
+    rmSync(dir, { recursive: true })
+  } catch {
+    // Ainda coberta por um comando (ponto de montagem): fica para a próxima varredura.
+    return []
+  }
+  log(`[sandbox] worktree morta apagada (só restava arquivo de segredo mascarado): ${dir}`)
+  return [dir]
+}
+
 /** Os projetos e os repositórios deles em `<dados>/projects`: a varredura do boot (o que um processo anterior deixou). */
 export function sweepProjectMountPoints(env: NodeJS.ProcessEnv = process.env): string[] {
   const base = join(dataDir(env), 'projects')
@@ -1388,7 +1442,11 @@ export function sweepProjectMountPoints(env: NodeJS.ProcessEnv = process.env): s
   for (const project of listDir(base)) {
     const dir = join(base, project)
     swept.push(...sweepMountPoints(dir))
-    for (const repository of listDir(join(dir, 'repositories'))) swept.push(...sweepMountPoints(join(dir, 'repositories', repository)))
+    for (const repository of listDir(join(dir, 'repositories'))) {
+      const path = join(dir, 'repositories', repository)
+      swept.push(...sweepMountPoints(path))
+      for (const dead of deadWorktreeCandidates(path)) swept.push(...removeDeadWorktree(dead))
+    }
     // As pastas de conversa (o `cwd` do CLI do Claude) que um processo anterior deixou.
     const conversations = join(dir, CONVERSATIONS_DIR)
     for (const conversation of listDir(conversations)) swept.push(...releaseConversationWorkspace(join(conversations, conversation)))

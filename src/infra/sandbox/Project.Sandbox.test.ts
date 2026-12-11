@@ -34,6 +34,8 @@ import {
   sweepCommandLogs,
   sweepMountPoints,
   sweepProjectMountPoints,
+  deadWorktreeCandidates,
+  removeDeadWorktree,
   systemReadAllowlist,
   withMacFileEvents,
   withMacLocalPorts,
@@ -1234,5 +1236,54 @@ describe('mainCheckout — o repositório principal que a worktree lê', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('removeDeadWorktree — a sobra da worktree apagada no cerco (o segredo mascarado que não sai)', () => {
+  const base = mkdtempSync(join(tmpdir(), 'gw-deadwt-'))
+  after(() => rmSync(base, { recursive: true, force: true }))
+  const tree = (name: string, files: Record<string, string>) => {
+    const dir = join(base, 'repo', '_worktrees', name)
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(join(dir, path, '..'), { recursive: true })
+      writeFileSync(join(dir, path), content)
+    }
+    return dir
+  }
+
+  it('⛔ apaga a pasta sem .git que só guarda arquivo de segredo (a chave versionada) e registra', () => {
+    const dir = tree('morta', { 'infra/mongodb/mongo-repl.key': 'x'.repeat(1040), 'config/.env': 'A=1' })
+    const log: string[] = []
+    assert.deepStrictEqual(
+      removeDeadWorktree(dir, (message) => log.push(message)),
+      [dir],
+    )
+    assert.ok(!existsSync(dir))
+    assert.strictEqual(log.length, 1)
+  })
+
+  it('⛔ fica: a cópia viva (.git), a pasta com qualquer outro arquivo, a vazia e a com link', () => {
+    const viva = tree('viva', { '.git': 'gitdir: /x', 'infra/mongodb/mongo-repl.key': 'k' })
+    const trabalho = tree('trabalho', { 'infra/mongodb/mongo-repl.key': 'k', 'notas.md': 'meu trabalho' })
+    const vazia = join(base, 'repo', '_worktrees', 'vazia')
+    mkdirSync(join(vazia, 'infra'), { recursive: true })
+    const link = tree('link', { 'a.key': 'k' })
+    symlinkSync(join(base, 'fora'), join(link, 'atalho'))
+    for (const dir of [viva, trabalho, vazia, link]) {
+      assert.deepStrictEqual(
+        removeDeadWorktree(dir, () => undefined),
+        [],
+        dir,
+      )
+      assert.ok(existsSync(dir), dir)
+    }
+  })
+
+  it('as candidatas: as filhas de _worktrees do repositório e a própria pasta quando ela é uma worktree', () => {
+    const repo = join(base, 'repo')
+    const found = deadWorktreeCandidates(repo)
+    assert.ok(found.includes(join(repo, '_worktrees', 'viva')))
+    assert.deepStrictEqual(deadWorktreeCandidates(join(repo, '_worktrees', 'viva')), [join(repo, '_worktrees', 'viva')])
+    assert.deepStrictEqual(deadWorktreeCandidates(join(base, 'nada')), [])
   })
 })
