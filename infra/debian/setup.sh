@@ -48,7 +48,7 @@ die() {
 [[ -f "$SOURCE/package.json" && -d "$SOURCE/src" ]] || die "Não achei o código do gateway em $SOURCE."
 # ⛔ O `rsync --delete` abaixo apaga o que não é do código em GATEWAY_HOME: os dados nunca podem morar lá dentro.
 case "$GATEWAY_HOME" in / | /usr | /usr/* | /etc | /etc/* | /var | /home | /root) die "GATEWAY_HOME perigoso: $GATEWAY_HOME" ;; esac
-case "$GATEWAY_DATA/" in "$GATEWAY_HOME"/*) die "GATEWAY_DATA ($GATEWAY_DATA) não pode ficar dentro de GATEWAY_HOME ($GATEWAY_HOME)." ;; esac
+case "$GATEWAY_DATA/" in "$GATEWAY_HOME"/* | "$GATEWAY_HOME".*/*) die "GATEWAY_DATA ($GATEWAY_DATA) não pode ficar dentro de GATEWAY_HOME ($GATEWAY_HOME) nem das pastas irmãs dele." ;; esac
 
 case "$(dpkg --print-architecture)" in
   amd64) NODE_ARCH=x64 AGY_ARCH=x64 AGY_SHA=$AGY_SHA_AMD64 MAMBA_ARCH=64 MAMBA_SHA=$MAMBA_SHA_AMD64 ;;
@@ -118,21 +118,51 @@ NODE_DIR="$(dirname "$NODE_BIN")"
 log "Node: $NODE_BIN ($("$NODE_BIN" --version))"
 
 # --- 5. O código e o build (como o dono do serviço: o build não roda como root) ---
-log "Código em $GATEWAY_HOME"
+# ⛔ O BUILD NUNCA MEXE NO QUE ESTÁ NO AR. Antes, o rsync e o build iam direto em $GATEWAY_HOME e o reinício esperava os
+# turnos acabarem: nesse meio-tempo (uma hora, às vezes) o processo antigo servia a TELA NOVA com a API antiga, e telas
+# ficavam em branco. Agora tudo é preparado em $STAGE (a pasta da próxima versão, que guarda o node_modules entre um
+# deploy e outro) e só troca de lugar com $GATEWAY_HOME na hora do reinício (`swap_code`).
+STAGE="$GATEWAY_HOME.next"
+# O que é da instalação e não do código: fica sempre em $GATEWAY_HOME (não vai e volta com a troca).
+LOCAL_PATHS=(data .env)
+if [[ ! -d "$STAGE" && -d "$GATEWAY_HOME" ]]; then
+  log "Pasta da próxima versão: $STAGE (copiada da atual, para aproveitar o node_modules)"
+  rsync -a --exclude data --exclude .env "$GATEWAY_HOME/" "$STAGE/"
+fi
+mkdir -p "$STAGE"
+log "Código em $STAGE"
 rsync -a --delete \
   --exclude node_modules --exclude dist --exclude web/node_modules --exclude web/dist \
   --exclude data --exclude .git --exclude .env --exclude 'docs/integration' \
-  "$SOURCE/" "$GATEWAY_HOME/"
-chown -R "$GATEWAY_USER:$GATEWAY_USER" "$GATEWAY_HOME"
+  "$SOURCE/" "$STAGE/"
+chown -R "$GATEWAY_USER:$GATEWAY_USER" "$STAGE"
 as_user() { sudo -u "$GATEWAY_USER" -H env PATH="$NODE_DIR:/usr/local/bin:/usr/bin:/bin" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1 "$@"; }
 log "Build (backend e tela)"
-as_user bash -c "cd '$GATEWAY_HOME' && corepack pnpm install --frozen-lockfile --reporter=silent && corepack pnpm run build >/dev/null"
-as_user bash -c "cd '$GATEWAY_HOME/web' && corepack pnpm install --frozen-lockfile --reporter=silent && corepack pnpm build >/dev/null"
+as_user bash -c "cd '$STAGE' && corepack pnpm install --frozen-lockfile --reporter=silent && corepack pnpm run build >/dev/null"
+as_user bash -c "cd '$STAGE/web' && corepack pnpm install --frozen-lockfile --reporter=silent && corepack pnpm build >/dev/null"
+
+# A troca: a versão nova vai para $GATEWAY_HOME, a antiga vira a próxima $STAGE (o node_modules dela serve de base). O que
+# é da instalação (LOCAL_PATHS) volta para $GATEWAY_HOME. Só na hora do reinício.
+swap_code() {
+  local previous="$GATEWAY_HOME.prev" item
+  rm -rf "$previous"
+  [[ -d "$GATEWAY_HOME" ]] && mv "$GATEWAY_HOME" "$previous"
+  mv "$STAGE" "$GATEWAY_HOME"
+  if [[ -d "$previous" ]]; then
+    for item in "${LOCAL_PATHS[@]}"; do
+      if [[ -e "$previous/$item" ]]; then
+        rm -rf "${GATEWAY_HOME:?}/$item"
+        mv "$previous/$item" "$GATEWAY_HOME/$item"
+      fi
+    done
+    mv "$previous" "$STAGE"
+  fi
+}
 
 # O build que o "Sobre" mostra (`<versão>+<commit>`, como o app do Mac). Só letras, números, ponto e hífen chegam à unit.
 REVISION="${GATEWAY_REVISION:-$(git -C "$SOURCE" rev-parse --short HEAD 2>/dev/null || true)}"
 [[ "$REVISION" =~ ^[0-9a-f]{4,40}$ ]] || REVISION=""
-VERSION="$("$NODE_BIN" -p "require('$GATEWAY_HOME/package.json').version" 2>/dev/null || true)"
+VERSION="$("$NODE_BIN" -p "require('$STAGE/package.json').version" 2>/dev/null || true)"
 [[ "$VERSION" =~ ^[0-9A-Za-z.-]+$ ]] || VERSION=""
 BUILD="${VERSION:-desconhecida}${REVISION:++$REVISION}"
 
@@ -199,8 +229,9 @@ if systemctl is-active --quiet "$SERVICE"; then
   # shellcheck source=drain.sh
   source "$SOURCE/infra/debian/drain.sh"
   drain_and_wait "${DEPLOY_WAIT_MINUTES:-}" ||
-    die "Ainda há $DRAIN_LEFT turno(s) rodando e o teto de espera (DEPLOY_WAIT_MINUTES=$DEPLOY_WAIT_MINUTES) acabou: NÃO reiniciei (dreno desligado). O código novo já está em $GATEWAY_HOME; rode de novo quando os turnos acabarem."
+    die "Ainda há $DRAIN_LEFT turno(s) rodando e o teto de espera (DEPLOY_WAIT_MINUTES=$DEPLOY_WAIT_MINUTES) acabou: NÃO reiniciei (dreno desligado). O código novo está pronto em $STAGE e o que está no ar segue intacto; rode de novo quando os turnos acabarem."
 fi
+swap_code
 systemctl restart "$SERVICE"
 
 # --- 8b. O backup diário (03:30): banco consistente, chave separada, projetos sem repositórios; 7 diários + 4 semanais.
