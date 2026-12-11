@@ -66,6 +66,16 @@
     items: IPermissionRequest[]
   }
 
+  // ⛔ ANTES de `pending`: o `usePaged` lê a lista já na montagem; com pedidos carregados (o selo da barra os traz), o
+  // filtro tocava `deferred` antes da declaração e a tela inteira caía (ReferenceError, tela preta).
+  type TItemVerb = 'approve' | 'reject'
+  interface IDeferred {
+    verb: TItemVerb
+    request: IPermissionRequest
+    timer: ReturnType<typeof setTimeout>
+  }
+  const deferred = ref<Record<string, IDeferred>>({})
+
   const newestFirst = (a: IPermissionRequest, b: IPermissionRequest) => b.createdAt.localeCompare(a.createdAt)
   const pending = computed(() => (data.value ?? []).filter((request) => request.status === 'pending' && !deferred.value[request.id]).sort(newestFirst))
   const expired = computed(() => (data.value ?? []).filter((request) => request.status === 'expired').sort(newestFirst))
@@ -176,13 +186,6 @@
    * "Desfazer" devolve o item. O de outro servidor vai na hora: a confirmação do app já é o ponto de volta. Sair da tela
    * manda o que estava esperando.
    */
-  type TItemVerb = 'approve' | 'reject'
-  interface IDeferred {
-    verb: TItemVerb
-    request: IPermissionRequest
-    timer: ReturnType<typeof setTimeout>
-  }
-  const deferred = ref<Record<string, IDeferred>>({})
   const runNow = (request: IPermissionRequest, verb: TItemVerb) => act(request, () => (verb === 'approve' ? approveRequest(request) : rejectRequest(request)))
   function settle(id: string): IDeferred | undefined {
     const entry = deferred.value[id]
@@ -499,16 +502,25 @@
                       @keydown.enter.prevent="ready(request) && approve(request)"
                       @input="values = { ...values, [request.id]: ($event.target as HTMLInputElement).value }"
                     />
-                    <span class="text-xs text-zinc-500">{{
-                      request.secret?.plain
-                        ? 'Não é segredo: o valor fica visível na tela do recurso, como variável comum.'
-                        : 'Só você digita: o valor vai criptografado e não aparece de novo, nem aqui.'
-                    }}</span>
+                    <span class="text-xs text-zinc-500">
+                      {{
+                        request.secret?.plain
+                          ? 'Não é segredo: o valor fica visível na tela do recurso, como variável comum.'
+                          : 'Só você digita: o valor vai criptografado e não aparece de novo, nem aqui.'
+                      }}
+                    </span>
                   </label>
                 </div>
                 <p v-else class="text-xs text-zinc-400">Com as regras de agora, isto não amplia mais nada.</p>
                 <div class="flex gap-2">
-                  <button v-if="!needsOwnScreen(request)" type="button" class="btn btn-primary btn-sm" :disabled="!ready(request) || busy.includes(request.id)" data-test="item-approve" @click="approve(request)">
+                  <button
+                    v-if="!needsOwnScreen(request)"
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    :disabled="!ready(request) || busy.includes(request.id)"
+                    data-test="item-approve"
+                    @click="approve(request)"
+                  >
                     {{ busy.includes(request.id) ? 'Aprovando…' : 'Aprovar' }}
                   </button>
                   <button type="button" class="btn btn-ghost btn-sm" :disabled="busy.includes(request.id)" data-test="item-reject" @click="reject(request)">Recusar</button>

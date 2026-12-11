@@ -171,6 +171,26 @@ describe('NotificationsView', () => {
     expect([...host.querySelectorAll('[data-test="request-reason"]')].map((line) => line.textContent)).toEqual(['segundo', 'primeiro'])
   })
 
+  it('⛔ abrir com os pedidos JÁ carregados (o selo da barra os trouxe) mostra a lista: antes a tela caía (ReferenceError)', async () => {
+    all = [request('a1')]
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const warns = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useProjectsStore().list = [{ id: 'alfa', name: 'Alfa', role: 'admin', createdAt: '', updatedAt: '' }]
+    const { usePermissionRequestsStore } = await import('@/stores/permissionRequests')
+    usePermissionRequestsStore().lists.set('', all)
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:any(.*)', component: { render: () => null } }] })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({ render: () => h(NotificationsView) })
+    app.use(pinia).use(router).mount(host)
+    await flush()
+    expect(host.textContent).toContain('abre a1')
+    errors.mockRestore()
+    warns.mockRestore()
+  })
+
   it('vazio: "Nada esperando por você."', async () => {
     all = []
     const host = await mount(NotificationsView)
