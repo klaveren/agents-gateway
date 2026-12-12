@@ -34,6 +34,16 @@ describe('expandReadDenyGlobs (as negações de leitura com curinga, expandidas 
     assert.ok(!out.some((path) => path.includes('*')))
   })
 
+  it('⚖️ o modelo (`.env.example`, `.env.sample`…) fica fora da montagem: o terminal o lê e o `git pull` o grava', async () => {
+    const root = tree()
+    for (const name of ['.env.example', 'apps/a/.env.sample', 'apps/a/.env.production']) writeFileSync(join(root, name), 'x')
+    const out = await expandReadDenyGlobs([`${root}/**/.env.*`])
+    assert.ok(!out.includes(join(root, '.env.example')) && !out.includes(join(root, 'apps/a/.env.sample')))
+    assert.ok(out.includes(join(root, 'apps/a/.env.production')) && out.includes(join(root, 'apps/a/.env.local')), 'o segredo segue fechado')
+    // Um padrão sem exceção (o agente que nega `*.example`) não poupa nada.
+    assert.ok((await expandReadDenyGlobs([`${root}/**/*.example`])).includes(join(root, '.env.example')))
+  })
+
   it('o que casa atrás de um link sai pelo caminho REAL (a montagem esconde o arquivo dos dois caminhos)', async () => {
     const root = tree()
     const out = await expandReadDenyGlobs([`${root}/linked/.env`, `${root}/linked/*.local`])

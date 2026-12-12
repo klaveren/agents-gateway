@@ -135,6 +135,16 @@ export const SYSTEM_RULES: readonly ISystemRule[] = [
   ...['sh', 'bash', 'zsh', 'dash'].map((pattern) => ({ category: 'terminal' as const, pattern, decision: 'deny' as const, note: 'shell reading from stdin' })),
 ]
 
+/**
+ * ⚖️ O modelo poupado na montagem do cerco: `path` é um modelo (`.env.example`…) que a expansão de `pattern` — uma negação
+ * de segredo com exceção (`<raiz>/**\/.env.*`) — pegou. Ele não é segredo: fica fora das montagens de leitura e de escrita,
+ * e o terminal o lê e grava (o `git pull` que traz um `.env.example` novo não cai mais em "Device or resource busy").
+ */
+export function sparedTemplate(pattern: string, path: string): boolean {
+  const tails = SECRETS.filter((secret) => secret.except?.length).map((secret) => `/${secret.pattern}`)
+  return tails.some((tail) => pattern.endsWith(tail)) && SECRET_TEMPLATES.some((template) => pathMatches(template, path))
+}
+
 /** 🔐 Arquivo de segredo (`.env`, `.credentials/`, chaves): o que o editor da tela não mostra nem grava. Caminho relativo à pasta. */
 export function isSecretPath(path: string): boolean {
   return SYSTEM_RULES.some((rule) => rule.category === 'read' && rule.note === 'secret' && matches(rule, { category: 'read', value: path }))
