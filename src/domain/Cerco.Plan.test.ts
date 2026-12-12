@@ -10,6 +10,12 @@ describe('Cerco.Plan', () => {
   it('padrão relativo vira absoluto na raiz; sem barra vale em qualquer pasta; absoluto e ~ ficam', () => {
     assert.strictEqual(toSandboxPath('apps/**', '/w/p'), '/w/p/apps/**')
     assert.strictEqual(toSandboxPath('*.env', '/w/p'), '/w/p/**/*.env')
+    // ⛔ "Tudo" é a pasta, nunca o curinga `<raiz>/**/*` (o runtime varria a árvore inteira a cada comando).
+    assert.strictEqual(toSandboxPath('*', '/w/p'), '/w/p/**')
+    assert.strictEqual(toSandboxPath('**/*', '/w/p'), '/w/p/**')
+    assert.strictEqual(toSandboxPath('**', '/w/p'), '/w/p/**')
+    assert.strictEqual(toSandboxPath('apps/**/*', '/w/p'), '/w/p/apps/**')
+    assert.strictEqual(toSandboxPath('/abs/x/**/*', '/w/p'), '/abs/x/**')
     assert.strictEqual(toSandboxPath('/etc/hosts', '/w/p'), '/etc/hosts')
     assert.strictEqual(toSandboxPath('~/.ssh/key', '/w/p'), '~/.ssh/key')
   })
