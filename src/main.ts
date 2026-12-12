@@ -43,6 +43,7 @@ import { makeAgentProjectLayerController } from '@composition/factories/AgentPro
 import { reconcileCatalogHistory } from '@composition/factories/CatalogHistory.Factory'
 import { syncResourceFiles } from '@composition/factories/ResourceFiles.Factory'
 import { projectSandbox, sweepCommandLogs, sweepProjectMountPoints } from '@infra/sandbox/Project.Sandbox'
+import { startEventLoopWatchdog } from '@infra/system/EventLoop.Watchdog'
 import { bootIssues, bootWarnings } from '@infra/http/Boot.Checks'
 import { clearSessionWorkspaces } from '@infra/adapters/support/Subscription.Workspace'
 import { makeTools } from '@composition/factories/Tools.Factory'
@@ -103,6 +104,8 @@ async function bootstrap() {
   const accounts = makeAuth().accounts
   if (accounts?.setupRequired()) console.log(`[setup] Nenhuma conta ainda. Código de instalação do primeiro admin: ${accounts.setupCode}`)
 
+  // 🐕 A thread principal presa por mais de 10 s deixa a pilha no log (ver `EventLoop.Watchdog`).
+  if (!process.env.NODE_TEST_CONTEXT) startEventLoopWatchdog()
   const controller = makeController()
   // O cerco dos agentes de projeto: testado agora, para o log dizer cedo se o Bash deles vai ficar bloqueado.
   void projectSandbox().status()
