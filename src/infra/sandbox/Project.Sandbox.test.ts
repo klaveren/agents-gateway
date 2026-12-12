@@ -823,6 +823,15 @@ describe('projectPathIssue — o filtro de caminho das ferramentas de arquivo', 
 })
 
 describe('forBubblewrap — o cerco no Linux', () => {
+  it('⛔ a leitura que contém uma escrita não a cobre: o `.tmp` do projeto vira as vizinhas do `.tmp/<agente>` gravável', () => {
+    const tree: Record<string, string[]> = { '/p': ['.tmp', 'src'], '/p/.tmp': ['eu', 'outro', 'conversations'] }
+    const plan = forBubblewrap({ readDeny: ['/p'], readAllow: ['/p/.tmp', '/p/src/**'], writeAllow: ['/p/.tmp/eu'], writeDeny: ['/p/.tmp/outro'] }, '/x', (dir) => tree[dir] ?? [])
+    assert.ok(!plan.readAllow.includes('/p/.tmp'), 'o .tmp inteiro (só leitura) cobriria a escrita')
+    assert.ok(plan.readAllow.includes('/p/.tmp/outro') && plan.readAllow.includes('/p/.tmp/conversations'))
+    assert.ok(!plan.readAllow.includes('/p/.tmp/eu') && plan.writeAllow.includes('/p/.tmp/eu'))
+    assert.ok(plan.readAllow.includes('/p/src/**'), 'a leitura sem escrita dentro fica como veio')
+  })
+
   // A pasta de dados com o projeto dentro, as ferramentas e outro projeto (o caso do pod).
   const tree: Record<string, string[]> = { '/data': ['gateway.db', 'secrets.key', 'tools', 'projects'], '/data/projects': ['xpto', 'outro'] }
   const list = (dir: string) => tree[dir] ?? []
