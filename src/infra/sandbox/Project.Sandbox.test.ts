@@ -991,6 +991,15 @@ describe('expandGlobPath — a escrita com curinga no Linux (o runtime a ignora)
     assert.ok(plan.writeDeny.includes(join(repo, 'apps/a/src/x.test.ts')))
   })
 
+  it('⚖️ a negação de escrita do `.env.*` não pega o modelo: o `git pull` grava o `.env.example`', async () => {
+    const repo = join(root, 'templates')
+    mkdirSync(join(repo, 'api'), { recursive: true })
+    for (const file of ['.env.example', 'api/.env.dist', 'api/.env.local']) writeFileSync(join(repo, file), '')
+    const plan = await withWriteGlobsExpanded({ readAllow: [], readDeny: [], writeAllow: [repo], writeDeny: [join(repo, '**/.env.*')] })
+    assert.ok(plan.writeDeny.includes(join(repo, 'api/.env.local')), 'o segredo segue fechado')
+    assert.ok(!plan.writeDeny.includes(join(repo, '.env.example')) && !plan.writeDeny.includes(join(repo, 'api/.env.dist')))
+  })
+
   it('⚡ uma listagem por pasta para todos os padrões do plano; o literal segue o link, o curinga não entra nele', async () => {
     const repo = join(root, 'shared')
     for (const dir of ['apps/a/src', 'apps/b/tests', 'real/inside']) mkdirSync(join(repo, dir), { recursive: true })

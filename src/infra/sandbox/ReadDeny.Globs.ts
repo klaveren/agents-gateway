@@ -1,7 +1,7 @@
 import { Dirent } from 'node:fs'
 import { readdir, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { pathGlobMatches } from '@domain/Permission.Policy'
+import { pathGlobMatches, sparedTemplate } from '@domain/Permission.Policy'
 
 /**
  * ⚡ AS NEGAÇÕES DE LEITURA COM CURINGA, EXPANDIDAS PELO GATEWAY (só no Linux, onde o runtime as varre).
@@ -230,7 +230,7 @@ export async function expandReadDenyGlobs(
   const out: string[] = []
   for (const entry of plan) {
     if (typeof entry === 'string') out.push(entry)
-    else if (!entry.overflow && complete.get(baseOf(entry.pattern))) out.push(...outermost(entry.found))
+    else if (!entry.overflow && complete.get(baseOf(entry.pattern))) out.push(...outermost(entry.found).filter((path) => !sparedTemplate(entry.pattern, path)))
     else out.push(entry.pattern)
   }
   return [...new Set(out)]

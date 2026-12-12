@@ -30,7 +30,7 @@ import { commandDirOf } from '@infra/accounts/Ssh.Kit'
 import { PortPublisher, portsDir, publishPrelude, PUBLISHER_NAME, PUBLISHER_SOURCE, splitLocalPorts } from '@infra/sandbox/Port.Publisher'
 import { drainConcurrently, expandReadDenyGlobs, READ_DENY_WALK_CONCURRENCY } from '@infra/sandbox/ReadDeny.Globs'
 import type { ICercoBase, ICercoPlan } from '@domain/Cerco.Plan'
-import { ENV_FILE_PATTERNS, globToRegex, isSecretPath, pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
+import { ENV_FILE_PATTERNS, globToRegex, isSecretPath, pathMatches, SECRET_TEMPLATES, sparedTemplate } from '@domain/Permission.Policy'
 import { FILE_DIRS } from '@domain/models/ResourceFile.Model'
 import { discoveredGitSync } from '@infra/workspace/Git.Safe'
 import { gatewayInstallPaths } from '@infra/workspace/Gateway.Install'
@@ -849,7 +849,7 @@ export async function withWriteGlobsExpanded(plan: ICercoPlan, list: TGlobLister
   // ⚡ Uma listagem por pasta para TODOS os padrões (`list` guarda as lidas): cada `<raiz>/**/x` repetia a árvore inteira.
   const expand = async (paths: readonly string[]) => {
     const out: string[] = []
-    for (const path of paths) out.push(path, ...(await expandGlobPath(path, list)))
+    for (const path of paths) out.push(path, ...(await expandGlobPath(path, list)).filter((found) => !sparedTemplate(path, found)))
     return [...new Set(out)]
   }
   const allow = await expand(plan.writeAllow)
