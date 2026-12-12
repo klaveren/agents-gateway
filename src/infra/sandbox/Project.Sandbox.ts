@@ -713,7 +713,34 @@ export function forBubblewrap(plan: ICercoPlan, root: string, list: (dir: string
     if (whole && path === root) return []
     return path !== root && isAtOrUnder(root, path) ? denyAllBut(path, keep, list, closed) : [path]
   })
-  return { ...plan, readAllow, readDeny: [...new Set(readDeny)] }
+  return { ...plan, readAllow: readAround(readAllow, plan.writeAllow, list), readDeny: [...new Set(readDeny)] }
+}
+
+/**
+ * ⛔ A leitura que CONTÉM uma escrita vira as vizinhas da escrita. No Linux o runtime monta as leituras (só leitura) DEPOIS
+ * das escritas: a leitura do `.tmp` do projeto (as capturas do Playwright) cobria o `.tmp/<agente>` gravável, e o `$TMPDIR`
+ * dava "Read-only file system" (`mktemp -d -p "$TMPDIR"` do Argos, 12/12). Só para pastas literais; a escrita já se lê.
+ */
+function readAround(readAllow: readonly string[], writeAllow: readonly string[], list: (dir: string) => string[]): string[] {
+  const bare = (path: string) => path.replace(/\/\*\*$/, '')
+  const writes = writeAllow.map(bare).filter((path) => !/[*?[\]{}]/.test(path))
+  const around = (dir: string): string[] => {
+    const inside = writes.filter((write) => write !== dir && isAtOrUnder(write, dir))
+    if (!inside.length) return [dir]
+    return list(dir).flatMap((name) => {
+      const child = join(dir, name)
+      if (writes.includes(child)) return []
+      return inside.some((write) => isAtOrUnder(write, child)) ? around(child) : [child]
+    })
+  }
+  return [
+    ...new Set(
+      readAllow.flatMap((path) => {
+        const dir = bare(path)
+        return /[*?[\]{}]/.test(dir) || !writes.some((write) => write !== dir && isAtOrUnder(write, dir)) ? [path] : around(dir)
+      }),
+    ),
+  ]
 }
 
 /** Arquivos de `/etc` que os programas precisam (nome exato) e prefixos (`ld.so.conf`, `ld.so.conf.d`…). O resto de `/etc` fica fechado. */
