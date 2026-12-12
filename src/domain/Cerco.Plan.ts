@@ -110,9 +110,21 @@ export function gitWriteDenies(gitCommonDir: string, worktree?: { dir: string; g
 
 /** O padrão de uma regra como caminho para o runtime: relativo vira absoluto na raiz; sem barra vale em qualquer pasta. */
 export function toSandboxPath(pattern: string, root: string): string {
-  const clean = pattern.trim().replace(/^\.\//, '')
+  const clean = wholeTail(pattern.trim().replace(/^\.\//, ''))
   if (isAbsolute(clean) || clean.startsWith('~')) return clean
+  if (clean === '**') return join(root, '**')
   return join(root, clean.includes('/') || clean.startsWith('**') ? clean : `**/${clean}`)
+}
+
+/**
+ * ⛔ "Tudo" vira a PASTA, não um curinga: `*`, `**\/*` e `<x>/**\/*` casam o mesmo que `<x>/**`. Como curinga
+ * (`<raiz>/**\/*`), a liberação chegava crua ao runtime no Linux, que varria a árvore inteira a cada comando (seguindo
+ * links) e cruzava cada negação com cada arquivo achado: no Brandshub (238 mil arquivos), o `read: *` do Zeus prendia a
+ * thread do gateway por ~2 min por comando e derrubou a .4 em 12/12. Como pasta, é uma montagem só.
+ */
+function wholeTail(pattern: string): string {
+  if (pattern === '*' || pattern === '**/*') return '**'
+  return pattern.endsWith('/**/*') ? `${pattern.slice(0, -2)}` : pattern
 }
 
 /**
