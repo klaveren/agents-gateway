@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { WorkFolderError } from '@infra/workspace/Work.Folder'
 import { AgentDeltaTooLargeError, AgentListDeltaError } from '@domain/AgentPatchDelta.Policy'
 import {
   AdapterNotFoundError,
@@ -86,6 +87,7 @@ export type TErrorCode =
   | 'agent_in_use'
   | 'no_agent_available'
   | 'model_disabled'
+  | 'work_folder_gone'
   | 'provider_not_offered'
   | 'upstream_error'
   | 'agent_without_model'
@@ -367,6 +369,10 @@ export function toHttpFailure(error: unknown): IHttpFailure {
 
   if (error instanceof ProviderNotOfferedError) {
     return { status: 409, code: 'provider_not_offered', message: error.message, details: { agentId: error.agentId, providerId: error.providerId } }
+  }
+  // 📁 A pasta de trabalho da conversa (repositório ou worktree) não existe mais: o motivo, não "Internal error".
+  if (error instanceof WorkFolderError) {
+    return { status: 409, code: 'work_folder_gone', message: `A pasta de trabalho desta conversa não está disponível (${error.message}).` }
   }
   if (error instanceof ModelDisabledError) {
     return { status: 409, code: 'model_disabled', message: error.message, details: { providerId: error.providerId, modelId: error.modelId } }
