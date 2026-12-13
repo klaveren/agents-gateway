@@ -435,3 +435,32 @@ describe('File.Tools — ⛔ outro repositório do projeto: fora do contexto da 
     assert.match(String((await tool('read_file').execute({ path: 'a.txt' })).result), /de A/)
   })
 })
+
+describe('📸 capturas do navegador (a .tmp do projeto)', () => {
+  let project: string
+  let capture: string
+  before(() => {
+    project = realpathSync(mkdtempSync(join(tmpdir(), 'file-tools-capture-')))
+    capture = join(project, '.tmp')
+    mkdirSync(join(capture, 'outro-agente'), { recursive: true })
+    writeFileSync(join(capture, 'login.png'), 'png')
+    writeFileSync(join(capture, '.env'), 'X=1')
+    writeFileSync(join(capture, 'outro-agente', 'x.txt'), 'dele')
+    symlinkSync(join(capture, 'outro-agente', 'x.txt'), join(capture, 'link.txt'))
+  })
+  after(() => rmSync(project, { recursive: true, force: true }))
+  const read = (path: string) =>
+    makeFileTools({ rootFor: () => project, access: () => 'sem regra', captureDir: () => capture })
+      .find((tool) => tool.name === 'read_file')!
+      .execute({ path })
+
+  it('lê o arquivo direto na pasta das capturas, sem regra (absoluto ou relativo)', async () => {
+    assert.equal((await read(join(capture, 'login.png'))).status, 'success')
+    assert.equal((await read('.tmp/login.png')).status, 'success')
+  })
+
+  it('⛔ subpasta (o $TMPDIR de outro agente), link e segredo seguem pela regra', async () => {
+    for (const path of [join(capture, 'outro-agente', 'x.txt'), join(capture, 'link.txt'), join(capture, '.env'), '.tmp/outro-agente/x.txt'])
+      assert.equal((await read(path)).status, 'error', path)
+  })
+})

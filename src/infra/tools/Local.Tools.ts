@@ -23,7 +23,7 @@ import { networkGate } from '@infra/permissions/Network.Gate'
 import { analyzeShell, type IShellCommand, opaqueRefusal } from '@infra/permissions/Shell.Parse'
 import { bashPolicy, privilegedOf, PRIVILEGE_ESCALATION, remoteOf, sshRemoteStart, transportRefusal, truncate, type IBashPolicy } from './Bash.Guard'
 import { allowTerminalRules, exactRemoteRule, lockRefusal, REMOTE_PLAIN_WORD, remoteShape, remoteSudoGap } from './Lock.Guard'
-import { subscriptionEnv, workspaceFor } from '@infra/adapters/support/Subscription.Workspace'
+import { projectWorkspacePath, subscriptionEnv, workspaceFor } from '@infra/adapters/support/Subscription.Workspace'
 import { cliToolResultDirs } from '@infra/adapters/support/Cli.ToolResults'
 import { projectAliases, repositoryDirs } from '@infra/workspace/Work.Folder'
 import type { IHostApprovals } from '@application/HostApprovals.Service'
@@ -654,6 +654,11 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     ownFolder: (context) => (context?.agentId ? deps.agentFolder?.(context.agentId, context.conversationProjectId) : undefined),
     // Junto das pastas compartilhadas, a saída grande que o CLI do Claude guardou DESTA conversa (ver `Cli.ToolResults`).
     sharedFolders: (context) => [...(deps.sharedFolders?.(askerOf(context).projectId, context?.agentId) ?? []), ...cliToolResultDirs(context?.sessionId)],
+    // 📸 As capturas do navegador (o `--output-dir` do Playwright é a `.tmp` do projeto): o terminal já as lê; o read_file e o deliver_file também.
+    captureDir: (context) => {
+      const project = context?.conversationProjectId ?? context?.projectId
+      return project && context?.agentId ? join(projectWorkspacePath(project), '.tmp') : undefined
+    },
     ...(deps.permissions
       ? {
           access: (context, kind, path, log) => {

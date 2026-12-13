@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { constants as fsc, existsSync, realpathSync } from 'node:fs'
+import { constants as fsc, existsSync, lstatSync, realpathSync } from 'node:fs'
 import { FileHandle, lstat, mkdir, open, readFile, realpath, rename, unlink } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -14,7 +14,7 @@ import {
   mimeOf,
 } from '@domain/models/ConversationFile.Model'
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
-import { pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
+import { isSecretPath, pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
 import { pagedText, readBudgetChars } from '@domain/Reading.Policy'
 import { dataDir } from '@infra/adapters/support/Subscription.Workspace'
 import { ILocalTool, IToolResult } from './Tool.Types'
@@ -41,6 +41,11 @@ export interface IFileToolDeps {
    * list_files, search_files, pelo caminho absoluto), sem regra; a escrita nunca as alcança. Ausente = nenhuma.
    */
   sharedFolders?: (context?: IExecutionContext) => readonly string[]
+  /**
+   * 📸 A pasta onde o navegador do agente grava capturas e downloads (a `.tmp` do projeto da conversa): o ARQUIVO direto nela
+   * se lê e se entrega sem regra, como no terminal. As subpastas (o `$TMPDIR` de cada agente, as conversas) ficam de fora.
+   */
+  captureDir?: (context?: IExecutionContext) => string | undefined
   /**
    * 🖥️ O agente da conversa é de máquina (ver `IProject.machineAgents`): o caminho ABSOLUTO fora da raiz vale (a raiz da
    * chamada vira `/`), com os dados e a configuração do gateway ainda protegidos (`deniedPath`). Ausente = não.
@@ -223,9 +228,25 @@ function placeOf(
       .find((dir) => isInside(dir, target))
     if (folder) return { root: folder, shared: true, show: (abs) => abs }
   }
+  // 📸 A captura do navegador: só o arquivo direto na pasta dele vira a raiz da leitura (nunca uma subpasta).
+  if (reading && typeof path === 'string') {
+    const capture = deps.captureDir?.(context)
+    const target = capture ? realOf(resolve(isAbsolute(path) ? path : resolve(root, path))) : undefined
+    if (capture && target && dirname(target) === realOf(resolve(capture)) && isPlainFile(target))
+      return isAbsolute(path) ? { root: dirname(target), shared: true, show: (abs) => abs } : { root, shared: true, show: (abs) => relOf(root, abs) }
+  }
   // 🖥️ O agente de máquina DENTRO da raiz (a casa, num Mac com os dados do gateway nela): a proteção dele vale também (`protect`);
   // as regras seguem recebendo o caminho relativo.
   return { root, ...(own ? { own } : {}), ...(deps.machine?.(context) ? { protect: true as const } : {}), show: (abs) => relOf(root, abs) }
+}
+
+/** 📸 Arquivo comum (não pasta, não link) e que não é segredo: o que a captura do navegador pode ser. */
+function isPlainFile(abs: string): boolean {
+  try {
+    return lstatSync(abs).isFile() && !isSecretPath(basename(abs))
+  } catch {
+    return false
+  }
 }
 
 /** ⛔ A pasta de agente onde o caminho mora: a do próprio (`mine`), a de outro (`other`) ou nenhuma. */
