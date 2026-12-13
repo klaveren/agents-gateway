@@ -65,7 +65,7 @@ describe('expandReadDenyGlobs (as negações de leitura com curinga, expandidas 
     assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/.env`], undefined, { matches: 1 }), [`${root}/**/.env`])
   })
 
-  it('a pasta que não se lista no meio da árvore devolve o padrão ao runtime (que a nega inteira)', async () => {
+  it('⛔ a pasta que não se lista no meio da árvore é negada inteira, sem devolver o padrão ao runtime (que varria tudo)', async () => {
     const root = tree()
     const fs = {
       read: async (dir: string) => {
@@ -76,7 +76,9 @@ describe('expandReadDenyGlobs (as negações de leitura com curinga, expandidas 
       stat: async (path: string) => (await import('node:fs/promises')).stat(path),
       realpath: async (path: string) => (await import('node:fs/promises')).realpath(path),
     }
-    assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/.env`], fs), [`${root}/**/.env`])
+    const out = await expandReadDenyGlobs([`${root}/**/.env`], fs)
+    assert.ok(out.includes(join(root, 'apps')), 'a pasta que não se lista fica negada')
+    assert.ok(!out.some((path) => path.includes('*')), 'nenhum padrão sobra para o runtime varrer')
   })
 
   it('os literais seguem como vieram; uma varredura por base serve a todos os padrões dela', async () => {
