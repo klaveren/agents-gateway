@@ -106,6 +106,33 @@ describe('McpServerClient', () => {
     assert.strictEqual((await client.callTool('browser_navigate', {})).status, 'success')
   })
 
+  it('🧱 B-08 cede só no MCP que roda no cerco do agente (codeAllowed): o run_code sai na lista e se chama', async () => {
+    const log = emptyLog()
+    const called: string[] = []
+    const tool = (name: string) => ({ name, inputSchema: { type: 'object' as const } })
+    const client = new McpServerClient('http://localhost:8000/mcp', {
+      createClient: () =>
+        fakeClient(
+          {
+            listTools: async () => ({ tools: [tool('browser_navigate'), tool('browser_run_code_unsafe')] }),
+            callTool: async (call: { name: string }) => {
+              called.push(call.name)
+              return { content: [{ type: 'text', text: 'ok' }] }
+            },
+          } as Partial<Client>,
+          log,
+        ),
+    })
+    client.codeAllowed = true
+    assert.strictEqual(await client.connect(), true)
+    assert.deepStrictEqual(
+      (await client.listTools()).map((entry) => entry.name),
+      ['browser_navigate', 'browser_run_code_unsafe'],
+    )
+    assert.strictEqual((await client.callTool('browser_run_code_unsafe', { code: 'x' })).status, 'success')
+    assert.deepStrictEqual(called, ['browser_run_code_unsafe'])
+  })
+
   it('reports failure instead of throwing when nothing answers', async () => {
     const client = new McpServerClient('http://localhost:8000/mcp', {
       createClient: () =>

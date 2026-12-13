@@ -120,7 +120,7 @@ export class ToolCatalog {
       const key = mcpServerKey(config)
       // Contêiner: a instância DESTA conversa (o `sessionId` do contexto); sem conversa, não há instância.
       // A credencial de quem conversa: um MCP `caller` (o do próprio gateway) recusa até a listagem sem ela.
-      const tools = agentFacing(server, await this.mcp.tools(key, context?.sessionId, context?.token).catch(() => []))
+      const tools = agentFacing(server, await this.mcp.tools(key, context?.sessionId, context?.token, context).catch(() => []))
       for (const tool of tools)
         if ((choice.all || choice.tools.has(tool.name)) && this.mcpAllowed(server, tool.name, context)?.allowed !== false) remote.push({ server, key, tool })
     }
@@ -184,7 +184,7 @@ export class ToolCatalog {
       if (choice.all) return { hidden: blocked }
       return { tools: [...choice.tools].filter((name) => !blocked.includes(name)), hidden: [...new Set([...(await this.hiddenOf(key, choice.tools, context)), ...blocked])] }
     }
-    const list = () => this.mcp.tools(key, context?.sessionId, context?.token).catch(() => [])
+    const list = () => this.mcp.tools(key, context?.sessionId, context?.token, context).catch(() => [])
     let listed = await list()
     // ↻ Uma queda passageira (o gateway travado alguns segundos, 08/12 21:10) fechava TODAS as ferramentas do turno: antes de
     // desistir, acorda o servidor (fora do backoff, com prazo curto) e lista de novo, uma vez.
@@ -208,7 +208,7 @@ export class ToolCatalog {
 
   /** As ferramentas do servidor que ficaram fora da escolha. Sem conseguir listar, nenhuma (o portão segue recusando). */
   private async hiddenOf(key: string, chosen: ReadonlySet<string>, context?: IExecutionContext): Promise<string[]> {
-    const tools = await this.mcp.tools(key, context?.sessionId, context?.token).catch(() => [])
+    const tools = await this.mcp.tools(key, context?.sessionId, context?.token, context).catch(() => [])
     return tools.map((tool) => tool.name).filter((name) => !chosen.has(name))
   }
 
@@ -318,7 +318,7 @@ export class ToolCatalog {
     if (!config || !mcpServesProject(config, scope)) return { status: 'error', result: `MCP server unavailable: ${config?.id ?? key}` }
     let client
     try {
-      client = await this.mcp.clientFor(key, context?.sessionId)
+      client = await this.mcp.clientFor(key, context?.sessionId, context)
     } catch (error: unknown) {
       this.mcp.noteOutage(key, context?.sessionId)
       return { status: 'error', result: error instanceof Error ? error.message : String(error) }
