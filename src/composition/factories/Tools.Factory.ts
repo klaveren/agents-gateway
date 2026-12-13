@@ -90,6 +90,8 @@ export function makeTools(): ITools {
     // O login OAuth de cada pessoa nos MCPs remotos: o token vai do cofre para o cliente dela (ver `McpOAuth`).
     const oauth = new McpOAuth(servers, makeCredentials())
     mcp.useOAuth(oauth)
+    // 🔑 O `$NOME` no navegador do agente vira o valor do secret dele (o mesmo do terminal; a máscara da conversa aprende).
+    mcp.useSecretValues((context) => makeResourceSecrets().envFor(context?.agentId, context?.sessionId, context?.conversationProjectId ?? context?.projectId).env)
     const delegation = new DelegationSlot()
     // Os SDKs agênticos chegam aos MCPs em contêiner pelo proxy do próprio gateway (`/v1/mcp-proxy/<id>`).
     const containerProxy = { base: selfUrl().replace(/\/v1\/mcp$/, '/v1/mcp-proxy') }

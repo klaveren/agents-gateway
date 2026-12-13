@@ -9,6 +9,7 @@ import { CallerTokenScope } from './Caller.TokenScope'
 import { identityHeaders } from '@domain/Agent.Identity'
 import { packageVersion } from '@infra/http/Gateway.About'
 import { egressPolicy, guardedFetch } from '@infra/net/Guarded.Fetch'
+import { fillBrowserSecrets } from '@domain/Browser.Secrets'
 import { fillLocalFiles, ILocalFileField, localFileFields } from '@domain/LocalFile.Arguments'
 import { GATEWAY_FILES_DOWNLOAD, GATEWAY_FILES_HEADER, receiveRemoteFiles, type TRemoteFileFetch } from '@domain/RemoteFile.Results'
 import { createHash } from 'node:crypto'
@@ -290,6 +291,17 @@ export class McpServerClient {
   /** Quando preenchido, toda chamada devolve este texto como erro (o motivo vai ao agente). */
   refusal?: string
 
+  /**
+   * 🔑 Os valores dos secrets de quem chama (o mesmo ambiente do terminal dele), para o `$NOME` do navegador (ver
+   * `Browser.Secrets`). Só no MCP do Playwright; ausente = o `$NOME` segue literal.
+   */
+  secretValues?: (context: IExecutionContext | undefined) => Readonly<Record<string, string>> | undefined
+
+  private withSecrets(name: string, args: Record<string, unknown>, context: IExecutionContext | undefined): { args: Record<string, unknown> } | { error: string } {
+    const values = this.secretValues
+    return values ? fillBrowserSecrets(name, args, () => values(context)) : { args }
+  }
+
   async callToolRaw(name: string, args: Record<string, unknown>, context?: IExecutionContext): Promise<Record<string, unknown>> {
     return this.tokenScope.run(
       context?.token,
@@ -299,7 +311,9 @@ export class McpServerClient {
         if (!(await this.ensureConnectedAs(context?.token)) || !this.client)
           return { content: [{ type: 'text', text: `MCP server unavailable; cannot run "${name}".` }], isError: true }
         try {
-          const prepared = await this.withLocalFiles(this.client, name, args, context)
+          const filled = this.withSecrets(name, args, context)
+          if ('error' in filled) return { content: [{ type: 'text', text: filled.error }], isError: true }
+          const prepared = await this.withLocalFiles(this.client, name, filled.args, context)
           if ('error' in prepared) return { content: [{ type: 'text', text: `Local file not sent: ${prepared.error}` }], isError: true }
           const response = (await this.withSession(this.client!, (client) => client.callTool({ name, arguments: prepared.args }))) as Record<string, unknown>
           return await this.withRemoteFiles(response, name, context)
@@ -325,7 +339,9 @@ export class McpServerClient {
       context?.token,
       async () => {
         try {
-          const prepared = await this.withLocalFiles(client, name, args, context)
+          const filled = this.withSecrets(name, args, context)
+          if ('error' in filled) return { status: 'error', result: filled.error }
+          const prepared = await this.withLocalFiles(client, name, filled.args, context)
           if ('error' in prepared) return { status: 'error', result: `Local file not sent: ${prepared.error}` }
           const raw = await this.withSession(client, (current) => current.callTool({ name, arguments: prepared.args }))
           const response = await this.withRemoteFiles(raw as Record<string, unknown>, name, context)
