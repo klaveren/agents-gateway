@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import dotenv from 'dotenv'
 dotenv.config({ override: true })
 // ⛔ Antes de qualquer biblioteca: algumas (a de imagens, a de documentos) chamam `process.report.getReport()` para saber o
@@ -44,6 +45,7 @@ import { reconcileCatalogHistory } from '@composition/factories/CatalogHistory.F
 import { syncResourceFiles } from '@composition/factories/ResourceFiles.Factory'
 import { projectSandbox, sweepCommandLogs, sweepProjectMountPoints } from '@infra/sandbox/Project.Sandbox'
 import { startEventLoopWatchdog } from '@infra/system/EventLoop.Watchdog'
+import { startMemoryWatch } from '@infra/system/Memory.Watch'
 import { bootIssues, bootWarnings } from '@infra/http/Boot.Checks'
 import { clearSessionWorkspaces } from '@infra/adapters/support/Subscription.Workspace'
 import { makeTools } from '@composition/factories/Tools.Factory'
@@ -106,6 +108,8 @@ async function bootstrap() {
 
   // 🐕 A thread principal presa por mais de 10 s deixa a pilha no log (ver `EventLoop.Watchdog`).
   if (!process.env.NODE_TEST_CONTEXT) startEventLoopWatchdog()
+  // 🧠 O heap que cresce deixa no log de onde vem a memória viva, a cada degrau (ver `Memory.Watch`).
+  if (!process.env.NODE_TEST_CONTEXT) startMemoryWatch({ dir: process.env.GATEWAY_HEAP_DIR || join(process.cwd(), 'data', 'heap') })
   const controller = makeController()
   // ⛔ Antes de qualquer turno: o que ficou em andamento é do processo que caiu. A mensagem já está no banco (ver `startTurn`);
   // aqui o turno vira interrompido e volta ao histórico, com o que tinha andado.
