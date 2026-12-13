@@ -19,6 +19,8 @@
     showCost: boolean
     /** 👁️ Abrir o arquivo entregue no painel Arquivos (`@open-file`); sem quem ouça, o chip só baixa. */
     onOpenFile?: (id: string) => void
+    /** 🔁 Reenviar o que a pessoa mandou num turno que não terminou (`@resend`); sem quem ouça, o botão não aparece. */
+    onResend?: (text: string) => void
   }>()
   const agents = useAgentsStore()
 
@@ -122,6 +124,15 @@
   })
   /** O turno ainda roda: os três pontos ficam no fim do balão até ele acabar — também depois do primeiro texto (antes sumiam, e o turno longo parecia travado). */
   const thinking = computed(() => !!props.pending && !props.pending.error && !props.pending.aborted)
+  /**
+   * ⛔ O turno gravado que não terminou (interrompido, com erro, ou o gateway caiu no meio): o que a pessoa mandou volta
+   * inteiro com um toque — o pedido e as mensagens do meio do turno, nessa ordem. Nada se perde nem precisa ser redigitado.
+   */
+  const resendText = computed(() => {
+    if (!props.turn || !props.onResend || !(props.turn.aborted || props.turn.error) || notice.value) return undefined
+    const parts = [props.turn.request, ...(props.turn.interjections ?? []).map((item) => item.text)].map((part) => part.trim()).filter(Boolean)
+    return parts.length ? parts.join('\n\n') : undefined
+  })
 </script>
 
 <template>
@@ -230,6 +241,7 @@
         </div>
         <p v-if="error" class="mt-1 text-sm text-rose-300">Algo deu errado: {{ error }}</p>
         <p v-if="aborted" class="mt-1 text-xs text-zinc-400 italic">Interrompido.</p>
+        <button v-if="resendText" type="button" class="btn btn-secondary btn-sm mt-2" data-test="turn-resend" @click="onResend?.(resendText)">Reenviar mensagem</button>
         <div v-if="deliveredFiles.length" class="mt-2 flex flex-wrap gap-1.5" data-test="delivered-files">
           <div
             v-for="file in deliveredFiles"

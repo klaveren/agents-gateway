@@ -171,3 +171,20 @@ describe('TurnBubbles — conversa com outro agente', () => {
     ])
   })
 })
+
+describe('TurnBubbles — reenviar o turno que não terminou', () => {
+  it('o turno interrompido oferece reenviar o pedido e as mensagens do meio, nessa ordem', async () => {
+    const sent: string[] = []
+    const host = await mount(
+      { request: 'migra tudo', text: 'metade', aborted: true, error: 'O gateway caiu no meio deste turno', interjections: [{ at: 3, text: 'inclui o shop' }] },
+      { onResend: (text: string) => sent.push(text) },
+    )
+    host.querySelector<HTMLButtonElement>('[data-test="turn-resend"]')!.click()
+    expect(sent).toEqual(['migra tudo\n\ninclui o shop'])
+  })
+
+  it('o turno que terminou bem não tem o botão', async () => {
+    const host = await mount({ request: 'oi', text: 'ok' }, { onResend: () => undefined })
+    expect(host.querySelector('[data-test="turn-resend"]')).toBeNull()
+  })
+})

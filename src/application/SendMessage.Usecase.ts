@@ -146,6 +146,12 @@ export class SendMessageUseCase {
             void this.checkpoint(sessionId, opened, recorded, events, startedAt).catch(() => undefined)
           }, CHECKPOINT_MS)
     checkpoints?.unref?.()
+    // A mensagem que chega na fila deste turno (`enqueue`) pede gravação na hora.
+    if (opened !== undefined)
+      this.flushers.set(sessionId, () => {
+        saved = events.length
+        void this.checkpoint(sessionId, opened, recorded, events, startedAt).catch(() => undefined)
+      })
     try {
       // ⛔ O texto e o raciocínio passam por uma janela (ver `StreamMask`): o segredo partido entre dois deltas não escapa.
       const stream = this.mask ? new StreamMask(this.mask, sessionId) : undefined
@@ -154,6 +160,10 @@ export class SendMessageUseCase {
         this.live?.push(sessionId, shown)
         // ⛔ A mensagem da pessoa no meio do turno vai ao banco NA HORA, sem esperar o próximo checkpoint.
         if (shown.type === 'message.injected' && opened !== undefined) {
+          // Entrou no turno: sai da fila (passa a vir dos eventos).
+          const waiting = this.queued.get(sessionId)
+          const at = waiting?.indexOf(shown.payload.text) ?? -1
+          if (waiting && at >= 0) waiting.splice(at, 1)
           saved = events.length
           void this.checkpoint(sessionId, opened, recorded, events, startedAt).catch(() => undefined)
         }
@@ -183,6 +193,8 @@ export class SendMessageUseCase {
       // `void`: gravação não segura a resposta de quem está lendo o stream, e o repositório já
       // engole o próprio erro — banco fora do ar não pode derrubar a conversa.
       if (checkpoints) clearInterval(checkpoints)
+      this.flushers.delete(sessionId)
+      this.queued.delete(sessionId)
       if (busy) {
         // Recusado, não perdido: quem mandou recebe o 409 e o pedido não entra no histórico.
         if (opened !== undefined) void this.conversations.dropTurn?.(sessionId, opened).catch(() => undefined)
@@ -201,7 +213,13 @@ export class SendMessageUseCase {
    * está rodando (aí é um turno normal). Entra crua: o evento `message.injected` é que sai mascarado, como o resto.
    */
   enqueue(sessionId: string, text: string, files?: IFileAttachment[]): number | undefined {
-    return this.agentProvider.enqueue?.(sessionId, text, files)
+    const position = this.agentProvider.enqueue?.(sessionId, text, files)
+    // ⛔ Na fila ela ainda só existia na memória: vai ao banco agora, no turno aberto.
+    if (position !== undefined) {
+      this.queued.set(sessionId, [...(this.queued.get(sessionId) ?? []), text])
+      this.flushers.get(sessionId)?.()
+    }
+    return position
   }
 
   /**
@@ -245,8 +263,10 @@ export class SendMessageUseCase {
 
   /** O que o turno andou até agora, no turno aberto. Com o estado do SDK, para a retomada depois de uma queda ter a memória dele. */
   private async checkpoint(sessionId: string, index: number, input: IMessageInput, events: IAgentEvent[], startedAt: number): Promise<void> {
-    if (!this.conversations.checkpointTurn || !events.length) return
+    if (!this.conversations.checkpointTurn) return
     const turn = aggregateTurn(sessionId, [...events])
+    const interjections = [...turn.interjections, ...(this.queued.get(sessionId) ?? []).map((text) => ({ at: turn.text.length, text }))]
+    if (!events.length && !interjections.length) return
     const session = this.describeQuietly(sessionId)
     await this.conversations.checkpointTurn({
       sessionId,
@@ -262,8 +282,9 @@ export class SendMessageUseCase {
       toolCalls: turn.toolCalls,
       usage: usageOf(turn.usage),
       warnings: turn.warnings?.length ? turn.warnings : undefined,
-      // ⛔ A mensagem mandada com o turno rodando também vai ao banco no checkpoint: a queda não a leva.
-      ...(turn.interjections.length ? { interjections: turn.interjections } : {}),
+      // ⛔ A mensagem mandada com o turno rodando também vai ao banco no checkpoint: a queda não a leva. A que ainda espera na
+      // fila (o agente não chegou ao próximo passo) entra junto, no ponto em que o texto está.
+      ...(interjections.length ? { interjections } : {}),
     })
     const native = this.agentProvider.nativeSnapshot?.(sessionId)
     if (native) await this.conversations.saveNative?.(sessionId, native)
@@ -439,6 +460,10 @@ export class SendMessageUseCase {
   }
 
   private readonly chosenTitles = new Map<string, string>()
+  /** As mensagens na fila de cada turno que roda, ainda não entregues ao agente (ver `enqueue`). */
+  private readonly queued = new Map<string, string[]>()
+  /** Grava o andamento do turno que roda, na hora (ver `enqueue`). */
+  private readonly flushers = new Map<string, () => void>()
 
   private firstTitle(sessionId: string, text?: string): string | undefined {
     return this.chosenTitles.get(sessionId) ?? titleFrom(text)
