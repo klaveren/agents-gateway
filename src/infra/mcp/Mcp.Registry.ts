@@ -1,3 +1,4 @@
+import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { caller } from './Caller.Identity'
 import { tmpdir } from 'node:os'
@@ -159,6 +160,12 @@ export class McpRegistry {
   private projectOf(sessionId: string | undefined): string | undefined {
     const project = sessionId ? this.sessionLookup(sessionId)?.metadata?.[PROJECT_METADATA_KEY] : undefined
     return typeof project === 'string' && project ? project : undefined
+  }
+
+  /** 🔑 Os valores dos secrets de quem chama, para o `$NOME` no navegador (ver `Browser.Secrets`). Ligado na composição. */
+  private secretValues?: (context: IExecutionContext | undefined) => Readonly<Record<string, string>> | undefined
+  useSecretValues(values: (context: IExecutionContext | undefined) => Readonly<Record<string, string>> | undefined): void {
+    this.secretValues = values
   }
 
   useOAuth(oauth: { accessToken(serverKey: string, userId: string): Promise<string | undefined> }): void {
@@ -343,6 +350,7 @@ export class McpRegistry {
     const client = new McpServerClient(`process://${serverKey}`, {}, { auth: 'none', label: serverKey, stdio: { command, args, env, cwd } })
     // 🌐 O login guardado está com outra conversa: as ferramentas seguem listadas, mas cada chamada devolve o motivo ao agente.
     if (opened && 'refusal' in opened) client.refusal = opened.refusal
+    if (isPlaywrightMcp(proc.package) && this.secretValues) client.secretValues = this.secretValues
     return {
       client,
       refusedBy: opened && 'refusal' in opened ? opened.holder : undefined,

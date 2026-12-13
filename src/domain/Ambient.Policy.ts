@@ -145,6 +145,7 @@ function secretsSection(secrets: IAmbientSecrets): string {
   const lines = [
     '## Secret variables',
     'They are in your commands\' environment: use `$NAME` (e.g. `curl -H "Authorization: Bearer $NAME"`). Never print them, copy them to a file or pass them to the model; the value is deliberately not shown here. Missing one? Ask with `request_secret`.',
+    'In the browser (`browser_type`, `browser_fill_form`), a value that is exactly `$NAME` is replaced by the gateway with the secret before it is typed: that is how you log in. Never type a password you read or were told in chat.',
   ]
   if (secrets.agent.length) lines.push(`- Yours: ${secrets.agent.map((name) => `\`${name}\``).join(', ')}.`)
   if (secrets.project?.length) lines.push(`- Project: ${secrets.project.map((name) => `\`${name}\``).join(', ')}.`)
