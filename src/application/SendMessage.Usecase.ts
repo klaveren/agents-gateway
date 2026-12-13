@@ -152,6 +152,11 @@ export class SendMessageUseCase {
       const deliver = (shown: IAgentEvent) => {
         events.push(shown)
         this.live?.push(sessionId, shown)
+        // ⛔ A mensagem da pessoa no meio do turno vai ao banco NA HORA, sem esperar o próximo checkpoint.
+        if (shown.type === 'message.injected' && opened !== undefined) {
+          saved = events.length
+          void this.checkpoint(sessionId, opened, recorded, events, startedAt).catch(() => undefined)
+        }
         return shown
       }
       let last: IAgentEvent | undefined
@@ -257,6 +262,8 @@ export class SendMessageUseCase {
       toolCalls: turn.toolCalls,
       usage: usageOf(turn.usage),
       warnings: turn.warnings?.length ? turn.warnings : undefined,
+      // ⛔ A mensagem mandada com o turno rodando também vai ao banco no checkpoint: a queda não a leva.
+      ...(turn.interjections.length ? { interjections: turn.interjections } : {}),
     })
     const native = this.agentProvider.nativeSnapshot?.(sessionId)
     if (native) await this.conversations.saveNative?.(sessionId, native)
