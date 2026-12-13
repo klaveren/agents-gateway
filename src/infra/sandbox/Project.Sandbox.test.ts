@@ -36,6 +36,8 @@ import {
   sweepProjectMountPoints,
   deadWorktreeCandidates,
   removeDeadWorktree,
+  sweepDeadWorktrees,
+  DEAD_WORKTREE_QUIET_MS,
   systemReadAllowlist,
   withMacFileEvents,
   withMacLocalPorts,
@@ -1294,6 +1296,50 @@ describe('removeDeadWorktree — a sobra da worktree apagada no cerco (o segredo
         dir,
       )
       assert.ok(existsSync(dir), dir)
+    }
+  })
+
+  it('⏱️ a sobra com .git e links versionados (o apagar parou antes deles) sai só depois do tempo quieto, e o git esquece a worktree', () => {
+    const dir = tree('parada', { '.git': 'gitdir: /x', 'infra/mongodb/mongo-repl.key': 'k' })
+    mkdirSync(join(dir, '.claude'), { recursive: true })
+    symlinkSync('../.agents/skills', join(dir, '.claude', 'skills'))
+    mkdirSync(join(dir, 'apps'), { recursive: true })
+    assert.deepStrictEqual(
+      removeDeadWorktree(dir, () => undefined),
+      [],
+      'acabou de mudar: pode ser uma worktree nascendo',
+    )
+    assert.deepStrictEqual(
+      removeDeadWorktree(dir, () => undefined, Date.now() + DEAD_WORKTREE_QUIET_MS + 1_000),
+      [dir],
+    )
+    assert.ok(!existsSync(dir))
+  })
+
+  it('⛔ fica mesmo velha: .git pasta (um clone), arquivo comum ao lado, ou sem nenhum segredo', () => {
+    const later = Date.now() + DEAD_WORKTREE_QUIET_MS + 1_000
+    const clone = tree('clone', { '.git/HEAD': 'ref: refs/heads/main', 'a.key': 'k' })
+    const comum = tree('comum', { '.git': 'gitdir: /x', 'a.key': 'k', 'README.md': 'oi' })
+    const semSegredo = tree('sem-segredo', { '.git': 'gitdir: /x' })
+    for (const dir of [clone, comum, semSegredo]) {
+      assert.deepStrictEqual(
+        removeDeadWorktree(dir, () => undefined, later),
+        [],
+        dir,
+      )
+      assert.ok(existsSync(dir), dir)
+    }
+  })
+
+  it('🧹 a varredura de todos os projetos acha a sobra em repositories/<repo>/_worktrees', () => {
+    const data = mkdtempSync(join(tmpdir(), 'gw-deadsweep-'))
+    try {
+      const dead = join(data, 'projects', 'p1', 'repositories', 'r1', '_worktrees', 'morta')
+      mkdirSync(join(dead, 'infra'), { recursive: true })
+      writeFileSync(join(dead, 'infra', 'repl.key'), 'k')
+      assert.deepStrictEqual(sweepDeadWorktrees({ CONVERSATIONS_DB: join(data, 'gateway.db') } as NodeJS.ProcessEnv), [dead])
+    } finally {
+      rmSync(data, { recursive: true, force: true })
     }
   })
 
