@@ -878,3 +878,33 @@ describe('SendMessageUseCase — a mensagem gravada no envio', () => {
     assert.strictEqual(repository.finished.length, 0)
   })
 })
+
+describe('SendMessageUseCase — a mensagem no meio do turno', () => {
+  it('⛔ vai ao banco na hora (checkpoint com a interjeição), sem esperar o fim do turno', async () => {
+    const checkpoints: IConversationTurn[] = []
+    class CheckpointRepository extends OpeningRepository {
+      async checkpointTurn(turn: IConversationTurn): Promise<void> {
+        checkpoints.push(turn)
+      }
+    }
+    const repository = new CheckpointRepository()
+    let seenBeforeEnd = false
+    const usecase = new SendMessageUseCase(
+      stubProvider({
+        describe: () => session({ turns: 2 }),
+        sendMessage: async function* (sessionId) {
+          yield { type: 'message.injected', sessionId, timestamp: new Date(), payload: { text: 'inclui o shop também' } }
+          await new Promise((resolve) => setTimeout(resolve, 5))
+          seenBeforeEnd = checkpoints.some((turn) => JSON.stringify(turn.interjections ?? []).includes('inclui o shop também'))
+          yield { type: 'message.completed', sessionId, timestamp: new Date() }
+        },
+      }),
+      repository,
+    )
+
+    const closed = repository.closed()
+    for await (const _event of usecase.execute('s', { text: 'migra tudo' })) void _event
+    await closed
+    assert.ok(seenBeforeEnd, 'a interjeição estava no banco antes de o turno acabar')
+  })
+})
