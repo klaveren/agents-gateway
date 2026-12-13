@@ -121,7 +121,13 @@ function soughtOf(pattern: string, base: string): ISought {
  * padrões da base na hora (nada da árvore fica guardado). `false` = a varredura não terminou (passou do teto, ou uma
  * pasta do meio não se lista): os padrões dela ficam com o runtime.
  */
-async function walk(base: string, sought: ISought[], fs: IReadDenyFs, limits: { walk: number; matches: number; concurrency: number }): Promise<boolean> {
+async function walk(
+  base: string,
+  sought: ISought[],
+  fs: IReadDenyFs,
+  limits: { walk: number; matches: number; concurrency: number },
+  unlisted: Set<string> = new Set(),
+): Promise<boolean> {
   let real: string
   try {
     real = await fs.realpath(base)
@@ -152,9 +158,16 @@ async function walk(base: string, sought: ISought[], fs: IReadDenyFs, limits: { 
       let children: Dirent[]
       try {
         children = await fs.read(frame.real)
-      } catch {
-        // A pasta que não se lista: o que ela tem não se sabe. Fica com o runtime (que a nega inteira); a base, nada a esconder.
-        if (frame.rel) incomplete = true
+      } catch (error) {
+        // A pasta que SUMIU no meio da varredura (o build e os testes criam e apagam `.tmp`, `.nuxt`, `dist` o tempo todo):
+        // nada a esconder nela.
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'ENOENT' || code === 'ENOTDIR') return
+        // ⛔ A pasta que não se lista: o que ela tem não se sabe, então ela é NEGADA INTEIRA — o que o runtime faria, sem a
+        // varredura dele. Antes, nos dois casos, o padrão todo voltava para o runtime, que varria o repositório inteiro (com
+        // `node_modules`) a cada comando, segurando as listagens na memória: em 13/12 isso encheu o heap do gateway da .4
+        // (4 GB) duas vezes. A base que não se lista: nada a esconder.
+        if (frame.rel) unlisted.add(frame.real)
         return
       }
       const links: Array<{ rel: string; path: string }> = []
@@ -206,6 +219,15 @@ function outermost(found: Set<string>): string[] {
  * As negações de leitura com os padrões trocados pelos caminhos que casam (ver o topo). Os caminhos sem curinga seguem
  * como vieram, na ordem; os expandidos entram no lugar do padrão.
  */
+/** Os padrões que já voltaram ao runtime, avisados uma vez cada (o aviso diz qual e por quê; a varredura dele custa caro). */
+const warned = new Set<string>()
+function warnRuntime(pattern: string, why: string): void {
+  if (/[*?]/.test(pattern) && !warned.has(pattern)) {
+    warned.add(pattern)
+    console.warn(`[cerco] a negação de leitura "${pattern}" ficou com o runtime (${why}): ele varre o disco a cada comando.`)
+  }
+}
+
 export async function expandReadDenyGlobs(
   paths: readonly string[],
   fs: IReadDenyFs = nodeFs,
@@ -215,10 +237,16 @@ export async function expandReadDenyGlobs(
   // Uma varredura por base, com todos os padrões dela; as bases andam juntas.
   const byBase = new Map<string, ISought[]>()
   const plan = paths.map((path): string | ISought => {
-    if (!expandable(path)) return path
+    if (!expandable(path)) {
+      warnRuntime(path, 'padrão que a expansão não lê')
+      return path
+    }
     const base = baseOf(path)
     // A raiz do disco: varrer o servidor inteiro não é expansão. Fica com o runtime.
-    if (base === '/') return path
+    if (base === '/') {
+      warnRuntime(path, 'começa na raiz do disco')
+      return path
+    }
     // `<pasta>/**` sem outro curinga é a própria pasta.
     if (path.slice(base.length + 1) === '**') return base
     const item = soughtOf(path, base)
@@ -226,12 +254,23 @@ export async function expandReadDenyGlobs(
     return item
   })
   const complete = new Map<string, boolean>()
-  await Promise.all([...byBase].map(async ([base, sought]) => complete.set(base, await walk(base, sought, fs, bounds))))
+  const unlisted = new Map<string, Set<string>>()
+  await Promise.all(
+    [...byBase].map(async ([base, sought]) => {
+      const closed = new Set<string>()
+      unlisted.set(base, closed)
+      complete.set(base, await walk(base, sought, fs, bounds, closed))
+    }),
+  )
   const out: string[] = []
   for (const entry of plan) {
     if (typeof entry === 'string') out.push(entry)
-    else if (!entry.overflow && complete.get(baseOf(entry.pattern))) out.push(...outermost(entry.found).filter((path) => !sparedTemplate(entry.pattern, path)))
-    else out.push(entry.pattern)
+    else if (!entry.overflow && complete.get(baseOf(entry.pattern)))
+      out.push(...outermost(new Set([...entry.found, ...(unlisted.get(baseOf(entry.pattern)) ?? [])])).filter((path) => !sparedTemplate(entry.pattern, path)))
+    else {
+      warnRuntime(entry.pattern, entry.overflow ? `mais de ${bounds.matches} caminhos` : `varredura passou de ${bounds.walk} entradas`)
+      out.push(entry.pattern)
+    }
   }
   return [...new Set(out)]
 }
