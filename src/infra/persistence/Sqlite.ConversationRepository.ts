@@ -187,6 +187,8 @@ const ADDED_COLUMNS: Array<{ table: string; column: string; definition: string }
   { table: 'conversation_turns', column: 'interjections', definition: 'TEXT' },
   // A próxima mensagem provável da pessoa (ver `INextStepSuggester`); `NULL` = sem sugestão.
   { table: 'conversation_turns', column: 'suggestion', definition: 'TEXT' },
+  // ⛔ 1 = o turno ainda roda (gravado no envio, ver `startTurn`); fora do histórico até fechar. As antigas nascem fechadas.
+  { table: 'conversation_turns', column: 'running', definition: 'INTEGER NOT NULL DEFAULT 0' },
 ]
 
 /**
@@ -222,7 +224,7 @@ const RECENT_FIRST = 'ORDER BY updated_at DESC, id DESC'
  * uma escrita por turno — e a primeira vez que divergisse, a lista mostraria o que a conversa não diz.
  */
 const LAST_TURN = (expression: string, alias: string) =>
-  `(SELECT ${expression} FROM conversation_turns WHERE conversation_turns.conversation_id = conversations.id ORDER BY idx DESC LIMIT 1) AS ${alias}`
+  `(SELECT ${expression} FROM conversation_turns WHERE conversation_turns.conversation_id = conversations.id AND conversation_turns.running = 0 ORDER BY idx DESC LIMIT 1) AS ${alias}`
 const SESSION_COLUMNS = [
   'conversations.*',
   LAST_TURN(`substr(request, 1, ${PREVIEW_MAX})`, 'last_request'),
@@ -408,7 +410,79 @@ export class SqliteConversationRepository implements IConversationRepository {
   }
 
   async appendTurn(turn: IConversationTurn): Promise<number | undefined> {
-    return this.guard('appendTurn', () => {
+    return this.guard('appendTurn', () => this.insertTurn(turn, false))
+  }
+
+  async startTurn(turn: IConversationTurn): Promise<number | undefined> {
+    return this.guard('startTurn', () => this.insertTurn(turn, true))
+  }
+
+  async checkpointTurn(turn: IConversationTurn): Promise<void> {
+    this.guard('checkpointTurn', () => this.updateTurn(turn, true))
+  }
+
+  async finishTurn(turn: IConversationTurn): Promise<void> {
+    // A linha aberta sumiu (fechada por outro caminho, apagada): o turno entra como antes, para não se perder.
+    this.guard('finishTurn', () => {
+      if (!this.updateTurn(turn, false)) this.insertTurn(turn, false)
+    })
+  }
+
+  async dropTurn(sessionId: string, index: number): Promise<void> {
+    this.guard('dropTurn', () => this.db.prepare('DELETE FROM conversation_turns WHERE conversation_id = ? AND idx = ? AND running = 1').run(sessionId, index))
+  }
+
+  async closeInterruptedTurns(note: string): Promise<number> {
+    return (
+      this.guard('closeInterruptedTurns', () =>
+        Number(this.db.prepare('UPDATE conversation_turns SET running = 0, aborted = 1, error = COALESCE(error, ?) WHERE running = 1').run(note).changes),
+      ) ?? 0
+    )
+  }
+
+  /**
+   * O turno em andamento ganha o que andou (`running` = 1, o checkpoint) ou fecha (`running` = 0). Só a linha ainda aberta:
+   * a que `closeInterruptedTurns` já fechou não volta a rodar.
+   */
+  private updateTurn(turn: IConversationTurn, running: boolean): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE conversation_turns SET at = ?, files = ?, response = ?, reasoning = ?, tool_calls = ?, warnings = ?, input_tokens = ?, output_tokens = ?,
+           reasoning_tokens = ?, total_tokens = ?, cache_read_tokens = ?, cache_write_tokens = ?, context_tokens = ?, duration_ms = ?, first_text_ms = ?,
+           aborted = ?, error = ?, model = ?, effort = ?, provider = ?, interjections = ?, running = ?
+         WHERE conversation_id = ? AND idx = ? AND running = 1`,
+      )
+      .run(
+        turn.at.toISOString(),
+        turn.files?.length ? JSON.stringify(turn.files) : null,
+        turn.text,
+        turn.reasoning ?? null,
+        turn.toolCalls?.length ? JSON.stringify(turn.toolCalls) : null,
+        turn.warnings?.length ? JSON.stringify(turn.warnings) : null,
+        turn.usage?.inputTokens ?? 0,
+        turn.usage?.outputTokens ?? 0,
+        turn.usage?.reasoningTokens ?? 0,
+        turn.usage?.totalTokens ?? 0,
+        turn.usage?.cacheReadTokens ?? 0,
+        turn.usage?.cacheWriteTokens ?? 0,
+        turn.usage?.contextTokens ?? null,
+        turn.durationMs ?? null,
+        turn.firstTextMs ?? null,
+        turn.aborted ? 1 : 0,
+        turn.error ?? null,
+        turn.model ?? null,
+        turn.effort ?? null,
+        turn.provider ?? null,
+        turn.interjections?.length ? JSON.stringify(turn.interjections) : null,
+        running ? 1 : 0,
+        turn.sessionId,
+        turn.index,
+      )
+    return Number(result.changes) > 0
+  }
+
+  private insertTurn(turn: IConversationTurn, running: boolean): number {
+    {
       /**
        * ⛔ NUNCA SOBRESCREVE. O índice pedido vale se estiver livre; se já existir turno ali, este vai
        * para o próximo índice livre. Antes era `INSERT OR REPLACE`: um índice repetido (turnos
@@ -418,11 +492,11 @@ export class SqliteConversationRepository implements IConversationRepository {
       const stored = this.db
         .prepare(
           `INSERT INTO conversation_turns
-             (conversation_id, idx, at, request, files, response, reasoning, tool_calls, warnings, input_tokens, output_tokens, reasoning_tokens, total_tokens, cache_read_tokens, cache_write_tokens, context_tokens, duration_ms, first_text_ms, aborted, error, classification, model, effort, provider, interjections)
+             (conversation_id, idx, at, request, files, response, reasoning, tool_calls, warnings, input_tokens, output_tokens, reasoning_tokens, total_tokens, cache_read_tokens, cache_write_tokens, context_tokens, duration_ms, first_text_ms, aborted, error, classification, model, effort, provider, interjections, running)
            VALUES (?, CASE WHEN EXISTS (SELECT 1 FROM conversation_turns WHERE conversation_id = ? AND idx = ?)
                         THEN (SELECT MAX(idx) + 1 FROM conversation_turns WHERE conversation_id = ?)
                         ELSE ? END,
-                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            RETURNING idx`,
         )
         .get(
@@ -456,9 +530,10 @@ export class SqliteConversationRepository implements IConversationRepository {
           turn.effort ?? null,
           turn.provider ?? null,
           turn.interjections?.length ? JSON.stringify(turn.interjections) : null,
+          running ? 1 : 0,
         ) as TRow
       return Number(stored.idx)
-    })
+    }
   }
 
   async assignProject(agentIds: readonly string[], projectId: string): Promise<number> {
@@ -652,7 +727,7 @@ export class SqliteConversationRepository implements IConversationRepository {
         // A apagada não tem histórico para ninguém (os turnos ficam só para o relatório de uso).
         const rows = this.db
           .prepare(
-            'SELECT * FROM conversation_turns WHERE conversation_id = ? AND NOT EXISTS (SELECT 1 FROM conversations WHERE id = ? AND deleted_at IS NOT NULL) ORDER BY idx ASC',
+            'SELECT * FROM conversation_turns WHERE conversation_id = ? AND running = 0 AND NOT EXISTS (SELECT 1 FROM conversations WHERE id = ? AND deleted_at IS NOT NULL) ORDER BY idx ASC',
           )
           .all(sessionId, sessionId) as TRow[]
 
@@ -668,7 +743,7 @@ export class SqliteConversationRepository implements IConversationRepository {
   async listTurnsPage(sessionId: string, window: ITurnWindow): Promise<{ turns: IConversationTurn[]; hasMore: boolean }> {
     return (
       this.guard('listTurnsPage', () => {
-        const alive = 'conversation_id = ? AND NOT EXISTS (SELECT 1 FROM conversations WHERE id = ? AND deleted_at IS NOT NULL)'
+        const alive = 'conversation_id = ? AND running = 0 AND NOT EXISTS (SELECT 1 FROM conversations WHERE id = ? AND deleted_at IS NOT NULL)'
         if (window.after !== undefined) {
           const rows = this.db.prepare(`SELECT * FROM conversation_turns WHERE ${alive} AND idx > ? ORDER BY idx ASC`).all(sessionId, sessionId, window.after) as TRow[]
           const earlier = this.db.prepare(`SELECT 1 FROM conversation_turns WHERE ${alive} AND idx <= ? LIMIT 1`).get(sessionId, sessionId, window.after)

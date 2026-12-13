@@ -800,3 +800,81 @@ describe('SendMessageUseCase', () => {
     })
   })
 })
+
+/** O banco que grava a mensagem no envio (`startTurn`) e fecha o turno no mesmo índice. */
+class OpeningRepository extends RecordingRepository {
+  readonly opened: IConversationTurn[] = []
+  readonly finished: IConversationTurn[] = []
+  readonly dropped: number[] = []
+  private done?: () => void
+
+  closed(): Promise<void> {
+    return new Promise((resolve) => {
+      this.done = resolve
+    })
+  }
+
+  async startTurn(turn: IConversationTurn): Promise<number | undefined> {
+    this.opened.push(turn)
+    return turn.index
+  }
+
+  async finishTurn(turn: IConversationTurn): Promise<void> {
+    this.finished.push(turn)
+    this.done?.()
+  }
+
+  async dropTurn(_sessionId: string, index: number): Promise<void> {
+    this.dropped.push(index)
+    this.done?.()
+  }
+}
+
+describe('SendMessageUseCase — a mensagem gravada no envio', () => {
+  it('⛔ o pedido vai ao banco ANTES de o provider responder; o fim fecha o mesmo turno, sem acrescentar outro', async () => {
+    const repository = new OpeningRepository()
+    let openedBeforeFirstEvent = false
+    const usecase = new SendMessageUseCase(
+      stubProvider({
+        describe: () => session({ turns: 3 }),
+        sendMessage: async function* (sessionId) {
+          openedBeforeFirstEvent = repository.opened.length === 1
+          yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'feito' } }
+          yield { type: 'message.completed', sessionId, timestamp: new Date() }
+        },
+      }),
+      repository,
+    )
+
+    const closed = repository.closed()
+    for await (const _event of usecase.execute('s', { text: 'publica os três planos' })) void _event
+    await closed
+
+    assert.ok(openedBeforeFirstEvent, 'a mensagem estava no banco antes do primeiro evento')
+    assert.deepStrictEqual([repository.opened[0].index, repository.opened[0].request, repository.opened[0].text], [3, 'publica os três planos', ''])
+    assert.deepStrictEqual([repository.finished[0].index, repository.finished[0].text], [3, 'feito'])
+    assert.strictEqual(repository.turns.length, 0, 'nada de appendTurn: o turno aberto é que fecha')
+  })
+
+  it('a conversa que já respondia (409 na corrida) não deixa o pedido no banco', async () => {
+    const repository = new OpeningRepository()
+    const usecase = new SendMessageUseCase(
+      stubProvider({
+        describe: () => session(),
+        // eslint-disable-next-line require-yield
+        sendMessage: async function* (sessionId) {
+          throw new SessionBusyError(sessionId)
+        },
+      }),
+      repository,
+    )
+
+    const dropped = repository.closed()
+    await assert.rejects(async () => {
+      for await (const _event of usecase.execute('s', { text: 'oi' })) void _event
+    }, SessionBusyError)
+    await dropped
+    assert.deepStrictEqual(repository.dropped, [1])
+    assert.strictEqual(repository.finished.length, 0)
+  })
+})

@@ -48,6 +48,28 @@ export class NotifyingConversationRepository implements IConversationRepository 
     return stored
   }
 
+  startTurn(turn: IConversationTurn): Promise<number | undefined> {
+    return this.inner.startTurn?.(turn) ?? Promise.resolve(undefined)
+  }
+
+  async checkpointTurn(turn: IConversationTurn): Promise<void> {
+    await this.inner.checkpointTurn?.(turn)
+  }
+
+  // Avisa como o `appendTurn`: é aqui que o turno entra no histórico.
+  async finishTurn(turn: IConversationTurn): Promise<void> {
+    await this.inner.finishTurn?.(turn)
+    await this.announce(turn.sessionId)
+  }
+
+  async dropTurn(sessionId: string, index: number): Promise<void> {
+    await this.inner.dropTurn?.(sessionId, index)
+  }
+
+  closeInterruptedTurns(note: string): Promise<number> {
+    return this.inner.closeInterruptedTurns?.(note) ?? Promise.resolve(0)
+  }
+
   async suggestTurn(sessionId: string, index: number, suggestion: string): Promise<void> {
     await this.inner.suggestTurn?.(sessionId, index, suggestion)
   }
