@@ -81,6 +81,22 @@ describe('expandReadDenyGlobs (as negações de leitura com curinga, expandidas 
     assert.ok(!out.some((path) => path.includes('*')), 'nenhum padrão sobra para o runtime varrer')
   })
 
+  it('a pasta que some no meio da varredura não esconde nada nem devolve o padrão ao runtime', async () => {
+    const root = tree()
+    const { readdir, stat, realpath } = await import('node:fs/promises')
+    const fs = {
+      read: async (dir: string) => {
+        if (dir.endsWith('/apps')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+        return readdir(dir, { withFileTypes: true })
+      },
+      stat: (path: string) => stat(path),
+      realpath: (path: string) => realpath(path),
+    }
+    const out = await expandReadDenyGlobs([`${root}/**/.env`], fs)
+    assert.ok(!out.includes(join(root, 'apps')))
+    assert.ok(!out.some((path) => path.includes('*')))
+  })
+
   it('os literais seguem como vieram; uma varredura por base serve a todos os padrões dela', async () => {
     const root = tree()
     let listed = 0

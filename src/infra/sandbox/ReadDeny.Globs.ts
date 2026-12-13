@@ -158,11 +158,15 @@ async function walk(
       let children: Dirent[]
       try {
         children = await fs.read(frame.real)
-      } catch {
+      } catch (error) {
+        // A pasta que SUMIU no meio da varredura (o build e os testes criam e apagam `.tmp`, `.nuxt`, `dist` o tempo todo):
+        // nada a esconder nela.
+        const code = (error as NodeJS.ErrnoException).code
+        if (code === 'ENOENT' || code === 'ENOTDIR') return
         // ⛔ A pasta que não se lista: o que ela tem não se sabe, então ela é NEGADA INTEIRA — o que o runtime faria, sem a
-        // varredura dele. Antes o padrão todo voltava para o runtime, que varria o repositório inteiro (com `node_modules`) a
-        // cada comando e segurava as listagens na memória: em 13/12 isso encheu o heap de 4 GB do gateway da .4 duas vezes.
-        // Uma pasta de dono root (volume do docker) num repositório bastava. A base que não se lista: nada a esconder.
+        // varredura dele. Antes, nos dois casos, o padrão todo voltava para o runtime, que varria o repositório inteiro (com
+        // `node_modules`) a cada comando, segurando as listagens na memória: em 13/12 isso encheu o heap do gateway da .4
+        // (4 GB) duas vezes. A base que não se lista: nada a esconder.
         if (frame.rel) unlisted.add(frame.real)
         return
       }
