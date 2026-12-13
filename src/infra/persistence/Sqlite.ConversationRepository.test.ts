@@ -957,3 +957,58 @@ describe('SqliteConversationRepository — monitor, rótulos e compartilhamento'
     assert.strictEqual(await repo.findNative('c1'), undefined)
   })
 })
+
+describe('SqliteConversationRepository — a mensagem gravada no envio', () => {
+  it('o turno aberto fica no banco com o pedido, fora do histórico até fechar', async () => {
+    const repo = repository()
+    await repo.saveSession(session())
+    await repo.appendTurn(turn({ index: 0 }))
+
+    const at = await repo.startTurn(turn({ index: 1, request: 'publica tudo', text: '', usage: undefined }))
+    assert.strictEqual(at, 1)
+    assert.deepStrictEqual(
+      (await repo.listTurns('s1')).map((item) => item.request),
+      ['quanto custou?'],
+      'rodando, a tela mostra o turno ao vivo, não a linha',
+    )
+
+    await repo.checkpointTurn(turn({ index: 1, request: 'publica tudo', text: 'publicando…' }))
+    await repo.finishTurn(turn({ index: 1, request: 'publica tudo', text: 'publicado' }))
+    const turns = await repo.listTurns('s1')
+    assert.deepStrictEqual(
+      turns.map((item) => [item.index, item.request, item.text]),
+      [
+        [0, 'quanto custou?', 'custou pouco'],
+        [1, 'publica tudo', 'publicado'],
+      ],
+    )
+  })
+
+  it('a queda: na subida o turno aberto volta ao histórico como interrompido, com o pedido e o que andou', async () => {
+    const repo = repository()
+    await repo.saveSession(session())
+    await repo.startTurn(turn({ index: 0, request: 'roda a migração', text: '' }))
+    await repo.checkpointTurn(turn({ index: 0, request: 'roda a migração', text: 'metade feita' }))
+
+    assert.strictEqual(await repo.closeInterruptedTurns('o gateway caiu'), 1)
+    const [only] = await repo.listTurns('s1')
+    assert.deepStrictEqual([only.request, only.text, only.aborted, only.error], ['roda a migração', 'metade feita', true, 'o gateway caiu'])
+    assert.strictEqual(await repo.closeInterruptedTurns('o gateway caiu'), 0, 'fechado não volta a rodar')
+
+    await repo.finishTurn(turn({ index: 0, request: 'roda a migração', text: 'tarde demais' }))
+    assert.deepStrictEqual(
+      (await repo.listTurns('s1')).map((item) => item.text),
+      ['metade feita', 'tarde demais'],
+      'o fechamento que chega depois não sobrescreve: entra no próximo índice',
+    )
+  })
+
+  it('o turno recusado (a conversa já respondia) sai do banco', async () => {
+    const repo = repository()
+    await repo.saveSession(session())
+    await repo.startTurn(turn({ index: 0, text: '' }))
+    await repo.dropTurn('s1', 0)
+    assert.strictEqual(await repo.closeInterruptedTurns('x'), 0)
+    assert.deepStrictEqual(await repo.listTurns('s1'), [])
+  })
+})

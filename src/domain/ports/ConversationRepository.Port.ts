@@ -55,6 +55,31 @@ export interface IConversationRepository {
    */
   appendTurn(turn: IConversationTurn): Promise<number | undefined>
 
+  /**
+   * ⛔ A MENSAGEM VAI AO BANCO NO ENVIO, não no fim do turno: grava o turno EM ANDAMENTO (pedido, sem resposta) e devolve o
+   * índice em que ficou. Antes o pedido só existia na memória até o turno acabar — o processo que caía no meio levava a
+   * mensagem junto, e a pessoa via a conversa como se nunca tivesse escrito.
+   * Fora das leituras do histórico enquanto roda (a tela mostra o turno ao vivo); `finishTurn` ou `closeInterruptedTurns`
+   * o fecham.
+   */
+  startTurn?(turn: IConversationTurn): Promise<number | undefined>
+
+  /** O andamento do turno que roda (texto, ferramentas até agora), gravado de tempos em tempos: a queda não leva tudo. */
+  checkpointTurn?(turn: IConversationTurn): Promise<void>
+
+  /** Fecha o turno aberto por `startTurn` com o que ele deu, no mesmo índice. */
+  finishTurn?(turn: IConversationTurn): Promise<void>
+
+  /** Tira o turno aberto que não chegou a rodar (a conversa já respondia: o pedido foi recusado, não perdido). */
+  dropTurn?(sessionId: string, index: number): Promise<void>
+
+  /**
+   * Na subida do gateway: todo turno que ficou em andamento é de um processo que morreu. Vira interrompido, com o pedido e
+   * o que tinha andado, e `note` como erro. Devolve quantos. ⚠️ Só na subida: chamado com o gateway rodando, fecharia
+   * turnos vivos.
+   */
+  closeInterruptedTurns?(note: string): Promise<number>
+
   /** O retrato agregado de TODAS as conversas — somado no banco, não sobre a página listada. */
   stats(scope?: IConversationScope): Promise<IConversationStats>
 

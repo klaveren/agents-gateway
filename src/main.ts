@@ -107,6 +107,10 @@ async function bootstrap() {
   // 🐕 A thread principal presa por mais de 10 s deixa a pilha no log (ver `EventLoop.Watchdog`).
   if (!process.env.NODE_TEST_CONTEXT) startEventLoopWatchdog()
   const controller = makeController()
+  // ⛔ Antes de qualquer turno: o que ficou em andamento é do processo que caiu. A mensagem já está no banco (ver `startTurn`);
+  // aqui o turno vira interrompido e volta ao histórico, com o que tinha andado.
+  const interrupted = await controller.conversations.closeInterruptedTurns?.('O gateway caiu no meio deste turno: a mensagem ficou gravada; a resposta parou aqui.')
+  if (interrupted) console.warn(`[conversas] ${interrupted} turno(s) interrompido(s) pela queda anterior voltaram ao histórico.`)
   // O cerco dos agentes de projeto: testado agora, para o log dizer cedo se o Bash deles vai ficar bloqueado.
   void projectSandbox().status()
   // Os pontos de montagem que um processo anterior deixou nas pastas dos projetos (ver `sweepMountPoints`).

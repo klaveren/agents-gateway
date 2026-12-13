@@ -67,6 +67,9 @@ function titleFrom(text?: string): string | undefined {
   return first.length > TITLE_MAX ? `${first.slice(0, TITLE_MAX - 1)}…` : first
 }
 
+/** De quanto em quanto tempo o andamento do turno vai ao banco (ver `checkpoint`). */
+const CHECKPOINT_MS = 20_000
+
 export class SendMessageUseCase {
   constructor(
     private agentProvider: IAgentProvider,
@@ -126,9 +129,23 @@ export class SendMessageUseCase {
     // ⚖️ O PRIMEIRO TURNO JÁ APARECE: o cabeçalho vai ao banco agora, não só no fim. Sem isso a conversa que roda pela
     // primeira vez — a delegada, sobretudo, que ninguém abriu na tela — não estava na lista nem no MCP até acabar.
     // ⚖️ E TODO TURNO SOBE A CONVERSA NA LISTA AO COMEÇAR (`updatedAt`), não só ao acabar: a ordem é a da última interação.
-    void this.saveHeader(sessionId, index === 0 ? this.firstTitle(sessionId, recorded.recordAs ?? recorded.text) : undefined).catch(() => undefined)
+    // ⛔ E A MENSAGEM VAI AO BANCO JÁ (`startTurn`), depois do cabeçalho (o turno pertence à conversa): o processo que cai no
+    // meio do turno não leva mais o pedido junto. Rodando, ela fica fora do histórico; na subida seguinte vira interrompida.
+    await this.saveHeader(sessionId, index === 0 ? this.firstTitle(sessionId, recorded.recordAs ?? recorded.text) : undefined).catch(() => undefined)
+    const opened = index === undefined ? undefined : await this.openTurn(sessionId, index, recorded).catch(() => undefined)
 
     let busy = false
+    // O andamento vai ao banco de tempos em tempos, só quando mudou: a queda leva no máximo o último intervalo.
+    let saved = 0
+    const checkpoints =
+      opened === undefined
+        ? undefined
+        : setInterval(() => {
+            if (events.length === saved) return
+            saved = events.length
+            void this.checkpoint(sessionId, opened, recorded, events, startedAt).catch(() => undefined)
+          }, CHECKPOINT_MS)
+    checkpoints?.unref?.()
     try {
       // ⛔ O texto e o raciocínio passam por uma janela (ver `StreamMask`): o segredo partido entre dois deltas não escapa.
       const stream = this.mask ? new StreamMask(this.mask, sessionId) : undefined
@@ -160,10 +177,15 @@ export class SendMessageUseCase {
     } finally {
       // `void`: gravação não segura a resposta de quem está lendo o stream, e o repositório já
       // engole o próprio erro — banco fora do ar não pode derrubar a conversa.
-      if (busy && ticket !== undefined && this.live?.withdraw) this.live.withdraw(sessionId, ticket)
-      else if (index === undefined) finished()
+      if (checkpoints) clearInterval(checkpoints)
+      if (busy) {
+        // Recusado, não perdido: quem mandou recebe o 409 e o pedido não entra no histórico.
+        if (opened !== undefined) void this.conversations.dropTurn?.(sessionId, opened).catch(() => undefined)
+        if (ticket !== undefined && this.live?.withdraw) this.live.withdraw(sessionId, ticket)
+        else finished()
+      } else if (index === undefined) finished()
       else
-        void this.record(sessionId, index, recorded, events, startedAt, finished)
+        void this.record(sessionId, index, recorded, events, startedAt, finished, opened)
           .catch(() => undefined)
           .finally(finished)
     }
@@ -198,8 +220,72 @@ export class SendMessageUseCase {
     return { ...rest, text: rest.text.trim() ? `${context}\n\n${rest.text}` : context }
   }
 
-  private async record(sessionId: string, index: number, input: IMessageInput, events: IAgentEvent[], startedAt: number, stored: () => void = () => undefined): Promise<void> {
-    if (!events.length) return
+  /** O turno em andamento no banco, com o pedido e sem resposta (ver `startTurn`): o índice em que ficou. */
+  private async openTurn(sessionId: string, index: number, input: IMessageInput): Promise<number | undefined> {
+    if (!this.conversations.startTurn) return undefined
+    const session = this.describeQuietly(sessionId)
+    return this.conversations.startTurn({
+      sessionId,
+      index,
+      at: new Date(),
+      request: input.recordAs ?? input.text ?? '',
+      files: filesOf(input),
+      text: '',
+      toolCalls: [],
+      provider: session ? String(session.provider) : undefined,
+      model: session?.model,
+      effort: session?.reasoning,
+    })
+  }
+
+  /** O que o turno andou até agora, no turno aberto. Com o estado do SDK, para a retomada depois de uma queda ter a memória dele. */
+  private async checkpoint(sessionId: string, index: number, input: IMessageInput, events: IAgentEvent[], startedAt: number): Promise<void> {
+    if (!this.conversations.checkpointTurn || !events.length) return
+    const turn = aggregateTurn(sessionId, [...events])
+    const session = this.describeQuietly(sessionId)
+    await this.conversations.checkpointTurn({
+      sessionId,
+      index,
+      at: new Date(startedAt),
+      request: input.recordAs ?? input.text ?? '',
+      files: filesOf(input),
+      text: this.mask ? this.mask.text(turn.text, sessionId) : turn.text,
+      reasoning: (this.mask ? this.mask.text(turn.reasoning, sessionId) : turn.reasoning) || undefined,
+      provider: session ? String(session.provider) : undefined,
+      model: session?.model,
+      effort: session?.reasoning,
+      toolCalls: turn.toolCalls,
+      usage: usageOf(turn.usage),
+      warnings: turn.warnings?.length ? turn.warnings : undefined,
+    })
+    const native = this.agentProvider.nativeSnapshot?.(sessionId)
+    if (native) await this.conversations.saveNative?.(sessionId, native)
+  }
+
+  private async record(
+    sessionId: string,
+    index: number,
+    input: IMessageInput,
+    events: IAgentEvent[],
+    startedAt: number,
+    stored: () => void = () => undefined,
+    opened?: number,
+  ): Promise<void> {
+    if (!events.length) {
+      // ⛔ O turno aberto sem nenhum evento (cancelado antes de começar) não some: fica o pedido, como interrompido.
+      if (opened !== undefined)
+        await this.conversations.finishTurn?.({
+          sessionId,
+          index: opened,
+          at: new Date(),
+          request: input.recordAs ?? input.text ?? '',
+          files: filesOf(input),
+          text: '',
+          toolCalls: [],
+          aborted: true,
+        })
+      return
+    }
 
     const turn = aggregateTurn(sessionId, events)
     // Um segredo partido entre dois pedaços do stream escapa da máscara por pedaço: o texto inteiro passa de novo.
@@ -226,9 +312,9 @@ export class SendMessageUseCase {
       await this.conversations.saveNative?.(sessionId, this.agentProvider.nativeSnapshot?.(sessionId) ?? null)
     }
 
-    const at = await this.conversations.appendTurn({
+    const row = {
       sessionId,
-      index,
+      index: opened ?? index,
       at: new Date(),
       request: input.recordAs ?? input.text ?? '',
       files: filesOf(input),
@@ -245,7 +331,13 @@ export class SendMessageUseCase {
       ...(turn.interjections.length ? { interjections: turn.interjections } : {}),
       aborted: turn.aborted || undefined,
       error: turn.error,
-    })
+    }
+    // O turno aberto no envio fecha no mesmo índice; sem ele (banco sem `startTurn`), acrescenta como antes.
+    let at: number | undefined
+    if (opened !== undefined && this.conversations.finishTurn) {
+      await this.conversations.finishTurn(row)
+      at = opened
+    } else at = await this.conversations.appendTurn(row)
 
     stored()
     // O rótulo e a sugestão vão para onde o turno FICOU: com o índice pedido ocupado, o banco o pôs no próximo.
