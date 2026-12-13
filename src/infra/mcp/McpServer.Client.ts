@@ -24,7 +24,8 @@ const STDERR_TAIL = 600
 
 /**
  * ⛔ B-08: as ferramentas que rodam CÓDIGO arbitrário no processo do MCP (`browser_run_code`, `browser_run_code_unsafe` do
- * Playwright: JavaScript com acesso ao Node, fora de qualquer página). Nunca saem na lista nem se chamam, em qualquer servidor.
+ * Playwright: JavaScript com acesso ao Node, fora de qualquer página). Não saem na lista nem se chamam, em qualquer servidor,
+ * salvo no Playwright MCP que roda no cerco do agente (`codeAllowed`, ver `Mcp.Registry.launchInCerco`).
  */
 export const isArbitraryCodeTool = (name: string): boolean => /^browser_run_code/i.test(name)
 const CODE_TOOL_REFUSAL = 'Blocked: this tool runs arbitrary code in the MCP server process and is never exposed.'
@@ -219,7 +220,7 @@ export class McpServerClient {
       const response = await this.withSession(this.client, (client) => client.listTools())
       this.rememberFileFields(response.tools)
       return response.tools
-        .filter((tool) => !isArbitraryCodeTool(tool.name))
+        .filter((tool) => this.codeAllowed || !isArbitraryCodeTool(tool.name))
         .map((tool) => ({
           origin: 'mcp' as const,
           name: tool.name,
@@ -241,7 +242,7 @@ export class McpServerClient {
       try {
         const { tools } = await this.withSession(this.client, (client) => client.listTools())
         this.rememberFileFields(tools)
-        return tools.filter((tool) => !isArbitraryCodeTool(tool.name)) as Array<Record<string, unknown>>
+        return tools.filter((tool) => this.codeAllowed || !isArbitraryCodeTool(tool.name)) as Array<Record<string, unknown>>
       } catch {
         return []
       }
@@ -290,6 +291,11 @@ export class McpServerClient {
   /** A chamada com a resposta INTEIRA (imagens, recursos) — para o proxy MCP. `context`: a credencial e a identidade de quem chama. */
   /** Quando preenchido, toda chamada devolve este texto como erro (o motivo vai ao agente). */
   refusal?: string
+  /**
+   * 🧱 B-08 cede: o MCP e o Chromium dele rodam NO CERCO do agente (ver `Mcp.Registry.launchInCerco`). O código do
+   * `browser_run_code` roda com o alcance do terminal do agente, não com o do gateway. Fora do cerco, nunca.
+   */
+  codeAllowed = false
 
   /**
    * 🔑 Os valores dos secrets de quem chama (o mesmo ambiente do terminal dele), para o `$NOME` do navegador (ver
@@ -307,7 +313,7 @@ export class McpServerClient {
       context?.token,
       async () => {
         if (this.refusal) return { content: [{ type: 'text', text: this.refusal }], isError: true }
-        if (isArbitraryCodeTool(name)) return { content: [{ type: 'text', text: CODE_TOOL_REFUSAL }], isError: true }
+        if (!this.codeAllowed && isArbitraryCodeTool(name)) return { content: [{ type: 'text', text: CODE_TOOL_REFUSAL }], isError: true }
         if (!(await this.ensureConnectedAs(context?.token)) || !this.client)
           return { content: [{ type: 'text', text: `MCP server unavailable; cannot run "${name}".` }], isError: true }
         try {
@@ -327,7 +333,7 @@ export class McpServerClient {
 
   async callTool(name: string, args: Record<string, unknown>, context?: IExecutionContext): Promise<IToolResult> {
     if (this.refusal) return { status: 'error', result: this.refusal }
-    if (isArbitraryCodeTool(name)) return { status: 'error', result: CODE_TOOL_REFUSAL }
+    if (!this.codeAllowed && isArbitraryCodeTool(name)) return { status: 'error', result: CODE_TOOL_REFUSAL }
     if (!(await this.ensureConnected()) || !this.client) {
       return { status: 'error', result: `MCP server unavailable; cannot run "${name}".` }
     }

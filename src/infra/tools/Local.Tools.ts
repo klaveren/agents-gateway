@@ -6,13 +6,14 @@ import { printsSecret } from '@domain/models/ResourceSecret.Model'
 import { terminalEnv } from '@domain/Agent.Identity'
 import type { IPermissionAsker, IPermissionChecker } from '@application/Permissions.Service'
 import { accountOpensHost } from '@domain/AccountHosts.Policy'
-import { cercoPlan, hiddenWriteNote, ICercoPlan, machinePlan, repositoryFolders } from '@domain/Cerco.Plan'
+import { cercoPlan, hiddenWriteNote, ICercoBase, ICercoPlan, machinePlan, repositoryFolders } from '@domain/Cerco.Plan'
+import { carveDenied, ICercoLaunchRequest, setCercoLauncher } from '@infra/sandbox/Cerco.Launcher'
 import { definesGitAlias, ENV_FILE_PATTERNS, hasGitDeny, matches, pathMatches, SECRET_TEMPLATES } from '@domain/Permission.Policy'
 import type { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { pagedText, plainFileRead, readBudgetChars as defaultReadBudget } from '@domain/Reading.Policy'
 import { type IWorktreePlace, mainRepositoryNote } from '@domain/Worktree.Policy'
 import { exec } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { envSecrets } from '@domain/Env.File'
 import { homedir, tmpdir } from 'node:os'
@@ -294,6 +295,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     context: IExecutionContext | undefined,
     permissions: IPermissionChecker,
     kind: 'run' | 'background' = 'run',
+    /** 🧱 Um processo do GATEWAY no cerco do agente (ver `Cerco.Launcher`): sem a política de texto do terminal. */
+    launch?: Omit<ICercoLaunchRequest, 'command' | 'context'>,
   ): Promise<IPrepared | IToolResult> {
     const asker = askerOf(context)
     const folder = context?.workFolder
@@ -335,18 +338,20 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     // 🖥️ O agente de máquina (o projeto o marcou e o sistema permite): o cerco aberto, o `/tmp` do host e a casa de verdade.
     const machine = permissions.layers?.(asker).machine === true
     // O `/tmp` do comando só é privado onde o cerco o monta vazio (Linux, ver `hostSocketDirs`); no Mac é o do host.
-    const refusal = await terminalRefusal(command, root, permissions, asker, folder, {
-      privateTmp: !!sandbox.wrapWith && process.platform === 'linux' && !machine,
-      // ⚖️ O que o cerco define para ESTE comando (ver `scoped` em `wrapWithPlan`): `> $TMPDIR/x` vale o caminho real.
-      variables: { TMPDIR: scratchDirs(place.scratchBase ?? root, place.agentKey)[1], HOME: scratchDirs(place.scratchBase ?? root, place.agentKey)[0] },
-      // As pastas de rascunho que o cerco deixa gravar sempre (`$TMPDIR`, `$HOME`): sem regra, como no próprio cerco.
-      ...(sandbox.wrapWith ? { scratch: scratchDirs(place.scratchBase ?? root, place.agentKey).slice(0, 2) } : {}),
-      // A pasta privada do agente: o cerco já a abre no que ele pode (ler; gravar com a escrita de arquivos).
-      ...(sandbox.wrapWith && own?.read ? { own: { dirs: [...new Set([own.dir, realOf(own.dir)])], write: own.write } } : {}),
-    })
+    const refusal = launch
+      ? undefined
+      : await terminalRefusal(command, root, permissions, asker, folder, {
+          privateTmp: !!sandbox.wrapWith && process.platform === 'linux' && !machine,
+          // ⚖️ O que o cerco define para ESTE comando (ver `scoped` em `wrapWithPlan`): `> $TMPDIR/x` vale o caminho real.
+          variables: { TMPDIR: scratchDirs(place.scratchBase ?? root, place.agentKey)[1], HOME: scratchDirs(place.scratchBase ?? root, place.agentKey)[0] },
+          // As pastas de rascunho que o cerco deixa gravar sempre (`$TMPDIR`, `$HOME`): sem regra, como no próprio cerco.
+          ...(sandbox.wrapWith ? { scratch: scratchDirs(place.scratchBase ?? root, place.agentKey).slice(0, 2) } : {}),
+          // A pasta privada do agente: o cerco já a abre no que ele pode (ler; gravar com a escrita de arquivos).
+          ...(sandbox.wrapWith && own?.read ? { own: { dirs: [...new Set([own.dir, realOf(own.dir)])], write: own.write } } : {}),
+        })
     if (refusal) return { status: 'error', result: `Not permitted: ${refusal}` }
     // 🌿 As travas de git desta instalação (ver `Git.Guard`): a pasta principal não troca de branch; protegida só por PR.
-    const git = deps.gitGuard ? gitGuard((await analyzeShell(command)).commands, root, deps.gitGuard(), currentBranchOf) : { notes: [] }
+    const git = deps.gitGuard && !launch ? gitGuard((await analyzeShell(command)).commands, root, deps.gitGuard(), currentBranchOf) : { notes: [] }
     if (git.refusal) return { status: 'error', result: `Not permitted: ${git.refusal}` }
     if (!sandbox.wrapWith) return { status: 'error', result: 'Terminal blocked: this server does not set up the permission sandbox.' }
     const { system, ...layers } = permissions.layers?.(asker) ?? { system: [] }
@@ -369,6 +374,8 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       // ⛔ A porta do próprio gateway só ganha encaminhador com "Agentes alcançam a API deste gateway" ligado (até lá o portão
       // a nega): o cliente recebe a recusa. Trade-off: ligado, o processo alcança a API com o token que tiver.
       .filter((port) => !deniedGatewayPorts().includes(port))
+    // 🧱 O processo do gateway: as portas em que ele ouve (o CDP) e as do host que ele alcança (o portão do navegador).
+    if (launch) localPorts.push(...launch.listen, ...launch.reach)
     // TCP fora do HTTP liberado por regra EXATA (`10.10.0.1:32017`): o comando ganha o interceptador (ver `tcpInterceptor`).
     // No Mac, as portas dessas regras abrem direto no perfil (ver `withMacTcpPorts`).
     const tcpRules = [...(layers.agent ?? []), ...(layers.project ?? [])].filter((rule) => rule.category === 'network' && rule.decision === 'allow' && exactTcpTarget(rule.pattern))
@@ -407,6 +414,10 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       // ⚖️ A conta liberada abre a rede para o servidor dela (o GitHub, o host do Git HTTPS) sem regra `network`. Só onde nenhuma
       // regra decidiu (`default`): negar, do agente ou do projeto, e as travas do sistema seguem vencendo.
       if (accountOpensHost(verdict, accounts?.hosts, host, port)) return { allowed: true, reason: `allowed by the opened account (${host})`, ...(machine ? { open: true } : {}) }
+      // 🧱 As portas do loopback que SÓ este processo do gateway alcança, sem regra do agente: o portão do navegador e o CDP
+      // dele (no Mac o Node do MCP vai ao CDP pelo portão; no Linux, direto).
+      if ((launch?.reach.includes(port) || launch?.listen.includes(port)) && host === 'localhost')
+        return { allowed: true, reason: 'the sandboxed browser reaches its network gate', pattern: `localhost:${port}` }
       const pattern = loopbackPattern(verdict.allowed ? verdict.rule?.pattern : undefined, host, port, localPorts) ?? verdict.rule?.pattern
       return { allowed: verdict.allowed, reason: verdict.reason, ...(pattern ? { pattern } : {}), ...(machine && verdict.allowed ? { open: true } : {}) }
     })
@@ -435,11 +446,19 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       // No Mac, sem conta SSH, o ssh comum também sai pela porta do gateway (lá não há o interceptador de TCP do Linux).
       const kitBin = accounts?.ssh?.length ? writeSshKit(privateDir, accounts.ssh, viaGate).bin : process.platform === 'darwin' ? writeSshRoute(privateDir, viaGate).bin : undefined
       let plan: ICercoPlan | undefined
-      const line = await sandbox.wrapWith(command, root, (base) => (plan = machine ? machinePlan(layers, { ...base, system }) : cercoPlan(layers, { ...base, system })), token, {
+      const planFor = (base: ICercoBase): ICercoPlan => {
+        const planned = machine ? machinePlan(layers, { ...base, system }) : cercoPlan(layers, { ...base, system })
+        return launch ? withLaunchPaths(planned, launch, root) : planned
+      }
+      const line = await sandbox.wrapWith(command, root, (base) => (plan = planFor(base)), token, {
         ...place,
         localPorts,
         // ⛔ Publicar a porta no host exige a decisão final de rede (agente, projeto e sistema; a negação vence) em allow.
-        publishablePorts: localPorts.filter((port) => permissions.check(asker, { category: 'network', value: `localhost:${port}` }).allowed),
+        // O CDP do processo do gateway publica sempre: é dele, sorteado livre, e só a tela se liga nele.
+        publishablePorts: [
+          ...localPorts.filter((port) => !launch?.listen.includes(port) && permissions.check(asker, { category: 'network', value: `localhost:${port}` }).allowed),
+          ...(launch?.listen ?? []),
+        ],
         tcp,
         tcpPorts,
         ...(machine ? { machine } : {}),
@@ -484,6 +503,17 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     if (!refused) return undefined
     const analysis = await analyzeShell(command)
     return `${refused}${analysis.opaque.length ? '' : looseRemoteHint(analysis.commands)}`
+  }
+
+  // 🧱 O cerco do terminal empresta-se ao processo do gateway que roda pelo agente (o Playwright MCP; ver `Cerco.Launcher`).
+  if (sandbox.wrapWith && deps.permissions) {
+    const checker = deps.permissions
+    setCercoLauncher(async (request) => {
+      const { command, context, ...launch } = request
+      const prepared = await prepareSandboxed(command, context, checker, 'background', launch)
+      if ('status' in prepared) return { refusal: prepared.result }
+      return { line: prepared.line, shell: SANDBOX_SHELL, env: prepared.env, cwd: prepared.root, release: prepared.release }
+    })
   }
 
   async function guardedBash(command: string, context: IExecutionContext | undefined, permissions: IPermissionChecker, askedSeconds?: number): Promise<IToolResult> {
@@ -1606,6 +1636,31 @@ function sshSignTool(sign: (projectId: string, id: string, namespace: string, da
 }
 
 /** O comando cercado e pronto, e quem solta o que ele segura (o token de rede, o kit SSH). */
+/** 🧱 O plano do agente mais o que o processo do gateway precisa: ler o pacote e o Chromium, gravar o perfil e a saída. */
+export function withLaunchPaths(
+  plan: ICercoPlan,
+  launch: Pick<ICercoLaunchRequest, 'readable' | 'writable'>,
+  root: string,
+  list: (dir: string) => string[] = listNames,
+): ICercoPlan {
+  const reach = [...launch.readable, ...launch.writable]
+  return {
+    ...plan,
+    readDeny: carveDenied(plan.readDeny, launch.writable, root, list),
+    readAllow: [...new Set([...plan.readAllow, ...reach])],
+    writeAllow: [...new Set([...plan.writeAllow, ...launch.writable])],
+    writeDeny: carveDenied(plan.writeDeny, launch.writable, root, list),
+  }
+}
+
+function listNames(dir: string): string[] {
+  try {
+    return readdirSync(dir)
+  } catch {
+    return []
+  }
+}
+
 interface IPrepared {
   line: string
   root: string

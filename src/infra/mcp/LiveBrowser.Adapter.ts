@@ -118,6 +118,36 @@ export function egressFlags(proxyServer: string): string[] {
   return [`--proxy-server=${proxyServer}`, '--proxy-bypass-list=<-loopback>']
 }
 
+/**
+ * Os argumentos do Chromium da tela: headless, CDP só no loopback (`port` 0 sorteia e grava em `DevToolsActivePort`), o perfil,
+ * o user-agent de um Chrome comum e o portão de rede. Os mesmos para o que o gateway abre e para o do cerco.
+ */
+export function browserFlags(options: {
+  executable: string
+  userDataDir: string
+  proxyServer: string
+  port: number
+  noSandbox?: boolean
+  url?: string
+  extra?: string[]
+}): string[] {
+  return [
+    '--headless=new',
+    `--remote-debugging-port=${options.port}`,
+    '--remote-debugging-address=127.0.0.1',
+    `--user-data-dir=${options.userDataDir}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-features=Translate,MediaRouter',
+    '--window-size=1280,900',
+    ...userAgentFlags(options.executable),
+    ...egressFlags(options.proxyServer),
+    ...(options.noSandbox ? ['--no-sandbox'] : []),
+    ...(options.extra ?? []),
+    options.url ?? 'about:blank',
+  ]
+}
+
 /** O pacote é o Playwright MCP (`@playwright/mcp`, com ou sem versão). */
 export const isPlaywrightMcp = (spec: string | undefined): boolean => !!spec && /^@playwright\/mcp(@|$)/.test(spec)
 
@@ -280,7 +310,7 @@ export class LiveBrowser {
   touchedAt = Date.now()
 
   private constructor(
-    private readonly child: ChildProcess,
+    private readonly child: ChildProcess | undefined,
     readonly endpoint: string,
   ) {}
 
@@ -296,20 +326,7 @@ export class LiveBrowser {
     mkdirSync(options.userDataDir, { recursive: true, mode: 0o700 })
     // 🌐 Todo tráfego do navegador passa pelo portão de rede (loopback, metadados e LAN negados; ver `browserEgressProxy`).
     const proxyServer = options.proxyServer ?? (await browserEgressProxy(options.sessionId))
-    const args = [
-      '--headless=new',
-      '--remote-debugging-port=0',
-      '--remote-debugging-address=127.0.0.1',
-      `--user-data-dir=${options.userDataDir}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-features=Translate,MediaRouter',
-      '--window-size=1280,900',
-      ...userAgentFlags(options.executable),
-      ...egressFlags(proxyServer),
-      ...(options.noSandbox ? ['--no-sandbox'] : []),
-      options.url ?? 'about:blank',
-    ]
+    const args = browserFlags({ ...options, proxyServer, port: 0 })
     const child = spawn(options.executable, args, { env: options.env, stdio: 'ignore' })
     const portFile = join(options.userDataDir, 'DevToolsActivePort')
     const started = Date.now()
@@ -328,6 +345,33 @@ export class LiveBrowser {
     }
     child.kill('SIGKILL')
     throw new Error('the browser did not open its debugging port in time')
+  }
+
+  /**
+   * 🧱 Liga a tela a um Chromium que o gateway NÃO abriu como filho: o que roda no cerco do agente, com a porta de depuração
+   * publicada no loopback do host (ver `Mcp.Registry.launchInCerco`). Espera a porta responder até `timeoutMs`. Fechar manda
+   * `Browser.close` pelo CDP (o processo é do cerco, não daqui).
+   */
+  static async attach(endpoint: string, timeoutMs = START_TIMEOUT_MS): Promise<LiveBrowser> {
+    const started = Date.now()
+    let last: unknown
+    while (Date.now() - started < timeoutMs) {
+      try {
+        const response = await fetch(`${endpoint}/json/version`, { signal: AbortSignal.timeout(2_000) })
+        const version = (await response.json()) as { webSocketDebuggerUrl?: string }
+        if (version.webSocketDebuggerUrl) {
+          const browser = new LiveBrowser(undefined, endpoint)
+          // O endereço que o Chromium anuncia é o do loopback DELE; a porta é a mesma publicada aqui.
+          const path = new URL(version.webSocketDebuggerUrl).pathname
+          await browser.connect(`${endpoint.replace(/^http/, 'ws')}${path}`)
+          return browser
+        }
+      } catch (error: unknown) {
+        last = error
+      }
+      await new Promise((resolve) => setTimeout(resolve, 200))
+    }
+    throw new Error(`the browser did not answer at ${endpoint}${last instanceof Error ? ` (${last.message})` : ''}`)
   }
 
   private connect(url: string): Promise<void> {
@@ -720,20 +764,23 @@ export class LiveBrowser {
   }
 
   async close(): Promise<void> {
+    // Sem filho (o do cerco): o Chromium fecha pelo CDP; o processo dele é do cerco, que sai junto com o MCP.
+    if (!this.child && !this.closed) await this.send('Browser.close', {}, undefined, 2_000).catch(() => undefined)
     this.dispose()
     try {
       this.ws?.close()
     } catch {
       // já fechado
     }
-    if (this.child.exitCode === null) {
-      this.child.kill('SIGTERM')
+    const child = this.child
+    if (child && child.exitCode === null) {
+      child.kill('SIGTERM')
       await new Promise<void>((resolve) => {
         const timer = setTimeout(() => {
-          this.child.kill('SIGKILL')
+          child.kill('SIGKILL')
           resolve()
         }, 3000)
-        this.child.once('exit', () => {
+        child.once('exit', () => {
           clearTimeout(timer)
           resolve()
         })

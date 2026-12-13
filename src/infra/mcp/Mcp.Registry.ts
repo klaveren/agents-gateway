@@ -1,5 +1,6 @@
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { caller } from './Caller.Identity'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { IMcpServerConfig, isLaunchedMcp, mcpAsksProject, mcpFixedVars, mcpSecre
 import { PROJECT_METADATA_KEY } from '@domain/Session.Metadata'
 import { BrowserProfileBusyError, BrowserProfiles, browserProfiles } from './BrowserProfiles.Service'
 import { containerArgs, instanceName, openEgress } from '@infra/sandbox/Docker.Sandbox'
-import { browserEgressProxy } from '@infra/permissions/Network.Gate'
+import { browserEgressProxy, releaseBrowserEgress } from '@infra/permissions/Network.Gate'
 import { resolveAllowedHosts } from '@infra/sandbox/Egress.Proxy'
 import { ICredentialSource } from '@domain/ports/CredentialStore.Port'
 import { IMcpServerRepository } from '@domain/ports/McpServerRepository.Port'
@@ -19,6 +20,7 @@ import { IMcpClientOptions, IMcpStateChange, McpServerClient, TURN_WAKE_MS } fro
 import {
   argsForEgress,
   argsForEndpoint,
+  browserFlags,
   argsForOutputDir,
   chromiumExecutable,
   isPlaywrightMcp,
@@ -29,6 +31,8 @@ import {
   takesExternalBrowser,
 } from './LiveBrowser.Adapter'
 import type { IBrowserLaunch } from './PersonBrowsers.Service'
+import { cercoLauncher } from '@infra/sandbox/Cerco.Launcher'
+import { freeLoopbackPort, cercoBrowserScript } from './Cerco.Browser'
 
 export interface IMcpServerStatus {
   /** A chave (`mcpServerKey`). */
@@ -41,6 +45,14 @@ export interface IMcpServerStatus {
   lastError?: string
   /** Só em contêiner e processo: quantas instâncias (conversas) estão de pé agora. */
   instances?: number
+}
+
+/** O que o lançador devolve: o cliente, a limpeza e, no do cerco, a ligação da tela no CDP depois de conectado (falso: não respondeu). */
+interface ILaunched {
+  client: McpServerClient
+  cleanup: () => Promise<void>
+  refusedBy?: string
+  connected?: () => Promise<boolean>
 }
 
 interface IInstance {
@@ -214,17 +226,17 @@ export class McpRegistry {
   }
 
   /** O cliente certo: o compartilhado (remoto) ou a instância DESTA conversa (contêiner, processo). `key`: ver `mcpServerKey`. */
-  async clientFor(key: string, sessionId?: string): Promise<McpServerClient | undefined> {
+  async clientFor(key: string, sessionId?: string, context?: IExecutionContext): Promise<McpServerClient | undefined> {
     const config = this.servers.get(key)
     if (!config || !isLaunchedMcp(config)) return this.client(key)
     const project = this.projectOf(sessionId)
     // ⚖️ O `shared` que pede valor ao projeto vira UM POR PROJETO: o processo de um projeto nunca roda com a chave de outro.
     const instance = config.kind === 'process' && config.process?.scope === 'shared' ? (mcpAsksProject(config) ? `${SHARED}@${project ?? ''}` : SHARED) : sessionId
     if (!config.enabled || !instance) return undefined
-    return (await this.instance(config, instance, project))?.client
+    return (await this.instance(config, instance, project, instance === sessionId ? context : undefined))?.client
   }
 
-  private async instance(config: IMcpServerConfig, sessionId: string, project?: string): Promise<IInstance | undefined> {
+  private async instance(config: IMcpServerConfig, sessionId: string, project?: string, context?: IExecutionContext): Promise<IInstance | undefined> {
     const key = `${mcpServerKey(config)}\u0000${sessionId}`
     const current = this.instances.get(key)
     // ⚖️ PROCESSO MORTO (o stdio fechou, o `ping` do monitor não voltou): a instância sai e uma nova sobe agora.
@@ -241,19 +253,28 @@ export class McpRegistry {
     const pending = this.starting.get(key)
     if (pending) return pending
 
-    const start = this.startInstance(config, sessionId, key, project).finally(() => this.starting.delete(key))
+    const start = this.startInstance(config, sessionId, key, project, context).finally(() => this.starting.delete(key))
     this.starting.set(key, start)
     return start
   }
 
-  private async startInstance(config: IMcpServerConfig, sessionId: string, key: string, project?: string): Promise<IInstance | undefined> {
+  private async startInstance(config: IMcpServerConfig, sessionId: string, key: string, project?: string, context?: IExecutionContext): Promise<IInstance | undefined> {
     if (this.instances.size + this.starting.size > maxInstances()) throw new Error(`too many MCP instances running (MCP_CONTAINER_MAX=${maxInstances()}); try again later`)
     // As fixas por baixo, as do projeto por cima. A conversa (não a instância compartilhada nem o teste) aprende os secretos.
     const conversation = sessionId.startsWith(SHARED) || sessionId.startsWith('probe:') ? undefined : sessionId
     const vars = { ...mcpFixedVars(config), ...this.projectEnv(config, project, conversation) }
-    const { client, cleanup, refusedBy } =
-      config.kind === 'process' ? await this.launchProcess(config, sessionId, vars, project) : await this.launchContainer(config, sessionId, vars)
-    if (!(await client.connect())) {
+    const launch = (inside?: IExecutionContext) =>
+      config.kind === 'process' ? this.launchProcess(config, sessionId, vars, project, inside) : this.launchContainer(config, sessionId, vars)
+    let launched = await launch(context)
+    // 🧱 O do cerco que não conectou, ou cujo navegador não respondeu: sai, e o MCP sobe como antes (fora, sem `run_code`).
+    if (launched.connected && !((await launched.client.connect()) && (await launched.connected()))) {
+      console.warn(`[McpRegistry] ${mcpServerKey(config)}: o navegador no cerco não respondeu; segue fora dele`, launched.client.lastError ?? '')
+      await launched.client.close()
+      await launched.cleanup()
+      launched = await launch(undefined)
+    }
+    const { client, cleanup, refusedBy } = launched
+    if (!client.isConnected() && !(await client.connect())) {
       await client.close()
       await cleanup()
       throw new Error(client.lastError ?? `could not start the ${mcpServerKey(config)} MCP`)
@@ -279,11 +300,7 @@ export class McpRegistry {
     return entry
   }
 
-  private async launchContainer(
-    config: IMcpServerConfig,
-    sessionId: string,
-    vars: Record<string, string>,
-  ): Promise<{ client: McpServerClient; cleanup: () => Promise<void>; refusedBy?: string }> {
+  private async launchContainer(config: IMcpServerConfig, sessionId: string, vars: Record<string, string>): Promise<ILaunched> {
     const container = config.container!
     const serverKey = mcpServerKey(config)
     const instance = instanceName()
@@ -313,12 +330,7 @@ export class McpRegistry {
    * (`PATH`, `HOME`…) e as variáveis declaradas — o `.env` do gateway (chaves de API, segredo do JWT) não vai.
    * Por conversa, uma pasta de trabalho vazia, apagada junto com a instância; em `shared`, a do servidor.
    */
-  private async launchProcess(
-    config: IMcpServerConfig,
-    sessionId: string,
-    vars: Record<string, string>,
-    project?: string,
-  ): Promise<{ client: McpServerClient; cleanup: () => Promise<void>; refusedBy?: string }> {
+  private async launchProcess(config: IMcpServerConfig, sessionId: string, vars: Record<string, string>, project?: string, context?: IExecutionContext): Promise<ILaunched> {
     const proc = config.process!
     const serverKey = mcpServerKey(config)
     const command = resolveCommand(serverKey, proc)
@@ -340,6 +352,18 @@ export class McpRegistry {
     // ⚠️ No pod o HOME é só leitura (`readOnlyRootFilesystem`), e MCP grava nele (o Playwright, em `~/.cache`).
     // Sem HOME gravável, o processo ganha um próprio: a pasta temporária dele (nunca o `.tmp` do projeto).
     if (!isWritable(env.HOME)) env.HOME = scratch
+    // 🧱 O MCP e o Chromium dele NO CERCO do agente da conversa (o `browser_run_code` volta, com o alcance do terminal dele).
+    // Sem cerco (sem projeto, sem o terminal cercado, falhou ao montar): como antes, fora, e o `run_code` segue bloqueado.
+    if (!shared && output && context) {
+      const inside = await this.launchInCerco(config, sessionId, command, output, vars, context).catch((error: unknown) => {
+        console.warn(`[McpRegistry] ${serverKey}: no cerco do agente não subiu; segue fora dele:`, error instanceof Error ? error.message : error)
+        return undefined
+      })
+      if (inside) {
+        rmSync(scratch, { recursive: true, force: true })
+        return inside
+      }
+    }
     const opened = shared ? undefined : await this.openLiveBrowser(config, sessionId, scratch, env)
     const browser = opened && 'browser' in opened ? opened.browser : undefined
     let args = browser ? argsForEndpoint(proc.args, browser.endpoint) : proc.args
@@ -359,6 +383,100 @@ export class McpRegistry {
         // ⛔ Só a temporária: o `.tmp` do projeto (o cwd do Playwright) fica, com as capturas.
         if (!shared) rmSync(scratch, { recursive: true, force: true })
       },
+    }
+  }
+
+  /**
+   * 🧱 O Playwright MCP e o Chromium dele no CERCO do agente da conversa: um comando só (o Chromium em segundo plano, o MCP
+   * na frente, falando MCP pelo stdio), com as regras do terminal do agente. O CDP ouve no loopback do cerco e se publica
+   * no host (Linux) para a tela; a rede do navegador vai ao portão do navegador da conversa, como antes. ⛔ O `run_code`
+   * só volta aqui: o código roda com o alcance do agente, nunca com o do gateway. `undefined`: não se aplica (segue fora).
+   */
+  private async launchInCerco(
+    config: IMcpServerConfig,
+    sessionId: string,
+    command: string,
+    output: string,
+    vars: Record<string, string>,
+    context: IExecutionContext,
+  ): Promise<ILaunched | undefined> {
+    const proc = config.process!
+    const launcher = cercoLauncher()
+    const serverKey = mcpServerKey(config)
+    // ⚖️ Só no Linux: no Mac o seatbelt do cerco não deixa o Chromium criar a pasta do socket dele (fica como antes, fora).
+    if (process.platform !== 'linux' || !launcher || !liveBrowserEnabled() || !isPlaywrightMcp(proc.package) || takesExternalBrowser(proc.args) || sessionId.startsWith('probe:'))
+      return undefined
+    // 🙋 A pessoa já abriu o navegador desta conversa pela tela (fora do cerco): o MCP o adota, como antes, sem `run_code`.
+    if (liveBrowsers().get(sessionId)) return undefined
+    const executable = chromiumExecutable(installDir(serverKey), { ...getDefaultEnvironment(), ...process.env } as Record<string, string>)
+    if (!executable) return undefined
+    const profile = await this.profiles.acquireReclaiming(sessionId, join(output, '.browser'))
+    let released = false
+    const releaseProfile = () => {
+      if (released) return
+      released = true
+      profile.release()
+    }
+    try {
+      mkdirSync(profile.userDataDir, { recursive: true, mode: 0o700 })
+      const port = await freeLoopbackPort()
+      const egress = await browserEgressProxy(sessionId)
+      const gatePort = Number(new URL(egress).port)
+      const endpoint = `http://127.0.0.1:${port}`
+      // ⚠️ `--no-sandbox`: o sandbox do Chromium não sobe dentro do cerco (namespaces aninhados); o cerco é o sandbox.
+      const flags = browserFlags({ executable, userDataDir: profile.userDataDir, proxyServer: egress, port, noSandbox: true, extra: ['--disable-dev-shm-usage'] })
+      const mcp = argsForOutputDir(argsForEndpoint(proc.args, endpoint), output)
+      const script = cercoBrowserScript({ executable, flags, profileDir: profile.userDataDir, node: process.execPath, command, args: mcp })
+      const launch = await launcher({
+        command: script,
+        context,
+        readable: [installDir(serverKey), chromiumRoot(executable)],
+        writable: [profile.userDataDir, output],
+        listen: [port],
+        reach: [gatePort],
+      })
+      if ('refusal' in launch) {
+        console.warn(`[McpRegistry] ${serverKey}: o cerco recusou o navegador: ${launch.refusal}`)
+        releaseProfile()
+        return undefined
+      }
+      const env: Record<string, string> = { ...launch.env }
+      for (const name of mcpVarNames(config)) if (vars[name] !== undefined) env[name] = vars[name]
+      const client = new McpServerClient(
+        `process://${serverKey}`,
+        {},
+        { auth: 'none', label: serverKey, stdio: { command: launch.shell, args: ['-c', launch.line], env, cwd: output } },
+      )
+      client.codeAllowed = true
+      if (this.secretValues) client.secretValues = this.secretValues
+      let browser: LiveBrowser | undefined
+      return {
+        client,
+        // 👁️ A tela liga no CDP publicado. Sem resposta, o navegador do cerco não abriu: quem chama sobe o MCP fora dele.
+        connected: async () => {
+          try {
+            browser = await LiveBrowser.attach(endpoint)
+            browser.lease()
+            liveBrowsers().register(sessionId, browser)
+            return true
+          } catch (error: unknown) {
+            console.warn(`[McpRegistry] ${serverKey}: o navegador do cerco não respondeu:`, error instanceof Error ? error.message : error)
+            return false
+          }
+        },
+        cleanup: async () => {
+          if (browser) {
+            liveBrowsers().unregister(sessionId, browser)
+            await browser.close().catch(() => undefined)
+          }
+          launch.release()
+          releaseBrowserEgress(sessionId)
+          releaseProfile()
+        },
+      }
+    } catch (error: unknown) {
+      releaseProfile()
+      throw error
     }
   }
 
@@ -658,16 +776,16 @@ export class McpRegistry {
   }
 
   /** O cliente, conectado agora (respeitando o backoff), ou `undefined`. Com `token`, conecta como quem chama (ver `ensureConnectedAs`). */
-  async connected(key: string, sessionId?: string, token?: string): Promise<McpServerClient | undefined> {
-    const client = await this.clientFor(key, sessionId).catch(() => undefined)
+  async connected(key: string, sessionId?: string, token?: string, context?: IExecutionContext): Promise<McpServerClient | undefined> {
+    const client = await this.clientFor(key, sessionId, context).catch(() => undefined)
     const auth = this.servers.get(key)?.auth
     return client && (await client.ensureConnectedAs(auth === 'caller' ? token : undefined)) ? client : undefined
   }
 
   /** As ferramentas do servidor. `token`: a credencial de quem pede, que um servidor `caller` exige até para listar. */
-  async tools(key: string, sessionId?: string, token?: string): Promise<IToolDefinition[]> {
+  async tools(key: string, sessionId?: string, token?: string, context?: IExecutionContext): Promise<IToolDefinition[]> {
     const caller = this.servers.get(key)?.auth === 'caller' ? token : undefined
-    return (await this.connected(key, sessionId, caller))?.listToolsAs(caller) ?? []
+    return (await this.connected(key, sessionId, caller, context))?.listToolsAs(caller) ?? []
   }
 
   /**
@@ -743,4 +861,10 @@ export class McpRegistry {
       void current.client.close()
     }
   }
+}
+
+/** A pasta da instalação do Chromium (a revisão inteira do `ms-playwright`, ou a pasta do executável do sistema). */
+function chromiumRoot(executable: string): string {
+  const marker = /^(.*\/ms-playwright\/[^/]+)\//.exec(executable)
+  return marker ? marker[1]! : dirname(executable)
 }
