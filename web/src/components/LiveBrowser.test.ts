@@ -449,3 +449,32 @@ describe('LiveBrowser — acessibilidade', () => {
     expect(failed.querySelector('[data-test="live-browser-message"]')!.getAttribute('role')).toBe('alert')
   })
 })
+
+describe('LiveBrowser — o vídeo só vem com a tela à vista', () => {
+  const setHidden = (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  afterEach(() => setHidden(false))
+
+  it('🙈 janela escondida fecha o stream; ao voltar, abre de novo', async () => {
+    vi.mocked(api).mockResolvedValue({} as never)
+    vi.mocked(openStream).mockImplementation(async () => closedStream())
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({ render: () => h(LiveBrowser, { sessionId: 's1', interactive: true }) }).use(createPinia())
+    app.mount(host)
+    await flush()
+    expect(vi.mocked(openStream)).toHaveBeenCalledTimes(1)
+    const first = (vi.mocked(openStream).mock.calls[0]![1] as { signal: AbortSignal }).signal
+
+    setHidden(true)
+    await flush()
+    expect(first.aborted).toBe(true)
+    expect(vi.mocked(openStream)).toHaveBeenCalledTimes(1)
+
+    setHidden(false)
+    await flush()
+    expect(vi.mocked(openStream)).toHaveBeenCalledTimes(2)
+  })
+})
