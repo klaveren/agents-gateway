@@ -77,7 +77,8 @@ import { PROJECT_METADATA_KEY, REPOSITORY_METADATA_KEY, WORKTREE_METADATA_KEY } 
 import { resolveReplyLanguage } from '@domain/ReplyLanguage.Policy'
 import { gatewayReachOn } from '@infra/permissions/Gateway.Reach'
 import { projectWorkspace, projectWorkspacePath } from '@infra/adapters/support/Subscription.Workspace'
-import { currentBranch, resolveWorkFolder } from '@infra/workspace/Work.Folder'
+import { currentBranch, listWorktrees, resolveWorkFolder, WorkFolderError } from '@infra/workspace/Work.Folder'
+import { placedMetadata } from '@infra/tools/Context.Tool'
 import { IContextWorkFolder, IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { caller } from '@infra/mcp/Caller.Identity'
 import { IFileAttachment, IMessageInput } from '@domain/models/MessageInput.Model'
@@ -272,6 +273,9 @@ export class AgentProvider implements IAgentProvider {
       ;({ agent, unavailable } = this.prepare(this.agentOf(record), conversationProject, record.provider, record.protocol, record.mode))
       swapped = `O modelo ${before} não está mais disponível; a conversa segue em ${record.provider} · ${record.model}.`
     }
+    // 📁 A worktree da conversa foi removida (o trabalho entrou e a pasta foi apagada): a conversa SEGUE na raiz do
+    // repositório, com aviso ao agente e à pessoa. Antes cada mensagem dava "Internal error" e a conversa morria.
+    const worktreeGone = leaveGoneWorktree(record, conversationProject)
     let adapter = this.getAdapter(record.protocol, record.mode)
     // Acabou de trocar de provider: a transcrição vai antes da mensagem, só para o modelo — o turno
     // gravado continua o que a pessoa escreveu (quem grava é o `SendMessageUseCase`, com o input dele).
@@ -305,7 +309,9 @@ export class AgentProvider implements IAgentProvider {
     const profileNow = this.browserProfile?.(agent, sessionId)
     const profileNote = profileNow && record.browserProfile && profileNow !== record.browserProfile ? browserProfileChangedNote(profileNow) : ''
     if (profileNow) record.browserProfile = profileNow
-    const lead = [profileNote, panelNote, mcpDown.length ? mcpDownNote(mcpDown) : '', mcpBack.length ? mcpBackNote(mcpBack) : '', secretsNote].filter(Boolean).join('\n\n')
+    const lead = [worktreeGone?.agent ?? '', profileNote, panelNote, mcpDown.length ? mcpDownNote(mcpDown) : '', mcpBack.length ? mcpBackNote(mcpBack) : '', secretsNote]
+      .filter(Boolean)
+      .join('\n\n')
     const message = lead ? { ...asked, text: `${lead}\n\n${asked.text}` } : asked
     let panelTouched = false
     // ⚖️ O id da conversa vai UMA VEZ por histórico do modelo: no primeiro turno e quando ele recomeça (repasse, compactação,
@@ -399,6 +405,7 @@ export class AgentProvider implements IAgentProvider {
       }
 
       if (swapped) yield { type: 'warning', sessionId, timestamp: new Date(), payload: { message: swapped } }
+      if (worktreeGone) yield { type: 'warning', sessionId, timestamp: new Date(), payload: { message: worktreeGone.person } }
       if (mcpDown.length) yield { type: 'warning', sessionId, timestamp: new Date(), payload: { message: `MCP fora do ar neste turno: ${mcpDown.join(', ')}.` } }
 
       // O contexto passou do gatilho, ou a compactação foi pedida: o turno começa com o resumo (ver `Compaction.Policy`).
@@ -1268,6 +1275,38 @@ export function workFolderOf(metadata: Record<string, unknown> | undefined, proj
   const projectDir = projectWorkspace(projectId)
   const folder = resolveWorkFolder(projectDir, repository, typeof worktree === 'string' ? worktree : undefined)
   return { ...folder, projectDir }
+}
+
+/**
+ * 📁 A worktree que sumiu: se o repositório da conversa segue de pé e a worktree não está mais na lista dele, a conversa
+ * passa para o checkout principal (a metadata viva vai ao banco no fim do turno). Outra falha (repositório apagado, `.git`
+ * estranho) segue como erro, com o motivo (ver `Http.Error`).
+ */
+export function leaveGoneWorktree(record: { metadata?: Record<string, unknown> }, projectId: string | undefined): { agent: string; person: string } | undefined {
+  const repository = record.metadata?.[REPOSITORY_METADATA_KEY]
+  const worktree = record.metadata?.[WORKTREE_METADATA_KEY]
+  if (typeof repository !== 'string' || typeof worktree !== 'string' || !projectId) return undefined
+  const projectDir = projectWorkspace(projectId)
+  let root: IContextWorkFolder | undefined
+  try {
+    resolveWorkFolder(projectDir, repository, worktree)
+    return undefined
+  } catch (error: unknown) {
+    if (!(error instanceof WorkFolderError)) throw error
+    try {
+      root = { ...resolveWorkFolder(projectDir, repository), projectDir }
+    } catch {
+      return undefined
+    }
+    if (listWorktrees(root.repositoryDir!).some((entry) => entry.name === worktree || entry.branch === worktree)) return undefined
+  }
+  record.metadata = placedMetadata(record.metadata, repository, undefined)
+  return {
+    agent: gatewayNotice(
+      `the worktree ${worktree} of ${repository} that this conversation worked in no longer exists (removed, probably after its work was merged). This conversation now works in the main checkout of ${repository}. Do not resume work meant for that branch here without checking; use switch_context to move to another worktree if needed.`,
+    ),
+    person: `A worktree ${worktree} de ${repository} não existe mais; a conversa segue no checkout principal de ${repository}.`,
+  }
 }
 
 /** A falha que trocou o passo, como a pessoa lê no aviso do turno. */
