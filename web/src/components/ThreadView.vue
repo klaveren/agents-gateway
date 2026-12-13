@@ -136,9 +136,9 @@
   watch(
     () => thread.browserVersion,
     () => {
-      if (browserSeen.value) return
+      // ⛔ Só o aviso (a bolinha no botão): o painel abre quando a pessoa clica. Aberto sozinho, a máquina dela recebia o
+      // vídeo do navegador sem ela ter pedido — o agente usa o navegador do mesmo jeito, com ou sem a tela.
       browserSeen.value = true
-      if (window.matchMedia?.('(min-width: 768px)').matches) openBrowser()
     },
   )
   /** 🎯 O elemento escolhido com a seta do navegador vai para o fim da caixa de mensagem. */

@@ -456,11 +456,25 @@
     (id) => {
       frame.value = undefined
       live.value = undefined
-      void connect(id)
+      if (!document.hidden) void connect(id)
     },
     { immediate: true },
   )
+  /**
+   * 🙈 Janela escondida (minimizada, outro app na frente, aba em segundo plano): o vídeo para, e volta quando ela aparece.
+   * Só a tela deixa de receber; o navegador segue aberto para o agente.
+   */
+  function onVisibility() {
+    if (document.hidden) {
+      abort?.abort()
+      clearTimeout(retry)
+      abort = undefined
+    } else if (!abort) void connect(props.sessionId)
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+
   onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', onVisibility)
     abort?.abort()
     clearTimeout(retry)
     clearTimeout(sizeTimer)
