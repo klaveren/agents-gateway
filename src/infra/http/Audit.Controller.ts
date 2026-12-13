@@ -20,7 +20,7 @@ import { cameViaSessionCookie } from './Session.Cookie'
  */
 const AUDITED_METHODS: ReadonlySet<string> = new Set(['post', 'put', 'patch', 'delete'])
 const AUDITED_READS: ReadonlySet<string> = new Set(['/shared/:id'])
-const SKIPPED: ReadonlySet<string> = new Set(['/mcp', '/mcp-proxy/:serverId', '/turn-tools', '/conversations/events/:streamId/follow'])
+const SKIPPED: ReadonlySet<string> = new Set(['/mcp', '/mcp-proxy/:serverId', '/turn-tools', '/conversations/events/:streamId/follow', '/conversations/events/:streamId/ack'])
 /** As rotas em que o e-mail digitado é o que identifica a tentativa (a conta ainda não está na credencial). */
 const EMAIL_ROUTES: ReadonlySet<string> = new Set(['/auth/login', '/auth/setup'])
 

@@ -108,7 +108,7 @@ export const MAX_INPUT_BATCH = 200
 /** ⏱️ N6: o orçamento TOTAL de um lote (200 eventos × 4 s prendiam o navegador por 13 min): passou disto, o resto do lote cai. */
 export const INPUT_BATCH_BUDGET_MS = 20_000
 /** 🎞️ JPEG 70: o quadro fica ~40% menor que no 85, sem diferença visível no painel; na rede lenta, é o que pesa. */
-const SCREENCAST = { format: 'jpeg', quality: 70, maxWidth: 1280, maxHeight: 900, everyNthFrame: 1 }
+const SCREENCAST = { format: 'jpeg', quality: 50, maxWidth: 1280, maxHeight: 900, everyNthFrame: 1 }
 
 /**
  * 🌐 As opções que prendem o Chromium ao portão: o proxy, e `<-loopback>` porque o Chromium NÃO usa proxy para

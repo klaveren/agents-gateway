@@ -6980,13 +6980,33 @@ export const OPENAPI_DOCUMENT = {
         description:
           'The stream then carries the same frames as `/sessions/{id}/browser` (`browser.frame`, `browser.tabs`, `browser.state`) or `/terminal/{id}/stream` (`terminal.data`, `terminal.exit`), each with a `channel` field. Same checks as the dedicated streams, repeated while it stays open: the stream must be the caller own; a browser channel needs a conversation of the caller (or an administrator); a terminal channel only an administrator, from the screen, on the same machine. 404 otherwise; 429 above 8 channels. The dedicated endpoints keep working.',
         parameters: [{ name: 'streamId', in: 'path', required: true, schema: { type: 'string' } }],
-        requestBody: { required: true, ...json({ type: 'object', required: ['channel', 'on'], properties: { channel: { type: 'string' }, on: { type: 'boolean' } } }) },
+        requestBody: {
+          required: true,
+          ...json({
+            type: 'object',
+            required: ['channel', 'on'],
+            properties: {
+              channel: { type: 'string' },
+              on: { type: 'boolean' },
+              ack: { type: 'boolean', description: 'Browser channel only: the client confirms each frame it shows (`/ack`), and frames are paced to it (at most 2 unconfirmed; each `browser.frame` carries `seq`).' },
+            },
+          }),
+        },
         responses: {
           '200': { description: 'OK', ...json(envelope({ type: 'object', properties: { channel: { type: 'string' }, on: { type: 'boolean' } } })) },
           '401': failures['401'],
           '404': failures['404'],
           '422': failures['422'],
         },
+      },
+    },
+    '/conversations/events/{streamId}/ack': {
+      post: {
+        summary: 'Confirm that the client showed live-browser frame `seq` of a channel turned on with `ack: true`, so the next frame can be sent',
+        description: 'Stream of the caller only (404 otherwise). A channel that does not pace, or is off, ignores it. Without confirmation the server sends the latest frame after 3 s anyway.',
+        parameters: [{ name: 'streamId', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, ...json({ type: 'object', required: ['channel', 'seq'], properties: { channel: { type: 'string' }, seq: { type: 'integer', minimum: 1 } } }) },
+        responses: { '204': { description: 'Confirmed' }, '401': failures['401'], '404': failures['404'], '422': failures['422'] },
       },
     },
     '/conversations/{id}/turns': {

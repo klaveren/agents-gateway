@@ -119,6 +119,7 @@ import {
   browserProfileSchema,
   createSessionSchema,
   renameConversationSchema,
+  channelAckSchema,
   channelSchema,
   followTurnSchema,
   replyMessageSchema,
@@ -133,6 +134,7 @@ import {
 import { toSessionDto } from './Session.Dto'
 import { ToolCatalog } from '@infra/tools/Tool.Catalog'
 import { normalizeTags } from '@domain/Tag.Policy'
+import { FramePacer } from './Frame.Pacer'
 import { SseStream } from './Sse.Stream'
 import { NextFunction, Request, Response } from 'express'
 import { viaAccessToken } from './Auth.Controller'
@@ -352,7 +354,7 @@ interface IInboxStream {
   following?: string
   unfollow?: () => void
   /** Os canais ligados (`browser:<conversa>`, `terminal:<id>`): a conferência que vale para cada um e como parar. */
-  channels: Map<string, { recheck: () => Promise<void>; stop: () => void }>
+  channels: Map<string, { recheck: () => Promise<void>; stop: () => void; ack?: (seq: number) => void }>
 }
 
 /** 🚦 A vazão de uma conexão SSE: atrasada agora? E o aviso de quando andar. */
@@ -528,6 +530,7 @@ export class AgentController {
     this.browserClose = this.browserClose.bind(this)
     this.followTurn = this.followTurn.bind(this)
     this.eventChannel = this.eventChannel.bind(this)
+    this.channelAck = this.channelAck.bind(this)
     this.getAgent = this.getAgent.bind(this)
     this.createAgent = this.createAgent.bind(this)
     this.updateAgent = this.updateAgent.bind(this)
@@ -2014,17 +2017,27 @@ export class AgentController {
       const streamId = String(req.params.streamId ?? '')
       const inbox = this.inboxStreams.get(streamId)
       if (!inbox || inbox.owner !== (ownerOf(resolved)?.id ?? '')) throw new HttpError(404, 'not_found', 'Stream not found')
-      const { channel, on } = parseBody(channelSchema, req.body)
+      const { channel, on, ack } = parseBody(channelSchema, req.body)
       inbox.channels.get(channel)?.stop()
       inbox.channels.delete(channel)
       if (!on) return { channel, on: false }
       if (inbox.channels.size >= MAX_CHANNELS) throw new HttpError(429, 'rate_limited', 'Too many open channels')
       const target = channel.slice(channel.indexOf(':') + 1)
       const emit = (type: string, data: object) => inbox.emit(type, { channel, ...data })
-      let entry: { recheck: () => Promise<void>; stop: () => void }
+      let entry: { recheck: () => Promise<void>; stop: () => void; ack?: (seq: number) => void }
       if (channel.startsWith('browser:')) {
         await this.requireLiveAccess(target)
-        entry = { recheck: async () => void (await this.requireLiveAccess(target)), stop: this.watchBrowser(target, emit, inbox.flow) }
+        // 🚦 A tela que confirma cada quadro (`ack: true`) recebe no ritmo dela; a que não confirma (versão antiga), pela vazão.
+        const pacer = ack ? new FramePacer<object>((frame, seq) => emit('browser.frame', { ...frame, seq })) : undefined
+        const unwatch = this.watchBrowser(target, emit, inbox.flow, pacer)
+        entry = {
+          recheck: async () => void (await this.requireLiveAccess(target)),
+          stop: () => {
+            pacer?.stop()
+            unwatch()
+          },
+          ...(pacer ? { ack: (seq: number) => pacer.ack(seq) } : {}),
+        }
       } else {
         await this.requireLocalTerminal(req, res)
         const stop = localTerminals().watch(target, (event) => {
@@ -2048,14 +2061,32 @@ export class AgentController {
   }
 
   /**
+   * `POST /conversations/events/:streamId/ack` — 🚦 a tela mostrou o quadro `seq` do canal (ver `FramePacer`): o próximo
+   * pode sair. Sem corpo de volta (204). ⛔ Stream de quem pede; canal que não confirma, ou que não existe, ignora.
+   */
+  async channelAck(req: Request, res: Response) {
+    try {
+      const resolved = await this.requireCaller()
+      const inbox = this.inboxStreams.get(String(req.params.streamId ?? ''))
+      if (!inbox || inbox.owner !== (ownerOf(resolved)?.id ?? '')) throw new HttpError(404, 'not_found', 'Stream not found')
+      const { channel, seq } = parseBody(channelAckSchema, req.body)
+      inbox.channels.get(channel)?.ack?.(seq)
+      res.status(204).end()
+    } catch (error: unknown) {
+      this.sendFailure(res, error, '[AgentController.channelAck]')
+    }
+  }
+
+  /**
    * Os quadros do navegador ao vivo de uma conversa (o mesmo do `/sessions/:id/browser` e do canal `browser:`).
    * 🚦 Com `flow`: conexão atrasada não empilha quadro. Fica só o último, e ele sai quando a conexão andar; a tela mostra o
    * agora, não uma fila de quadros velhos (era o atraso de segundos na rede lenta).
    */
-  private watchBrowser(sessionId: string, emit: (type: string, data: object) => void, flow?: IStreamFlow): () => void {
+  private watchBrowser(sessionId: string, emit: (type: string, data: object) => void, flow?: IStreamFlow, pacer?: FramePacer<object>): () => void {
     let latest: object | undefined
     let waiting = false
     const sendFrame = (frame: object) => {
+      if (pacer) return pacer.push(frame)
       if (!flow?.congested()) return emit('browser.frame', frame)
       latest = frame
       if (waiting) return

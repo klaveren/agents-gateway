@@ -8,8 +8,14 @@ import { readSse } from '@/lib/sse'
  * Cada quadro chega como `(tipo, dados)`. Resolve quando o fluxo acaba: no endpoint dedicado, quando a conexão fecha;
  * no canal, só ao abortar (a reconexão do stream religa o canal sozinha).
  */
-export async function watchLive(channel: string, path: string, onFrame: (type: string, data: Record<string, unknown>) => void, signal: AbortSignal): Promise<void> {
-  const off = await useConversationsStore().openChannel(channel, (frame) => onFrame(frame.type, frame))
+export async function watchLive(
+  channel: string,
+  path: string,
+  onFrame: (type: string, data: Record<string, unknown>) => void,
+  signal: AbortSignal,
+  options: { ack?: boolean } = {},
+): Promise<void> {
+  const off = await useConversationsStore().openChannel(channel, (frame) => onFrame(frame.type, frame), options)
   if (off) {
     if (signal.aborted) return off()
     await new Promise<void>((resolve) =>

@@ -337,7 +337,9 @@ export const shareAgentSchema = z.object({ projects: z.array(z.string().max(64))
 export const followTurnSchema = z.object({ sessionId: z.string().min(1).max(200).nullable() })
 
 /** Liga ou desliga um canal no stream da caixa de entrada: `browser:<conversa>` ou `terminal:<id>`. */
-export const channelSchema = z.object({ channel: z.string().regex(/^(browser|terminal):[^\s]{1,200}$/), on: z.boolean() })
+export const channelSchema = z.object({ channel: z.string().regex(/^(browser|terminal):[^\s]{1,200}$/), on: z.boolean(), ack: z.boolean().optional() })
+/** 🚦 A tela confirma o quadro `seq` de um canal do navegador (ver `FramePacer`). */
+export const channelAckSchema = z.object({ channel: z.string().regex(/^browser:[^\s]{1,200}$/), seq: z.number().int().positive() })
 
 export type TCreateSessionBody = z.infer<typeof createSessionSchema>
 export type TSendMessageBody = z.infer<typeof sendMessageSchema>

@@ -41,6 +41,35 @@ describe('canais no stream da caixa de entrada (navegador ao vivo, terminal)', (
     vi.mocked(readSse).mockReset()
   })
 
+  it('🚦 canal com confirmação: o PUT pede `ack`, cada quadro mostrado vai confirmado; desligado, não confirma mais', async () => {
+    const stream = inboxStream()
+    const inbox = useConversationsStore()
+    inbox.subscribe(false)
+    stream.push({ type: 'stream.ready', streamId: 's1' })
+    await tick()
+
+    const off = await inbox.openChannel('browser:A', () => undefined, { ack: true })
+    await inbox.openChannel('terminal:T', () => undefined)
+    expect(puts('/s1/channels')).toEqual([
+      { channel: 'browser:A', on: true, ack: true },
+      { channel: 'terminal:T', on: true },
+    ])
+    inbox.ackChannel('browser:A', 7)
+    inbox.ackChannel('terminal:T', 1)
+    expect(puts('/s1/ack')).toEqual([{ channel: 'browser:A', seq: 7 }])
+
+    // O stream caiu e voltou: o canal religa pedindo confirmação de novo.
+    stream.push({ type: 'stream.ready', streamId: 's2' })
+    await tick()
+    expect(puts('/s2/channels')).toContainEqual({ channel: 'browser:A', on: true, ack: true })
+
+    off!()
+    await tick()
+    inbox.ackChannel('browser:A', 8)
+    expect(puts('/s2/ack')).toEqual([])
+    inbox.reset()
+  })
+
   it('liga o canal por um PUT, entrega só os quadros marcados com ele e desliga ao sair', async () => {
     const stream = inboxStream()
     const inbox = useConversationsStore()
