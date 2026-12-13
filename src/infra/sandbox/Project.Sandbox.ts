@@ -565,10 +565,11 @@ export class ProjectSandbox implements IProjectSandbox {
     const sweep = () => {
       for (const dir of this.sweepDirs) {
         const related = entry.dirs.some((own) => isAtOrUnder(own, dir) || isAtOrUnder(dir, own))
-        if (related && !this.busy(dir)) {
-          sweepMountPoints(dir)
-          for (const dead of deadWorktreeCandidates(dir)) if (!this.busy(dead)) removeDeadWorktree(dead)
-        }
+        if (!related) continue
+        if (!this.busy(dir)) sweepMountPoints(dir)
+        // ⚖️ A worktree morta sai mesmo com outro comando rodando no projeto (no easy2b sempre há um, e a sobra nunca saía):
+        // apagar só tira o que já era segredo mascarado, e a que ainda pode estar nascendo espera (ver `removeDeadWorktree`).
+        for (const dead of deadWorktreeCandidates(dir)) removeDeadWorktree(dead)
       }
     }
     if (!this.manager) return sweep()
@@ -1422,23 +1423,33 @@ export function deadWorktreeCandidates(dir: string): string[] {
 
 /** Teto da varredura de uma pasta candidata: a sobra são poucos arquivos; pasta grande é trabalho de alguém. */
 const DEAD_WORKTREE_MAX_ENTRIES = 200
+/**
+ * A sobra que ainda tem o `.git` (ou links versionados) só sai depois deste tempo sem mudança: a worktree que NASCE agora
+ * (`git worktree add`) também começa com o `.git` e quase nada.
+ */
+export const DEAD_WORKTREE_QUIET_MS = 30 * 60_000
 
 /**
  * ⛔ A sobra que o cerco deixa quando o agente apaga uma worktree (`git worktree remove`, `rm -rf`): o arquivo de segredo
  * VERSIONADO (`infra/mongodb/mongo-repl.key`) fica coberto pela máscara durante o comando, o apagar dá "Device or resource
- * busy" e a pasta fica só com ele. De fora do cerco o servidor apaga — só quando a pasta: não tem mais `.git` (não é cópia
- * registrada), não tem link nem nada além de pastas e arquivos de segredo (`isSecretPath`), tem ao menos um, e é pequena.
- * Qualquer outra coisa (trabalho de alguém) fica. Devolve o que apagou.
+ * busy" e a pasta fica só com ele — às vezes também com o `.git` e os links versionados, se o apagar parou antes deles. De
+ * dentro do cerco ninguém tira; de fora o servidor apaga, só quando a pasta tem SÓ pastas, arquivos de segredo
+ * (`isSecretPath`, ao menos um), e — com `.git` (arquivo, na raiz) ou link — nada mudado há `DEAD_WORKTREE_QUIET_MS`.
+ * Arquivo comum, `.git` pasta (um clone) ou pasta grande: trabalho de alguém, fica. Link não é seguido (sai o link, o alvo
+ * fica). Com `.git`, o registro da worktree no repositório sai junto (`git worktree prune`). Devolve o que apagou.
  */
-export function removeDeadWorktree(dir: string, log: (message: string) => void = (message) => console.warn(message)): string[] {
-  if (!isRealDirectory(dir) || existsSync(join(dir, '.git'))) return []
+export function removeDeadWorktree(dir: string, log: (message: string) => void = (message) => console.warn(message), now: number = Date.now()): string[] {
+  if (!isRealDirectory(dir)) return []
   let secrets = 0
   let seen = 0
+  let loose = false
+  let newest = 0
   const queue = ['']
   while (queue.length) {
     const rel = queue.pop()!
     let entries: Dirent[]
     try {
+      newest = Math.max(newest, lstatSync(join(dir, rel)).mtimeMs)
       entries = readdirSync(join(dir, rel), { withFileTypes: true })
     } catch {
       return []
@@ -1446,21 +1457,50 @@ export function removeDeadWorktree(dir: string, log: (message: string) => void =
     for (const entry of entries) {
       if (++seen > DEAD_WORKTREE_MAX_ENTRIES) return []
       const path = rel ? `${rel}/${entry.name}` : entry.name
-      if (entry.isDirectory()) queue.push(path)
-      else if (entry.isFile() && isSecretPath(path)) secrets++
+      if (entry.isDirectory()) {
+        queue.push(path)
+        continue
+      }
+      if (entry.isFile() && isSecretPath(path)) secrets++
+      else if (entry.isSymbolicLink() || (!rel && entry.name === '.git' && entry.isFile())) loose = true
       else return []
+      try {
+        newest = Math.max(newest, lstatSync(join(dir, path)).mtimeMs)
+      } catch {
+        return []
+      }
     }
   }
   if (!secrets) return []
+  if (loose && now - newest < DEAD_WORKTREE_QUIET_MS) return []
   try {
     rmSync(dir, { recursive: true })
   } catch {
-    // Ainda coberta por um comando (ponto de montagem): fica para a próxima varredura.
+    // Sem permissão, ou ainda em mudança: fica para a próxima varredura.
     return []
   }
+  // O registro da worktree (`.git/worktrees/<nome>`) aponta para a pasta que saiu: o git limpa (o ramo deixa de constar em uso).
+  if (loose && WORKTREE_DIRS.has(basename(dirname(dir)))) discoveredGitSync(dirname(dirname(dir)), ['worktree', 'prune'])
   log(`[sandbox] worktree morta apagada (só restava arquivo de segredo mascarado): ${dir}`)
   return [dir]
 }
+
+/**
+ * 🧹 As worktrees mortas de todos os repositórios dos projetos (ver `removeDeadWorktree`). No boot e a cada
+ * `DEAD_WORKTREE_SWEEP_MS`: no projeto em que sempre roda algum comando, a varredura do fim do comando não alcança a sobra.
+ */
+export function sweepDeadWorktrees(env: NodeJS.ProcessEnv = process.env): string[] {
+  const base = join(dataDir(env), 'projects')
+  const swept: string[] = []
+  for (const project of listDir(base)) {
+    const dir = join(base, project)
+    for (const dead of deadWorktreeCandidates(dir)) swept.push(...removeDeadWorktree(dead))
+    for (const repository of listDir(join(dir, 'repositories')))
+      for (const dead of deadWorktreeCandidates(join(dir, 'repositories', repository))) swept.push(...removeDeadWorktree(dead))
+  }
+  return swept
+}
+export const DEAD_WORKTREE_SWEEP_MS = 10 * 60_000
 
 /** Os projetos e os repositórios deles em `<dados>/projects`: a varredura do boot (o que um processo anterior deixou). */
 export function sweepProjectMountPoints(env: NodeJS.ProcessEnv = process.env): string[] {
@@ -1472,12 +1512,12 @@ export function sweepProjectMountPoints(env: NodeJS.ProcessEnv = process.env): s
     for (const repository of listDir(join(dir, 'repositories'))) {
       const path = join(dir, 'repositories', repository)
       swept.push(...sweepMountPoints(path))
-      for (const dead of deadWorktreeCandidates(path)) swept.push(...removeDeadWorktree(dead))
     }
     // As pastas de conversa (o `cwd` do CLI do Claude) que um processo anterior deixou.
     const conversations = join(dir, CONVERSATIONS_DIR)
     for (const conversation of listDir(conversations)) swept.push(...releaseConversationWorkspace(join(conversations, conversation)))
   }
+  swept.push(...sweepDeadWorktrees(env))
   return swept
 }
 

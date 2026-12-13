@@ -43,7 +43,7 @@ import { makeSpeechController } from '@composition/factories/Speech.Factory'
 import { makeAgentProjectLayerController } from '@composition/factories/AgentProjectLayers.Factory'
 import { reconcileCatalogHistory } from '@composition/factories/CatalogHistory.Factory'
 import { syncResourceFiles } from '@composition/factories/ResourceFiles.Factory'
-import { projectSandbox, sweepCommandLogs, sweepProjectMountPoints } from '@infra/sandbox/Project.Sandbox'
+import { DEAD_WORKTREE_SWEEP_MS, projectSandbox, sweepCommandLogs, sweepDeadWorktrees, sweepProjectMountPoints } from '@infra/sandbox/Project.Sandbox'
 import { startEventLoopWatchdog } from '@infra/system/EventLoop.Watchdog'
 import { startMemoryWatch } from '@infra/system/Memory.Watch'
 import { bootIssues, bootWarnings } from '@infra/http/Boot.Checks'
@@ -119,6 +119,8 @@ async function bootstrap() {
   void projectSandbox().status()
   // Os pontos de montagem que um processo anterior deixou nas pastas dos projetos (ver `sweepMountPoints`).
   sweepProjectMountPoints()
+  // 🧹 E de tempos em tempos as worktrees mortas: no projeto sempre ocupado, a varredura do fim do comando não chega a elas.
+  if (!process.env.NODE_TEST_CONTEXT) setInterval(() => sweepDeadWorktrees(), DEAD_WORKTREE_SWEEP_MS).unref()
   // Os logs de comando de um processo anterior: ninguém mais os lê (ver `sweepCommandLogs`).
   sweepCommandLogs()
   // Uma vez: o que existia antes dos projetos vai para o projeto `geral` (ver `migrateToProjects`).
