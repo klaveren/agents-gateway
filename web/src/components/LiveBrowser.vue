@@ -5,6 +5,7 @@
   import Icon from './Icon.vue'
   import { api, ApiError } from '@/lib/api'
   import { watchLive } from '@/lib/liveChannel'
+  import { useConversationsStore } from '@/stores/conversations'
   import { isControlKey, keyCodeOf } from '@/lib/keyCodes'
   import '@/styles/monokai.css'
   import IconButton from './ui/IconButton.vue'
@@ -52,7 +53,7 @@
       if (tab && props.interactive && tabs.value.length > 1) send({ type: 'tab-close', targetId: tab.id })
     },
   })
-  const frame = ref<{ src: string; url?: string; title?: string; width?: number; height?: number }>()
+  const frame = ref<{ src: string; url?: string; title?: string; width?: number; height?: number; seq?: number }>()
   const error = ref<string>()
   const screen = ref<HTMLElement>()
   /** ⌨️ O campo invisível que recebe o foco da tela: é nele que o sistema compõe acento, ç, til e IME. */
@@ -62,6 +63,12 @@
   let retry: ReturnType<typeof setTimeout> | undefined
 
   const base = () => `/sessions/${encodeURIComponent(props.sessionId)}/browser`
+
+  /** 🚦 O quadro apareceu (ou não decodificou): confirma, e o servidor manda o próximo. Sem isso, ele manda no ritmo da rede. */
+  function frameShown() {
+    const seq = frame.value?.seq
+    if (seq) useConversationsStore().ackChannel(`browser:${props.sessionId}`, seq)
+  }
 
   async function connect(sessionId: string) {
     abort?.abort()
@@ -82,6 +89,7 @@
             title?: string
             width?: number
             height?: number
+            seq?: number
             tabs?: Array<{ id: string; title: string; url: string }>
             current?: string
           }
@@ -95,10 +103,11 @@
             if (data.live) sendViewport()
           } else if (type === 'browser.frame' && data.data) {
             live.value = true
-            frame.value = { src: `data:image/jpeg;base64,${data.data}`, url: data.url, title: data.title, width: data.width, height: data.height }
+            frame.value = { src: `data:image/jpeg;base64,${data.data}`, url: data.url, title: data.title, width: data.width, height: data.height, seq: data.seq }
           }
         },
         controller.signal,
+        { ack: true },
       )
     } catch (failure) {
       if (controller.signal.aborted) return
@@ -586,6 +595,8 @@
         class="block w-full touch-none select-none"
         :class="[{ 'opacity-50': live === false }, picking ? 'cursor-crosshair' : interactive && live ? 'cursor-pointer' : '']"
         data-test="live-browser-frame"
+        @load="frameShown"
+        @error="frameShown"
         @click="onClick"
         @contextmenu.prevent="onClick"
         @mousemove="onMove"

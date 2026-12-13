@@ -175,6 +175,8 @@ export const useConversationsStore = defineStore('conversations', () => {
   const turnListeners = new Set<(frame: TTurnFrame) => void>()
   /** Os canais ligados no stream (`browser:<conversa>`, `terminal:<id>`) e quem escuta cada um (ver `openChannel`). */
   const channelListeners = new Map<string, Set<(frame: TChannelFrame) => void>>()
+  /** 🚦 Os canais em que a tela confirma cada quadro mostrado (o navegador ao vivo): o servidor manda no ritmo dela. */
+  const ackedChannels = new Set<string>()
   let generation = 0
 
   const hasMore = computed(() => scope.value === 'all' && items.value.length < total.value)
@@ -373,7 +375,7 @@ export const useConversationsStore = defineStore('conversations', () => {
               scheduleActivity()
               if (followed) sendFollow()
               // O stream novo não sabe dos canais do antigo: liga de novo os que as telas ainda escutam.
-              for (const name of channelListeners.keys()) void putChannel(name, true).catch(() => undefined)
+              for (const name of channelListeners.keys()) void putChannel(name, true, ackedChannels.has(name)).catch(() => undefined)
             } else if (typeof (event as { channel?: unknown }).channel === 'string') {
               const framed = event as unknown as TChannelFrame
               for (const listener of channelListeners.get(framed.channel) ?? []) listener(framed)
@@ -455,10 +457,17 @@ export const useConversationsStore = defineStore('conversations', () => {
     })
   }
 
-  function putChannel(channel: string, on: boolean): Promise<unknown> {
+  function putChannel(channel: string, on: boolean, ack = false): Promise<unknown> {
     const id = streamId
     if (!id) return Promise.reject(new Error('stream fechado'))
-    return api(`/conversations/events/${encodeURIComponent(id)}/channels`, { method: 'PUT', body: { channel, on } })
+    return api(`/conversations/events/${encodeURIComponent(id)}/channels`, { method: 'PUT', body: { channel, on, ...(on && ack ? { ack: true } : {}) } })
+  }
+
+  /** 🚦 A tela mostrou o quadro `seq` do canal: o servidor pode mandar o próximo. Perdeu-se? O servidor segue sozinho em segundos. */
+  function ackChannel(channel: string, seq: number): void {
+    const id = streamId
+    if (!id || !ackedChannels.has(channel)) return
+    void api(`/conversations/events/${encodeURIComponent(id)}/ack`, { method: 'POST', body: { channel, seq } }).catch(() => undefined)
   }
 
   /**
@@ -467,8 +476,9 @@ export const useConversationsStore = defineStore('conversations', () => {
    * servidor antigo, acesso negado) — quem chamou abre o endpoint dedicado, como antes.
    * ⚠️ O ouvinte entra ANTES do pedido: o primeiro quadro sai junto com a resposta dele.
    */
-  async function openChannel(channel: string, listener: (frame: TChannelFrame) => void): Promise<(() => void) | undefined> {
+  async function openChannel(channel: string, listener: (frame: TChannelFrame) => void, options: { ack?: boolean } = {}): Promise<(() => void) | undefined> {
     if (!streamId) return undefined
+    if (options.ack) ackedChannels.add(channel)
     const listeners = channelListeners.get(channel) ?? new Set()
     const first = !listeners.size
     listeners.add(listener)
@@ -477,13 +487,17 @@ export const useConversationsStore = defineStore('conversations', () => {
       listeners.delete(listener)
       if (listeners.size) return
       channelListeners.delete(channel)
+      ackedChannels.delete(channel)
       void putChannel(channel, false).catch(() => undefined)
     }
     try {
-      if (first) await putChannel(channel, true)
+      if (first) await putChannel(channel, true, ackedChannels.has(channel))
     } catch {
       listeners.delete(listener)
-      if (!listeners.size) channelListeners.delete(channel)
+      if (!listeners.size) {
+        channelListeners.delete(channel)
+        ackedChannels.delete(channel)
+      }
       return undefined
     }
     return forget
@@ -545,6 +559,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     running.value = new Set()
     followed = undefined
     channelListeners.clear()
+    ackedChannels.clear()
     selectedId.value = undefined
   }
 
@@ -633,6 +648,7 @@ export const useConversationsStore = defineStore('conversations', () => {
     follow,
     refollow,
     openChannel,
+    ackChannel,
     onTurn,
     live,
     selectedId,

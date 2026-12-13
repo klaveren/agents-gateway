@@ -389,6 +389,38 @@ describe('AgentController — eventos das conversas (SSE)', () => {
     assert.strictEqual(subscriptions(), 0, 'fechar o stream não deixa assinatura aberta')
   })
 
+  it('🚦 confirmação de quadro: o dono confirma no próprio stream (204); stream de outro, 404; canal sem confirmação, ignora', async () => {
+    const { controller } = build()
+    const alice = await connect(controller, ALICE)
+    const ackAs = async (identity: object, streamId: string | undefined, body: object) => {
+      const reply = { status: 0 }
+      const res = {
+        locals: {},
+        status(code: number) {
+          reply.status = code
+          return this
+        },
+        end: () => undefined,
+        json: () => undefined,
+      } as unknown as Response
+      await withCaller(identity, () => controller.channelAck({ params: { streamId }, body, method: 'POST' } as unknown as Request, res))
+      return reply.status
+    }
+    const reply = { status: 200 }
+    const res = { locals: {}, status: (code: number) => ((reply.status = code), res), json: () => undefined } as unknown as Response
+    await withCaller(ALICE, () =>
+      controller.eventChannel({ params: { streamId: alice.streamId }, body: { channel: 'browser:viva-alice', on: true, ack: true }, method: 'PUT' } as unknown as Request, res),
+    )
+    assert.strictEqual(reply.status, 200)
+
+    assert.strictEqual(await ackAs(ALICE, alice.streamId, { channel: 'browser:viva-alice', seq: 1 }), 204)
+    assert.strictEqual(await ackAs(ALICE, alice.streamId, { channel: 'browser:outro', seq: 1 }), 204)
+    assert.strictEqual(await ackAs({ token: 'good-bob', id: 'bob' }, alice.streamId, { channel: 'browser:viva-alice', seq: 1 }), 404)
+    assert.strictEqual(await ackAs(ALICE, alice.streamId, { channel: 'terminal:t1', seq: 1 }), 422)
+    assert.strictEqual(await ackAs(ALICE, alice.streamId, { channel: 'browser:viva-alice', seq: 0 }), 422)
+    alice.close()
+  })
+
   it('o endpoint antigo `/sessions/:id/browser` segue valendo, com os mesmos quadros (sem o campo `channel`)', async () => {
     const { controller } = build()
     const old = await connect(controller, ALICE, controller.sessionBrowser, { params: { id: 'viva-alice' } } as unknown as Request)

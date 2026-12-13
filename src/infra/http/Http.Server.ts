@@ -672,6 +672,7 @@ function buildRoutes(
     { method: 'get', path: '/conversations/events', handler: controller.conversationEvents },
     { method: 'put', path: '/conversations/events/:streamId/follow', handler: controller.followTurn },
     { method: 'put', path: '/conversations/events/:streamId/channels', handler: controller.eventChannel },
+    { method: 'post', path: '/conversations/events/:streamId/ack', handler: controller.channelAck },
     { method: 'get', path: '/conversations/:id/turns', handler: controller.getConversationTurns },
     { method: 'get', path: '/conversations/:id/search', handler: controller.searchConversation },
     { method: 'get', path: '/conversations/:id/todos', handler: controller.getConversationTodos },
