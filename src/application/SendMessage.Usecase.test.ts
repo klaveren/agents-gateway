@@ -908,3 +908,44 @@ describe('SendMessageUseCase — a mensagem no meio do turno', () => {
     assert.ok(seenBeforeEnd, 'a interjeição estava no banco antes de o turno acabar')
   })
 })
+
+describe('SendMessageUseCase — a mensagem na fila do turno', () => {
+  it('⛔ vai ao banco ao entrar na fila, antes de o agente pegá-la', async () => {
+    const checkpoints: IConversationTurn[] = []
+    class CheckpointRepository extends OpeningRepository {
+      async checkpointTurn(turn: IConversationTurn): Promise<void> {
+        checkpoints.push(turn)
+      }
+    }
+    const repository = new CheckpointRepository()
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const usecase = new SendMessageUseCase(
+      stubProvider({
+        describe: () => session({ turns: 4 }),
+        enqueue: () => 1,
+        sendMessage: async function* (sessionId) {
+          yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'rodando' } }
+          await gate
+          yield { type: 'message.completed', sessionId, timestamp: new Date() }
+        },
+      }),
+      repository,
+    )
+
+    const closed = repository.closed()
+    const run = (async () => {
+      for await (const _event of usecase.execute('s', { text: 'migra tudo' })) void _event
+    })()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.strictEqual(usecase.enqueue('s', 'inclui o shop também'), 1)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.ok(
+      checkpoints.some((turn) => (turn.interjections ?? []).some((item) => item.text === 'inclui o shop também')),
+      'a mensagem da fila estava no banco antes de o agente pegá-la',
+    )
+    release()
+    await run
+    await closed
+  })
+})
