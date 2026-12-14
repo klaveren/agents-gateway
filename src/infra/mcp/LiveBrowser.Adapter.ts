@@ -97,6 +97,12 @@ interface ITarget {
 }
 
 const START_TIMEOUT_MS = 15_000
+/**
+ * 💓 De quanto em quanto a ligação com o navegador do cerco recebe uma chamada. ⚠️ A porta publicada do cerco fecha a conexão
+ * sem tráfego por 10 min (`PUBLISH_IDLE_MS`): com a tela fechada o CDP fica mudo, a ligação caía e a tela passava a mostrar
+ * "Abrir navegador" com o navegador do agente de pé.
+ */
+export const KEEP_ALIVE_MS = 3 * 60 * 1000
 /** ⏱️ Nenhum comando CDP espera para sempre: sem resposta, rejeita e libera o id. */
 const CALL_TIMEOUT_MS = 30_000
 /** ⏱️ A entrada da pessoa (clique, tecla, rolagem) é curta: passou disto, a tela segue para o próximo evento. */
@@ -305,6 +311,7 @@ export class LiveBrowser {
   private last?: ILiveBrowserFrame
   private viewport?: ILiveBrowserViewport
   private closed = false
+  private pulse?: NodeJS.Timeout
   private online = false
   /** A sessão de CDP que mantém cada alvo "com rede" (só no navegador do cerco). */
   private readonly onlineSessions = new Map<string, string>()
@@ -372,6 +379,7 @@ export class LiveBrowser {
           const path = new URL(version.webSocketDebuggerUrl).pathname
           await browser.connect(`${endpoint.replace(/^http/, 'ws')}${path}`)
           if (options.online) await browser.forceOnline()
+          browser.keepAlive()
           return browser
         }
       } catch (error: unknown) {
@@ -390,6 +398,11 @@ export class LiveBrowser {
   private async forceOnline(): Promise<void> {
     this.online = true
     await this.send('Target.setAutoAttach', AUTO_ATTACH).catch(() => undefined)
+  }
+
+  private keepAlive(): void {
+    this.pulse = setInterval(() => void this.send('Browser.getVersion', {}, undefined, 10_000).catch(() => undefined), KEEP_ALIVE_MS)
+    this.pulse.unref()
   }
 
   private markOnline(sessionId: string): void {
@@ -785,6 +798,7 @@ export class LiveBrowser {
   private dispose(): void {
     if (this.closed) return
     this.closed = true
+    clearInterval(this.pulse)
     for (const call of this.calls.values()) call.reject(new Error('browser closed'))
     this.calls.clear()
     for (const listener of this.listeners) listener({ type: 'state', live: false })
