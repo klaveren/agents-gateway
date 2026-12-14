@@ -32,7 +32,7 @@ import {
 } from './LiveBrowser.Adapter'
 import type { IBrowserLaunch } from './PersonBrowsers.Service'
 import { cercoLauncher } from '@infra/sandbox/Cerco.Launcher'
-import { freeLoopbackPort, cercoBrowserScript } from './Cerco.Browser'
+import { freeLoopbackPort, cercoBrowserFailure, cercoBrowserScript } from './Cerco.Browser'
 
 export interface IMcpServerStatus {
   /** A chave (`mcpServerKey`). */
@@ -460,7 +460,12 @@ export class McpRegistry {
             liveBrowsers().register(sessionId, browser)
             return true
           } catch (error: unknown) {
-            console.warn(`[McpRegistry] ${serverKey}: o navegador do cerco não respondeu:`, error instanceof Error ? error.message : error)
+            console.warn(
+              `[McpRegistry] ${serverKey}: o navegador do cerco não respondeu:`,
+              error instanceof Error ? error.message : error,
+              '·',
+              cercoBrowserFailure(profile.userDataDir),
+            )
             return false
           }
         },
