@@ -65,6 +65,8 @@ interface IInstance {
 }
 
 const MINUTE = 60_000
+/** Quanto a tela espera o navegador do cerco responder de novo depois que a ligação com ele cai. */
+const CERCO_REATTACH_MS = 10_000
 /** A chave da instância única de um processo `shared`. */
 const SHARED = '*'
 const maxInstances = () => Number.parseInt(process.env.MCP_CONTAINER_MAX ?? '', 10) || 10
@@ -450,14 +452,27 @@ export class McpRegistry {
       client.codeAllowed = true
       if (this.secretValues) client.secretValues = this.secretValues
       let browser: LiveBrowser | undefined
+      let ended = false
+      // 👁️ A tela liga no CDP publicado. ⚠️ A ligação pode cair com o navegador de pé (conexão fechada no caminho): sem religar,
+      // a tela mostrava "Abrir navegador" e o estado "com rede" deixava de valer para as páginas novas.
+      const attach = async (timeoutMs?: number): Promise<void> => {
+        const next = await LiveBrowser.attach(endpoint, timeoutMs, { online: true })
+        if (ended) return void next.close().catch(() => undefined)
+        browser = next
+        next.lease()
+        liveBrowsers().register(sessionId, next)
+        next.onClosed(() => {
+          liveBrowsers().unregister(sessionId, next)
+          if (ended) return
+          void attach(CERCO_REATTACH_MS).catch(() => console.warn(`[McpRegistry] ${serverKey}: a tela perdeu o navegador do cerco e ele não respondeu de novo`))
+        })
+      }
       return {
         client,
-        // 👁️ A tela liga no CDP publicado. Sem resposta, o navegador do cerco não abriu: quem chama sobe o MCP fora dele.
+        // Sem resposta, o navegador do cerco não abriu: quem chama sobe o MCP fora dele.
         connected: async () => {
           try {
-            browser = await LiveBrowser.attach(endpoint, undefined, { online: true })
-            browser.lease()
-            liveBrowsers().register(sessionId, browser)
+            await attach()
             return true
           } catch (error: unknown) {
             console.warn(
@@ -470,6 +485,7 @@ export class McpRegistry {
           }
         },
         cleanup: async () => {
+          ended = true
           if (browser) {
             liveBrowsers().unregister(sessionId, browser)
             await browser.close().catch(() => undefined)
