@@ -355,14 +355,11 @@ export class McpRegistry {
     // 🧱 O MCP e o Chromium dele NO CERCO do agente da conversa (o `browser_run_code` volta, com o alcance do terminal dele).
     // Sem cerco (sem projeto, sem o terminal cercado, falhou ao montar): como antes, fora, e o `run_code` segue bloqueado.
     if (!shared && output && context) {
-      const inside = await this.launchInCerco(config, sessionId, command, output, vars, context).catch((error: unknown) => {
+      const inside = await this.launchInCerco(config, sessionId, command, output, scratch, vars, context).catch((error: unknown) => {
         console.warn(`[McpRegistry] ${serverKey}: no cerco do agente não subiu; segue fora dele:`, error instanceof Error ? error.message : error)
         return undefined
       })
-      if (inside) {
-        rmSync(scratch, { recursive: true, force: true })
-        return inside
-      }
+      if (inside) return inside
     }
     const opened = shared ? undefined : await this.openLiveBrowser(config, sessionId, scratch, env)
     const browser = opened && 'browser' in opened ? opened.browser : undefined
@@ -397,6 +394,7 @@ export class McpRegistry {
     sessionId: string,
     command: string,
     output: string,
+    scratch: string,
     vars: Record<string, string>,
     context: IExecutionContext,
   ): Promise<ILaunched | undefined> {
@@ -410,7 +408,9 @@ export class McpRegistry {
     if (liveBrowsers().get(sessionId)) return undefined
     const executable = chromiumExecutable(installDir(serverKey), { ...getDefaultEnvironment(), ...process.env } as Record<string, string>)
     if (!executable) return undefined
-    const profile = await this.profiles.acquireReclaiming(sessionId, join(output, '.browser'))
+    // ⚠️ Sem login guardado, o perfil é o da pasta temporária DESTA instância: no `.tmp` do projeto, os agentes do projeto
+    // dividiam um perfil só, e o segundo Chromium morria na trava do primeiro.
+    const profile = await this.profiles.acquireReclaiming(sessionId, join(scratch, '.browser'))
     let released = false
     const releaseProfile = () => {
       if (released) return
@@ -426,12 +426,12 @@ export class McpRegistry {
       // ⚠️ `--no-sandbox`: o sandbox do Chromium não sobe dentro do cerco (namespaces aninhados); o cerco é o sandbox.
       const flags = browserFlags({ executable, userDataDir: profile.userDataDir, proxyServer: egress, port, noSandbox: true, extra: ['--disable-dev-shm-usage'] })
       const mcp = argsForOutputDir(argsForEndpoint(proc.args, endpoint), output)
-      const script = cercoBrowserScript({ executable, flags, profileDir: profile.userDataDir, node: process.execPath, command, args: mcp })
+      const script = cercoBrowserScript({ executable, flags, profileDir: profile.userDataDir, tmpDir: scratch, node: process.execPath, command, args: mcp })
       const launch = await launcher({
         command: script,
         context,
         readable: [installDir(serverKey), chromiumRoot(executable)],
-        writable: [profile.userDataDir, output],
+        writable: [profile.userDataDir, output, scratch],
         listen: [port],
         reach: [gatePort],
       })
@@ -455,7 +455,7 @@ export class McpRegistry {
         // 👁️ A tela liga no CDP publicado. Sem resposta, o navegador do cerco não abriu: quem chama sobe o MCP fora dele.
         connected: async () => {
           try {
-            browser = await LiveBrowser.attach(endpoint)
+            browser = await LiveBrowser.attach(endpoint, undefined, { online: true })
             browser.lease()
             liveBrowsers().register(sessionId, browser)
             return true
@@ -472,6 +472,7 @@ export class McpRegistry {
           launch.release()
           releaseBrowserEgress(sessionId)
           releaseProfile()
+          rmSync(scratch, { recursive: true, force: true })
         },
       }
     } catch (error: unknown) {

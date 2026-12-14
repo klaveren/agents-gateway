@@ -284,6 +284,10 @@ export function systemChromium(env: NodeJS.ProcessEnv = process.env, exists: (pa
  * ⚖️ A transmissão só roda com alguém olhando (o primeiro que assiste liga, o último que sai desliga). A aba "em uso" é a
  * última criada ou a última que mudou de endereço — o MCP não diz qual é a dele.
  */
+const AUTO_ATTACH = { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }
+// ⚠️ A vazão precisa ser maior que zero: com 0 ou -1 o Chromium entende "sem emulação" e o estado volta a ser o da placa.
+const ONLINE = { offline: false, latency: 0, downloadThroughput: 1e9, uploadThroughput: 1e9, connectionType: 'ethernet' }
+
 export class LiveBrowser {
   private ws?: WebSocket
   private nextId = 0
@@ -301,6 +305,9 @@ export class LiveBrowser {
   private last?: ILiveBrowserFrame
   private viewport?: ILiveBrowserViewport
   private closed = false
+  private online = false
+  /** A sessão de CDP que mantém cada alvo "com rede" (só no navegador do cerco). */
+  private readonly onlineSessions = new Map<string, string>()
   private readonly closeHooks: Array<() => void> = []
   /** 🙋 Aberto pela PESSOA (a tela), não pelo MCP: só ele fecha por ociosidade e pelo botão. */
   person = false
@@ -352,7 +359,7 @@ export class LiveBrowser {
    * publicada no loopback do host (ver `Mcp.Registry.launchInCerco`). Espera a porta responder até `timeoutMs`. Fechar manda
    * `Browser.close` pelo CDP (o processo é do cerco, não daqui).
    */
-  static async attach(endpoint: string, timeoutMs = START_TIMEOUT_MS): Promise<LiveBrowser> {
+  static async attach(endpoint: string, timeoutMs = START_TIMEOUT_MS, options: { online?: boolean } = {}): Promise<LiveBrowser> {
     const started = Date.now()
     let last: unknown
     while (Date.now() - started < timeoutMs) {
@@ -364,6 +371,7 @@ export class LiveBrowser {
           // O endereço que o Chromium anuncia é o do loopback DELE; a porta é a mesma publicada aqui.
           const path = new URL(version.webSocketDebuggerUrl).pathname
           await browser.connect(`${endpoint.replace(/^http/, 'ws')}${path}`)
+          if (options.online) await browser.forceOnline()
           return browser
         }
       } catch (error: unknown) {
@@ -372,6 +380,21 @@ export class LiveBrowser {
       await new Promise((resolve) => setTimeout(resolve, 200))
     }
     throw new Error(`the browser did not answer at ${endpoint}${last instanceof Error ? ` (${last.message})` : ''}`)
+  }
+
+  /**
+   * 🌐 O navegador do cerco não tem placa de rede (só o loopback): o Chromium se declara OFFLINE (`navigator.onLine` falso),
+   * embora a rede dele passe pelo portão. ⚠️ Site que espera o evento `online` para reconectar (o WhatsApp Web) parava para
+   * sempre. Cada página e cada worker recebe o estado "com rede" ao nascer; a anexação automática entrega os que vierem.
+   */
+  private async forceOnline(): Promise<void> {
+    this.online = true
+    await this.send('Target.setAutoAttach', AUTO_ATTACH).catch(() => undefined)
+  }
+
+  private markOnline(sessionId: string): void {
+    // Os workers da página herdam o estado dela; o service worker é um alvo próprio e recebe o dele.
+    void this.send('Network.overrideNetworkState', ONLINE, sessionId).catch(() => undefined)
   }
 
   private connect(url: string): Promise<void> {
@@ -433,6 +456,9 @@ export class LiveBrowser {
       case 'Target.targetCreated':
       case 'Target.targetInfoChanged': {
         const info = params.targetInfo as { targetId: string; type: string; url: string; title: string }
+        // ⚠️ O Playwright zera a emulação de rede quando assume a página: o "com rede" é reposto a cada mudança dela.
+        const online = this.onlineSessions.get(info.targetId)
+        if (online) this.markOnline(online)
         if (info.type !== 'page') return
         const before = this.pages.get(info.targetId)
         this.pages.set(info.targetId, { targetId: info.targetId, url: info.url, title: info.title })
@@ -442,8 +468,16 @@ export class LiveBrowser {
         this.announceTabs()
         return
       }
+      case 'Target.attachedToTarget': {
+        if (!this.online || typeof params.sessionId !== 'string') return
+        const targetId = (params.targetInfo as { targetId?: string } | undefined)?.targetId
+        if (targetId) this.onlineSessions.set(targetId, params.sessionId)
+        this.markOnline(params.sessionId)
+        return
+      }
       case 'Target.targetDestroyed': {
         const targetId = String(params.targetId)
+        this.onlineSessions.delete(targetId)
         this.pages.delete(targetId)
         if (this.current === targetId) this.focus([...this.pages.keys()].pop())
         this.announceTabs()
