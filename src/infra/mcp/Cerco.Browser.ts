@@ -19,14 +19,16 @@ const quote = (value: string): string => `'${value.replace(/'/g, `'\\''`)}'`
  * 🧱 O comando do cerco: o Chromium em segundo plano (a saída dele num log do perfil: no stdio estragaria o MCP), a espera
  * pela porta de depuração e o MCP na frente, com o stdio do gateway. Quando o MCP sai, o `trap` do cerco derruba o Chromium.
  * ⚠️ Com porta fixa o Chromium não grava o `DevToolsActivePort`: a espera lê o "DevTools listening" do log.
+ * ⚠️ O `TMPDIR` do comando é uma pasta CURTA: o Chromium e o Playwright MCP criam sockets ali, e o caminho passa do limite
+ * (108 caracteres) no `.tmp` do agente (`Socket path too long`: o navegador morria ao subir, e o MCP recusava cada chamada).
  * ⚖️ O MCP em JavaScript roda com o Node do gateway (o `#!/usr/bin/env node` dependia do PATH do cerco).
  */
-export function cercoBrowserScript(options: { executable: string; flags: string[]; profileDir: string; node: string; command: string; args: string[] }): string {
+export function cercoBrowserScript(options: { executable: string; flags: string[]; profileDir: string; tmpDir: string; node: string; command: string; args: string[] }): string {
   const browser = [options.executable, ...options.flags].map(quote).join(' ')
   const log = quote(`${options.profileDir}/cerco-browser.log`)
   const mcp = [...(/\.(c|m)?js$/.test(options.command) ? [options.node] : []), options.command, ...options.args].map(quote).join(' ')
   return [
-    `DBUS_SESSION_BUS_ADDRESS=disabled: ${browser} </dev/null >${log} 2>&1 &`,
+    `export TMPDIR=${quote(options.tmpDir)}; DBUS_SESSION_BUS_ADDRESS=disabled: ${browser} </dev/null >${log} 2>&1 &`,
     `i=0; while ! grep -q 'DevTools listening' ${log} 2>/dev/null && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done;`,
     `${mcp}`,
   ].join(' ')
