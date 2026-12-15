@@ -430,21 +430,33 @@ export class DelegationService {
     if (this.runningNow(target) && !this.live) return { ok: false, error: `conversation ${target} is running a turn now; try again when it finishes` }
     if (this.runningNow(target) && this.live) {
       const text = own ? relayedMessage(parent.agentId, parent.id, request.message) : request.message
+      const settle = this.hold(parent.id)
       void this.queued(parent, request, target, own, text, QUEUE_ATTEMPTS)
-        .then((outcome) => this.deliver(parent.id, request.agentId, target, outcome, 'queued'))
-        .catch((error: unknown) =>
-          console.warn(`[delegação] a resposta de ${request.agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`),
-        )
+        .then((outcome) => {
+          settle()
+          this.deliver(parent.id, request.agentId, target, outcome, 'queued')
+        })
+        .catch((error: unknown) => {
+          settle()
+          this.giveUp(parent.id)
+          console.warn(`[delegação] a resposta de ${request.agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`)
+        })
       return { ok: true, agentId: request.agentId, sessionId: target, reply: '', pending: true, queued: true }
     }
     const exchange = this.exchange(parent, request, target, own)
     if (request.wait === false) {
       // ⚖️ SEM ESPERAR: a resposta entra depois na conversa que pediu (no turno que ainda roda, ou num novo), como mensagem.
+      const settle = this.hold(parent.id)
       void exchange
-        .then((outcome) => this.deliver(parent.id, request.agentId, target, outcome, 'asked'))
-        .catch((error: unknown) =>
-          console.warn(`[delegação] a resposta de ${request.agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`),
-        )
+        .then((outcome) => {
+          settle()
+          this.deliver(parent.id, request.agentId, target, outcome, 'asked')
+        })
+        .catch((error: unknown) => {
+          settle()
+          this.giveUp(parent.id)
+          console.warn(`[delegação] a resposta de ${request.agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`)
+        })
       return { ok: true, agentId: request.agentId, sessionId: target, reply: '', pending: true }
     }
     const outcome = await exchange
@@ -538,13 +550,77 @@ export class DelegationService {
       stop()
       if (how === 'entered') {
         console.log(`[delegação] ${parent.agentId} → ${request.agentId} (${sessionId}): respondeu à mensagem da fila`)
-        return { ok: true, reply: this.shielded(request.agentId, sessionId, reply) }
+        return { ok: true, reply: this.shielded(request.agentId, sessionId, await this.concluded(parent, request, sessionId, reply)) }
       }
       if (this.runningNow(sessionId)) return await this.queued(parent, request, sessionId, own, text, attempts - 1)
       return await this.exchange(parent, request, sessionId, own)
     } finally {
       stop()
     }
+  }
+
+  /** As respostas que cada conversa ainda espera (pediu sem esperar, ou o destino estava ocupado). */
+  private readonly awaited = new Map<string, number>()
+  /** Quem espera a conclusão de uma conversa e precisa saber que a resposta dela não vai mais entrar. */
+  private readonly followers = new Map<string, Set<() => void>>()
+
+  /** Conta uma resposta que a conversa espera; devolve o que a tira da conta (uma vez só). */
+  private hold(sessionId: string): () => void {
+    this.awaited.set(sessionId, (this.awaited.get(sessionId) ?? 0) + 1)
+    let done = false
+    return () => {
+      if (done) return
+      done = true
+      const left = (this.awaited.get(sessionId) ?? 1) - 1
+      if (left > 0) this.awaited.set(sessionId, left)
+      else this.awaited.delete(sessionId)
+    }
+  }
+
+  /** A resposta que a conversa esperava não entrou: quem aguarda a conclusão dela segue com o que tem. */
+  private giveUp(sessionId: string): void {
+    for (const wake of [...(this.followers.get(sessionId) ?? [])]) wake()
+  }
+
+  /**
+   * ⚖️ A CONCLUSÃO SOBE: o agente chamado terminou o turno ainda ESPERANDO a resposta de outro agente (falou com ele sem
+   * esperar, ou ele estava ocupado). ⚠️ O texto desse turno é só um "pedi, aguardo": devolvido como resposta, quem chamou
+   * nunca recebia a conclusão, que saía depois num turno que ninguém lia. Aqui a chamada continua aberta até a resposta
+   * esperada entrar no agente chamado e o turno que a lê acabar; a resposta é o texto desse último turno.
+   */
+  private async concluded(parent: { agentId: string }, request: IDelegationRequest, sessionId: string, reply: string): Promise<string> {
+    const live = this.live
+    let last = reply
+    let waited = false
+    while (live && this.awaited.has(sessionId)) {
+      if (!waited) console.log(`[delegação] ${parent.agentId} → ${request.agentId} (${sessionId}): terminou esperando outro agente; a chamada aguarda a conclusão`)
+      waited = true
+      const next = await this.followUp(live, sessionId)
+      if (next === undefined) break
+      if (next.trim()) last = next
+    }
+    return last
+  }
+
+  /** O texto do próximo turno que acabar na conversa; `undefined` se a resposta esperada não vai mais entrar. */
+  private followUp(live: ITurnLive, sessionId: string): Promise<string | undefined> {
+    return new Promise((resolve) => {
+      let text = ''
+      const set = this.followers.get(sessionId) ?? new Set<() => void>()
+      this.followers.set(sessionId, set)
+      const end = (value: string | undefined) => {
+        stop()
+        set.delete(wake)
+        if (!set.size) this.followers.delete(sessionId)
+        resolve(value)
+      }
+      const wake = () => end(undefined)
+      set.add(wake)
+      const stop = live.subscribe(sessionId, (signal) => {
+        if (signal.type === 'turn.finished') return end(text)
+        if (signal.type === 'turn.event' && signal.event.type === 'text.delta') text += String(((signal.event.payload ?? {}) as Record<string, unknown>).text ?? '')
+      })
+    })
   }
 
   /** 🌉 A resposta que sai de outro projeto passa de novo pela máscara de segredos da conversa de destino. */
@@ -581,6 +657,7 @@ export class DelegationService {
     } catch (error: unknown) {
       failure = error instanceof Error ? error.message : String(error)
     }
+    if (!failure || reply) reply = await this.concluded(parent, request, sessionId, reply)
     const took = `${Math.round((Date.now() - startedAt) / 1000)} s`
     // A conversa da pessoa que já estava viva fica como estava (ela pode estar na tela); a que voltou aqui sai, como a filha.
     if (!own || own.resumed) this.release?.(sessionId)

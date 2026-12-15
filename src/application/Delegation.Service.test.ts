@@ -462,4 +462,52 @@ describe('DelegationService', () => {
       assert.match(queued[0].text, /^\[Message from agent redator \(conversation pai\), on behalf of the same person[\s\S]*\n\noi$/)
     })
   })
+
+  it('⚖️ a conclusão sobe: o agente chamado terminou esperando outro agente; a chamada aguarda o turno que lê a resposta', async () => {
+    const { service, sessions } = build()
+    const provider = (service as unknown as { provider: IAgentProvider }).provider
+    const listeners = new Map<string, Set<(signal: TLiveTurnSignal) => void>>()
+    service.useLive({
+      subscribe: (id: string, listener: (signal: TLiveTurnSignal) => void) => {
+        const set = listeners.get(id) ?? new Set()
+        listeners.set(id, set.add(listener))
+        return () => void set.delete(listener)
+      },
+    } as unknown as ITurnLive)
+    const emit = (id: string, signal: TLiveTurnSignal) => [...(listeners.get(id) ?? [])].forEach((listener) => listener(signal))
+    let answer: () => void = () => undefined
+    const slow = new Promise<void>((resolve) => (answer = resolve))
+    // O do meio fala com o tradutor SEM esperar e termina o turno; o tradutor só responde depois.
+    provider.sendMessage = async function* (sessionId, input) {
+      const agent = sessions.get(sessionId)?.agentId
+      if (agent === 'meio') {
+        await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'traduza', wait: false }, { sessionId })
+        yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'pedi ao tradutor, aguardo' } }
+        return
+      }
+      await slow
+      yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: `[${agent}] ${input.text}` } }
+    }
+    // A resposta atrasada vira um turno novo do meio, que conclui.
+    const late: string[] = []
+    service.useLateDelivery((parent, text) => {
+      late.push(text)
+      setImmediate(() => {
+        emit(parent, { type: 'turn.event', event: { type: 'text.delta', sessionId: parent, timestamp: new Date(), payload: { text: 'conclusão: hello' } } as never })
+        emit(parent, { type: 'turn.finished' })
+      })
+    })
+
+    sessions.get('pai')!.status = 'running'
+    let result: unknown
+    const call = service.delegate({ allowed: ['meio'], agentId: 'meio', message: 'resolva' }, { sessionId: 'pai' }).then((value) => (result = value))
+    for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve))
+    // ⛔ O "pedi, aguardo" não volta como resposta: a chamada segue aberta.
+    assert.strictEqual(result, undefined)
+    answer()
+    await call
+    assert.deepStrictEqual(result, { ok: true, agentId: 'meio', sessionId: 'filha-1', reply: 'conclusão: hello' })
+    assert.strictEqual(late.length, 1)
+    assert.match(late[0], /Reply from tradutor[\s\S]*\[tradutor\] traduza$/)
+  })
 })
