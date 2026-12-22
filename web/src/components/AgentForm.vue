@@ -589,7 +589,8 @@
       {
         natives: agents.toolsLoaded && protocols.loaded ? new Set(natives.value.map((tool) => tool.id)) : undefined,
         agents: agents.loaded
-          ? new Set([...agents.list.filter((candidate) => candidate.id !== form.value.id).map((candidate) => candidate.id), ...CORE_BUILDERS.map((builder) => builder.id)])
+          ? // O próprio agente entra: `agent:<ele mesmo>` é a opção "Pode delegar a si mesmo".
+            new Set([...agents.list.map((candidate) => candidate.id), ...(form.value.id ? [form.value.id] : []), ...CORE_BUILDERS.map((builder) => builder.id)])
           : undefined,
         mcp: mcpReady.value ? mcpOffered : undefined,
       },
@@ -1836,6 +1837,14 @@
                 <span v-if="agents.list.length <= 1" class="text-xs text-zinc-400">Nenhum outro agente ainda.</span>
               </div>
             </div>
+            <!-- ⚖️ A si mesmo: cópias dele para dividir o trabalho (`agent:<ele mesmo>`); a trava de recursão é do servidor. -->
+            <label v-if="form.id && !creating" class="flex items-start gap-2 text-sm" data-test="self-delegation">
+              <input type="checkbox" class="mt-0.5" :checked="form.allowedTools.includes(`agent:${form.id}`)" @change="toggle(form.allowedTools, `agent:${form.id}`)" />
+              <span>
+                Pode delegar a si mesmo
+                <small class="hint block">Abre cópias dele para dividir o trabalho, até 5 ao mesmo tempo por conversa. A cópia não abre outra cópia.</small>
+              </span>
+            </label>
             <!-- Os construtores do core: não estão na lista de agentes, mas recebem delegação (o Atlas cria conteúdo por eles). A lite não os mostra. -->
             <div v-if="!lite" class="flex flex-col gap-1.5">
               <span class="text-xs text-zinc-400">Do sistema · só para administradores</span>

@@ -163,7 +163,8 @@ describe('DelegationService', () => {
   it('⛔ recusa: fora da lista, ciclo (inclusive o próprio agente) e acima da profundidade', async () => {
     const { service } = build()
     assert.match(JSON.stringify(await service.delegate({ allowed: ['tradutor'], agentId: 'outro', message: 'x' }, { sessionId: 'pai' })), /not allowed/)
-    assert.match(JSON.stringify(await service.delegate({ allowed: ['redator'], agentId: 'redator', message: 'x' }, { sessionId: 'pai' })), /no cycles/)
+    // O próprio agente, sem o `agent:<ele mesmo>` ligado.
+    assert.match(JSON.stringify(await service.delegate({ allowed: ['tradutor'], agentId: 'redator', message: 'x' }, { sessionId: 'pai' })), /cannot delegate to itself/)
 
     const deep = build({ delegationDepth: 2, delegationChain: ['a', 'b', 'redator'] })
     assert.match(JSON.stringify(await deep.service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'x' }, { sessionId: 'pai' })), /depth limit/)
@@ -300,6 +301,12 @@ describe('DelegationService', () => {
           { id: 'fora-da-lista', agentId: 'secreto', metadata: { owner: { id: 'ana' }, project: 'bh' } },
         ]),
       )
+      // A outra sessão do MESMO agente aparece, mesmo sem ele na própria lista.
+      const mine = build({ owner: { id: 'ana' }, project: 'bh' }).service
+      mine.useLookup(lookupFor([{ id: 'outra-sessao', agentId: 'redator', title: 'Dias atrás', metadata: { owner: { id: 'ana' }, project: 'bh' } }]))
+      assert.deepStrictEqual((await mine.directory(['integra'], { sessionId: 'pai' })).conversations, [
+        { conversation: 'outra-sessao', to: 'redator', kind: 'person', title: 'Dias atrás' },
+      ])
       assert.deepStrictEqual(await service.directory(['tradutor', 'integra'], { sessionId: 'pai' }), {
         agents: [{ id: 'tradutor' }, { id: 'integra', name: 'Integra' }],
         conversations: [
@@ -319,9 +326,20 @@ describe('DelegationService', () => {
             { id: 'gravada', agentId: 'integra', metadata: { owner: { id: 'ana' }, project: 'bh' } },
             { id: 'da-bia', agentId: 'integra', metadata: { owner: { id: 'bia' }, project: 'bh' } },
           ],
-          { gravada: 'pronto' },
+          { gravada: 'pronto', 'filha-de-outra': 'entregue', 'outra-sessao': 'sigo' },
         ),
       )
+      // ⚖️ Só LER: a filha de outra conversa (mesma pessoa e projeto) e a outra sessão do mesmo agente.
+      sessions.set('filha-de-outra', session('filha-de-outra', 'integra', { owner: { id: 'ana' }, project: 'bh', delegatedBy: 'outra' }))
+      sessions.set('outra-sessao', session('outra-sessao', 'redator', { owner: { id: 'ana' }, project: 'bh' }))
+      assert.deepStrictEqual(await service.status(['integra'], 'filha-de-outra', { sessionId: 'pai' }), {
+        ok: true,
+        status: { conversation: 'filha-de-outra', to: 'integra', running: false, reply: 'entregue' },
+      })
+      assert.deepStrictEqual(await service.status(['integra'], 'outra-sessao', { sessionId: 'pai' }), {
+        ok: true,
+        status: { conversation: 'outra-sessao', to: 'redator', running: false, reply: 'sigo' },
+      })
       sessions.set('viva', { ...session('viva', 'integra', { owner: { id: 'ana' }, project: 'bh' }), status: 'running' })
       assert.deepStrictEqual(await service.status(['integra'], 'gravada', { sessionId: 'pai' }), {
         ok: true,
@@ -387,6 +405,23 @@ describe('DelegationService', () => {
       assert.match(late[0].text, /^\[Reply from tradutor \(conversation ocupada\), to the message queued for it[^\]]*\]\n\nhello$/)
     })
 
+    it('⛔ a resposta que chegou no último instante do turno da mãe e não entrou não some: vira um turno novo dela', async () => {
+      const { service, sessions, queued, late, event, emit } = busy()
+      sessions.get('pai')!.status = 'running'
+      await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message: 'um' }, { sessionId: 'pai' })
+      event('ocupada', 'message.injected', { text: 'um' })
+      event('ocupada', 'text.delta', { text: 'one' })
+      emit('ocupada', { type: 'turn.finished' })
+      await tick()
+      assert.strictEqual(queued[1].id, 'pai')
+      // O turno da mãe acaba sem a mensagem ter entrado (a fila dele é apagada).
+      sessions.get('pai')!.status = 'idle'
+      emit('pai', { type: 'turn.finished' })
+      await tick()
+      assert.strictEqual(late.length, 1)
+      assert.match(late[0].text, /Reply from tradutor[\s\S]*\n\none$/)
+    })
+
     it('com a mãe rodando, a resposta entra no turno dela (a fila da mãe)', async () => {
       const { service, sessions, queued, late, event, emit } = busy()
       sessions.get('pai')!.status = 'running'
@@ -441,7 +476,12 @@ describe('DelegationService', () => {
     it('⛔ as travas valem antes da fila: fora da lista, ciclo, profundidade e a conversa de outra pessoa', async () => {
       const { service, sessions, queued } = busy()
       assert.match(JSON.stringify(await service.delegate({ allowed: ['outro'], agentId: 'tradutor', sessionId: 'ocupada', message: 'x' }, { sessionId: 'pai' })), /not allowed/)
-      assert.match(JSON.stringify(await service.delegate({ allowed: ['redator'], agentId: 'redator', sessionId: 'ocupada', message: 'x' }, { sessionId: 'pai' })), /no cycles/)
+      assert.match(
+        JSON.stringify(await service.delegate({ allowed: ['redator'], agentId: 'redator', sessionId: 'ocupada', message: 'x' }, { sessionId: 'pai' })),
+        /not a delegation of this conversation to redator/,
+      )
+      sessions.get('pai')!.metadata = { owner: { id: 'ana' }, delegationChain: ['tradutor', 'redator'] }
+      assert.match(JSON.stringify(await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message: 'x' }, { sessionId: 'pai' })), /no cycles/)
       sessions.get('pai')!.metadata = { owner: { id: 'ana' }, delegationDepth: 2 }
       assert.match(JSON.stringify(await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message: 'x' }, { sessionId: 'pai' })), /depth limit/)
       sessions.get('pai')!.metadata = { owner: { id: 'ana' }, project: 'bh' }
@@ -461,6 +501,95 @@ describe('DelegationService', () => {
       assert.ok(result.ok && result.queued)
       assert.match(queued[0].text, /^\[Message from agent redator \(conversation pai\), on behalf of the same person[\s\S]*\n\noi$/)
     })
+  })
+
+  it('⚖️ a si mesmo, com o `agent:<ele mesmo>`: a cópia trabalha, não se copia de novo, e há um teto de cópias ao mesmo tempo', async () => {
+    const { service, created, sessions } = build()
+    const first = await service.delegate({ allowed: ['redator'], agentId: 'redator', message: 'parte 1' }, { sessionId: 'pai' })
+    assert.deepStrictEqual(first, { ok: true, agentId: 'redator', sessionId: 'filha-1', reply: '[redator] parte 1' })
+    assert.deepStrictEqual(created[0].metadata?.delegationChain, ['redator', 'redator'])
+    // A cópia continua pela mãe, mas não abre outra cópia dela.
+    assert.ok((await service.delegate({ allowed: ['redator'], agentId: 'redator', sessionId: 'filha-1', message: 'mais' }, { sessionId: 'pai' })).ok)
+    assert.match(JSON.stringify(await service.delegate({ allowed: ['redator'], agentId: 'redator', message: 'x' }, { sessionId: 'filha-1' })), /no cycles/)
+
+    // O teto: cinco trabalhando ao mesmo tempo; a sexta é recusada, e a vaga volta quando uma responde.
+    const provider = (service as unknown as { provider: IAgentProvider }).provider
+    const release: Array<() => void> = []
+    provider.sendMessage = async function* (sessionId) {
+      await new Promise<void>((resolve) => release.push(resolve))
+      yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'feito' } }
+    }
+    sessions.get('pai')!.status = 'running'
+    const working = [1, 2, 3, 4, 5].map((n) => service.delegate({ allowed: ['redator'], agentId: 'redator', message: `parte ${n}` }, { sessionId: 'pai' }))
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+    assert.match(
+      JSON.stringify(await service.delegate({ allowed: ['redator'], agentId: 'redator', message: 'sexta' }, { sessionId: 'pai' })),
+      /5 copies of redator are already working/,
+    )
+    release.forEach((go) => go())
+    assert.ok((await Promise.all(working)).every((result) => result.ok))
+    const again = service.delegate({ allowed: ['redator'], agentId: 'redator', message: 'agora cabe' }, { sessionId: 'pai' })
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve))
+    release.forEach((go) => go())
+    assert.ok((await again).ok)
+  })
+
+  it('⚖️ a conversa da pessoa não é delegação: o agente delegado no fundo da cadeia fala nela, e ela pode ser do MESMO agente', async () => {
+    // O chamador é uma filha no limite da profundidade, e o agente da conversa de destino está na cadeia.
+    const { service, sessions, created } = build({ owner: { id: 'ana' }, project: 'bh', delegatedBy: 'raiz', delegationDepth: 2, delegationChain: ['maya', 'zeus', 'redator'] })
+    sessions.set('da-ana-maya', session('da-ana-maya', 'maya', { owner: { id: 'ana' }, project: 'bh' }))
+    const up = await service.delegate({ allowed: ['maya'], agentId: 'maya', sessionId: 'da-ana-maya', message: 'andamento: 50%' }, { sessionId: 'pai' })
+    assert.ok(up.ok)
+    assert.match(up.reply, /^\[maya\] \[Message from agent redator \(conversation pai\)[\s\S]*andamento: 50%$/)
+    // Outra sessão do MESMO agente, sem ele estar na própria lista.
+    sessions.set('outra-sessao', session('outra-sessao', 'redator', { owner: { id: 'ana' }, project: 'bh' }))
+    const same = await service.delegate({ allowed: ['maya'], agentId: 'redator', sessionId: 'outra-sessao', message: 'atualizei o card' }, { sessionId: 'pai' })
+    assert.ok(same.ok)
+    assert.match(same.reply, /^\[redator\] \[Message from agent redator/)
+    assert.strictEqual(created.length, 0)
+    // ⛔ Continuam fechadas: a própria conversa, a de outra pessoa, a filha de outra conversa, e o agente fora da lista.
+    assert.match(
+      JSON.stringify(await service.delegate({ allowed: ['maya'], agentId: 'redator', sessionId: 'pai', message: 'x' }, { sessionId: 'pai' })),
+      /this conversation itself/,
+    )
+    sessions.set('da-bia', session('da-bia', 'redator', { owner: { id: 'bia' }, project: 'bh' }))
+    assert.match(JSON.stringify(await service.delegate({ allowed: ['maya'], agentId: 'redator', sessionId: 'da-bia', message: 'x' }, { sessionId: 'pai' })), /another person/)
+    sessions.set('filha-de-outra', session('filha-de-outra', 'redator', { owner: { id: 'ana' }, project: 'bh', delegatedBy: 'outra' }))
+    assert.match(
+      JSON.stringify(await service.delegate({ allowed: ['maya'], agentId: 'redator', sessionId: 'filha-de-outra', message: 'x' }, { sessionId: 'pai' })),
+      /not a delegation/,
+    )
+    sessions.set('da-ana-zeus', session('da-ana-zeus', 'zeus', { owner: { id: 'ana' }, project: 'bh' }))
+    assert.match(JSON.stringify(await service.delegate({ allowed: ['maya'], agentId: 'zeus', sessionId: 'da-ana-zeus', message: 'x' }, { sessionId: 'pai' })), /not allowed/)
+  })
+
+  it('⛔ sem volta: quem espera a resposta de uma conversa não recebe mensagem dela (as duas travariam)', async () => {
+    const { service, sessions } = build({ owner: { id: 'ana' }, project: 'bh' })
+    const provider = (service as unknown as { provider: IAgentProvider }).provider
+    sessions.set('da-ana', session('da-ana', 'integra', { owner: { id: 'ana' }, project: 'bh' }))
+    sessions.set('terceira', session('terceira', 'tradutor', { owner: { id: 'ana' }, project: 'bh' }))
+    const back: unknown[] = []
+    provider.sendMessage = async function* (sessionId) {
+      // A conversa chamada tenta falar com quem a chamou, direto e por uma terceira no meio.
+      if (sessionId === 'da-ana') {
+        back.push(await service.delegate({ allowed: ['redator'], agentId: 'redator', sessionId: 'pai', message: 'e aí?' }, { sessionId }))
+        back.push(await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'terceira', message: 'pergunte ao pai' }, { sessionId }))
+      }
+      if (sessionId === 'terceira') back.push(await service.delegate({ allowed: ['redator'], agentId: 'redator', sessionId: 'pai', message: 'e aí?' }, { sessionId }))
+      yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'ok' } }
+    }
+    sessions.get('pai')!.status = 'running'
+    const result = await service.delegate({ allowed: ['integra'], agentId: 'integra', sessionId: 'da-ana', message: 'oi' }, { sessionId: 'pai' })
+    assert.ok(result.ok)
+    assert.match(JSON.stringify(back[0]), /is waiting for the reply of this conversation/)
+    assert.match(JSON.stringify(back[1]), /is waiting for the reply of this conversation/)
+    assert.strictEqual((back[2] as { ok: boolean }).ok, true)
+    // Acabou a espera: a mensagem volta a entrar.
+    provider.sendMessage = async function* (sessionId, input) {
+      yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: `[${sessions.get(sessionId)?.agentId}] ${input.text}` } }
+    }
+    sessions.get('pai')!.status = 'idle'
+    assert.ok((await service.delegate({ allowed: ['redator'], agentId: 'redator', sessionId: 'pai', message: 'agora sim' }, { sessionId: 'da-ana' })).ok)
   })
 
   it('⚖️ a conclusão sobe: o agente chamado terminou esperando outro agente; a chamada aguarda o turno que lê a resposta', async () => {
@@ -492,10 +621,13 @@ describe('DelegationService', () => {
     const late: string[] = []
     service.useLateDelivery((parent, text) => {
       late.push(text)
-      setImmediate(() => {
-        emit(parent, { type: 'turn.event', event: { type: 'text.delta', sessionId: parent, timestamp: new Date(), payload: { text: 'conclusão: hello' } } as never })
-        emit(parent, { type: 'turn.finished' })
-      })
+      return new Promise<void>((resolve) =>
+        setImmediate(() => {
+          emit(parent, { type: 'turn.event', event: { type: 'text.delta', sessionId: parent, timestamp: new Date(), payload: { text: 'conclusão: hello' } } as never })
+          emit(parent, { type: 'turn.finished' })
+          resolve()
+        }),
+      )
     })
 
     sessions.get('pai')!.status = 'running'

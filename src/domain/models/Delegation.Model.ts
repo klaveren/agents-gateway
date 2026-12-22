@@ -64,6 +64,12 @@ export function delegationMaxDepth(env: NodeJS.ProcessEnv = process.env): number
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 2
 }
 
+/**
+ * ⚖️ A SI MESMO: o agente com o `agent:<ele mesmo>` abre cópias dele (filhas com o mesmo agente) para dividir o trabalho e
+ * só orquestrar. A cópia não se copia de novo, e cada conversa tem no máximo estas trabalhando ao mesmo tempo.
+ */
+export const SELF_DELEGATION_MAX = 5
+
 export function isAgentToolRef(entry: string): boolean {
   return entry.startsWith(AGENT_TOOL_PREFIX)
 }
