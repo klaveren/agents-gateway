@@ -222,8 +222,9 @@ export function makeController(): AgentController {
   makeTools()
     .delegation.get()
     ?.useLateDelivery(
+      // Devolve a promessa: a delegação espera o turno acabar (ver `DelegationService.deliver`).
       (parentId, text) =>
-        void controller
+        controller
           .serverTurn(parentId, text)
           .catch((error: unknown) => console.warn('[delegação] a resposta atrasada não entrou:', error instanceof Error ? error.message : String(error))),
     )

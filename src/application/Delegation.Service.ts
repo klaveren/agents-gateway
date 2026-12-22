@@ -6,6 +6,7 @@ import {
   DELEGATION_CHAIN,
   DELEGATION_DEPTH,
   delegationMaxDepth,
+  SELF_DELEGATION_MAX,
   ICalledFrom,
   IInboundTalk,
   isCrossTarget,
@@ -92,8 +93,15 @@ const ownerOf = (metadata: Record<string, unknown> | undefined) => metadata?.own
  * ⛔ A conversa que NÃO é filha desta só continua se for da MESMA pessoa (dono e conta), do MESMO projeto, com o agente
  * pedido, e não for de delegação (a filha de outra conversa continua só pela mãe dela). Devolve o motivo da recusa.
  */
-export function ownIssue(parent: IStoredConversation & { id: string }, target: IStoredConversation, sessionId: string, agentId: string): string | undefined {
-  if (target.metadata?.[DELEGATED_BY] !== undefined) return `conversation ${sessionId} is not a delegation of this conversation to ${agentId}`
+export function ownIssue(
+  parent: IStoredConversation & { id: string },
+  target: IStoredConversation,
+  sessionId: string,
+  agentId: string,
+  /** Só LER o estado: a filha de outra conversa (da mesma pessoa e projeto) também é lida; falar nela, só a mãe. */
+  read = false,
+): string | undefined {
+  if (!read && target.metadata?.[DELEGATED_BY] !== undefined) return `conversation ${sessionId} is not a delegation of this conversation to ${agentId}`
   if (target.agentId !== agentId) return `conversation ${sessionId} is with ${target.agentId}, not ${agentId}`
   const mine = ownerOf(parent.metadata)
   const theirs = ownerOf(target.metadata)
@@ -117,14 +125,19 @@ const QUEUE_ATTEMPTS = 3
  * ⛔ AS TRAVAS, todas aqui e antes de gastar um token:
  * - só para os agentes que o pai escolheu (`agent:<id>`);
  * - profundidade até `DELEGATION_MAX_DEPTH` (padrão 2);
- * - nada de ciclo: quem já está na cadeia desde a raiz não é chamado de novo.
+ * - nada de ciclo: quem já está na cadeia desde a raiz não é chamado de novo;
+ * - a si mesmo só com o `agent:<ele mesmo>` ligado: a cópia trabalha e não se copia de novo, até `SELF_DELEGATION_MAX` ao
+ *   mesmo tempo por conversa.
  *
  * ⚖️ A FILHA É DA MESMA PESSOA (o mesmo `owner`) e roda com a credencial dela — o escopo do chamador já
  * está ativo no turno pai. Os turnos são gravados pelo `SendMessageUseCase`, como qualquer conversa.
  *
  * ⚖️ A CONVERSA DA PESSOA: com o `sessionId`, o agente também continua uma conversa que a PRÓPRIA pessoa abriu com o
- * agente de destino ("fale com o Integra naquela conversa"), com as mesmas travas e mais as do `ownIssue`. A mensagem
- * entra com um cabeçalho dizendo de qual agente vem: quem lê a conversa sabe que não foi a pessoa que digitou.
+ * agente de destino ("fale com o Integra naquela conversa"), com as travas do `ownIssue`. A mensagem entra com um
+ * cabeçalho dizendo de qual agente vem: quem lê a conversa sabe que não foi a pessoa que digitou.
+ * ⚖️ ISSO NÃO É DELEGAÇÃO: nenhuma conversa nasce, então ciclo e profundidade não valem. Um agente delegado fala nela, e
+ * ela pode ser com o MESMO agente (outra sessão dele). ⛔ O que impede a volta sem fim é o `waitsOn`: quem espera a
+ * resposta de uma conversa não recebe mensagem dela.
  */
 export class DelegationService {
   constructor(
@@ -152,9 +165,9 @@ export class DelegationService {
   ) {}
 
   /** Quem entrega a resposta que chegou depois do turno da mãe (um turno novo nela; ligado na composição). */
-  private late?: (parentSessionId: string, text: string) => void
+  private late?: (parentSessionId: string, text: string) => void | Promise<unknown>
 
-  useLateDelivery(deliver: (parentSessionId: string, text: string) => void): void {
+  useLateDelivery(deliver: (parentSessionId: string, text: string) => void | Promise<unknown>): void {
     this.late = deliver
   }
 
@@ -269,7 +282,7 @@ export class DelegationService {
     if (!parent || typeof owner?.id !== 'string' || !this.lookup) return { agents, conversations: [] }
     const project = parent.metadata?.[PROJECT_METADATA_KEY]
     const found = (await this.lookup.conversations({ id: owner.id, ...(typeof owner.account === 'string' ? { account: owner.account } : {}) }))
-      .filter((item) => item.id !== parent.id && reachable.includes(this.refOf(item)))
+      .filter((item) => item.id !== parent.id && (reachable.includes(this.refOf(item)) || (item.agentId === parent.agentId && !item.metadata?.[CALLED_FROM])))
       .flatMap((item): Array<{ item: typeof item; kind: 'child' | 'person' }> => {
         const by = item.metadata?.[DELEGATED_BY]
         if (by === parent.id) return [{ item, kind: 'child' }]
@@ -296,7 +309,9 @@ export class DelegationService {
     const target = await this.conversationOf(sessionId)
     if (!target) return { ok: false, error: `conversation ${sessionId} was deleted or does not exist` }
     const ref = this.refOf(target)
-    if (!allowed.includes(ref)) return { ok: false, error: `not allowed to talk to ${ref}; allowed: ${allowed.join(', ') || 'none'}` }
+    // A outra sessão do MESMO agente (da mesma pessoa e projeto) ele alcança sem estar na própria lista.
+    if (!allowed.includes(ref) && (isCrossTarget(ref) || target.agentId !== parent.agentId))
+      return { ok: false, error: `not allowed to talk to ${ref}; allowed: ${allowed.join(', ') || 'none'}` }
     const child = target.metadata?.[DELEGATED_BY] === parent.id
     const cross = isCrossTarget(ref) ? parseCrossTarget(ref) : undefined
     if (cross) {
@@ -307,7 +322,7 @@ export class DelegationService {
       const refused = this.bridgeIssue(parent, cross.projectId, cross.agentId, allowed)
       if (refused) return { ok: false, error: refused }
     }
-    const issue = child ? undefined : ownIssue(parent, target, sessionId, target.agentId)
+    const issue = child ? undefined : ownIssue(parent, target, sessionId, target.agentId, true)
     if (issue) return { ok: false, error: issue }
     let running: boolean
     try {
@@ -341,13 +356,11 @@ export class DelegationService {
     if (cross) {
       const refused = this.bridgeIssue(parent, cross.projectId, cross.agentId, request.allowed)
       if (refused) return { ok: false, error: refused }
-    } else if (!request.allowed.includes(request.agentId))
+    } else if (!request.allowed.includes(request.agentId) && agentId !== parent.agentId)
       return { ok: false, error: `not allowed to delegate to ${request.agentId}; allowed: ${request.allowed.join(', ') || 'none'}` }
-    if (agentId === parent.agentId || chain.includes(agentId))
-      return { ok: false, error: `${request.agentId} is already in this delegation chain (${chain.join(' → ')}); no cycles` }
-    if (depth > this.maxDepth()) return { ok: false, error: `delegation depth limit reached (${this.maxDepth()}); answer with what you have` }
 
     let sessionId = request.sessionId
+    if (sessionId === parent.id) return { ok: false, error: `conversation ${sessionId} is this conversation itself` }
     const wanted = sessionId ?? ''
     /** A conversa é da pessoa (não filha desta): a mensagem leva o cabeçalho; `resumed` = voltou aqui e sai ao fim. */
     let own: { resumed: boolean } | undefined
@@ -384,7 +397,21 @@ export class DelegationService {
           return { ok: false, error: `could not resume ${sessionId}: ${error instanceof Error ? error.message : String(error)}` }
         }
       }
-    } else {
+    }
+    /** Uma cópia do próprio agente (filha nova ou a que continua): conta no teto de cópias ao mesmo tempo. */
+    const selfCopy = !own && !cross && agentId === parent.agentId
+    if (!own) {
+      // ⛔ As travas de DELEGAÇÃO (uma conversa filha): a conversa da pessoa não passa por elas (ver a classe).
+      if (selfCopy && !request.allowed.includes(agentId))
+        return { ok: false, error: `${agentId} cannot delegate to itself: an administrator turns it on in the agent ("Pode delegar a si mesmo")` }
+      // A cópia não se copia: o próprio agente só entra uma vez a mais na cadeia, e só logo abaixo dele mesmo.
+      const again = selfCopy && chain.at(-1) === agentId && chain.filter((id) => id === agentId).length === 1
+      if (chain.includes(agentId) && !again) return { ok: false, error: `${request.agentId} is already in this delegation chain (${chain.join(' → ')}); no cycles` }
+      if (depth > this.maxDepth()) return { ok: false, error: `delegation depth limit reached (${this.maxDepth()}); answer with what you have` }
+      if (selfCopy && (this.copies.get(parent.id) ?? 0) >= SELF_DELEGATION_MAX)
+        return { ok: false, error: `${SELF_DELEGATION_MAX} copies of ${agentId} are already working for this conversation; wait for one to answer` }
+    }
+    if (!sessionId) {
       try {
         const modes = (cross ? this.bridge?.agent(agentId)?.modes : this.modesOf(agentId)) ?? []
         const mode = modes.includes(EMode.AGENT) ? EMode.AGENT : EMode.CHAT
@@ -425,43 +452,96 @@ export class DelegationService {
     // O turno da mãe que fez a chamada: parada, ou noutro turno, na volta = a chamada caiu e a mãe já seguiu.
     const turnAtCall = parent.turns
     const target = sessionId
+    // ⛔ SEM VOLTA: o destino espera a resposta DESTA conversa (direto, ou por outra no meio). A mensagem ficaria na fila de
+    // quem está parado esperando, e as duas travavam; e a resposta já vai a ele pelo texto do turno.
+    if (this.waitsOn(target, parent.id))
+      return { ok: false, error: `conversation ${target} is waiting for the reply of this conversation: what you write at the end of this turn goes to it; do not message it` }
+    const leave = selfCopy ? this.enter(parent.id) : () => undefined
     // ⚖️ O DESTINO ESTÁ NUM TURNO: a mensagem não é recusada. Entra na fila dele (no turno em curso, ou num novo) e a
     // resposta volta sozinha para esta conversa, como no `wait: 0`. A pessoa, pela tela, já tinha isso.
-    if (this.runningNow(target) && !this.live) return { ok: false, error: `conversation ${target} is running a turn now; try again when it finishes` }
+    if (this.runningNow(target) && !this.live) {
+      leave()
+      return { ok: false, error: `conversation ${target} is running a turn now; try again when it finishes` }
+    }
     if (this.runningNow(target) && this.live) {
       const text = own ? relayedMessage(parent.agentId, parent.id, request.message) : request.message
-      const settle = this.hold(parent.id)
-      void this.queued(parent, request, target, own, text, QUEUE_ATTEMPTS)
-        .then((outcome) => {
-          settle()
-          this.deliver(parent.id, request.agentId, target, outcome, 'queued')
-        })
-        .catch((error: unknown) => {
-          settle()
-          this.giveUp(parent.id)
-          console.warn(`[delegação] a resposta de ${request.agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`)
-        })
+      this.answerLater(parent.id, request.agentId, target, this.queued(parent, request, target, own, text, QUEUE_ATTEMPTS), 'queued', leave)
       return { ok: true, agentId: request.agentId, sessionId: target, reply: '', pending: true, queued: true }
     }
     const exchange = this.exchange(parent, request, target, own)
     if (request.wait === false) {
       // ⚖️ SEM ESPERAR: a resposta entra depois na conversa que pediu (no turno que ainda roda, ou num novo), como mensagem.
-      const settle = this.hold(parent.id)
-      void exchange
-        .then((outcome) => {
-          settle()
-          this.deliver(parent.id, request.agentId, target, outcome, 'asked')
-        })
-        .catch((error: unknown) => {
-          settle()
-          this.giveUp(parent.id)
-          console.warn(`[delegação] a resposta de ${request.agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`)
-        })
+      this.answerLater(parent.id, request.agentId, target, exchange, 'asked', leave)
       return { ok: true, agentId: request.agentId, sessionId: target, reply: '', pending: true }
     }
-    const outcome = await exchange
+    const unlink = this.link(parent.id, target)
+    let outcome: TOutcome
+    try {
+      outcome = await exchange
+    } finally {
+      unlink()
+      leave()
+    }
     this.deliverIfLost(parent.id, turnAtCall, request.agentId, target, outcome)
     return outcome.ok ? { ok: true, agentId: request.agentId, sessionId: target, reply: outcome.reply } : { ok: false, error: `${request.agentId} failed: ${outcome.error}` }
+  }
+
+  /**
+   * ⚖️ A RESPOSTA QUE VEM DEPOIS (o destino estava ocupado, ou o agente pediu sem esperar): a conversa que pediu fica na
+   * conta de quem espera (`hold`) até a resposta ENTRAR nela e o turno que a lê ACABAR. ⚠️ Antes a conta fechava quando a
+   * resposta saía do destino: quem aguardava a conclusão desta conversa (ver `concluded`) podia ler o turno errado.
+   */
+  private answerLater(parentId: string, agentId: string, target: string, answer: Promise<TOutcome>, why: 'asked' | 'queued', leave: () => void): void {
+    const settle = this.hold(parentId, target)
+    void answer
+      .catch((error: unknown): TOutcome => ({ ok: false, error: error instanceof Error ? error.message : String(error) }))
+      .then((outcome) => {
+        leave()
+        return this.deliver(parentId, agentId, target, outcome, why)
+      })
+      .catch((error: unknown) => console.warn(`[delegação] a resposta de ${agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(settle)
+  }
+
+  /** As cópias do próprio agente trabalhando agora para cada conversa (ver `SELF_DELEGATION_MAX`). */
+  private readonly copies = new Map<string, number>()
+
+  private enter(parentId: string): () => void {
+    this.copies.set(parentId, (this.copies.get(parentId) ?? 0) + 1)
+    let left = false
+    return () => {
+      if (left) return
+      left = true
+      const now = (this.copies.get(parentId) ?? 1) - 1
+      if (now > 0) this.copies.set(parentId, now)
+      else this.copies.delete(parentId)
+    }
+  }
+
+  /** Quem espera a resposta de quem, agora: a conversa que pediu → as conversas de que ela aguarda resposta. */
+  private readonly waiting = new Map<string, Map<string, number>>()
+
+  private link(waiter: string, target: string): () => void {
+    const targets = this.waiting.get(waiter) ?? new Map<string, number>()
+    this.waiting.set(waiter, targets)
+    targets.set(target, (targets.get(target) ?? 0) + 1)
+    let done = false
+    return () => {
+      if (done) return
+      done = true
+      const left = (targets.get(target) ?? 1) - 1
+      if (left > 0) targets.set(target, left)
+      else targets.delete(target)
+      if (!targets.size && this.waiting.get(waiter) === targets) this.waiting.delete(waiter)
+    }
+  }
+
+  /** `waiter` espera a resposta de `target`, direto ou por outra conversa no meio? */
+  private waitsOn(waiter: string, target: string, seen = new Set<string>()): boolean {
+    if (seen.has(waiter)) return false
+    seen.add(waiter)
+    for (const next of this.waiting.get(waiter)?.keys() ?? []) if (next === target || this.waitsOn(next, target, seen)) return true
+    return false
   }
 
   /**
@@ -561,66 +641,62 @@ export class DelegationService {
 
   /** As respostas que cada conversa ainda espera (pediu sem esperar, ou o destino estava ocupado). */
   private readonly awaited = new Map<string, number>()
-  /** Quem espera a conclusão de uma conversa e precisa saber que a resposta dela não vai mais entrar. */
+  /** Quem aguarda a conversa não esperar mais nenhuma resposta (ver `concluded`). */
   private readonly followers = new Map<string, Set<() => void>>()
 
-  /** Conta uma resposta que a conversa espera; devolve o que a tira da conta (uma vez só). */
-  private hold(sessionId: string): () => void {
+  /** Conta uma resposta que a conversa espera de `target`; devolve o que a tira da conta (uma vez só). */
+  private hold(sessionId: string, target: string): () => void {
     this.awaited.set(sessionId, (this.awaited.get(sessionId) ?? 0) + 1)
+    const unlink = this.link(sessionId, target)
     let done = false
     return () => {
       if (done) return
       done = true
+      unlink()
       const left = (this.awaited.get(sessionId) ?? 1) - 1
-      if (left > 0) this.awaited.set(sessionId, left)
-      else this.awaited.delete(sessionId)
+      if (left > 0) return void this.awaited.set(sessionId, left)
+      this.awaited.delete(sessionId)
+      for (const wake of [...(this.followers.get(sessionId) ?? [])]) wake()
     }
-  }
-
-  /** A resposta que a conversa esperava não entrou: quem aguarda a conclusão dela segue com o que tem. */
-  private giveUp(sessionId: string): void {
-    for (const wake of [...(this.followers.get(sessionId) ?? [])]) wake()
   }
 
   /**
    * ⚖️ A CONCLUSÃO SOBE: o agente chamado terminou o turno ainda ESPERANDO a resposta de outro agente (falou com ele sem
    * esperar, ou ele estava ocupado). ⚠️ O texto desse turno é só um "pedi, aguardo": devolvido como resposta, quem chamou
-   * nunca recebia a conclusão, que saía depois num turno que ninguém lia. Aqui a chamada continua aberta até a resposta
-   * esperada entrar no agente chamado e o turno que a lê acabar; a resposta é o texto desse último turno.
+   * nunca recebia a conclusão, que saía depois num turno que ninguém lia. Aqui a chamada continua aberta até o agente
+   * chamado não esperar mais nada (cada resposta entrou e o turno que a leu acabou, ver `answerLater`); a resposta é o
+   * texto do último turno dele.
    */
   private async concluded(parent: { agentId: string }, request: IDelegationRequest, sessionId: string, reply: string): Promise<string> {
     const live = this.live
+    if (!live || !this.awaited.has(sessionId)) return reply
+    console.log(`[delegação] ${parent.agentId} → ${request.agentId} (${sessionId}): terminou esperando outro agente; a chamada aguarda a conclusão`)
     let last = reply
-    let waited = false
-    while (live && this.awaited.has(sessionId)) {
-      if (!waited) console.log(`[delegação] ${parent.agentId} → ${request.agentId} (${sessionId}): terminou esperando outro agente; a chamada aguarda a conclusão`)
-      waited = true
-      const next = await this.followUp(live, sessionId)
-      if (next === undefined) break
-      if (next.trim()) last = next
+    let text = ''
+    const stop = live.subscribe(sessionId, (signal) => {
+      if (signal.type === 'turn.started') text = ''
+      else if (signal.type === 'turn.event' && signal.event.type === 'text.delta') text += String(((signal.event.payload ?? {}) as Record<string, unknown>).text ?? '')
+      else if (signal.type === 'turn.finished') {
+        if (text.trim()) last = text
+        text = ''
+      }
+    })
+    try {
+      await new Promise<void>((resolve) => {
+        const set = this.followers.get(sessionId) ?? new Set<() => void>()
+        this.followers.set(sessionId, set)
+        const wake = () => {
+          set.delete(wake)
+          if (!set.size && this.followers.get(sessionId) === set) this.followers.delete(sessionId)
+          resolve()
+        }
+        set.add(wake)
+        if (!this.awaited.has(sessionId)) wake()
+      })
+    } finally {
+      stop()
     }
     return last
-  }
-
-  /** O texto do próximo turno que acabar na conversa; `undefined` se a resposta esperada não vai mais entrar. */
-  private followUp(live: ITurnLive, sessionId: string): Promise<string | undefined> {
-    return new Promise((resolve) => {
-      let text = ''
-      const set = this.followers.get(sessionId) ?? new Set<() => void>()
-      this.followers.set(sessionId, set)
-      const end = (value: string | undefined) => {
-        stop()
-        set.delete(wake)
-        if (!set.size) this.followers.delete(sessionId)
-        resolve(value)
-      }
-      const wake = () => end(undefined)
-      set.add(wake)
-      const stop = live.subscribe(sessionId, (signal) => {
-        if (signal.type === 'turn.finished') return end(text)
-        if (signal.type === 'turn.event' && signal.event.type === 'text.delta') text += String(((signal.event.payload ?? {}) as Record<string, unknown>).text ?? '')
-      })
-    })
   }
 
   /** 🌉 A resposta que sai de outro projeto passa de novo pela máscara de segredos da conversa de destino. */
@@ -684,11 +760,15 @@ export class DelegationService {
     }
     // A mãe ainda está no turno que delegou: a resposta chega pela ferramenta, como sempre.
     if (status === 'running' && turns === turnAtCall) return
-    this.deliver(parentId, agentId, childId, outcome, 'late')
+    void this.deliver(parentId, agentId, childId, outcome, 'late').catch(() => undefined)
   }
 
-  /** A resposta que chega como MENSAGEM na conversa que pediu: no turno que ela roda agora (a fila), ou num turno novo. */
-  private deliver(parentId: string, agentId: string, childId: string, outcome: TOutcome, why: 'asked' | 'queued' | 'late'): void {
+  /**
+   * A resposta que chega como MENSAGEM na conversa que pediu: no turno que ela roda agora (a fila), ou num turno novo.
+   * Devolve quando o turno que a leu acabou. ⛔ A fila do turno é apagada no fim dele: a mensagem que chegou no último
+   * instante e não entrou vai num turno novo, em vez de sumir.
+   */
+  private async deliver(parentId: string, agentId: string, childId: string, outcome: TOutcome, why: 'asked' | 'queued' | 'late'): Promise<void> {
     let status: string
     try {
       ;({ status } = this.provider.describe(parentId))
@@ -700,7 +780,43 @@ export class DelegationService {
       ? `[Reply from ${agentId} (conversation ${childId}), ${when}: read it and continue where you left off.]\n\n${outcome.reply || '(no text)'}`
       : `[Conversation with ${agentId} (conversation ${childId}) failed, ${when}: ${outcome.error}. Decide: retry (talk with that conversation, to continue it), take another route, or tell the person.]`
     console.log(`[delegação] a resposta de ${agentId} (${childId}) entra como mensagem em ${parentId}`)
-    if (status === 'running' && this.provider.enqueue?.(parentId, text) !== undefined) return
-    this.late?.(parentId, text)
+    if (status === 'running' && (await this.intoRunningTurn(parentId, text))) return
+    await this.late?.(parentId, text)
+    // O turno novo pode avisar o fim ao vivo um instante depois de a chamada voltar: quem lê o texto dele espera isso.
+    await this.untilFinished(parentId)
+  }
+
+  /** Põe a mensagem na fila do turno que roda e espera o fim dele; `false` = ela não entrou (não rodava mais, ou o turno acabou antes). */
+  private async intoRunningTurn(sessionId: string, text: string): Promise<boolean> {
+    const live = this.live
+    if (!live) {
+      try {
+        return this.provider.enqueue?.(sessionId, text) !== undefined
+      } catch {
+        return false
+      }
+    }
+    let entered = false
+    let seen = 0
+    let position: number | undefined
+    let settle: (value: boolean) => void = () => undefined
+    const done = new Promise<boolean>((resolve) => (settle = resolve))
+    const stop = live.subscribe(sessionId, (signal) => {
+      if (signal.type === 'turn.finished') return settle(entered)
+      if (signal.type !== 'turn.event' || signal.event.type !== 'message.injected') return
+      seen += 1
+      if (((signal.event.payload ?? {}) as Record<string, unknown>).text === text || (position !== undefined && seen >= position)) entered = true
+    })
+    try {
+      try {
+        position = this.provider.enqueue?.(sessionId, text)
+      } catch {
+        position = undefined
+      }
+      if (position === undefined) return false
+      return await done
+    } finally {
+      stop()
+    }
   }
 }

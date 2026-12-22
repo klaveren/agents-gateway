@@ -29,7 +29,8 @@ const str = (value: unknown) => (typeof value === 'string' && value.trim() ? val
  * `to` só aceita os que ele pode chamar (`agent:<id>`; de outro projeto, `agent:<projeto>/<id>`, que só abre com a liberação nos DOIS lados). Os casos saem dos campos:
  * - nada → com quem ele fala e as conversas abertas com cada um;
  * - `conversation` sem `message` → o estado dela (rodando? a última resposta);
- * - `message` → fala: numa conversa nova (`to`), na filha dele ou na da mesma pessoa com o outro agente (`conversation`);
+ * - `message` → fala: numa conversa nova (`to`), na filha dele ou na da mesma pessoa (`conversation`), com o outro agente ou
+ *   com ele mesmo (outra sessão dele). A conversa da pessoa não é delegação: sem ciclo nem profundidade (ver `Delegation.Service`);
  *   `wait: 0` não espera — a resposta entra depois nesta conversa, como mensagem do gateway. O destino ocupado (num
  *   turno) não recusa: a mensagem entra na fila dele e a resposta chega do mesmo jeito, sem esperar.
  * ⛔ As travas são as da delegação (`Delegation.Service`) e a regra `delegate` do projeto e do agente, aqui.
@@ -40,7 +41,7 @@ export function makeTalkTool(allowed: readonly string[], slot: DelegationSlot, p
     name: DELEGATE_TOOL_NAME,
     description:
       'Talk to another agent — the ONLY way (no start_conversation, send_message nor delegate_to_agent). A target may be `<projectId>/<agentId>`: an agent of ANOTHER project, opened there under its rules and resources (you get only the reply text); needs the grant on both sides, and `conversation` only continues one you opened. ' +
-      "No arguments: who you can talk to and the conversations open with each (yours, and the same person's in this project). `to`+`message`: new conversation. `conversation`+`message`: continue it (yours, or the person's own with that agent, e.g. an id they gave you). `conversation` alone: running? and last reply. " +
+      "No arguments: who you can talk to and the conversations open with each (yours, and the same person's in this project, including other sessions of yourself). `to`+`message`: new conversation (`to` = yourself, when listed: a copy of you for a sub-task; copies cannot copy again). `conversation`+`message`: continue it (yours, or the person's own in this project, e.g. an id they gave you: use it to post progress to an existing session). `conversation` alone: running? and last reply. " +
       '`wait: 0`: do not wait; the reply comes later as a gateway message. A busy agent queues the message (never refused) and replies the same way: do not resend. Put everything the agent needs in `message`: it does not see this conversation.',
     inputSchema: {
       type: 'object',
@@ -76,8 +77,12 @@ export function makeTalkTool(allowed: readonly string[], slot: DelegationSlot, p
       // ⛔ A regra de delegação do projeto e do agente (ver `Permission.Policy`), na hora de falar.
       // 🌉 Para `<projeto>/<agente>` as liberações de saída e de entrada (conferidas no serviço) bastam: a regra `delegate` não é
       // exigida, mas uma NEGAÇÃO explícita dela continua valendo.
-      const verdict = permissions?.check(askerOf(context), { category: 'delegate', value: agentId }, { log: true })
-      if (verdict && !verdict.allowed && (!isCrossTarget(agentId) || deniedExplicitly(verdict))) return { status: 'error', result: `Not permitted: ${verdict.reason}` }
+      // O próprio agente (a cópia dele, ou outra sessão dele) segue a mesma regra: a liberação é o `agent:<ele mesmo>` ou a
+      // conversa ser da mesma pessoa (conferidas no serviço); só a negação explícita barra.
+      const asker = askerOf(context)
+      const verdict = permissions?.check(asker, { category: 'delegate', value: agentId }, { log: true })
+      if (verdict && !verdict.allowed && ((!isCrossTarget(agentId) && agentId !== asker.agentId) || deniedExplicitly(verdict)))
+        return { status: 'error', result: `Not permitted: ${verdict.reason}` }
       const outcome = await service.delegate(
         { allowed, agentId, message, ...(conversation ? { sessionId: conversation } : {}), ...(args.wait === 0 || args.wait === '0' ? { wait: false } : {}) },
         context,

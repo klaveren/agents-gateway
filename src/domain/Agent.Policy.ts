@@ -191,7 +191,8 @@ export function agentIssues(agent: IAgent, rules: IAgentRules): IAgentIssue[] {
       continue
     }
     // ⚖️ MCP: o servidor tem de existir; a ferramenta, não — o servidor pode estar fora do ar ao salvar.
-    // ⛔ Delegação: a outro agente que exista — nunca a si mesmo (a volta mais curta de uma recursão).
+    // ⛔ Delegação: a um agente que exista. ⚖️ A si mesmo pode (cópias dele, ver `SELF_DELEGATION_MAX`): a recursão é
+    // cortada na chamada (`Delegation.Service`), não aqui.
     if (isAgentToolRef(tool)) {
       const target = tool.slice(AGENT_TOOL_PREFIX.length)
       if (!target) issue('allowedTools', `invalid delegation (use agent:<id>): ${tool}`)
@@ -207,8 +208,7 @@ export function agentIssues(agent: IAgent, rules: IAgentRules): IAgentIssue[] {
           const problem = rules.crossTargetIssue ? rules.crossTargetIssue(cross.projectId, cross.agentId) : 'cross-project delegation is not available here'
           if (problem) issue('allowedTools', problem)
         }
-      } else if (target === agent.id) issue('allowedTools', 'an agent cannot delegate to itself')
-      else if (!rules.agentExists?.(target)) issue('allowedTools', `unknown agent to delegate to: ${target}`)
+      } else if (target !== agent.id && !rules.agentExists?.(target)) issue('allowedTools', `unknown agent to delegate to: ${target}`)
       continue
     }
     if (isMcpToolRef(tool)) {
