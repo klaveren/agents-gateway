@@ -31,7 +31,15 @@ const SKIPPED = new Set(['node_modules', '.git'])
  * rascunho dos agentes: o store do pnpm em `.home`, o cache do `tsx` em `.tmp`) passou do teto em 27/11, e cada `**`
  * dela voltou para a varredura SÍNCRONA do runtime: ~40 s de thread travado por comando de um agente na raiz do projeto.
  */
-export const READ_DENY_WALK_LIMIT = 2_000_000
+export const READ_DENY_WALK_LIMIT = 20_000_000
+/**
+ * Por quanto tempo a varredura de uma base vale para os comandos seguintes. ⛔ Em 23/12 a pasta do projeto easy2b passou
+ * de 2 milhões de entradas (1,5 milhão só nas worktrees do Brandshub): cada comando varria tudo, passava do teto e devolvia
+ * todos os padrões ao runtime, que guarda as listagens na memória. O gateway da .4 caiu a cada 9 minutos. Agora os comandos
+ * que chegam juntos dividem UMA varredura, e o resultado serve aos próximos por este tempo.
+ * ⚖️ O arquivo de segredo criado nesse intervalo só fica escondido no comando seguinte ao fim dele.
+ */
+export const READ_DENY_SCAN_TTL_MS = 20_000
 /** Teto de caminhos por padrão (cada um é uma montagem no bwrap, que para em ~3000): passou, o padrão fica com o runtime. */
 export const READ_DENY_MATCH_LIMIT = 1000
 /**
@@ -261,15 +269,51 @@ function warnRuntime(pattern: string, why: string): void {
   }
 }
 
+interface IScan {
+  complete: boolean
+  sought: Map<string, ISought>
+  unlisted: Set<string>
+}
+/** As varreduras em curso e as recentes, por base + padrões (só do disco de verdade). */
+const scans = new Map<string, { done: Promise<IScan>; until: number }>()
+
+/** Esquece as varreduras guardadas (testes). */
+export function forgetReadDenyScans(): void {
+  scans.clear()
+}
+
+async function scan(base: string, patterns: readonly string[], fs: IReadDenyFs, bounds: { walk: number; matches: number; concurrency: number }): Promise<IScan> {
+  const sought = new Map(patterns.map((pattern) => [pattern, soughtOf(pattern, base)]))
+  const unlisted = new Set<string>()
+  return { complete: await walk(base, [...sought.values()], fs, bounds, unlisted), sought, unlisted }
+}
+
+function sharedScan(base: string, patterns: readonly string[], fs: IReadDenyFs, bounds: { walk: number; matches: number; concurrency: number }, ttl: number): Promise<IScan> {
+  if (fs !== nodeFs || ttl <= 0) return scan(base, patterns, fs, bounds)
+  const now = Date.now()
+  for (const [key, entry] of scans) if (entry.until < now) scans.delete(key)
+  const key = [base, bounds.walk, bounds.matches, ...[...patterns].sort()].join('\0')
+  const known = scans.get(key)
+  if (known) return known.done
+  const entry = { done: scan(base, patterns, fs, bounds), until: Number.POSITIVE_INFINITY }
+  scans.set(key, entry)
+  // Vale por `ttl` a partir do FIM; a que falhou não fica guardada.
+  entry.done.then(
+    () => (entry.until = Date.now() + ttl),
+    () => scans.delete(key),
+  )
+  return entry.done
+}
+
 export async function expandReadDenyGlobs(
   paths: readonly string[],
   fs: IReadDenyFs = nodeFs,
-  limits: { walk?: number; matches?: number; concurrency?: number } = {},
+  limits: { walk?: number; matches?: number; concurrency?: number; ttlMs?: number } = {},
 ): Promise<string[]> {
   const bounds = { walk: limits.walk ?? READ_DENY_WALK_LIMIT, matches: limits.matches ?? READ_DENY_MATCH_LIMIT, concurrency: limits.concurrency ?? READ_DENY_WALK_CONCURRENCY }
   // Uma varredura por base, com todos os padrões dela; as bases andam juntas.
-  const byBase = new Map<string, ISought[]>()
-  const plan = paths.map((path): string | ISought => {
+  const byBase = new Map<string, Set<string>>()
+  const plan = paths.map((path): string | { pattern: string; base: string } => {
     if (!expandable(path)) {
       warnRuntime(path, 'padrão que a expansão não lê')
       return path
@@ -282,26 +326,22 @@ export async function expandReadDenyGlobs(
     }
     // `<pasta>/**` sem outro curinga é a própria pasta.
     if (path.slice(base.length + 1) === '**') return base
-    const item = soughtOf(path, base)
-    byBase.set(base, [...(byBase.get(base) ?? []), item])
-    return item
+    byBase.set(base, (byBase.get(base) ?? new Set()).add(path))
+    return { pattern: path, base }
   })
-  const complete = new Map<string, boolean>()
-  const unlisted = new Map<string, Set<string>>()
-  await Promise.all(
-    [...byBase].map(async ([base, sought]) => {
-      const closed = new Set<string>()
-      unlisted.set(base, closed)
-      complete.set(base, await walk(base, sought, fs, bounds, closed))
-    }),
-  )
+  const done = new Map<string, IScan>()
+  await Promise.all([...byBase].map(async ([base, patterns]) => done.set(base, await sharedScan(base, [...patterns], fs, bounds, limits.ttlMs ?? READ_DENY_SCAN_TTL_MS))))
   const out: string[] = []
   for (const entry of plan) {
-    if (typeof entry === 'string') out.push(entry)
-    else if (!entry.overflow && complete.get(baseOf(entry.pattern)))
-      out.push(...outermost(new Set([...entry.found, ...(unlisted.get(baseOf(entry.pattern)) ?? [])])).filter((path) => !sparedTemplate(entry.pattern, path)))
+    if (typeof entry === 'string') {
+      out.push(entry)
+      continue
+    }
+    const result = done.get(entry.base)!
+    const item = result.sought.get(entry.pattern)!
+    if (!item.overflow && result.complete) out.push(...outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path)))
     else {
-      warnRuntime(entry.pattern, entry.overflow ? `mais de ${bounds.matches} caminhos` : `varredura passou de ${bounds.walk} entradas`)
+      warnRuntime(entry.pattern, item.overflow ? `mais de ${bounds.matches} caminhos` : `varredura passou de ${bounds.walk} entradas`)
       out.push(entry.pattern)
     }
   }

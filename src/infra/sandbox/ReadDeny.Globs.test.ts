@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, symlinkSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { drainConcurrently, expandReadDenyGlobs, READ_DENY_WALK_LIMIT } from './ReadDeny.Globs'
+import { drainConcurrently, expandReadDenyGlobs, forgetReadDenyScans, READ_DENY_WALK_LIMIT } from './ReadDeny.Globs'
 
 /** Uma worktree de mentira: segredos na raiz, num app, num pacote (`node_modules`) e atrás de um link. */
 function tree(): string {
@@ -194,6 +194,28 @@ describe('expandReadDenyGlobs (a varredura só desce onde o padrão pode casar)'
     }
     const out = await expandReadDenyGlobs([`${root}/**/.env.*`], undefined, { matches: 5 })
     assert.deepStrictEqual(out, [join(root, 'apps/a/.env.local')])
+  })
+})
+
+describe('expandReadDenyGlobs (a varredura dividida entre os comandos)', () => {
+  it('⛔ os comandos que chegam juntos dividem UMA varredura, e o resultado vale pelo prazo; depois, varre de novo', async () => {
+    forgetReadDenyScans()
+    const root = tree()
+    const patterns = [`${root}/**/.env`]
+    const [a, b] = await Promise.all([expandReadDenyGlobs(patterns, undefined, { ttlMs: 60_000 }), expandReadDenyGlobs(patterns, undefined, { ttlMs: 60_000 })])
+    assert.deepStrictEqual(a, b)
+    writeFileSync(join(root, 'infra/.env'), 'x')
+    assert.ok(!(await expandReadDenyGlobs(patterns, undefined, { ttlMs: 60_000 })).includes(join(root, 'infra/.env')), 'dentro do prazo, a mesma varredura')
+    forgetReadDenyScans()
+    assert.ok((await expandReadDenyGlobs(patterns, undefined, { ttlMs: 60_000 })).includes(join(root, 'infra/.env')), 'vencido o prazo, o arquivo novo aparece')
+  })
+
+  it('sem prazo (`ttlMs: 0`), cada chamada varre', async () => {
+    forgetReadDenyScans()
+    const root = tree()
+    await expandReadDenyGlobs([`${root}/**/.env`], undefined, { ttlMs: 0 })
+    writeFileSync(join(root, 'infra/.env'), 'x')
+    assert.ok((await expandReadDenyGlobs([`${root}/**/.env`], undefined, { ttlMs: 0 })).includes(join(root, 'infra/.env')))
   })
 })
 
