@@ -57,12 +57,18 @@ describe('expandReadDenyGlobs (as negações de leitura com curinga, expandidas 
     assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/apps/**`]), [join(root, 'apps')])
   })
 
-  it('⛔ falha fechada: fica com o runtime o padrão que nomeia node_modules, o que usa chaves, o da raiz do disco e o que passa do teto', async () => {
+  it('⛔ nenhum curinga segue para o runtime: o padrão que a expansão não resolve recusa o comando, com o motivo', async () => {
     const root = tree()
-    const kept = [`${root}/node_modules/**/.env`, `${root}/**/{a,b}.env`, '/**/.env']
-    assert.deepStrictEqual(await expandReadDenyGlobs(kept), kept)
-    assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/.env`], undefined, { walk: 3 }), [`${root}/**/.env`])
-    assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/.env`], undefined, { matches: 1 }), [`${root}/**/.env`])
+    const refused = { name: 'ReadDenyUnresolved' }
+    for (const pattern of [`${root}/node_modules/**/.env`, `${root}/**/{a,b}.env`, '/**/.env']) await assert.rejects(expandReadDenyGlobs([pattern]), refused, pattern)
+    await assert.rejects(expandReadDenyGlobs([`${root}/**/.env`], undefined, { walk: 3 }), refused)
+    await assert.rejects(expandReadDenyGlobs([`${root}/**/.env`], undefined, { matches: 1 }), refused)
+    // Em todo resultado que sai, nada tem curinga.
+    const out = await expandReadDenyGlobs([`${root}/**/.env`, `${root}/**/.env.*`, `${root}/**/.credentials/**`, `${root}/literal`])
+    assert.ok(
+      out.every((path) => !/[*?]/.test(path)),
+      out.join(', '),
+    )
   })
 
   it('⛔ a pasta que não se lista no meio da árvore é negada inteira, sem devolver o padrão ao runtime (que varria tudo)', async () => {
@@ -135,10 +141,13 @@ describe('expandReadDenyGlobs (as negações de leitura com curinga, expandidas 
   it('o teto da varredura é alto (a árvore não fica na memória): a pasta de um projeto com rascunho grande não volta ao runtime', async () => {
     assert.ok(READ_DENY_WALK_LIMIT >= 1_000_000)
     const root = tree()
-    // Com teto, sobe a falha fechada; os padrões das OUTRAS bases seguem expandidos.
+    // Passou do teto numa base: o comando é recusado, e o motivo nomeia a base que passou.
     const other = realpathSync(mkdtempSync(join(tmpdir(), 'deny-other-')))
     writeFileSync(join(other, '.env'), 'x')
-    assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/.env`, `${other}/**/.env`], undefined, { walk: 3 }), [`${root}/**/.env`, join(other, '.env')])
+    await assert.rejects(
+      expandReadDenyGlobs([`${other}/**/.env`, `${root}/**/.env`], undefined, { walk: 3 }),
+      (error: Error) => error.name === 'ReadDenyUnresolved' && error.message.includes(root),
+    )
   })
 })
 
