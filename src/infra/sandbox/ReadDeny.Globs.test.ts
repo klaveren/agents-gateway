@@ -219,6 +219,22 @@ describe('expandReadDenyGlobs (a varredura dividida entre os comandos)', () => {
     assert.ok((await expandReadDenyGlobs(patterns, undefined, { ttlMs: 60_000 })).includes(join(root, 'infra/.env')), 'vencido o prazo, o arquivo novo aparece')
   })
 
+  it('⚡ uma varredura por base: o agente com outro conjunto de padrões entra na mesma, que procura a união', async () => {
+    forgetReadDenyScans()
+    const root = tree()
+    const ttl = { ttlMs: 60_000 }
+    await expandReadDenyGlobs([`${root}/**/.env`], undefined, ttl)
+    writeFileSync(join(root, 'infra/secrets.yml'), 'x')
+    // Um padrão que a varredura guardada não procurou: varre de novo, com a união.
+    assert.ok((await expandReadDenyGlobs([`${root}/**/.env`, `${root}/**/secrets.yml`], undefined, ttl)).includes(join(root, 'infra/secrets.yml')))
+    writeFileSync(join(root, 'infra/.env'), 'x')
+    mkdirSync(join(root, 'apps/b'), { recursive: true })
+    writeFileSync(join(root, 'apps/b/secrets.yml'), 'x')
+    // Os subconjuntos usam a que existe: o que nasceu depois dela não aparece.
+    assert.ok(!(await expandReadDenyGlobs([`${root}/**/.env`], undefined, ttl)).includes(join(root, 'infra/.env')))
+    assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/secrets.yml`], undefined, ttl), [join(root, 'infra/secrets.yml')])
+  })
+
   it('sem prazo (`ttlMs: 0`), cada chamada varre', async () => {
     forgetReadDenyScans()
     const root = tree()
