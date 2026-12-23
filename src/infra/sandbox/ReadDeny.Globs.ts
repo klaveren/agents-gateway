@@ -290,12 +290,28 @@ interface IScan {
   sought: Map<string, ISought>
   unlisted: Set<string>
 }
-/** As varreduras em curso e as recentes, por base + padrões (só do disco de verdade). */
-const scans = new Map<string, { done: Promise<IScan>; until: number }>()
+/**
+ * As varreduras em curso e as recentes, UMA por base (só do disco de verdade). ⚡ Com a chave por base + padrões, cada
+ * agente com uma regra a mais ou a menos fazia a sua própria varredura da mesma pasta: em 23/12, com 6 turnos no easy2b
+ * (2 milhões de entradas), o gateway gastava um núcleo inteiro e ~2 GB só varrendo. Agora a base guarda TODOS os padrões
+ * que já lhe pediram, e a varredura procura todos de uma vez: quem chega com um subconjunto usa a que existe.
+ */
+const scans = new Map<string, { done: Promise<IScan>; until: number; patterns: Set<string> }>()
+/** Os padrões já pedidos por base (a união que a próxima varredura procura). */
+const asked = new Map<string, Set<string>>()
+/** Teto de padrões lembrados por base: passou, a lembrança recomeça dos padrões de quem chamou. */
+const ASKED_LIMIT = 2000
+/**
+ * Teto da validade esticada. ⚡ A varredura que demora vale por 2× o que demorou (no mínimo o prazo): com 20 s fixos, uma
+ * varredura de 40 s recomeçava assim que acabava, e o servidor varria sem parar. ⚖️ O segredo criado nesse intervalo
+ * (até este teto) só fica escondido depois dele.
+ */
+export const READ_DENY_SCAN_MAX_TTL_MS = 300_000
 
 /** Esquece as varreduras guardadas (testes). */
 export function forgetReadDenyScans(): void {
   scans.clear()
+  asked.clear()
 }
 
 async function scan(base: string, patterns: readonly string[], fs: IReadDenyFs, bounds: { walk: number; matches: number; concurrency: number }): Promise<IScan> {
@@ -308,15 +324,21 @@ function sharedScan(base: string, patterns: readonly string[], fs: IReadDenyFs, 
   if (fs !== nodeFs || ttl <= 0) return scan(base, patterns, fs, bounds)
   const now = Date.now()
   for (const [key, entry] of scans) if (entry.until < now) scans.delete(key)
-  const key = [base, bounds.walk, bounds.matches, ...[...patterns].sort()].join('\0')
+  const key = [base, bounds.walk, bounds.matches].join('\0')
   const known = scans.get(key)
-  if (known) return known.done
-  const entry = { done: scan(base, patterns, fs, bounds), until: Number.POSITIVE_INFINITY }
+  if (known && patterns.every((pattern) => known.patterns.has(pattern))) return known.done
+  let all = asked.get(key)
+  if (!all || all.size + patterns.length > ASKED_LIMIT) asked.set(key, (all = new Set()))
+  for (const pattern of patterns) all.add(pattern)
+  const started = now
+  const entry = { done: scan(base, [...all], fs, bounds), until: Number.POSITIVE_INFINITY, patterns: new Set(all) }
   scans.set(key, entry)
-  // Vale por `ttl` a partir do FIM; a que falhou não fica guardada.
+  // Vale a partir do FIM; a que falhou não fica guardada (nem tira do lugar uma mais nova).
   entry.done.then(
-    () => (entry.until = Date.now() + ttl),
-    () => scans.delete(key),
+    () => (entry.until = Date.now() + Math.max(ttl, Math.min(2 * (Date.now() - started), READ_DENY_SCAN_MAX_TTL_MS))),
+    () => {
+      if (scans.get(key) === entry) scans.delete(key)
+    },
   )
   return entry.done
 }
