@@ -109,16 +109,44 @@ interface ISought {
   form?: string
   found: Set<string>
   overflow: boolean
+  /** Os trechos do padrão, um por pasta: dizem até onde a varredura precisa descer por ele. */
+  segments: string[]
 }
 
 function soughtOf(pattern: string, base: string): ISought {
   const rel = pattern.slice(base === '/' ? 1 : base.length + 1)
-  return { pattern, rel, ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}), found: new Set(), overflow: false }
+  return { pattern, rel, ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}), found: new Set(), overflow: false, segments: rel.split('/') }
+}
+
+/**
+ * Algo ABAIXO da pasta pode casar o padrão? `*` e `?` não atravessam a barra, então o padrão sem `**` tem fundo certo:
+ * `<dados>/*.db` só olha a própria pasta de dados. ⛔ Sem este corte, a varredura andava a árvore INTEIRA da base por
+ * qualquer padrão: em 22/12, cinco padrões de um nível na pasta de dados da .4 (`*.db`, `secrets*`…) percorriam todos os
+ * projetos a cada comando, passavam do teto e voltavam ao runtime. O gateway chegou a 14 GB e o sistema o matou.
+ */
+function reaches(item: ISought, dir: readonly string[]): boolean {
+  for (let i = 0; i < dir.length; i += 1) {
+    const segment = item.segments[i]
+    if (segment === undefined) return false
+    if (segment.includes('**')) return true
+    if (!pathGlobMatches(segment, dir[i]!)) return false
+  }
+  return item.segments.length > dir.length
+}
+
+/** A pasta já casou o `x/**` do padrão: a montagem sobre ela esconde o que tem dentro, e não há mais o que procurar ali. */
+const covers = (item: ISought, rel: string) => item.form !== undefined && pathGlobMatches(item.form, rel)
+
+/** Os padrões que ainda têm o que achar abaixo da pasta `rel`. Nenhum: a varredura não desce nela. */
+function soughtBelow(live: readonly ISought[], rel: string): ISought[] {
+  const dir = rel.split('/')
+  return live.filter((item) => !item.overflow && !covers(item, rel) && reaches(item, dir))
 }
 
 /**
  * A árvore da base, em largura e em paralelo, com os links de pasta seguidos uma vez cada; cada entrada é casada com os
- * padrões da base na hora (nada da árvore fica guardado). `false` = a varredura não terminou (passou do teto, ou uma
+ * padrões da base na hora (nada da árvore fica guardado), e a varredura só desce na pasta onde algum padrão ainda pode
+ * casar (`soughtBelow`). `false` = a varredura não terminou (passou do teto, ou uma
  * pasta do meio não se lista): os padrões dela ficam com o runtime.
  */
 async function walk(
@@ -136,20 +164,25 @@ async function walk(
     return true
   }
   const seen = new Set([real])
-  const pending: Array<{ rel: string; real: string }> = [{ rel: '', real }]
+  const pending: Array<{ rel: string; real: string; live: ISought[] }> = [{ rel: '', real, live: sought }]
   let count = 0
   let incomplete = false
-  const visit = (rel: string, path: string) => {
-    for (const item of sought) {
+  const visit = (live: readonly ISought[], rel: string, path: string) => {
+    for (const item of live) {
       if (item.overflow || !(pathGlobMatches(item.rel, rel) || (item.form !== undefined && pathGlobMatches(item.form, rel)))) continue
+      // ⚖️ O modelo poupado (`.env.example`) não vira montagem, então não conta para o teto. Contando, um repositório com
+      // dezenas de worktrees passava de mil só com modelos (22/12: 1.022 de 1.041 no Brandshub), e o padrão voltava ao runtime.
+      if (sparedTemplate(item.pattern, path)) continue
       item.found.add(path)
       if (item.found.size > limits.matches) item.overflow = true
     }
   }
-  const enqueue = (rel: string, dir: string) => {
+  const enqueue = (live: readonly ISought[], rel: string, dir: string) => {
     if (seen.has(dir)) return
+    const below = soughtBelow(live, rel)
+    if (!below.length) return
     seen.add(dir)
-    pending.push({ rel, real: dir })
+    pending.push({ rel, real: dir, live: below })
   }
   await drainConcurrently(
     pending,
@@ -182,8 +215,8 @@ async function walk(
         const path = join(frame.real, child.name)
         if (child.isSymbolicLink()) links.push({ rel, path })
         else {
-          visit(rel, path)
-          if (child.isDirectory()) enqueue(rel, path)
+          visit(frame.live, rel, path)
+          if (child.isDirectory()) enqueue(frame.live, rel, path)
         }
       }
       await Promise.all(
@@ -195,11 +228,11 @@ async function walk(
             dir = (await fs.stat(target)).isDirectory()
           } catch {
             // Link quebrado: nada a esconder hoje; o caminho dele entra, como no runtime.
-            visit(rel, path)
+            visit(frame.live, rel, path)
             return
           }
-          visit(rel, target)
-          if (dir) enqueue(rel, target)
+          visit(frame.live, rel, target)
+          if (dir) enqueue(frame.live, rel, target)
         }),
       )
     },

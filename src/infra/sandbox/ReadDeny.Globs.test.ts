@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
@@ -139,6 +139,61 @@ describe('expandReadDenyGlobs (as negações de leitura com curinga, expandidas 
     const other = realpathSync(mkdtempSync(join(tmpdir(), 'deny-other-')))
     writeFileSync(join(other, '.env'), 'x')
     assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/.env`, `${other}/**/.env`], undefined, { walk: 3 }), [`${root}/**/.env`, join(other, '.env')])
+  })
+})
+
+describe('expandReadDenyGlobs (a varredura só desce onde o padrão pode casar)', () => {
+  /** Conta as pastas lidas, para provar onde a varredura NÃO entrou. */
+  const counting = () => {
+    const listed: string[] = []
+    const fs = {
+      read: async (dir: string) => {
+        listed.push(dir)
+        return readdirSync(dir, { withFileTypes: true })
+      },
+      stat: async (path: string) => statSync(path),
+      realpath: async (path: string) => realpathSync(path),
+    }
+    return { fs, listed }
+  }
+
+  it('⛔ o padrão de um nível (`<dados>/*.db`) lê só a própria pasta, sem atravessar os projetos', async () => {
+    const root = tree()
+    for (const name of ['gateway.db', 'gateway.db-wal', 'secrets.key']) writeFileSync(join(root, name), 'x')
+    const { fs, listed } = counting()
+    const out = await expandReadDenyGlobs([`${root}/*.db`, `${root}/*.db-*`, `${root}/secrets*`], fs)
+    assert.deepStrictEqual(out.sort(), [join(root, 'gateway.db'), join(root, 'gateway.db-wal'), join(root, 'secrets.key')].sort())
+    assert.deepStrictEqual(listed, [root], 'só a base foi lida')
+  })
+
+  it('⛔ `<dados>/*-home/**` é a pasta casada: a varredura não entra nela nem conta o que tem dentro para o teto', async () => {
+    const root = tree()
+    for (let i = 0; i < 30; i += 1) {
+      mkdirSync(join(root, 'claude-home', `d${i}`), { recursive: true })
+      writeFileSync(join(root, 'claude-home', `d${i}`, 'f'), 'x')
+    }
+    const { fs, listed } = counting()
+    const out = await expandReadDenyGlobs([`${root}/*-home/**`], fs, { matches: 5 })
+    assert.deepStrictEqual(out, [join(root, 'claude-home')])
+    assert.deepStrictEqual(listed, [root])
+  })
+
+  it('o padrão com trecho fixo no meio (`apps/*/.env`) desce só pelo caminho dele', async () => {
+    const root = tree()
+    const { fs, listed } = counting()
+    const out = await expandReadDenyGlobs([`${root}/apps/*/.env`], fs)
+    assert.deepStrictEqual(out, [join(root, 'apps/a/.env')])
+    assert.deepStrictEqual(listed.sort(), [join(root, 'apps'), join(root, 'apps/a')].sort(), 'não entrou em apps/a/src nem em infra')
+  })
+
+  it('⚖️ os modelos não contam para o teto de caminhos: mil `.env.example` não devolvem o padrão ao runtime', async () => {
+    const root = tree()
+    for (let i = 0; i < 20; i += 1) {
+      mkdirSync(join(root, 'wt', `w${i}`), { recursive: true })
+      writeFileSync(join(root, 'wt', `w${i}`, '.env.example'), 'x')
+    }
+    const out = await expandReadDenyGlobs([`${root}/**/.env.*`], undefined, { matches: 5 })
+    assert.deepStrictEqual(out, [join(root, 'apps/a/.env.local')])
   })
 })
 
