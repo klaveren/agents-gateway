@@ -17,8 +17,12 @@ import { pathGlobMatches, sparedTemplate } from '@domain/Permission.Policy'
  * ela anda), sem descer em `node_modules` nem em `.git`, e o padrão vira os caminhos que existem e casam — onde moram de
  * verdade. O runtime recebe só caminhos literais.
  *
- * ⚖️ O que fica com o runtime (o padrão como veio, falha fechada): o padrão que nomeia `node_modules`/`.git`, o que usa
- * `[` `]` `{` `}`, o que começa na raiz do disco, a varredura que passa do teto e o padrão com casamentos demais.
+ * ⛔ NENHUM padrão com curinga segue para o runtime. O que a expansão não resolve (o padrão que nomeia
+ * `node_modules`/`.git`, o que usa `[` `]` `{` `}`, o que começa na raiz do disco, a varredura que passa do teto, o padrão
+ * com casamentos demais) RECUSA o comando, com o motivo (`ReadDenyUnresolved`). Antes o padrão voltava ao runtime como
+ * "falha fechada", e a varredura dele (síncrona, com `node_modules`, guardando as listagens) derrubou o gateway da .4
+ * por memória em 13/12, 22/12 e 42 vezes em 23/12, cada vez por um caminho diferente até esse retorno. Um comando
+ * recusado custa um projeto parado com o motivo na tela; o retorno custava o servidor inteiro.
  * ⚠️ O que mora DENTRO de `node_modules` não é mais escondido por esses padrões (o `.env` de um pacote). O segredo de
  * fora dele, alcançado por um link lá dentro, segue escondido: a montagem fica no caminho real.
  */
@@ -26,7 +30,7 @@ import { pathGlobMatches, sparedTemplate } from '@domain/Permission.Policy'
 /** As pastas que a expansão não atravessa: dependências e o git por dentro. */
 const SKIPPED = new Set(['node_modules', '.git'])
 /**
- * Teto de entradas por varredura: passou, o padrão fica com o runtime. ⚖️ Alto de propósito: a varredura não guarda a
+ * Teto de entradas por varredura: passou, o comando é recusado. ⚖️ Alto de propósito: a varredura não guarda a
  * árvore (casa enquanto anda), então o teto custa tempo de disco, não memória. Com 200 mil, a pasta de um projeto (o
  * rascunho dos agentes: o store do pnpm em `.home`, o cache do `tsx` em `.tmp`) passou do teto em 27/11, e cada `**`
  * dela voltou para a varredura SÍNCRONA do runtime: ~40 s de thread travado por comando de um agente na raiz do projeto.
@@ -40,7 +44,7 @@ export const READ_DENY_WALK_LIMIT = 20_000_000
  * ⚖️ O arquivo de segredo criado nesse intervalo só fica escondido no comando seguinte ao fim dele.
  */
 export const READ_DENY_SCAN_TTL_MS = 20_000
-/** Teto de caminhos por padrão (cada um é uma montagem no bwrap, que para em ~3000): passou, o padrão fica com o runtime. */
+/** Teto de caminhos por padrão (cada um é uma montagem no bwrap, que para em ~3000): passou, o comando é recusado. */
 export const READ_DENY_MATCH_LIMIT = 1000
 /**
  * Quantas pastas (e links) a varredura lê ao mesmo tempo. ⚡ Uma de cada vez, cada leitura esperava uma volta inteira do
@@ -155,7 +159,7 @@ function soughtBelow(live: readonly ISought[], rel: string): ISought[] {
  * A árvore da base, em largura e em paralelo, com os links de pasta seguidos uma vez cada; cada entrada é casada com os
  * padrões da base na hora (nada da árvore fica guardado), e a varredura só desce na pasta onde algum padrão ainda pode
  * casar (`soughtBelow`). `false` = a varredura não terminou (passou do teto, ou uma
- * pasta do meio não se lista): os padrões dela ficam com o runtime.
+ * pasta do meio não se lista): os comandos dela são recusados.
  */
 async function walk(
   base: string,
@@ -260,13 +264,25 @@ function outermost(found: Set<string>): string[] {
  * As negações de leitura com os padrões trocados pelos caminhos que casam (ver o topo). Os caminhos sem curinga seguem
  * como vieram, na ordem; os expandidos entram no lugar do padrão.
  */
-/** Os padrões que já voltaram ao runtime, avisados uma vez cada (o aviso diz qual e por quê; a varredura dele custa caro). */
-const warned = new Set<string>()
-function warnRuntime(pattern: string, why: string): void {
-  if (/[*?]/.test(pattern) && !warned.has(pattern)) {
-    warned.add(pattern)
-    console.warn(`[cerco] a negação de leitura "${pattern}" ficou com o runtime (${why}): ele varre o disco a cada comando.`)
+/** O comando recusado porque uma negação de leitura com curinga não pôde ser resolvida pelo gateway (ver o topo). */
+export class ReadDenyUnresolved extends Error {
+  constructor(
+    readonly pattern: string,
+    readonly why: string,
+  ) {
+    super(`O cerco não conseguiu esconder os segredos de "${pattern}" (${why}), e o comando não rodou. Peça ao administrador para reduzir essa pasta ou reescrever a regra.`)
+    this.name = 'ReadDenyUnresolved'
   }
+}
+
+/** Os padrões já recusados, avisados no log uma vez cada. */
+const warned = new Set<string>()
+function unresolved(pattern: string, why: string): ReadDenyUnresolved {
+  if (!warned.has(pattern)) {
+    warned.add(pattern)
+    console.warn(`[cerco] a negação de leitura "${pattern}" não foi resolvida (${why}): os comandos que dependem dela são recusados.`)
+  }
+  return new ReadDenyUnresolved(pattern, why)
 }
 
 interface IScan {
@@ -315,15 +331,13 @@ export async function expandReadDenyGlobs(
   const byBase = new Map<string, Set<string>>()
   const plan = paths.map((path): string | { pattern: string; base: string } => {
     if (!expandable(path)) {
-      warnRuntime(path, 'padrão que a expansão não lê')
-      return path
+      // O caminho sem curinga segue como veio.
+      if (!hasWildcard(path)) return path
+      throw unresolved(path, 'o padrão nomeia node_modules ou .git, usa [ ] { } ou não é absoluto')
     }
     const base = baseOf(path)
-    // A raiz do disco: varrer o servidor inteiro não é expansão. Fica com o runtime.
-    if (base === '/') {
-      warnRuntime(path, 'começa na raiz do disco')
-      return path
-    }
+    // A raiz do disco: varrer o servidor inteiro não é expansão.
+    if (base === '/') throw unresolved(path, 'o padrão começa na raiz do disco')
     // `<pasta>/**` sem outro curinga é a própria pasta.
     if (path.slice(base.length + 1) === '**') return base
     byBase.set(base, (byBase.get(base) ?? new Set()).add(path))
@@ -339,11 +353,9 @@ export async function expandReadDenyGlobs(
     }
     const result = done.get(entry.base)!
     const item = result.sought.get(entry.pattern)!
-    if (!item.overflow && result.complete) out.push(...outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path)))
-    else {
-      warnRuntime(entry.pattern, item.overflow ? `mais de ${bounds.matches} caminhos` : `varredura passou de ${bounds.walk} entradas`)
-      out.push(entry.pattern)
-    }
+    if (item.overflow) throw unresolved(entry.pattern, `mais de ${bounds.matches} arquivos casam`)
+    if (!result.complete) throw unresolved(entry.pattern, `a pasta ${entry.base} tem mais de ${bounds.walk} entradas`)
+    out.push(...outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path)))
   }
   return [...new Set(out)]
 }
