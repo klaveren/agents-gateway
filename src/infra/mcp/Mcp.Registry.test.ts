@@ -160,23 +160,15 @@ describe('McpRegistry — instância por conversa e ociosidade', () => {
     return { registry, closed, entry: (registry as unknown as TInternals).instances.get('k\u0000s1')! }
   }
 
-  it('com vigia ativa não fecha por ociosidade; acabada a vigia, só fecha depois do tempo ocioso', async () => {
-    const old = Date.now() - 60 * 60_000
-    const { registry, closed, entry } = withInstance(old)
-    let watching = true
-    registry.useKeepAlive(() => watching)
-    assert.equal(await registry.closeInstances({ idleOnly: true }), 0)
-    assert.deepEqual(closed, [])
-
-    // A vigia acabou: a contagem recomeça de agora (não conta o tempo em que a vigia segurou).
-    watching = false
+  it('só o uso renova: usada há pouco fica, ociosa além do prazo fecha', async () => {
+    const { registry, closed, entry } = withInstance(Date.now() - 5 * 60_000)
     assert.equal(await registry.closeInstances({ idleOnly: true }), 0)
     entry.lastUsed = Date.now() - 16 * 60_000
     assert.equal(await registry.closeInstances({ idleOnly: true }), 1)
     assert.deepEqual(closed, ['s1'])
   })
 
-  it('sem o predicado, ocioso fecha como sempre', async () => {
+  it('ocioso há uma hora fecha', async () => {
     const { registry } = withInstance(Date.now() - 60 * 60_000)
     assert.equal(await registry.closeInstances({ idleOnly: true }), 1)
   })

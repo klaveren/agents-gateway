@@ -29,8 +29,6 @@ export interface IPersonBrowsersOptions {
   remove?: (path: string) => void
   /** Os perfis guardados (o agente que guarda o login): o MESMO do MCP. Padrão: o do processo. */
   profiles?: BrowserProfiles
-  /** A conversa tem razão para manter o navegador aberto (vigia ativa): o fechamento por ociosidade espera. */
-  keepAlive?: (sessionId: string) => boolean
 }
 
 const MINUTE = 60_000
@@ -167,18 +165,9 @@ export class PersonBrowsers {
   /** Fecha os da pessoa sem tela e sem MCP há `idleMs`. Devolve quantos fechou. */
   async sweep(): Promise<number> {
     const now = this.now()
-    for (const [sessionId, browser] of this.mine) if (browser.alive && this.keeps(sessionId)) browser.touchedAt = now
     const idle = [...this.mine.values()].filter((browser) => browser.alive && browser.watchers === 0 && browser.leases === 0 && now - browser.touchedAt >= this.idleMs)
     await Promise.all(idle.map((browser) => browser.close()))
     return idle.length
-  }
-
-  private keeps(sessionId: string): boolean {
-    try {
-      return this.options.keepAlive?.(sessionId) ?? false
-    } catch {
-      return false
-    }
   }
 
   private startSweeper(): void {
