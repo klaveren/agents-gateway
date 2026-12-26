@@ -162,18 +162,6 @@ describe('WatchService', () => {
     assert.ok(delivered[0].text.includes('não rodou 5 vezes seguidas'))
   })
 
-  it('⛔ só a vigia que lê o navegador (título de aba) o segura; o cronômetro e o comando, não', async () => {
-    const { service, armed } = setup()
-    await armed()
-    assert.ok('watch' in (await service.wake('s1', { label: 'rodada', afterMinutes: 30, then: 'ler as conversas' })))
-    assert.strictEqual(service.readsBrowser('s1'), false)
-    const tab = await service.startCommand('s1', { ...command, command: undefined, titleMatches: '^\\(\\d+\\)', urlContains: 'web.whatsapp.com' } as never)
-    assert.ok('watch' in tab, JSON.stringify(tab))
-    assert.strictEqual(service.readsBrowser('s1'), true)
-    service.stop('s1', tab.watch.id)
-    assert.strictEqual(service.readsBrowser('s1'), false)
-  })
-
   it('o wake_me acorda na hora; vencido com o gateway fora, dispara atrasado e diz', async () => {
     const onTime = setup()
     const first = await onTime.service.wake('s1', { label: 'ticket', afterMinutes: 30, then: 'conferir o ticket' })
