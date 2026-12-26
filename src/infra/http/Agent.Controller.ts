@@ -2182,9 +2182,7 @@ export class AgentController {
   private personBrowsersOwn?: PersonBrowsers
 
   private personBrowsers(): PersonBrowsers {
-    return (this.personBrowsersOwn ??=
-      this.usecases.personBrowsers ??
-      new PersonBrowsers({ resolve: () => this.usecases.catalog.mcp.browserLaunch(), keepAlive: (id) => this.usecases.watches?.hasActive?.(id) ?? false }))
+    return (this.personBrowsersOwn ??= this.usecases.personBrowsers ?? new PersonBrowsers({ resolve: () => this.usecases.catalog.mcp.browserLaunch() }))
   }
 
   /** ⛔ Só o DONO da conversa mexe no navegador dela (404 aos demais), com ou sem navegador aberto. */
