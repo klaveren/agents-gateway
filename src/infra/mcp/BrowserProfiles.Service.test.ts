@@ -205,8 +205,9 @@ describe('PersonBrowsers com perfil guardado — a pessoa entra no site e vale p
     await service.open('s1', undefined, theo('alfa'))
   })
 
-  it('fecha por ociosidade contando do último uso, com ou sem vigia na conversa', async () => {
+  it('não fecha por ociosidade com razão para ficar (vigia); volta a contar depois', async () => {
     let clock = 0
+    let keep = true
     const fake = new FakeBrowser()
     const service = new PersonBrowsers({
       desk: new LiveBrowsers(),
@@ -217,11 +218,15 @@ describe('PersonBrowsers com perfil guardado — a pessoa entra no site e vale p
       remove: () => undefined,
       idleMs: 1000,
       now: () => clock,
+      keepAlive: () => keep,
     })
     await service.open('s1', undefined, { agentId: 'theo', keepLogin: false })
-    clock = 900
+    clock = 5000
     assert.equal(await service.sweep(), 0)
-    clock = 1100
+    keep = false
+    clock = 5500
+    assert.equal(await service.sweep(), 0)
+    clock = 6100
     assert.equal(await service.sweep(), 1)
     service.stop()
   })

@@ -93,10 +93,13 @@ describe('McpRegistry — perfil guardado de conversa parada', () => {
     assert.ok(!profiles.heldBy('idle-4'))
   })
 
-  it('⛔ só o uso renova a conta: passado o prazo, o navegador sai mesmo com vigia ativa na conversa', async () => {
+  it('vigia ativa: nem o prazo nem a soltura sob demanda largam', async () => {
     const { registry, profiles, fake } = setup('idle-5')
+    registry.useKeepAlive(() => true)
     fake.touchedAt = OLD()
-    assert.equal(await registry.releaseIdleBrowsers(), 1)
-    assert.ok(!profiles.heldBy('idle-5'))
+    assert.equal(await registry.releaseIdleBrowsers(), 0)
+    assert.equal(await registry.releaseIdleBrowser('idle-5'), 'an active watch')
+    assert.equal(fake.closed, 0)
+    assert.ok(profiles.heldBy('idle-5'))
   })
 })
