@@ -214,6 +214,8 @@ export function makeController(): AgentController {
   // ⛔ O turno de fundo do Importador amarrado ao contexto de quem pediu (a identidade da requisição): a fila roda depois,
   // e o turno passa pelas mesmas regras do `POST …/turns`.
   useImportTurns((conversationId, message) => AsyncResource.bind(() => controller.serverTurn(conversationId, message)))
+  // ⏳ Só a vigia que LÊ o navegador (título de aba) o segura: cada conferida é uso. Cronômetro e comando não seguram.
+  makeTools().mcp.useKeepAlive((sessionId) => makeWatches().readsBrowser(sessionId))
   // 🌐 Perfil guardado preso a uma conversa parada: quem precisa dele o toma na hora (ver `acquireReclaiming`).
   browserProfiles().useReclaim((holder) => makeTools().mcp.releaseIdleBrowser(holder))
   // A resposta de uma delegação que chegou depois do turno da mãe vira um turno novo dela, com as regras do `POST …/turns`.

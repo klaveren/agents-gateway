@@ -115,9 +115,14 @@ export class WatchService {
     return this.deps.repository.listBySession(sessionId, limit)
   }
 
-  /** A conversa tem ao menos uma vigia ativa (o navegador dela não fecha por ociosidade enquanto isso). */
-  hasActive(sessionId: string): boolean {
-    return this.deps.repository.listBySession(sessionId, 200).some((watch) => watch.status === 'active')
+  /**
+   * A conversa tem uma vigia ativa QUE LÊ O NAVEGADOR (a de título de aba): cada conferida dela é uso, e o navegador não
+   * fecha por ociosidade enquanto ela vive. ⛔ Só essa: o cronômetro e a vigia de comando não tocam na página. Antes,
+   * qualquer vigia ativa segurava o navegador, e em 26/12 a .4 tinha navegadores abertos havia 37 a 56 h por causa de
+   * cronômetros e comandos sem relação com a página; o servidor ficou sem memória.
+   */
+  readsBrowser(sessionId: string): boolean {
+    return this.deps.repository.listBySession(sessionId, 200).some((watch) => watch.status === 'active' && watch.kind === 'browser')
   }
 
   /** Cancela uma vigia ativa DESTA conversa. `undefined` = não existe aqui, ou já encerrou. */

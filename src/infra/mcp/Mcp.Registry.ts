@@ -142,6 +142,9 @@ export class McpRegistry {
    */
   private readonly outages = new Map<string, Set<string>>()
   private readonly recovered = new Map<string, Set<string>>()
+  /** A conversa tem algo LENDO o navegador sem turno (a vigia de título de aba): conta como uso. Ligado na composição. */
+  private keepAlive: (sessionId: string) => boolean = () => false
+
   /** Os perfis guardados do navegador (o mesmo do navegador da pessoa). Trocável no teste. */
   profiles: BrowserProfiles = browserProfiles()
 
@@ -152,6 +155,11 @@ export class McpRegistry {
     /** Headers fixos por servidor (ninguém usa na composição; fica para o teste e para quem monta à mão). */
     readonly fixedHeaders: (config: IMcpServerConfig) => Record<string, string> | undefined = () => undefined,
   ) {}
+
+  /** Quem diz que uma conversa segura a instância aberta (ver `keepAlive`). Terminada a razão, a contagem de ociosidade recomeça dali. */
+  useKeepAlive(keepAlive: (sessionId: string) => boolean): void {
+    this.keepAlive = keepAlive
+  }
 
   /** De onde vem uma conversa viva (agente e `metadata`, para `{meta:chave}` e o proxy). Ligado na composição. */
   setSessionLookup(lookup: (sessionId: string) => { agentId: string; metadata?: Record<string, unknown> } | undefined): void {
@@ -578,26 +586,25 @@ export class McpRegistry {
   }
 
   /**
-   * ⚖️ Larga o navegador de uma conversa PARADA. Devolve o motivo de NÃO largar (tela aberta nele) ou `undefined` ao largar. Quem chama já conferiu que não há turno rodando. O próximo uso reabre no mesmo perfil.
+   * ⚖️ Larga o navegador de uma conversa PARADA. Devolve o motivo de NÃO largar (tela aberta nele, vigia ativa que depende
+   * dele) ou `undefined` ao largar. Quem chama já conferiu que não há turno rodando. O próximo uso reabre no mesmo perfil.
    */
   async releaseIdleBrowser(sessionId: string): Promise<string | undefined> {
     if ((liveBrowsers().get(sessionId)?.watchers ?? 0) > 0) return 'the open browser panel'
+    if (this.safeKeepAlive(sessionId)) return 'an active watch'
     await this.closeBrowserOf(sessionId)
     return undefined
   }
 
   /**
-   * ⏳ O perfil guardado que a conversa parada segura sai sozinho: sem turno, sem tela aberta e sem uso do navegador por
-   * `idleBrowserMs()`. Devolve quantas conversas largou.
-   * ⛔ Só o USO renova a conta. A vigia ativa não segura mais nada: em 26/12 a .4 tinha navegadores abertos havia 37 a 56 h
-   * em conversas cuja vigia era um cronômetro ou um comando sem relação com a página, e o servidor ficou sem memória.
-   * O turno que a vigia acorda reabre o navegador no mesmo perfil guardado.
+   * ⏳ O perfil guardado que a conversa parada segura sai sozinho: sem turno, sem tela aberta, sem vigia e sem uso do navegador
+   * por `idleBrowserMs()`. Devolve quantas conversas largou.
    */
   async releaseIdleBrowsers(): Promise<number> {
     const now = Date.now()
     let released = 0
     for (const sessionId of this.profiles.heldSessions()) {
-      if (this.profiles.isRunning(sessionId)) continue
+      if (this.profiles.isRunning(sessionId) || this.safeKeepAlive(sessionId)) continue
       const live = liveBrowsers().get(sessionId)
       if ((live?.watchers ?? 0) > 0) continue
       const used = [...this.instances.values()].filter((entry) => entry.sessionId === sessionId).map((entry) => entry.lastUsed)
@@ -615,6 +622,11 @@ export class McpRegistry {
     const victims = [...this.instances.entries()].filter(([key, entry]) => {
       if (filter.serverId && !key.startsWith(`${filter.serverId}\u0000`)) return false
       if (!filter.idleOnly) return true
+      // ⏳ Com razão para ficar (vigia ativa): conta como em uso agora; a ociosidade só corre depois que ela acaba.
+      if (this.safeKeepAlive(entry.sessionId)) {
+        entry.lastUsed = now
+        return false
+      }
       return now - entry.lastUsed > idleMs()
     })
     await Promise.all(victims.map(([, entry]) => entry.close()))
@@ -695,6 +707,14 @@ export class McpRegistry {
 
   private changed(key: string, change: IMcpStateChange): void {
     if (change.up) this.cameBack(key)
+  }
+
+  private safeKeepAlive(sessionId: string): boolean {
+    try {
+      return this.keepAlive(sessionId)
+    } catch {
+      return false
+    }
   }
 
   private startReaper(): void {
