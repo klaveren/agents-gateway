@@ -760,7 +760,7 @@ secret goes in and never comes back to the screen.
   `agy` never sees an MCP server's URL or credential, and each call is checked against the
   permissions again:
   - each turn writes a plugin into that folder (`.agents/plugins/gateway/mcp_config.json`, read by
-    `agy` 1.4.9) pointing at `/v1/turn-tools` with the grant token, and removes it when the turn ends;
+    `agy` 1.6.4) pointing at `/v1/turn-tools` with the grant token, and removes it when the turn ends;
   - headless `agy` refuses every MCP call without an allow rule in `HOME`, so the gateway adds
     `mcp(gateway_tools/*)` to `<HOME>/.gemini/antigravity-cli/settings.json`, and only to its own
     `HOME` (`<data>/antigravity-home`). On macOS `HOME` is the user's own (the Keychain), so there
