@@ -16,8 +16,8 @@ VERSION="$(node -p "require('$ROOT/package.json').version")"
 MICROMAMBA_VERSION=2.9.0-0
 MAMBA_SHA_OSX_ARM64=ec2a072f028e1a7cf20f3e2e74d5a8127cf5a5f27636375b5359811565f4e5be
 # O Antigravity CLI (`agy`, assinatura do Gemini): a MESMA versão da imagem; o checksum é o que a release publica.
-AGY_VERSION=1.4.9
-AGY_SHA_MAC_ARM64=64204e14975e632ae7f26912bed48d49ffe17bb2719093ca38c00276b1f134f0
+AGY_VERSION=1.6.4
+AGY_SHA_MAC_ARM64=3efb2d78bd8f0d22fa8114b04c915b242511fe7c857ebba16ab70a7126fa5ad8
 # O build: a versão + o commit. Muda a cada build, e é por ela que o app sabe que precisa reiniciar o servidor.
 BUILD="$VERSION+$(git -C "$ROOT" rev-parse --short HEAD)"
 
