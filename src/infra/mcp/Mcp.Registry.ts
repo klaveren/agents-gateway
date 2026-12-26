@@ -142,7 +142,7 @@ export class McpRegistry {
    */
   private readonly outages = new Map<string, Set<string>>()
   private readonly recovered = new Map<string, Set<string>>()
-  /** A conversa tem algo LENDO o navegador sem turno (a vigia de título de aba): conta como uso. Ligado na composição. */
+  /** A conversa precisa da instância viva mesmo sem uso (ex.: tem vigia ativa): não é fechada por ociosidade. Ligado na composição. */
   private keepAlive: (sessionId: string) => boolean = () => false
 
   /** Os perfis guardados do navegador (o mesmo do navegador da pessoa). Trocável no teste. */
