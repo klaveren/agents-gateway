@@ -93,8 +93,11 @@
 </script>
 
 <template>
-  <!-- `z-30`: o menu "⋯" abre por cima da conversa (o `@container` isola a pilha). -->
-  <div v-if="sections.length || tools?.length || $slots.menu" class="@container relative z-30 border-b border-zinc-800/80 bg-zinc-900/40 text-sm" data-test="conversation-bar">
+  <!--
+    `z-20`: o menu "⋯" abre por cima da conversa (o `@container` isola a pilha), mas a barra fica ABAIXO da navegação (`z-30`).
+    ⚠️ Com o mesmo `z-30`, a barra cobria a lista de projetos: no empate ganha quem vem depois na página.
+  -->
+  <div v-if="sections.length || tools?.length || $slots.menu" class="@container relative z-20 border-b border-zinc-800/80 bg-zinc-900/40 text-sm" data-test="conversation-bar">
     <div class="flex items-center gap-1 px-2 py-1">
       <div class="no-scrollbar flex min-w-0 flex-1 items-center overflow-x-auto @3xl:gap-1">
         <button
