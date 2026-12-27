@@ -1,5 +1,4 @@
 <script setup lang="ts">
-  import Icon from './Icon.vue'
   import { computed, ref, watch } from 'vue'
   import { tokens, usd } from '@/lib/format'
   import type { IConversation } from '@/lib/types'
@@ -7,16 +6,15 @@
   import { useConversationsStore } from '@/stores/conversations'
 
   /**
-   * As conversas que esta abriu por delegação, no padrão das Tarefas: recolhida, a contagem (quantas já acabaram) e quem
-   * ainda trabalha; aberta, uma por agente, com o link para a conversa filha.
+   * As conversas que esta abriu por delegação, uma por agente, com o link para a conversa filha. É o detalhe da guia
+   * "Delegações" da `ConversationBar`; fechado (`open` falso) segue montado, para saber quem foi contactado por último.
    *
    * ⚖️ A ordem é a da ÚLTIMA INTERAÇÃO, como na caixa de entrada: a filha contactada sobe na hora em que o turno dela
    * começa, sem esperar acabar (o `updatedAt` dela só chega quando a lista é relida).
    */
-  const props = defineProps<{ items: IConversation[]; showCost: boolean }>()
+  const props = defineProps<{ items: IConversation[]; showCost: boolean; open: boolean }>()
   const agents = useAgentsStore()
   const conversations = useConversationsStore()
-  const open = ref(false)
 
   const isRunning = (child: IConversation) => conversations.running.has(child.id)
   const contacted = ref(new Map<string, string>())
@@ -43,17 +41,12 @@
 </script>
 
 <template>
-  <div class="border-b border-zinc-800/80 bg-zinc-900/40 px-4 py-2 text-sm" data-test="delegations">
-    <button type="button" class="flex min-h-8 w-full items-center gap-2 text-left" :aria-expanded="open" data-test="delegations-toggle" @click="open = !open">
-      <Icon name="agents" class="h-4 w-4 shrink-0 text-zinc-400" title="Delegações" aria-label="Delegações" />
-      <span class="shrink-0 text-xs text-zinc-500">
-        {{ done }} de {{ items.length }}{{ working.length ? '' : ' · concluídas' }} · {{ tokens(total) }} tokens
-        <template v-if="showCost && cost !== undefined">· {{ usd(cost) }}</template>
-      </span>
-      <span v-if="!open && working.length" class="min-w-0 flex-1 truncate text-xs text-sky-300">{{ working.map(nameOf).join(', ') }} trabalhando</span>
-      <span class="ml-auto text-xs text-zinc-500">{{ open ? '▾' : '▴' }}</span>
-    </button>
-    <ol v-if="open" class="mt-1.5 flex max-h-44 flex-col gap-1 overflow-y-auto">
+  <div v-if="open" data-test="delegations">
+    <p class="mb-1.5 text-xs text-zinc-500" data-test="delegations-summary">
+      {{ done }} de {{ items.length }}{{ working.length ? '' : ' · concluídas' }} · {{ tokens(total) }} tokens
+      <template v-if="showCost && cost !== undefined">· {{ usd(cost) }}</template>
+    </p>
+    <ol class="flex max-h-60 flex-col gap-1 overflow-y-auto">
       <li v-for="child in ordered" :key="child.id">
         <RouterLink :to="`/c/${child.id}`" class="flex items-center gap-2 rounded-md py-0.5 hover:bg-zinc-800/60" :data-child="child.id">
           <span

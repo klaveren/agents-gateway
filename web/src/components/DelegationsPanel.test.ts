@@ -29,7 +29,7 @@ async function mount(items: IConversation[], running: string[] = []) {
   useConversationsStore().running = new Set(running)
   const host = document.createElement('div')
   document.body.appendChild(host)
-  app = createApp(DelegationsPanel, { items, showCost: false })
+  app = createApp(DelegationsPanel, { items, showCost: false, open: true })
   app.use(pinia).use(createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)', component: { template: '<div />' } }] }))
   app.mount(host)
   await nextTick()
@@ -37,23 +37,17 @@ async function mount(items: IConversation[], running: string[] = []) {
 }
 
 describe('DelegationsPanel', () => {
-  it('recolhido: a contagem e quem ainda trabalha; aberto, uma linha por conversa filha', async () => {
+  it('o resumo com a contagem e uma linha por conversa filha', async () => {
     const host = await mount([child('a', 'agent-sre', 1000), child('b', 'agent-god', 2000)], ['b'])
-    const toggle = host.querySelector<HTMLButtonElement>('[data-test="delegations-toggle"]')!
-    expect(toggle.textContent).toContain('1 de 2')
-    expect(toggle.textContent).not.toContain('concluídas')
-    expect(toggle.textContent).toContain('trabalhando')
-    expect(host.querySelector('[data-child]')).toBeNull()
-    toggle.click()
-    await nextTick()
+    const summary = host.querySelector('[data-test="delegations-summary"]')!
+    expect(summary.textContent).toContain('1 de 2')
+    expect(summary.textContent).not.toContain('concluídas')
     expect(host.querySelectorAll('[data-child]')).toHaveLength(2)
   })
 
   it('a ordem é a da última interação: a mais recente em cima, e a que começa a rodar sobe na hora', async () => {
     const at = (id: string, agentId: string, updatedAt: string) => ({ ...child(id, agentId, 0), updatedAt }) as IConversation
     const host = await mount([at('a', 'agent-sre', '2026-11-11T10:00:00.000Z'), at('b', 'agent-god', '2026-11-11T12:00:00.000Z'), at('c', 'agent-qa', '2026-11-11T11:00:00.000Z')])
-    host.querySelector<HTMLButtonElement>('[data-test="delegations-toggle"]')!.click()
-    await nextTick()
     const order = () => [...host.querySelectorAll('[data-child]')].map((link) => link.getAttribute('data-child'))
     expect(order()).toEqual(['b', 'c', 'a'])
 
@@ -65,6 +59,6 @@ describe('DelegationsPanel', () => {
 
   it('todas acabaram: concluídas', async () => {
     const host = await mount([child('a', 'agent-sre', 1000)])
-    expect(host.querySelector('[data-test="delegations-toggle"]')!.textContent).toContain('1 de 1 · concluídas')
+    expect(host.querySelector('[data-test="delegations-summary"]')!.textContent).toContain('1 de 1 · concluídas')
   })
 })

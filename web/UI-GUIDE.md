@@ -99,6 +99,7 @@ Peças que se repetiam copiadas em cada tela. **Nada de cópia à mão**: se o d
 
 - Guia nova = item novo no `items` do `TabBar`; `testPrefix` define o `data-test` (`<prefixo><id>`). Guia que troca de rota (Construir/Protocolo, Segurança) = item com `to`: vira link (`<nav>`, `aria-current="page"`), no mesmo desenho.
 - **Exceção — abas de editor**: as abas de arquivo do `RepositoryFiles`, as do `LocalTerminal` e as do `LiveBrowser` (com o botão × de fechar dentro) e o menu `/` do `Composer` têm desenho próprio (tema do editor, `mk-tab`), porque são abas fechadas pela pessoa, não navegação da tela. Barra de guias fixa de tela é sempre `TabBar`.
+- **Exceção — `ConversationBar`** (delegações, vigias, tarefas e modelo da conversa): são botões que abrem e fecham o detalhe embaixo (`aria-expanded`), e nenhum aberto é o normal. Informação nova da conversa entra ali como mais um botão, nunca como outra faixa.
 - Selo novo = `class="badge badge-<tom>"`. Nunca `text-[10px]` nem `rounded-full px-1.5` à mão.
 - Busca nova = `<SearchField v-model="…" placeholder="Buscar X…" />`.
 
