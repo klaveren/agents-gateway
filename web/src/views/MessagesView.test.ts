@@ -45,7 +45,8 @@ async function mount(id?: string, threads: unknown[] = [thread], fio: unknown[] 
     if (path.endsWith('/status')) return { status: (init?.body as { status: string }).status, pending: 1 }
     if (path === '/messages/s1/read') return { unread: 0 }
     if (path === '/messages/s1/reply') return { queued: false }
-    if (path === '/conversations/s1/turns') return { turns: [{ index: 3, request: 'Sobe a migração', text: 'Preciso de acesso ao banco.' }], conversation: { title: 'Migração do banco' } }
+    if (path === '/conversations/s1/turns')
+      return { turns: [{ index: 3, request: 'Sobe a migração', text: 'Preciso de acesso ao banco.' }], conversation: { title: 'Migração do banco' } }
     return {}
   }) as never)
   setActivePinia(createPinia())
@@ -83,6 +84,7 @@ describe('Mensagens', () => {
     expect(host.querySelector('[data-test="message-context"]')?.textContent).toContain('Sobe a migração')
     expect(host.querySelector('[data-test="message-context-title"]')?.textContent).toBe('Migração do banco')
     expect(host.querySelector('[data-test="message-open-turn"]')?.getAttribute('href')).toBe('/c/s1?turn=4')
+    expect(host.querySelector('[data-test="thread-open"]')?.getAttribute('href')).toBe('/c/s1?turn=4')
     expect(host.querySelector('[data-test="message-agent"] .prose-agent strong')?.textContent).toBe('banco')
   })
 
@@ -414,6 +416,7 @@ describe('Mensagens: item de projeto conectado', () => {
     const link = host.querySelector('[data-test="message-open-origin"]')
     expect(link?.getAttribute('href')).toBe('http://servidor:3000/c/c_origem?turn=4')
     expect(link?.getAttribute('target')).toBe('_blank')
+    expect(host.querySelector('[data-test="thread-open"]')?.getAttribute('href')).toBe('http://servidor:3000/c/c_origem?turn=4')
     expect(host.querySelector('[data-test="message-open-turn"]')).toBeNull()
   })
 
