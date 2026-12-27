@@ -246,13 +246,21 @@
   onMounted(() => window.addEventListener('keydown', onShortcut, true))
   onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut, true))
 
-  /** A barra da coluna: um ícone por recurso (em ordem alfabética, como no menu), o ativo aceso. */
+  /** Os painéis da coluna ao lado, um ícone por recurso (em ordem alfabética): a `ConversationBar` e, no celular, o alto da coluna. */
   const sideItems = computed(() =>
     [
-      { id: 'changes' as const, label: 'Alterações', icon: 'git' as const, keys: '⌃⇧G', show: inRepository.value },
-      { id: 'deliveries' as const, label: 'Arquivos', icon: 'doc' as const, keys: '', show: deliveredCount.value > 0 && !!header.value },
-      { id: 'board' as const, label: 'Board', icon: 'panel' as const, keys: '', show: !!header.value },
-      { id: 'browser' as const, label: 'Navegador', icon: 'globe' as const, keys: '⌘⇧B', show: !!thread.sessionId },
+      { id: 'changes' as const, label: 'Alterações', icon: 'git' as const, keys: '⌃⇧G', count: changesCount.value, show: inRepository.value },
+      { id: 'deliveries' as const, label: 'Arquivos', icon: 'doc' as const, keys: '', count: deliveredCount.value, show: deliveredCount.value > 0 && !!header.value },
+      {
+        id: 'board' as const,
+        label: 'Board',
+        icon: 'panel' as const,
+        keys: '',
+        count: panelCount.value,
+        alert: plansWaiting.value ? `${plansWaiting.value} plano(s) esperando a sua aprovação` : undefined,
+        show: !!header.value,
+      },
+      { id: 'browser' as const, label: 'Navegador', icon: 'globe' as const, keys: '⌘⇧B', live: browserSeen.value, show: !!thread.sessionId },
       { id: 'files' as const, label: 'Repositório', icon: 'folder' as const, keys: '⌘⇧E', show: inRepository.value && !!thread.sessionId },
       { id: 'terminal' as const, label: 'Terminal', icon: 'slash' as const, keys: '⌃`', show: terminalAvailable.value },
     ].filter((item) => item.show),
@@ -743,8 +751,8 @@
           </div>
         </div>
         <div v-if="header || context" class="ml-auto flex items-center gap-1">
-          <!-- ⚖️ À vista ficam só o medidor de contexto (que abre o consumo) e o menu "⋯" com as ações, no desktop e no celular:
-             o título ganha o espaço. -->
+          <!-- ⚖️ No alto fica só o medidor de contexto (que abre o consumo): o título ganha o espaço. Os painéis e o menu "⋯" moram
+             na `ConversationBar`. -->
           <TokensMenu
             v-if="header?.usage.totalTokens"
             :usage="header.usage"
@@ -793,189 +801,6 @@
             </svg>
             <span class="col-start-1 row-start-1 text-[9px] tabular-nums" :class="context.warn ? 'text-amber-300' : 'text-zinc-400'">{{ context.short }}</span>
           </div>
-          <template v-if="header">
-            <IconButton
-              v-if="browserSeen && thread.sessionId"
-              class="relative rounded-full hover:bg-zinc-800"
-              :class="browserOpen ? 'text-emerald-300' : 'text-zinc-400'"
-              label="Navegador ao vivo"
-              data-test="browser-toggle"
-              @click="browserOpen ? (browserOpen = false) : openBrowser()"
-            >
-              <Icon name="globe" class="h-5 w-5" />
-              <span class="absolute top-1.5 right-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-            </IconButton>
-            <div ref="menuRoot" class="relative">
-              <IconButton
-                class="relative rounded-full text-zinc-400 hover:bg-zinc-800"
-                label="Mais ações"
-                aria-haspopup="menu"
-                :aria-expanded="menuOpen"
-                data-test="thread-menu"
-                @click="menuOpen = !menuOpen"
-              >
-                <Icon name="more" class="h-5 w-5" />
-                <span v-if="panelCount" class="badge-count absolute -top-0.5 -right-0.5 bg-emerald-500/20 text-emerald-300">
-                  {{ panelCount }}
-                </span>
-              </IconButton>
-              <div
-                v-if="menuOpen"
-                role="menu"
-                class="absolute top-full right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
-                data-test="thread-menu-items"
-              >
-                <button
-                  v-if="inRepository"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  @click="fromMenu(openChanges)"
-                >
-                  <Icon name="git" class="h-4 w-4 text-zinc-400" />
-                  Alterações
-                  <span v-if="changesCount" class="badge badge-ok ml-auto leading-4">{{ changesCount }}</span>
-                  <kbd class="pl-2 font-sans text-[10px] text-zinc-500" :class="{ 'ml-auto': !changesCount }">⌃⇧G</kbd>
-                </button>
-                <button
-                  v-if="deliveredCount > 0 && header"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="deliveries-item"
-                  @click="fromMenu(() => openDeliveries())"
-                >
-                  <Icon name="doc" class="h-4 w-4 text-zinc-400" />
-                  Arquivos
-                  <span class="badge badge-ok ml-auto leading-4" data-test="deliveries-count">{{ deliveredCount }}</span>
-                </button>
-                <button
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  @click="
-                    fromMenu(() => ((panelOpen = !panelOpen), (browserOpen = false), (filesOpen = false), (deliveriesOpen = false), (changesOpen = false), (terminalOpen = false)))
-                  "
-                >
-                  <Icon name="panel" class="h-4 w-4 text-zinc-400" />
-                  Board
-                  <span v-if="panelCount" class="badge badge-ok ml-auto leading-4">{{ panelCount }}</span>
-                </button>
-                <button
-                  v-if="thread.sessionId"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="browser-item"
-                  @click="fromMenu(openBrowser)"
-                >
-                  <Icon name="globe" class="h-4 w-4 text-zinc-400" />
-                  Navegador
-                  <kbd class="ml-auto pl-2 font-sans text-[10px] text-zinc-500">⌘⇧B</kbd>
-                  <span v-if="browserSeen" class="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                </button>
-                <button
-                  v-if="inRepository && thread.sessionId"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="files-item"
-                  @click="fromMenu(openFiles)"
-                >
-                  <Icon name="folder" class="h-4 w-4 text-zinc-400" />
-                  Repositório
-                  <kbd class="ml-auto pl-2 font-sans text-[10px] text-zinc-500">⌘⇧E</kbd>
-                </button>
-                <button
-                  v-if="terminalAvailable"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="terminal-item"
-                  @click="fromMenu(openTerminal)"
-                >
-                  <Icon name="slash" class="h-4 w-4 text-zinc-400" />
-                  Terminal
-                  <kbd class="ml-auto pl-2 font-sans text-[10px] text-zinc-500">⌃`</kbd>
-                </button>
-                <div role="separator" class="my-1 border-t border-zinc-800" />
-                <button
-                  v-if="canCompact"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-zinc-800 disabled:text-zinc-500"
-                  :class="thread.session?.compactNext ? 'text-zinc-500' : 'text-amber-300'"
-                  :disabled="thread.session?.compactNext || compacting"
-                  :title="thread.session?.compactNext ? 'Compacta na próxima mensagem' : 'Compactar o contexto'"
-                  @click="fromMenu(compactNow)"
-                >
-                  <Icon name="compress" class="h-4 w-4" />
-                  {{ thread.session?.compactNext ? ACTIONS.compact.scheduled : ACTIONS.compact.label }}
-                </button>
-                <button
-                  v-if="!embedded"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  @click="fromMenu(toggleShare)"
-                >
-                  <Icon name="share" class="h-4 w-4" :class="header.shared ? 'text-emerald-400' : 'text-zinc-400'" />
-                  {{ header.shared ? ACTIONS.share.undo : ACTIONS.share.label }}
-                </button>
-                <button
-                  v-if="header?.id"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="thread-menu-search"
-                  @click="fromMenu(openSearch)"
-                >
-                  <Icon :name="ACTIONS.search.icon" class="h-4 w-4 text-zinc-400" />
-                  {{ ACTIONS.search.label }}
-                </button>
-                <button
-                  v-if="canRename"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="thread-menu-rename"
-                  @click="fromMenu(startRename)"
-                >
-                  <Icon :name="ACTIONS.rename.icon" class="h-4 w-4 text-zinc-400" />
-                  {{ ACTIONS.rename.label }}
-                </button>
-                <button
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  title="Copiar o ID da conversa"
-                  data-test="thread-menu-copy-id"
-                  @click="copySessionId"
-                >
-                  <Icon name="copy" class="h-4 w-4" :class="idCopied ? 'text-emerald-400' : 'text-zinc-400'" />
-                  {{ idCopied ? ACTIONS.copyId.done : ACTIONS.copyId.label }}
-                </button>
-                <button
-                  v-if="hasWatches"
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="thread-menu-cancel-timers"
-                  @click="fromMenu(cancelTimersNow)"
-                >
-                  <Icon :name="ACTIONS.cancelTimers.icon" class="h-4 w-4 text-sky-300" />
-                  {{ ACTIONS.cancelTimers.label }}
-                </button>
-                <div role="separator" class="my-1 border-t border-zinc-800" />
-                <button
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
-                  data-test="thread-menu-archive"
-                  @click="fromMenu(archiveConversation)"
-                >
-                  <Icon :name="ACTIONS.archive.icon" class="h-4 w-4 text-emerald-400" />
-                  {{ ACTIONS.archive.label }}
-                </button>
-                <button
-                  role="menuitem"
-                  class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-rose-300 hover:bg-zinc-800"
-                  data-test="thread-menu-delete"
-                  @click="fromMenu(() => (confirming = true))"
-                >
-                  <Icon :name="ACTIONS.remove.icon" class="h-4 w-4" />
-                  {{ ACTIONS.remove.label }}
-                </button>
-              </div>
-            </div>
-          </template>
         </div>
       </header>
 
@@ -993,10 +818,183 @@
         :todos="thread.todos"
         :stop-watch="thread.stopWatch"
         :show-cost="projects.manages"
+        :tools="sideItems"
+        :tool="sidePane"
+        @tool="sidePane = sidePane === $event ? undefined : $event"
         :tunable="!!(thread.liveSession && agent && !thread.readOnly)"
       >
         <template #model>
           <SessionTuner v-if="agent" :agent="agent" :mode="header?.mode" :fallback="{ provider: header?.provider, model: header?.model }" />
+        </template>
+        <template v-if="header" #menu>
+          <div ref="menuRoot" class="relative">
+            <IconButton
+              class="relative rounded-full text-zinc-400 hover:bg-zinc-800"
+              label="Mais ações"
+              aria-haspopup="menu"
+              :aria-expanded="menuOpen"
+              data-test="thread-menu"
+              @click="menuOpen = !menuOpen"
+            >
+              <Icon name="more" class="h-5 w-5" />
+            </IconButton>
+            <div
+              v-if="menuOpen"
+              role="menu"
+              class="absolute top-full right-0 z-50 mt-2 max-h-[70dvh] w-56 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
+              data-test="thread-menu-items"
+            >
+              <!-- Os painéis: só quando a barra é estreita (na larga, todos têm o ícone nela). -->
+              <button
+                v-if="inRepository"
+                role="menuitem"
+                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                @click="fromMenu(openChanges)"
+              >
+                <Icon name="git" class="h-4 w-4 text-zinc-400" />
+                Alterações
+                <span v-if="changesCount" class="badge badge-ok ml-auto leading-4">{{ changesCount }}</span>
+                <kbd class="pl-2 font-sans text-[10px] text-zinc-500" :class="{ 'ml-auto': !changesCount }">⌃⇧G</kbd>
+              </button>
+              <button
+                v-if="deliveredCount > 0 && header"
+                role="menuitem"
+                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="deliveries-item"
+                @click="fromMenu(() => openDeliveries())"
+              >
+                <Icon name="doc" class="h-4 w-4 text-zinc-400" />
+                Arquivos
+                <span class="badge badge-ok ml-auto leading-4" data-test="deliveries-count">{{ deliveredCount }}</span>
+              </button>
+              <button
+                role="menuitem"
+                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                @click="
+                  fromMenu(() => ((panelOpen = !panelOpen), (browserOpen = false), (filesOpen = false), (deliveriesOpen = false), (changesOpen = false), (terminalOpen = false)))
+                "
+              >
+                <Icon name="panel" class="h-4 w-4 text-zinc-400" />
+                Board
+                <span v-if="panelCount" class="badge badge-ok ml-auto leading-4">{{ panelCount }}</span>
+              </button>
+              <button
+                v-if="thread.sessionId"
+                role="menuitem"
+                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="browser-item"
+                @click="fromMenu(openBrowser)"
+              >
+                <Icon name="globe" class="h-4 w-4 text-zinc-400" />
+                Navegador
+                <kbd class="ml-auto pl-2 font-sans text-[10px] text-zinc-500">⌘⇧B</kbd>
+                <span v-if="browserSeen" class="ml-auto h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              </button>
+              <button
+                v-if="inRepository && thread.sessionId"
+                role="menuitem"
+                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="files-item"
+                @click="fromMenu(openFiles)"
+              >
+                <Icon name="folder" class="h-4 w-4 text-zinc-400" />
+                Repositório
+                <kbd class="ml-auto pl-2 font-sans text-[10px] text-zinc-500">⌘⇧E</kbd>
+              </button>
+              <button
+                v-if="terminalAvailable"
+                role="menuitem"
+                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="terminal-item"
+                @click="fromMenu(openTerminal)"
+              >
+                <Icon name="slash" class="h-4 w-4 text-zinc-400" />
+                Terminal
+                <kbd class="ml-auto pl-2 font-sans text-[10px] text-zinc-500">⌃`</kbd>
+              </button>
+              <div role="separator" class="my-1 @3xl:hidden border-t border-zinc-800" />
+              <button
+                v-if="canCompact"
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left hover:bg-zinc-800 disabled:text-zinc-500"
+                :class="thread.session?.compactNext ? 'text-zinc-500' : 'text-amber-300'"
+                :disabled="thread.session?.compactNext || compacting"
+                :title="thread.session?.compactNext ? 'Compacta na próxima mensagem' : 'Compactar o contexto'"
+                @click="fromMenu(compactNow)"
+              >
+                <Icon name="compress" class="h-4 w-4" />
+                {{ thread.session?.compactNext ? ACTIONS.compact.scheduled : ACTIONS.compact.label }}
+              </button>
+              <button
+                v-if="!embedded"
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                @click="fromMenu(toggleShare)"
+              >
+                <Icon name="share" class="h-4 w-4" :class="header.shared ? 'text-emerald-400' : 'text-zinc-400'" />
+                {{ header.shared ? ACTIONS.share.undo : ACTIONS.share.label }}
+              </button>
+              <button
+                v-if="header?.id"
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="thread-menu-search"
+                @click="fromMenu(openSearch)"
+              >
+                <Icon :name="ACTIONS.search.icon" class="h-4 w-4 text-zinc-400" />
+                {{ ACTIONS.search.label }}
+              </button>
+              <button
+                v-if="canRename"
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="thread-menu-rename"
+                @click="fromMenu(startRename)"
+              >
+                <Icon :name="ACTIONS.rename.icon" class="h-4 w-4 text-zinc-400" />
+                {{ ACTIONS.rename.label }}
+              </button>
+              <button
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                title="Copiar o ID da conversa"
+                data-test="thread-menu-copy-id"
+                @click="copySessionId"
+              >
+                <Icon name="copy" class="h-4 w-4" :class="idCopied ? 'text-emerald-400' : 'text-zinc-400'" />
+                {{ idCopied ? ACTIONS.copyId.done : ACTIONS.copyId.label }}
+              </button>
+              <button
+                v-if="hasWatches"
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="thread-menu-cancel-timers"
+                @click="fromMenu(cancelTimersNow)"
+              >
+                <Icon :name="ACTIONS.cancelTimers.icon" class="h-4 w-4 text-sky-300" />
+                {{ ACTIONS.cancelTimers.label }}
+              </button>
+              <div role="separator" class="my-1 border-t border-zinc-800" />
+              <button
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                data-test="thread-menu-archive"
+                @click="fromMenu(archiveConversation)"
+              >
+                <Icon :name="ACTIONS.archive.icon" class="h-4 w-4 text-emerald-400" />
+                {{ ACTIONS.archive.label }}
+              </button>
+              <button
+                role="menuitem"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-rose-300 hover:bg-zinc-800"
+                data-test="thread-menu-delete"
+                @click="fromMenu(() => (confirming = true))"
+              >
+                <Icon :name="ACTIONS.remove.icon" class="h-4 w-4" />
+                {{ ACTIONS.remove.label }}
+              </button>
+            </div>
+          </div>
         </template>
       </ConversationBar>
       <SearchPanel v-if="searchOpen && header?.id" ref="searchPanel" :session-id="header.id" @go="searchGo" @close="searchOpen = false" @vue:mounted="searchPanel?.focus()" />
@@ -1119,7 +1117,7 @@
           <IconButton
             v-for="item in sideItems"
             :key="item.id"
-            class="side-icon relative rounded-md"
+            class="side-icon relative rounded-md md:hidden"
             :class="{ on: sidePane === item.id }"
             :label="item.id === 'board' && plansWaiting ? `Board — ${plansWaiting} plano(s) esperando a sua aprovação` : item.keys ? `${item.label} (${item.keys})` : item.label"
             :data-test="`side-${item.id}`"
@@ -1133,7 +1131,7 @@
               data-test="side-board-waiting"
             />
           </IconButton>
-          <span class="mx-1 h-4 w-px bg-[#3b3a32]" />
+          <span class="mx-1 h-4 w-px bg-[#3b3a32] md:hidden" />
           <IconButton class="side-icon rounded-md" label="Fechar" data-test="side-close" @click="sidePane = undefined">
             <Icon name="x" class="h-4 w-4" />
           </IconButton>
