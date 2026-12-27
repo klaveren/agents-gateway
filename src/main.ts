@@ -52,6 +52,7 @@ import { makeTools } from '@composition/factories/Tools.Factory'
 import { agentsReachGatewayApiOn } from '@composition/factories/Installation.Settings'
 import { makeScheduleRunner } from '@composition/factories/Schedules.Factory'
 import { makeLateReplies } from '@composition/factories/LateReplies.Factory'
+import { makeOpenBrowsers } from '@composition/factories/OpenBrowsers.Factory'
 import { makeWatchRunner } from '@composition/factories/Watches.Factory'
 import { warnIfProofDisabled } from '@infra/http/Caller.Proof'
 import { HttpServer } from '@infra/http/Http.Server'
@@ -172,6 +173,8 @@ async function bootstrap() {
   // Aquece a cópia viva das Configurações (a do alcance à API do gateway vale já no primeiro comando).
   agentsReachGatewayApiOn()
   makeScheduleRunner().start()
+  // 🌐 Quem perdeu o navegador no reinício, com vigia de pé: o aviso entra com as respostas guardadas, logo abaixo.
+  makeOpenBrowsers().recover()
   makeWatchRunner().start()
   // 📬 As respostas de agentes que um deploy (ou uma conversa ocupada) não deixou entrar.
   makeLateReplies().start()
