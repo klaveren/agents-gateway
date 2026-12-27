@@ -42,6 +42,16 @@ describe('SqliteWatchRepository', () => {
     )
   })
 
+  it('⛔ a vigia ativa vem antes das encerradas mais novas: o teto da lista não a esconde', () => {
+    const repository = new SqliteWatchRepository()
+    repository.insert(watch('armada'))
+    for (let index = 0; index < 5; index += 1) repository.insert(watch(`fim${index}`, { status: 'met', createdAt: at(`10:0${index + 1}:00`) }))
+    assert.deepStrictEqual(
+      repository.listBySession('s1', 3).map((item) => item.id),
+      ['armada', 'fim4', 'fim3'],
+    )
+  })
+
   it('conta as ativas, da conversa e do gateway', () => {
     const repository = new SqliteWatchRepository()
     repository.insert(watch('w1'))
