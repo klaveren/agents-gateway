@@ -4,7 +4,8 @@ import { createServer, connect, type Server, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import { PortPublisher, publishPrelude, splitLocalPorts } from './Port.Publisher'
+import { runInNewContext } from 'node:vm'
+import { PortPublisher, publishPrelude, PUBLISHER_SOURCE, splitLocalPorts } from './Port.Publisher'
 import { localForwards } from './Project.Sandbox'
 
 const listen = (server: Server, ...args: unknown[]) => new Promise<void>((resolve) => (server.listen as (...a: unknown[]) => void)(...args, resolve))
@@ -43,8 +44,8 @@ describe('porta local publicada (Linux)', () => {
   })
 
   it('o auxiliar entra no prelúdio junto dos encaminhadores e morre com o comando (o mesmo trap)', () => {
-    const publish = publishPrelude([7099, 7099, 0], '/usr/bin/node', '/h/.home/.gateway-publish-v2.cjs', '/run/c/ports')
-    assert.strictEqual(publish, `'/usr/bin/node' '/h/.home/.gateway-publish-v2.cjs' '/run/c/ports' 7099 >/dev/null 2>&1 &`)
+    const publish = publishPrelude([7099, 7099, 0], '/usr/bin/node', '/h/.home/.gateway-publish-v3.cjs', '/run/c/ports')
+    assert.strictEqual(publish, `'/usr/bin/node' '/h/.home/.gateway-publish-v3.cjs' '/run/c/ports' 7099 >/dev/null 2>&1 &`)
     const line = localForwards([], '/usr/bin/node', '/h/c.cjs', publish)
     assert.ok(line.startsWith(publish))
     assert.match(line, /trap 'kill \$\(jobs -p\) 2>\/dev\/null' EXIT/)
@@ -101,6 +102,30 @@ describe('porta local publicada (Linux)', () => {
     b.destroy()
     await new Promise((resolve) => other.close(resolve))
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('⚡ o auxiliar lê a tabela de rede uma vez por volta (não por porta) e liga só às portas que alguém ouve', () => {
+    const reads: string[] = []
+    const row = (hex: string, state: string) => `   0: 00000000:${hex} 00000000:0000 ${state} 00000000:00000000`
+    const tables: Record<string, string> = {
+      // 7099 (1BBB) ouvindo; 7100 (1BBC) só com conexão aberta; 7101 (1BBD) ouvindo no IPv6; 8000 (1F40) fora da lista.
+      '/proc/net/tcp': ['  sl  local_address', row('1BBB', '0A'), row('1BBC', '01'), row('1F40', '0A')].join('\n'),
+      '/proc/net/tcp6': ['  sl  local_address', row('1BBD', '0A')].join('\n'),
+    }
+    const connected: string[] = []
+    const conn = () => ({ on() {}, once() {}, destroy() {} })
+    const modules: Record<string, unknown> = {
+      fs: { readFileSync: (file: string) => (reads.push(file), tables[file]) },
+      net: { connect: (path: string) => (connected.push(path), conn()) },
+      path: { join },
+    }
+    let tick: () => void = () => {}
+    const argv = ['node', 'x.cjs', '/p', ...Array.from({ length: 11 }, (_, i) => String(7099 + i))]
+    runInNewContext(PUBLISHER_SOURCE, { require: (name: string) => modules[name], process: { argv }, setInterval: (fn: () => void) => (tick = fn) })
+    assert.deepStrictEqual(reads, ['/proc/net/tcp', '/proc/net/tcp6'])
+    assert.deepStrictEqual([...new Set(connected)], ['/p/7099.sock', '/p/7101.sock'])
+    tick()
+    assert.strictEqual(reads.length, 4)
   })
 
   it('teto de conexões simultâneas por porta: o excedente é fechado', async () => {
