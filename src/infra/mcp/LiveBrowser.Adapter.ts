@@ -845,14 +845,23 @@ export class LiveBrowsers {
   private readonly browsers = new Map<string, LiveBrowser>()
   private readonly waiting = new Map<string, Set<TLiveBrowserListener>>()
   private readonly unwatch = new Map<TLiveBrowserListener, () => void>()
+  private ledger?: { opened(sessionId: string): void; closed(sessionId: string): void }
+
+  /** Quem anota os abertos, para avisar a conversa que perder o navegador num reinício (ver `OpenBrowser.Service`). */
+  useLedger(ledger: { opened(sessionId: string): void; closed(sessionId: string): void }): void {
+    this.ledger = ledger
+  }
 
   register(sessionId: string, browser: LiveBrowser): void {
     this.browsers.set(sessionId, browser)
+    this.ledger?.opened(sessionId)
     for (const listener of this.waiting.get(sessionId) ?? []) this.attach(sessionId, listener)
   }
 
   unregister(sessionId: string, browser: LiveBrowser): void {
-    if (this.browsers.get(sessionId) === browser) this.browsers.delete(sessionId)
+    if (this.browsers.get(sessionId) !== browser) return
+    this.browsers.delete(sessionId)
+    this.ledger?.closed(sessionId)
   }
 
   get(sessionId: string): LiveBrowser | undefined {
