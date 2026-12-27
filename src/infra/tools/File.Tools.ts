@@ -53,6 +53,8 @@ export interface IFileToolDeps {
    * chamada vira `/`), com os dados e a configuração do gateway ainda protegidos (`deniedPath`). Ausente = não.
    */
   machine?: (context?: IExecutionContext) => boolean
+  /** O tempo total da regex numa busca (ver `SEARCH_TOTAL_MS`). */
+  searchBudgetMs?: number
 }
 
 export interface IOwnFolder {
@@ -70,8 +72,15 @@ const SEARCH_FILE_MAX_BYTES = 1024 * 1024
 const LIST_MAX = 500
 const SEARCH_MAX = 200
 const SEARCH_PATTERN_MAX_CHARS = 1000
-/** O tempo que UMA busca pode gastar casando a regex, somados os arquivos. */
-const SEARCH_REGEX_BUDGET_MS = 1500
+/**
+ * O tempo da regex: `WINDOW` é o teto de UMA chamada (o servidor fica parado durante ela: é o freio da regex de retrocesso);
+ * `TOTAL`, o da busca inteira, com o servidor atendendo os outros entre uma janela e outra.
+ * ⚖️ Até 27/12 havia só 1,5 s para a busca inteira: num projeto grande, `streamshop|liveshop` acabava em "expressão lenta demais", e
+ * o que já tinha sido achado era jogado fora (14 de 570 buscas numa semana, na .4). Agora o total é maior, o parcial é entregue, e a
+ * expressão só leva a culpa quando estoura a chamada. Sinal de falha: `too slow` numa expressão simples.
+ */
+const SEARCH_WINDOW_MS = 1500
+const SEARCH_TOTAL_MS = 6000
 /** Quantos arquivos o `search_files` lê juntos (e casa numa chamada só da regex). */
 const SEARCH_WINDOW = 64
 
@@ -510,7 +519,8 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
       try {
         const matches: string[] = []
         let truncated = false
-        let budget = SEARCH_REGEX_BUDGET_MS
+        let budget = deps.searchBudgetMs ?? SEARCH_TOTAL_MS
+        let stopped = ''
         const walked = await walk(checked.abs, fileGlob)
         const permitted = (item: string) => !!shared || !deps.access?.(context, 'read', relOf(root, item), false)
         // ⚡ Em janelas: os arquivos da janela são lidos juntos e casados numa chamada só da regex. Um por vez, cada
@@ -540,14 +550,22 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
           ).filter((file) => file !== undefined)
           if (!read.length) continue
           const started = performance.now()
+          const limit = Math.min(budget, SEARCH_WINDOW_MS)
           const hits = matchingLines(
             regex,
             read.flatMap((file) => file.lines),
             SEARCH_MAX - matches.length + 1,
-            budget,
+            limit,
           )
           budget -= performance.now() - started
-          if (!hits) return fail('Search stopped: the regular expression is too slow (catastrophic backtracking?). Use a simpler pattern, or narrow `path`/`glob`.')
+          if (!hits) {
+            stopped =
+              limit === SEARCH_WINDOW_MS
+                ? 'the regular expression is too slow (catastrophic backtracking?). Use a simpler pattern, or narrow `path`/`glob`'
+                : 'time limit reached: too many files. Narrow `path`/`glob` to cover the rest'
+            stopped = `Search stopped after ${at} of ${allowed.length} files: ${stopped}.`
+            break
+          }
           let file = 0
           let offset = 0
           for (const index of hits) {
@@ -559,7 +577,9 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
             matches.push(`${show(read[file].abs)}:${index - offset + 1}: ${read[file].lines[index - offset].trim().slice(0, LINE_MAX_CHARS)}`)
           }
         }
-        const note = walked.capped ? `\n(${WALK_CAPPED})` : ''
+        const note = (stopped ? `\n⚠️ ${stopped} The matches above are partial.` : '') + (walked.capped ? `\n(${WALK_CAPPED})` : '')
+        // ⛔ Parada antes do fim e sem nada achado NÃO é "não existe".
+        if (!matches.length && stopped) return fail(`${stopped} Nothing found so far; this does NOT mean there are no matches.`)
         if (!matches.length) return { status: 'success', result: `No matches.${note}` }
         return { status: 'success', result: (truncated ? `${matches.join('\n')}\n… more matches not shown (limit ${SEARCH_MAX})` : matches.join('\n')) + note }
       } catch (error: unknown) {

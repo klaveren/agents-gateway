@@ -76,6 +76,26 @@ describe('File.Tools', () => {
     assert.match((await run('search_files', { pattern: 'x'.repeat(1001) })).result, /too long/)
   })
 
+  it('search_files: acabou o tempo da busca, entrega o que achou e diz que é parcial; sem nada, não diz "No matches"', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'file-tools-search-'))
+    try {
+      // 1ª janela (64 arquivos) com o achado; a 2ª é pesada e não cabe no tempo.
+      for (let i = 0; i < 64; i += 1) writeFileSync(join(root, `a${String(i).padStart(3, '0')}.txt`), i ? 'x' : 'streamshop')
+      for (let i = 0; i < 64; i += 1) writeFileSync(join(root, `b${String(i).padStart(3, '0')}.txt`), `${'a'.repeat(300)}\n`.repeat(2000))
+      const search = (pattern: string, searchBudgetMs: number) =>
+        makeFileTools({ rootFor: () => root, searchBudgetMs })
+          .find((tool) => tool.name === 'search_files')!
+          .execute({ pattern })
+      const partial = await search('streamshop|(a+)+c', 200)
+      assert.equal(partial.status, 'success')
+      assert.match(String(partial.result), /a000\.txt:1: streamshop[\s\S]*after 64 of 128 files: time limit reached[\s\S]*partial/)
+      const none = await search('liveshop|(a+)+c', 200)
+      assert.deepEqual([none.status, /does NOT mean/.test(String(none.result)), /too slow/.test(String(none.result))], ['error', true, false])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('⛔ edit_file: o resultado também tem teto (replace_all não multiplica o arquivo)', async () => {
     writeFileSync(join(dir, 'muitos.txt'), 'a'.repeat(100 * 1024))
     const out = await run('edit_file', { path: 'muitos.txt', old_string: 'a', new_string: 'b'.repeat(100), replace_all: true })
