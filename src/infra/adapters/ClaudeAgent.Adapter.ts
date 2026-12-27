@@ -13,7 +13,7 @@ import { IConnectionSource, requireConnection, UnavailableProviderError } from '
 import { conversationWorkspace, dataDir, workspaceFor, subscriptionEnv } from './support/Subscription.Workspace'
 import { query, type CanUseTool, type EffortLevel, type Options, type HookCallback, type PermissionResult, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { IProjectSandbox, ownScratch, PATH_FIELDS, projectPathIssue, projectSandbox, releaseConversationWorkspace } from '@infra/sandbox/Project.Sandbox'
-import { deniedPath, type IOwnFolder, realOf } from '@infra/tools/File.Tools'
+import { deniedPath, type IOwnFolder, isCapture, realOf } from '@infra/tools/File.Tools'
 import { askerOf } from '@infra/tools/Local.Tools'
 import type { IPermissionChecker } from '@application/Permissions.Service'
 import { EMode } from '@domain/enums/EMode.Enum'
@@ -548,6 +548,10 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         const shared = sharedFolderVerdict(bare, input, who?.cwd ?? project?.dir ?? process.cwd(), sharedDirs())
         if (shared.refused) return { behavior: 'deny', message: shared.refused }
         if (shared.allowed) return { behavior: 'allow' }
+        // 📸 A captura do navegador (ver `IFileToolDeps.captureDir`): o agente em worktree a tirava e o Read a recusava como dado do
+        // gateway, enquanto o `read_file` a lia. Sinal de falha: `.tmp/<captura>.png (gateway data)`.
+        const captures = who?.folder && who.asker.agentId ? join(who.folder.projectDir, '.tmp') : undefined
+        if (bare === 'Read' && typeof input.file_path === 'string' && isCapture(captures, realOf(resolve(who!.cwd, input.file_path)))) return { behavior: 'allow' }
         // ⛔ Em qualquer agente, de projeto ou global: as nativas de arquivo nunca tocam .env, chaves nem os dados do gateway.
         // Na própria pasta, ela é a raiz (a do agente de projeto mora nos dados, fora da worktree): só os nomes protegidos valem.
         // 🖥️ O agente de máquina: a lista de proteção dele também (a instalação do gateway), a mesma das ferramentas do gateway.

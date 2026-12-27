@@ -247,14 +247,18 @@ function placeOf(
   }
   // 📸 A captura do navegador: só o arquivo direto na pasta dele vira a raiz da leitura (nunca uma subpasta).
   if (reading && typeof path === 'string') {
-    const capture = deps.captureDir?.(context)
-    const target = capture ? realOf(resolve(isAbsolute(path) ? path : resolve(root, path))) : undefined
-    if (capture && target && dirname(target) === realOf(resolve(capture)) && isPlainFile(target))
+    const target = realOf(resolve(isAbsolute(path) ? path : resolve(root, path)))
+    if (isCapture(deps.captureDir?.(context), target))
       return isAbsolute(path) ? { root: dirname(target), shared: true, show: (abs) => abs } : { root, shared: true, show: (abs) => relOf(root, abs) }
   }
   // 🖥️ O agente de máquina DENTRO da raiz (a casa, num Mac com os dados do gateway nela): a proteção dele vale também (`protect`);
   // as regras seguem recebendo o caminho relativo.
   return { root, ...(own ? { own } : {}), ...(deps.machine?.(context) ? { protect: true as const } : {}), show: (abs) => relOf(root, abs) }
+}
+
+/** 📸 O caminho (real) é uma captura do navegador: um arquivo comum direto na pasta dele. A mesma conferência nas nativas do Claude. */
+export function isCapture(dir: string | undefined, real: string): boolean {
+  return !!dir && dirname(real) === realOf(resolve(dir)) && isPlainFile(real)
 }
 
 /** 📸 Arquivo comum (não pasta, não link) e que não é segredo: o que a captura do navegador pode ser. */
