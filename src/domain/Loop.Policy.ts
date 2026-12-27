@@ -46,23 +46,31 @@ export function callSignature(tool: string, args: unknown): string {
 }
 
 /**
- * ⚖️ O ESTADO DA PÁGINA: no navegador, a mesma chamada depois de outra janela ou de outro endereço mede outra coisa. Em 27/12 o
- * easy2b-sre provava uma publicação em três tamanhos e dois sites, com o mesmo `browser_evaluate` em cada um, e o detector cortou o
- * turno duas vezes. Por isso o último `browser_resize`, `browser_navigate` e `browser_tabs` entram na assinatura das chamadas do
- * navegador. ⛔ Não é isenção: repetir no mesmo estado conta, e ir e voltar entre os mesmos estados também (a conta de cada um
- * segue). Sinal de falha: `Laço: …browser_…` num turno que alternava janelas ou endereços.
+ * ⚖️ O ESTADO DA PÁGINA: no navegador, a mesma chamada depois de outra janela, outro endereço ou outro clique mede outra coisa. Em
+ * 27/12 o easy2b-sre provava uma publicação em três tamanhos e dois sites, com o mesmo `browser_evaluate` em cada um, e o detector
+ * cortou o turno duas vezes; na semana, foram 68 recusas assim, a maioria `browser_console_messages` e `browser_wait_for` repetidos
+ * depois de cada ação. Por isso o último valor de cada estado entra na assinatura das chamadas do navegador, menos o que a própria
+ * chamada muda. ⛔ Não é isenção: repetir no mesmo estado conta, e a sequência que se repete igual (clicar no mesmo botão e esperar)
+ * também, porque o estado de cada volta é o mesmo. Sinal de falha: `Laço: …browser_…` num turno em que a página mudava.
  */
-const PAGE_STATE = /(?:^|__)(browser_(?:resize|navigate|tabs))$/
+const PAGE_STATE: ReadonlyArray<readonly [string, RegExp]> = [
+  ['window', /(?:^|__)browser_resize$/],
+  ['address', /(?:^|__)browser_navigate$/],
+  ['tab', /(?:^|__)browser_tabs$/],
+  ['action', /(?:^|__)browser_(?:click|type|fill_form|press_key|select_option|drag|drop|hover|navigate_back|file_upload|handle_dialog)$/],
+  ['script', /(?:^|__)browser_(?:evaluate|run_code(?:_unsafe)?)$/],
+]
 const BROWSER_CALL = /(?:^|__)browser_/
 export type TPageState = Map<string, string>
 
-/** A assinatura no estado atual da página; a chamada que muda o estado o atualiza (e conta só pelos próprios argumentos). */
+/** A assinatura no estado atual da página; a chamada que muda um estado o atualiza (e não conta por ele). */
 export function signatureInPage(state: TPageState, tool: string, args: unknown): string {
   const signature = callSignature(tool, args)
-  const setter = PAGE_STATE.exec(tool)?.[1]
-  if (setter) state.set(setter, stableJson(args))
-  if (setter || !state.size || !BROWSER_CALL.test(tool)) return signature
-  return `${signature} @ ${[...state].sort(([a], [b]) => a.localeCompare(b)).join(' ')}`
+  if (!BROWSER_CALL.test(tool)) return signature
+  const own = PAGE_STATE.find(([, pattern]) => pattern.test(tool))?.[0]
+  const page = PAGE_STATE.flatMap(([name]) => (name !== own && state.has(name) ? [`${name}=${state.get(name)}`] : []))
+  if (own) state.set(own, signature)
+  return page.length ? `${signature} @ ${page.join(' ')}` : signature
 }
 
 function stableJson(value: unknown): string {
