@@ -2,6 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { StreamableHTTPClientTransport, StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { TMcpAuth, TMcpTransport } from '@domain/models/McpServer.Model'
 import { IToolDefinition, IToolResult, IToolSchema } from '@infra/tools/Tool.Types'
@@ -404,6 +405,12 @@ export class McpServerClient {
     try {
       return await operation(client)
     } catch (error: unknown) {
+      if (isAnswered(error)) throw error
+      if (isCallTimeout(error)) {
+        // Sem esperar: quem chamou recebe o tempo esgotado agora; o `ping` derruba sozinho quem não responde.
+        void this.check({ reconnect: false }).catch(() => undefined)
+        throw error
+      }
       await this.markDisconnected(reasonOf(error), client)
       if (!isSessionGone(error) || !(await this.connect()) || !this.client) throw error
       const fresh = this.client
@@ -716,6 +723,21 @@ function readText(content: unknown): string {
  * O servidor não conhece mais a sessão (reiniciou): o 404 do Streamable HTTP, ou o texto que os servidores dão (o SDK
  * responde 400 "No valid session ID provided").
  */
+/**
+ * ⚖️ A CHAMADA QUE DEMOROU NÃO É SERVIDOR CAÍDO. Antes, todo erro fechava a conexão: o roteiro de navegador que passava dos
+ * 60 s do SDK do MCP matava o Playwright da conversa, com as abas e o login (27/12, na .4: 4 vezes em 4 h, no Zeus e no
+ * Argos, e a chamada seguinte recebia "Connection closed"). Agora o tempo esgotado só pede um `ping`: quem responde fica.
+ * Sinal de falha: `[mcp] playwright caiu: MCP error -32001: Request timed out` no log com o navegador ainda de pé.
+ */
+function isCallTimeout(error: unknown): boolean {
+  return error instanceof McpError && error.code === ErrorCode.RequestTimeout
+}
+
+/** O servidor RESPONDEU que o pedido está errado (argumento, ferramenta): está de pé, e a conexão é de todos. */
+function isAnswered(error: unknown): boolean {
+  return error instanceof McpError && (error.code === ErrorCode.InvalidParams || error.code === ErrorCode.MethodNotFound) && !isSessionGone(error)
+}
+
 export function isSessionGone(error: unknown): boolean {
   if (error instanceof StreamableHTTPError && error.code === 404) return true
   return /session not found|no valid session|invalid session|unknown session/i.test(toMessage(error))
