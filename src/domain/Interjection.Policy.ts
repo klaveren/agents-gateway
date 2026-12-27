@@ -1,7 +1,7 @@
 /**
  * ⚖️ MENSAGEM DURANTE O TURNO: com o turno rodando, a mensagem nova não é recusada (`whileBusy: 'queue'`); ela espera
  * numa fila da conversa e entra no MESMO turno, na primeira chance da lane:
- * - entre uma ferramenta e a próxima chamada ao modelo, nas lanes que têm onde pô-la (chat; o Claude, pelo `PostToolUse`);
+ * - entre uma ferramenta e a próxima chamada ao modelo, nas lanes que têm onde pô-la (chat; o Claude, pela entrada do SDK, ver `TurnFeed`);
  * - senão, numa rodada a mais quando o modelo termina (todas as lanes; no Codex e no Antigravity é o único caminho).
  * O turno parado (cancelado, com erro, em laço) descarta a fila, com aviso.
  */

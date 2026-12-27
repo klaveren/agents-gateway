@@ -17,7 +17,7 @@ import { ToolCatalog } from '@infra/tools/Tool.Catalog'
 import { CLAUDE_TEST_AGENT } from '../../testing/Agents.Fixture'
 import { ILocalTool } from '@infra/tools/Tool.Types'
 import { LoopGuard } from '@infra/tools/Loop.Guard'
-import { CLAUDE_TOOL_NAMES, ClaudeAgentAdapter, cliEnv, cliSessionExists, mcpPendingContext, preToolUse, windowOf } from './ClaudeAgent.Adapter'
+import { CLAUDE_TOOL_NAMES, ClaudeAgentAdapter, cliEnv, cliSessionExists, mcpPendingContext, preToolUse, windowOf, postInterjection, TurnFeed } from './ClaudeAgent.Adapter'
 import { SessionStore } from '@infra/session/Session.Store'
 
 type TQuery = typeof query
@@ -896,7 +896,7 @@ describe('ClaudeAgentAdapter', () => {
       assert.deepStrictEqual(asked, [{ file: '/w/src/a.ts', root: '/w' }])
     })
 
-    it('mensagem durante o turno: o PostToolUse de toda ferramenta leva o que chegou, uma vez', async () => {
+    it('mensagem durante o turno, com a entrada já fechada: vai no resultado da ferramenta, uma vez', async () => {
       const seen: TQueryParams[] = []
       const adapter = new ClaudeAgentAdapter({ query: queryWith(turn, seen), catalog: catalogWith(true), sandbox: sandbox(true) })
       const agent = { ...getAgent(), allowedTools: ['sdk:Bash'], adminOnly: true }
@@ -914,6 +914,51 @@ describe('ClaudeAgentAdapter', () => {
       assert.match((await post()).hookSpecificOutput?.additionalContext ?? '', /^\[New message from the person[^\]]*\]\n\nuse o banco B$/)
       assert.deepStrictEqual(await post(), {}, 'a fila já foi tirada')
     })
+  })
+})
+
+describe('TurnFeed — a mensagem que chega no meio do turno', () => {
+  const tool = (extra: Record<string, unknown> = {}) =>
+    ({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: {}, tool_response: {}, tool_use_id: 't', ...extra }) as never
+  const signal = { signal: new AbortController().signal }
+
+  it('⛔ entra como mensagem de quem escreveu, não como texto do resultado da ferramenta', async () => {
+    const feed = new TurnFeed()
+    let release!: () => void
+    feed.open('oi', new Promise<void>((resolve) => (release = resolve)))
+    const read: unknown[] = []
+    const reading = (async () => {
+      for await (const message of feed.messages()) read.push([message.message.role, message.message.content, message.priority])
+    })()
+    const queue = ['continuar', 'e sem pressa']
+    const hook = postInterjection(
+      () => queue.splice(0),
+      (text) => feed.push(text),
+    )
+    assert.deepStrictEqual(await hook(tool({ agent_id: 'sub' }), 't', signal), {}, 'a ferramenta de um subagente não a tira da fila')
+    assert.strictEqual(queue.length, 2)
+    assert.deepStrictEqual(await hook(tool(), 't', signal), {})
+    assert.deepStrictEqual(read, [
+      ['user', 'oi', undefined],
+      ['user', 'continuar\n\ne sem pressa', 'next'],
+    ])
+    release()
+    await reading
+    assert.strictEqual(await feed.push('tarde'), false)
+  })
+
+  it('o SDK não leu a tempo: ela não vai duas vezes, e volta ao contexto do resultado', async () => {
+    const feed = new TurnFeed()
+    feed.open('oi', new Promise<void>(() => undefined))
+    const hook = postInterjection(
+      () => ['continuar'],
+      (text) => feed.push(text, 20),
+    )
+    const output = (await hook(tool(), 't', signal)) as { hookSpecificOutput?: { additionalContext?: string } }
+    assert.match(output.hookSpecificOutput?.additionalContext ?? '', /continuar$/)
+    const messages = feed.messages()
+    assert.strictEqual((await messages.next()).value?.message.content, 'oi')
+    assert.strictEqual(await Promise.race([messages.next().then(() => 'mais uma'), new Promise((resolve) => setTimeout(() => resolve('nada'), 30))]), 'nada')
   })
 })
 

@@ -20,7 +20,7 @@ import { EMode } from '@domain/enums/EMode.Enum'
 import { EProvider } from '@domain/enums/EProvider.Enum'
 import { reasoningLevel } from '@domain/Reasoning.Levels'
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
-import { interjectionNote } from '@domain/Interjection.Policy'
+import { interjectionNote, interjectionRound } from '@domain/Interjection.Policy'
 import { mcpPendingNote, mcpWaitEnv, unavailableMcpServers } from '@domain/McpConnection.Policy'
 import { DEFAULT_DIAGNOSTICS_SECONDS, diagnosticsOn, IAgent } from '@domain/models/Agent.Model'
 import type { IEditDiagnostics } from '@infra/tools/Edit.Diagnostics'
@@ -233,6 +233,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
     const expectedServers = new Map(remotes.map((remote) => [claudeMcpServerName(remote.config.id), remote.config.name || remote.config.id]))
     let reportMcp!: (note: string | undefined) => void
     const mcpNote = new Promise<string | undefined>((resolve) => (reportMcp = resolve))
+    const turnFeed = new TurnFeed()
     const options: Options = {
       model: record.model,
       // ⚖️ No Claude, as do gateway vêm com prefixo: o modelo chamava `use_resource` (sem ele) e inventava `mcp__local__Read`.
@@ -261,7 +262,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
           // ⛔ O que as nativas leem (Read, Grep…) sai mascarado antes de chegar ao modelo.
           ...(this.mask ? [{ hooks: [postMask(this.mask, sessionId)] }] : []),
           // A mensagem que a pessoa mandou com o turno rodando entra depois da próxima ferramenta (ver `Interjection.Policy`).
-          ...(input.interjections ? [{ hooks: [postInterjection(input.interjections)] }] : []),
+          ...(input.interjections ? [{ hooks: [postInterjection(input.interjections, (text) => turnFeed.push(text))] }] : []),
           // O diagnóstico depois de editar nas nativas (as locais já o trazem no resultado).
           ...(this.diagnostics && diagnosticsOn(agent.diagnostics)
             ? [
@@ -302,7 +303,8 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
     let releaseInput!: () => void
     const inputHeld = new Promise<void>((resolve) => (releaseInput = resolve))
     abort.signal.addEventListener('abort', () => releaseInput(), { once: true })
-    const stream = this.query({ prompt: this.buildPrompt(turnInput, blocks, inputHeld), options })
+    turnFeed.open(typeof blocks === 'string' ? turnInput.text : blocks, inputHeld)
+    const stream = this.query({ prompt: turnFeed.messages(), options })
 
     // O bloco `tool_result` só traz o `tool_use_id`. Sem guardar o nome da chamada, o
     // evento de resultado sairia identificado por um id opaco.
@@ -669,21 +671,6 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
     this.store.get(sessionId)?.abort?.abort()
   }
 
-  /**
-   * Sem anexos, um prompt de texto basta. Com anexos é preciso o modo de entrada em
-   * streaming, que é o único caminho para mandar blocos `image` e `document`.
-   */
-  /** A mensagem do turno como entrada do SDK, e a entrada segura aberta até `held` (o `result` do turno, ou o fim dele). */
-  private buildPrompt(input: IMessageInput, blocks: SDKUserMessage['message']['content'], held: Promise<void>): AsyncIterable<SDKUserMessage> {
-    const content = typeof blocks === 'string' ? input.text : blocks
-    async function* once(): AsyncGenerator<SDKUserMessage> {
-      yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
-      await held
-    }
-
-    return once()
-  }
-
   private buildBlocks(input: IMessageInput): { blocks: SDKUserMessage['message']['content']; warnings: string[] } {
     const files = input.files ?? []
     if (files.length === 0) return { blocks: input.text, warnings: [] }
@@ -811,11 +798,81 @@ export function postMask(mask: { deep<T>(value: T, sessionId?: string): T }, ses
   }
 }
 
-/** O `PostToolUse` de toda ferramenta: a mensagem que chegou com o turno rodando vai ao modelo como contexto do resultado. */
-function postInterjection(take: () => string[]): HookCallback {
+/** Quanto a mensagem do meio do turno espera o SDK lê-la; passou disso, vai como contexto do resultado. */
+const FEED_WAIT_MS = 2_000
+
+/**
+ * A entrada do SDK num turno: a mensagem que o abriu e as que chegam com ele rodando (`push`), até `held`.
+ *
+ * ⚖️ A MENSAGEM DO MEIO DO TURNO É MENSAGEM. Antes ela ia como contexto do resultado da ferramenta, com um rótulo "da pessoa":
+ * o modelo aprende a desconfiar de ordem que vem em resultado de ferramenta, e com razão. Em 27/12, na .4, a Maya recusou
+ * assim um recado e um "continuar", e pediu a confirmação no chat. Pela entrada do SDK ela entra no mesmo turno, antes da
+ * próxima chamada ao modelo, com o papel de quem escreve. O contexto do resultado fica só para quando a entrada já fechou.
+ * Sinal de falha: o agente responde que a mensagem "chegou dentro do resultado de uma ferramenta".
+ */
+export class TurnFeed {
+  private first?: SDKUserMessage
+  private held: Promise<void> = Promise.resolve()
+  private closed = true
+  private waiting: Array<{ text: string; read: () => void }> = []
+  private wake: () => void = () => undefined
+
+  open(content: SDKUserMessage['message']['content'], held: Promise<void>): void {
+    this.first = { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
+    this.held = held
+    this.closed = false
+    void held.then(() => {
+      this.closed = true
+      this.wake()
+    })
+  }
+
+  /** `true` = o SDK leu a mensagem; `false` = a entrada fechou ou não a leu a tempo (ela não vai mais por aqui). */
+  async push(text: string, waitMs = FEED_WAIT_MS): Promise<boolean> {
+    if (this.closed) return false
+    return new Promise<boolean>((resolve) => {
+      const item = { text, read: () => (clearTimeout(timer), resolve(true)) }
+      const giveUp = () => {
+        const at = this.waiting.indexOf(item)
+        if (at < 0) return
+        this.waiting.splice(at, 1)
+        resolve(false)
+      }
+      const timer = setTimeout(giveUp, waitMs)
+      this.waiting.push(item)
+      this.wake()
+    })
+  }
+
+  async *messages(): AsyncGenerator<SDKUserMessage> {
+    if (this.first) yield this.first
+    while (!this.closed) {
+      const item = this.waiting.shift()
+      if (!item) {
+        await new Promise<void>((resolve) => {
+          this.wake = resolve
+          if (this.closed || this.waiting.length) resolve()
+        })
+        continue
+      }
+      // `next`: entra antes da próxima chamada ao modelo. O SDK a escreve ao CLI assim que a recebe:
+      // no `setImmediate` ela já saiu, antes da resposta do gancho.
+      const sent = { type: 'user' as const, message: { role: 'user' as const, content: item.text }, parent_tool_use_id: null, priority: 'next' as const }
+      setImmediate(item.read)
+      yield sent
+    }
+  }
+}
+
+/**
+ * O `PostToolUse` de toda ferramenta do agente: a mensagem que chegou com o turno rodando entra como mensagem (ver `TurnFeed`).
+ * A ferramenta de um subagente não a tira da fila: quem conversa com a pessoa é o agente, não ele.
+ */
+export function postInterjection(take: () => string[], push: (text: string) => Promise<boolean>): HookCallback {
   return async (input) => {
-    if (input.hook_event_name !== 'PostToolUse') return {}
+    if (input.hook_event_name !== 'PostToolUse' || input.agent_id) return {}
     const arrived = take()
+    if (arrived.length && (await push(interjectionRound(arrived)))) return {}
     return arrived.length ? { hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: interjectionNote(arrived) } } : {}
   }
 }
