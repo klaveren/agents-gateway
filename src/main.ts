@@ -51,6 +51,7 @@ import { clearSessionWorkspaces } from '@infra/adapters/support/Subscription.Wor
 import { makeTools } from '@composition/factories/Tools.Factory'
 import { agentsReachGatewayApiOn } from '@composition/factories/Installation.Settings'
 import { makeScheduleRunner } from '@composition/factories/Schedules.Factory'
+import { makeLateReplies } from '@composition/factories/LateReplies.Factory'
 import { makeWatchRunner } from '@composition/factories/Watches.Factory'
 import { warnIfProofDisabled } from '@infra/http/Caller.Proof'
 import { HttpServer } from '@infra/http/Http.Server'
@@ -172,6 +173,8 @@ async function bootstrap() {
   agentsReachGatewayApiOn()
   makeScheduleRunner().start()
   makeWatchRunner().start()
+  // 📬 As respostas de agentes que um deploy (ou uma conversa ocupada) não deixou entrar.
+  makeLateReplies().start()
   // 🔌 A manutenção dos projetos conectados de antes (modelos e grupos passam a ser desta máquina), antes do vigia.
   new ConnectedModelsMigration({ connections: makeProjectConnections(), projects: makeProjects() }).run()
   // 🔌 O vigia dos projetos conectados: o aviso de atualização (a conexão sai daqui; a origem não nos alcança).

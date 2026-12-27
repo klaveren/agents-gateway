@@ -12,6 +12,7 @@ import {
   isCrossTarget,
   parseCrossTarget,
 } from '@domain/models/Delegation.Model'
+import { SessionBusyError } from '@domain/errors/Domain.Error'
 import { reaches } from '@domain/Share.Policy'
 import { EMode } from '@domain/enums/EMode.Enum'
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
@@ -116,6 +117,10 @@ export type TDelegationResult = { ok: true; agentId: string; sessionId: string; 
 
 type TOutcome = { ok: true; reply: string } | { ok: false; error: string }
 
+/** A resposta que achou a conversa ocupada: quantas vezes tenta, e a pausa entre elas (um fim de turno leva instantes). */
+const BUSY_ATTEMPTS = 5
+const BUSY_WAIT_MS = 300
+
 /** Quantas vezes a mensagem volta para a fila quando o destino começou outro turno entre uma tentativa e a próxima. */
 const QUEUE_ATTEMPTS = 3
 
@@ -167,8 +172,12 @@ export class DelegationService {
   /** Quem entrega a resposta que chegou depois do turno da mãe (um turno novo nela; ligado na composição). */
   private late?: (parentSessionId: string, text: string) => void | Promise<unknown>
 
-  useLateDelivery(deliver: (parentSessionId: string, text: string) => void | Promise<unknown>): void {
+  /** Quem guarda a resposta que não pôde entrar agora, para entrar depois (ver `LateReplyService`). */
+  private keep?: (parentSessionId: string, text: string) => void
+
+  useLateDelivery(deliver: (parentSessionId: string, text: string) => void | Promise<unknown>, keep?: (parentSessionId: string, text: string) => void): void {
     this.late = deliver
+    this.keep = keep
   }
 
   private lookup?: ITalkLookup
@@ -767,23 +776,58 @@ export class DelegationService {
    * A resposta que chega como MENSAGEM na conversa que pediu: no turno que ela roda agora (a fila), ou num turno novo.
    * Devolve quando o turno que a leu acabou. ⛔ A fila do turno é apagada no fim dele: a mensagem que chegou no último
    * instante e não entrou vai num turno novo, em vez de sumir.
+   *
+   * ⚖️ A RESPOSTA NÃO SE PERDE (ver `LateReplyService`, com os números de antes):
+   * - quem pediu é uma FILHA: o turno novo é dado aqui, como todo turno de filha. Antes ia pela porta da pessoa, que recusa
+   *   conversa de delegação ("Session not found"), e a filha nunca lia a resposta que pediu;
+   * - a conversa ficou ocupada entre a pergunta e o turno: tenta de novo, em vez de desistir na primeira;
+   * - o que ainda assim não entrar (o gateway drenando para uma atualização) fica guardado.
    */
   private async deliver(parentId: string, agentId: string, childId: string, outcome: TOutcome, why: 'asked' | 'queued' | 'late'): Promise<void> {
-    let status: string
-    try {
-      ;({ status } = this.provider.describe(parentId))
-    } catch {
-      status = 'idle'
-    }
     const when = { asked: 'that you requested without waiting', queued: 'to the message queued for it', late: 'that arrived after your turn ended' }[why]
     const text = outcome.ok
       ? `[Reply from ${agentId} (conversation ${childId}), ${when}: read it and continue where you left off.]\n\n${outcome.reply || '(no text)'}`
       : `[Conversation with ${agentId} (conversation ${childId}) failed, ${when}: ${outcome.error}. Decide: retry (talk with that conversation, to continue it), take another route, or tell the person.]`
     console.log(`[delegação] a resposta de ${agentId} (${childId}) entra como mensagem em ${parentId}`)
-    if (status === 'running' && (await this.intoRunningTurn(parentId, text))) return
-    await this.late?.(parentId, text)
-    // O turno novo pode avisar o fim ao vivo um instante depois de a chamada voltar: quem lê o texto dele espera isso.
-    await this.untilFinished(parentId)
+    for (let attempt = 1; ; attempt++) {
+      if (this.runningNow(parentId) && (await this.intoRunningTurn(parentId, text))) return
+      try {
+        if (!(await this.childTurn(parentId, text))) await this.late?.(parentId, text)
+        // O turno novo pode avisar o fim ao vivo um instante depois de a chamada voltar: quem lê o texto dele espera isso.
+        return await this.untilFinished(parentId)
+      } catch (error: unknown) {
+        if (error instanceof SessionBusyError && attempt < BUSY_ATTEMPTS) {
+          await this.untilFinished(parentId)
+          await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS))
+          continue
+        }
+        const reason = error instanceof Error ? error.message : String(error)
+        if (!this.keep) throw error
+        this.keep(parentId, text)
+        console.warn(`[delegação] a resposta de ${agentId} (${childId}) não entrou agora em ${parentId}, fica guardada: ${reason}`)
+        return
+      }
+    }
+  }
+
+  /**
+   * O turno novo de uma FILHA que recebe a resposta que pediu; `false` = a conversa não é filha. ⛔ Só o serviço chega aqui,
+   * com a resposta que a própria filha esperava: a porta da pessoa segue fechada para conversa de delegação.
+   */
+  private async childTurn(sessionId: string, text: string): Promise<boolean> {
+    let by: unknown
+    let resumed = false
+    try {
+      by = this.provider.describe(sessionId).metadata?.[DELEGATED_BY]
+    } catch {
+      // Já saiu da memória: volta pelo histórico, como quando a mãe a continua (com a mãe errada, só diz quem é a certa).
+      by = (await this.resumeChild?.(sessionId, ''))?.delegatedBy
+      if (typeof by === 'string') resumed = (await this.resumeChild?.(sessionId, by)) !== undefined
+    }
+    if (typeof by !== 'string') return false
+    for await (const event of this.sendMessage.execute(sessionId, { text })) void event
+    if (resumed) this.release?.(sessionId)
+    return true
   }
 
   /** Põe a mensagem na fila do turno que roda e espera o fim dele; `false` = ela não entrou (não rodava mais, ou o turno acabou antes). */
