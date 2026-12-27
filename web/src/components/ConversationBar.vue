@@ -12,7 +12,8 @@
    * 🧰 A BARRA DA CONVERSA: delegações, vigias, tarefas e o modelo (com repositório e branch) numa linha só, no alto. Clicar numa abre o detalhe embaixo dela;
    * clicar de novo fecha; só uma fica aberta.
    * ⚖️ Antes eram quatro faixas (duas em cima, tarefas e modelo embaixo; as tarefas abertas enquanto houvesse alguma por fazer): no
-   * celular comiam boa parte da conversa. Por isso tudo começa FECHADO, e o ponto aceso diz onde há algo andando.
+   * celular comiam boa parte da conversa. Por isso tudo começa FECHADO, e o badge azul diz onde há algo andando.
+   * No celular, só ícone e badge (é o que faz as quatro caberem): o nome aparece na seção aberta e no `aria-label`.
    * São botões que abrem e fecham (`aria-expanded`), não guias: nenhuma aberta é o normal, e o `TabBar` sempre tem uma.
    */
   const props = defineProps<{
@@ -52,7 +53,9 @@
         active: !!current.value,
       },
       { id: 'model' as const, label: 'Modelo', icon: 'bolt' as const, shown: !!props.tunable, count: '', active: false },
-    ].filter((section) => section.shown),
+    ]
+      .filter((section) => section.shown)
+      .map((section) => ({ ...section, hint: section.count ? `${section.label}: ${section.count.replace('/', ' de ')}` : section.label })),
   )
   // A seção aberta que esvaziou (a última vigia acabou) fecha sozinha.
   const open = computed(() => (sections.value.some((section) => section.id === chosen.value) ? chosen.value : undefined))
@@ -72,24 +75,24 @@
           v-for="section in sections"
           :key="section.id"
           type="button"
-          class="flex min-h-8 shrink-0 items-center gap-1 rounded-lg px-1.5 text-xs lg:gap-1.5 lg:px-2 whitespace-nowrap"
+          class="flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs whitespace-nowrap"
           :class="open === section.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'"
           :aria-expanded="open === section.id"
+          :aria-label="section.hint"
+          :title="section.hint"
           :data-test="`${section.id}-toggle`"
           @click="chosen = open === section.id ? undefined : section.id"
         >
-          <!-- No celular só o título (com os ícones, a quarta não cabe em 360 px); o ponto vai sobre o ícone ou, sem ele, ao lado. -->
-          <span class="relative shrink-0" :class="{ 'max-sm:hidden': !section.active }">
-            <Icon :name="section.icon" class="h-4 w-4 max-sm:hidden" />
-            <span
-              v-if="section.active"
-              class="absolute -top-0.5 -right-0.5 max-sm:static max-sm:block h-1.5 w-1.5 animate-pulse rounded-full bg-sky-400"
-              title="Em andamento"
-              data-test="section-active"
-            />
+          <Icon :name="section.icon" class="h-4 w-4 shrink-0" />
+          <span :class="{ 'max-md:hidden': open !== section.id }">{{ section.label }}</span>
+          <span
+            v-if="section.count"
+            class="badge-count"
+            :class="section.active ? 'bg-sky-500/20 text-sky-200' : open === section.id ? 'bg-zinc-700 text-zinc-300' : ''"
+            :data-test="section.active ? 'section-active' : undefined"
+          >
+            {{ section.count }}
           </span>
-          {{ section.label }}
-          <span v-if="section.count" class="text-zinc-500">{{ section.count }}</span>
         </button>
       </div>
       <span v-if="!open && now" class="ml-2 min-w-0 flex-1 truncate text-right text-xs text-zinc-500 max-lg:hidden" data-test="conversation-now">{{ now }}</span>
