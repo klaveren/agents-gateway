@@ -34,6 +34,7 @@ import { LedgerController } from '@infra/http/Ledger.Controller'
 import { makeLedger } from './Ledger.Factory'
 import { SchedulesController } from '@infra/http/Schedules.Controller'
 import { makeScheduleRunner, makeSchedules } from './Schedules.Factory'
+import { makeLateReplies } from './LateReplies.Factory'
 import { makeWatches, useWatchNotice } from './Watches.Factory'
 import { identityFromToken, withCaller } from '@infra/mcp/Caller.Identity'
 import { dockerStatus } from '@infra/sandbox/Docker.Sandbox'
@@ -223,10 +224,9 @@ export function makeController(): AgentController {
     .delegation.get()
     ?.useLateDelivery(
       // Devolve a promessa: a delegação espera o turno acabar (ver `DelegationService.deliver`).
-      (parentId, text) =>
-        controller
-          .serverTurn(parentId, text)
-          .catch((error: unknown) => console.warn('[delegação] a resposta atrasada não entrou:', error instanceof Error ? error.message : String(error))),
+      (parentId, text) => controller.serverTurn(parentId, text),
+      // Recusada (o gateway drena, a conversa não para): fica guardada e entra depois, mesmo reiniciando.
+      (parentId, text) => makeLateReplies().keep(parentId, text),
     )
   // O rascunho de agente do construtor é conferido com as MESMAS regras do cadastro, que moram aqui.
   makeGuidance().useAgentChecker((agent) => controller.agentDraftIssues(agent))

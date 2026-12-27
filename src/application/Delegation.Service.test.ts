@@ -1,4 +1,5 @@
 import assert from 'node:assert'
+import { SessionBusyError } from '@domain/errors/Domain.Error'
 import { describe, it } from 'node:test'
 import { EMode } from '@domain/enums/EMode.Enum'
 import { EProvider } from '@domain/enums/EProvider.Enum'
@@ -10,6 +11,10 @@ import { NullConversationRepository } from '@infra/persistence/Null.Conversation
 import { CreateSessionUseCase } from './CreateSession.Usecase'
 import { DelegationService, IStoredConversation, ownIssue } from './Delegation.Service'
 import { SendMessageUseCase } from './SendMessage.Usecase'
+
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 50 && !done(); i++) await new Promise((resolve) => setImmediate(resolve))
+}
 
 describe('DelegationService', () => {
   const session = (id: string, agentId: string, metadata?: Record<string, unknown>): ISession =>
@@ -263,9 +268,6 @@ describe('DelegationService', () => {
     const { service, sessions } = build()
     const late: string[] = []
     service.useLateDelivery((_parent, text) => void late.push(text))
-    const until = async (done: () => boolean) => {
-      for (let i = 0; i < 50 && !done(); i++) await new Promise((resolve) => setImmediate(resolve))
-    }
     const result = await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'um', wait: false }, { sessionId: 'pai' })
     assert.deepStrictEqual(result, { ok: true, agentId: 'tradutor', sessionId: 'filha-1', reply: '', pending: true })
     await until(() => late.length > 0)
@@ -370,6 +372,12 @@ describe('DelegationService', () => {
       return { live, emit, event, watching: (id: string) => listeners.get(id)?.size ?? 0 }
     }
 
+    const build2 = () => {
+      const { service, sessions } = build()
+      const late: string[] = []
+      service.useLateDelivery((_parent, text) => void late.push(text))
+      return { service, sessions, late }
+    }
     const busy = () => {
       const { service, sessions } = build()
       const provider = (service as unknown as { provider: IAgentProvider }).provider
@@ -387,6 +395,42 @@ describe('DelegationService', () => {
       return { service, sessions, queued, late, ...fake }
     }
     const tick = () => new Promise((resolve) => setImmediate(resolve))
+
+    it('⛔ quem pediu é uma FILHA: a resposta entra num turno dela, nunca pela porta da pessoa (que a recusa)', async () => {
+      const { service, sessions, late } = build2()
+      sessions.set('filha', session('filha', 'meio', { owner: { id: 'ana' }, delegatedBy: 'pai' }))
+      const turns: string[] = []
+      const provider = (service as unknown as { provider: IAgentProvider }).provider
+      const original = provider.sendMessage.bind(provider)
+      provider.sendMessage = (id, input) => {
+        if (id === 'filha') turns.push(input.text)
+        return original(id, input)
+      }
+      await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'um', wait: false }, { sessionId: 'filha' })
+      await until(() => turns.length > 0)
+      assert.match(turns[0], /^\[Reply from tradutor[\s\S]*\[tradutor\] um$/)
+      assert.deepStrictEqual(late, [])
+    })
+
+    it('⛔ conversa ocupada: tenta de novo; recusada de outro jeito (o dreno), fica guardada e não some', async () => {
+      const { service } = build2()
+      const kept: string[] = []
+      let calls = 0
+      service.useLateDelivery(
+        (parent) => {
+          calls += 1
+          if (calls === 1) return Promise.reject(new SessionBusyError(parent))
+          return Promise.reject(new Error('The gateway is restarting for an update'))
+        },
+        (_parent, text) => void kept.push(text),
+      )
+      await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'um', wait: false }, { sessionId: 'pai' })
+      const deadline = Date.now() + 3000
+      while (!kept.length && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
+      assert.strictEqual(calls, 2)
+      assert.strictEqual(kept.length, 1)
+      assert.match(kept[0], /\[tradutor\] um$/)
+    })
 
     it('não recusa: enfileira e devolve na hora; a resposta ao que entrou vira um turno novo da mãe parada', async () => {
       const { service, sessions, queued, late, event, emit } = busy()
@@ -604,11 +648,20 @@ describe('DelegationService', () => {
       },
     } as unknown as ITurnLive)
     const emit = (id: string, signal: TLiveTurnSignal) => [...(listeners.get(id) ?? [])].forEach((listener) => listener(signal))
+    const late: string[] = []
     let answer: () => void = () => undefined
     const slow = new Promise<void>((resolve) => (answer = resolve))
     // O do meio fala com o tradutor SEM esperar e termina o turno; o tradutor só responde depois.
     provider.sendMessage = async function* (sessionId, input) {
       const agent = sessions.get(sessionId)?.agentId
+      if (agent === 'meio' && input.text.startsWith('[Reply from')) {
+        late.push(input.text)
+        // Em produção quem emite é o `SendMessageUseCase`; aqui, o turno que leu a resposta.
+        emit(sessionId, { type: 'turn.event', event: { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'conclusão: hello' } } as never })
+        yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'conclusão: hello' } }
+        emit(sessionId, { type: 'turn.finished' })
+        return
+      }
       if (agent === 'meio') {
         await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'traduza', wait: false }, { sessionId })
         yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: 'pedi ao tradutor, aguardo' } }
@@ -617,18 +670,8 @@ describe('DelegationService', () => {
       await slow
       yield { type: 'text.delta', sessionId, timestamp: new Date(), payload: { text: `[${agent}] ${input.text}` } }
     }
-    // A resposta atrasada vira um turno novo do meio, que conclui.
-    const late: string[] = []
-    service.useLateDelivery((parent, text) => {
-      late.push(text)
-      return new Promise<void>((resolve) =>
-        setImmediate(() => {
-          emit(parent, { type: 'turn.event', event: { type: 'text.delta', sessionId: parent, timestamp: new Date(), payload: { text: 'conclusão: hello' } } as never })
-          emit(parent, { type: 'turn.finished' })
-          resolve()
-        }),
-      )
-    })
+    // ⛔ A resposta atrasada vira um turno novo do meio, que conclui — nunca pela porta da pessoa (ele é filha).
+    service.useLateDelivery(() => assert.fail('a filha não passa pela porta da pessoa'))
 
     sessions.get('pai')!.status = 'running'
     let result: unknown

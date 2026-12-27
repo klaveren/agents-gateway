@@ -31,7 +31,7 @@ export function watchDesk(): WatchDesk {
  * A conversa de uma vigia. ⚠️ Primeiro a que está na MEMÓRIA: o cabeçalho só é gravado no fim do turno, e a vigia armada
  * no primeiro turno ainda não tem conversa no banco. A gravada responde depois do reinício, e diz se foi arquivada.
  */
-async function watchedConversation(sessionId: string): Promise<IWatchedConversation | undefined> {
+export async function watchedConversation(sessionId: string): Promise<IWatchedConversation | undefined> {
   conversations ??= makeConversationRepository()
   const stored = await conversations.findSession(sessionId).catch(() => undefined)
   const live = makeSessionStore().get(sessionId)
@@ -39,7 +39,7 @@ async function watchedConversation(sessionId: string): Promise<IWatchedConversat
   return stored ? { agentId: stored.agentId, metadata: stored.metadata, archived: Boolean(stored.archivedAt) } : undefined
 }
 
-const ownerOf = (metadata: Record<string, unknown> | undefined): string | undefined => {
+export const ownerOf = (metadata: Record<string, unknown> | undefined): string | undefined => {
   const id = (metadata?.owner as { id?: unknown } | undefined)?.id
   return typeof id === 'string' && id ? id : undefined
 }
@@ -69,14 +69,17 @@ export function makeWatches(): WatchService {
     bash: (command, context) => desk.check(command, context),
     browserTabs: (sessionId) => liveBrowsers().get(sessionId)?.tabs().tabs,
     sessionFor: (userId) => makeAuth().accounts?.sessionForHook(userId),
-    notice: (token, sessionId, text) => {
-      if (!notice) throw new Error('a entrega das vigias ainda não foi ligada')
-      return notice(token, sessionId, text)
-    },
+    notice: noticeAs,
   })
   service.useCheck(executor.check)
   service.useDelivery(executor.deliver)
   return service
+}
+
+/** Põe um aviso na conversa, em nome da conta do `token`. */
+export const noticeAs: TNotice = async (token, sessionId, text) => {
+  if (!notice) throw new Error('a entrega dos avisos ainda não foi ligada')
+  return notice(token, sessionId, text)
 }
 
 /** Liga a entrega: o aviso entra na conversa pelo controller, em nome da conta dona (ver `Controller.Factory`). */
