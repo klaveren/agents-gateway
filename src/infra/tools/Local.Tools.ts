@@ -1871,8 +1871,15 @@ function shiftArgv(argv: readonly string[], dir: string): string[] | undefined {
   return changed ? shifted : undefined
 }
 
-/** Embutidos do shell sem efeito fora do próprio comando (a saída e o diretório dele). */
-const HARMLESS_BUILTINS: ReadonlySet<string> = new Set(['echo', 'printf', 'pwd', 'cd', 'true', 'false', 'test', '[', ':'])
+/**
+ * Embutidos do shell sem efeito fora do próprio comando (a saída, o diretório e o fluxo dele). ⚖️ Os de fluxo entraram em 27/12: um
+ * `break` ou `exit 1` no meio do script recusava a linha inteira por falta de regra (cerca de 40 vezes numa semana, na .4).
+ * ⛔ O `read` fica de fora: grava em variável pelo nome (`read PATH <<< /x`), e a troca de uma variável perigosa não seria vista.
+ */
+const HARMLESS_BUILTINS: ReadonlySet<string> = new Set([
+  ...['echo', 'printf', 'pwd', 'cd', 'true', 'false', 'test', '[', ':'],
+  ...['break', 'continue', 'exit', 'return', 'set', 'shift', 'umask', 'wait'],
+])
 
 /** Uma regra de NEGAÇÃO (agente, projeto ou sistema) cobre a parte? Então o embutido não passa sozinho. */
 function explicitlyDenied(permissions: IPermissionChecker, asker: IPermissionAsker, part: { text: string; argv: readonly string[] }): boolean {
