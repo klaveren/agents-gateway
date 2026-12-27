@@ -453,7 +453,9 @@ export class ProjectSandbox implements IProjectSandbox {
     const hidden = layout ? await resolveReadDeny(layout.readDeny) : undefined
     const lister = globLister()
     const cerco =
-      layout && hidden ? await withReadGlobsExpanded({ ...(await withWriteGlobsExpanded(layout, lister, hidden.matches)), readDeny: hidden.paths }, listDir, lister) : planned
+      layout && hidden
+        ? withoutCoveredReads(await withReadGlobsExpanded({ ...(await withWriteGlobsExpanded(layout, lister, hidden.matches)), readDeny: hidden.paths }, listDir, lister))
+        : planned
     for (const dir of writeFolders(cerco, root)) mkdirSync(dir, { recursive: true, mode: 0o700 })
     if (place.gitCommonDir) ensureEmptyAttributes(place.gitCommonDir)
     const scratch = (name: string) => {
@@ -932,6 +934,24 @@ export async function withReadGlobsExpanded(plan: ICercoPlan, list: (dir: string
   }
   if (!opened.length && kept.length === plan.readAllow.length) return plan
   return { ...plan, readAllow: [...new Set([...kept, ...readAround(opened, plan.writeAllow, list)])] }
+}
+
+/**
+ * ⚡ Tira a leitura que já está DENTRO de outra liberada, sem negação no caminho entre as duas: montar a pasta de cima já a
+ * mostra. O custo do runtime é leituras × pastas fechadas, por comando, no thread do servidor (ver `withReadGlobsExpanded`),
+ * e cada modelo de env de cada worktree entrava na conta mesmo com a pasta inteira aberta.
+ * ⛔ Com uma negação entre elas (ou nela mesma), a entrada fica: é ela que reabre o que a negação fechou.
+ */
+export function withoutCoveredReads(plan: ICercoPlan): ICercoPlan {
+  const bare = (path: string) => path.replace(/\/\*\*$/, '') || '/'
+  const literal = (path: string) => isAbsolute(path) && !/[*?[\]{}]/.test(path)
+  const open = new Set(plan.readAllow.map(bare).filter(literal))
+  const denied = new Set(plan.readDeny.map(bare))
+  const covered = (path: string): boolean => {
+    for (let at = path; at !== '/' && !denied.has(at); at = dirname(at)) if (open.has(dirname(at))) return true
+    return false
+  }
+  return { ...plan, readAllow: plan.readAllow.filter((path) => !literal(bare(path)) || !covered(bare(path))) }
 }
 
 /** Teto das liberações de escrita expandidas, somadas: o bwrap para em ~9000 argumentos (~3000 montagens) no total. */

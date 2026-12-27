@@ -21,6 +21,7 @@ import {
   TREE_INDEX_TTL_MS,
   TreeIndexCache,
   forBubblewrap,
+  withoutCoveredReads,
   withReadGlobsExpanded,
   withWriteGlobsExpanded,
   globLister,
@@ -1413,5 +1414,27 @@ describe('withReadGlobsExpanded — a leitura com curinga chega ao runtime como 
     const same = [join(root, '**/k3s/**'), at('release-*/infra/k3s/*.yaml'), join(root, 'src/**')]
     assert.deepStrictEqual((await withReadGlobsExpanded(plan(same))).readAllow, same)
     assert.deepStrictEqual((await withReadGlobsExpanded(plan([at('nada-*/x/**')]))).readAllow, [])
+  })
+})
+
+describe('withoutCoveredReads — a leitura já coberta por outra não vira montagem', () => {
+  const reads = (readAllow: string[], readDeny: string[] = []) => withoutCoveredReads({ readAllow, readDeny, writeAllow: [], writeDeny: [] }).readAllow
+
+  it('sai a que está dentro de uma pasta liberada, a qualquer profundidade; as soltas e as com curinga ficam', () => {
+    assert.deepStrictEqual(reads(['/p/repo/**', '/p/repo/apps/a/.env.example', '/p/repo/apps', '/p/outro', '/p/repo2/x', '/p/repo/**/k/**']), [
+      '/p/repo/**',
+      '/p/outro',
+      '/p/repo2/x',
+      '/p/repo/**/k/**',
+    ])
+  })
+
+  it('⛔ com uma negação entre as duas, ou na própria entrada, ela fica', () => {
+    const all = ['/p/repo', '/p/repo/fechada/aberta', '/p/repo/exata']
+    assert.deepStrictEqual(reads(all, ['/p/repo/fechada', '/p/repo/exata']), all)
+  })
+
+  it('a negação ACIMA da pasta liberada não conta: reabrir a pasta reabre o que há nela', () => {
+    assert.deepStrictEqual(reads(['/p/repo', '/p/repo/src/a'], ['/p', '/p/repo']), ['/p/repo'])
   })
 })
