@@ -21,7 +21,7 @@
   import { useSpeechStore } from '@/stores/speech'
   import { useRefreshHandler } from '@/lib/pullRefresh'
   import { bridgeReason, openServerConversation } from '@/lib/servers'
-  import { isResolved, useMessagesStore, type IOutgoingReply, type IPersonMessage, type IPersonThread } from '@/stores/messages'
+  import { isDoneThread, isPendingThread, isResolved, useMessagesStore, type IOutgoingReply, type IPersonMessage, type IPersonThread } from '@/stores/messages'
   import IconButton from '../components/ui/IconButton.vue'
 
   /**
@@ -101,12 +101,14 @@
   const agentName = (id: string) => agents.byId.get(id)?.name ?? id
   const agentProvider = (id: string) => agents.byId.get(id)?.providers?.[0]?.id ?? ''
   /**
-   * 🔎 Pendentes / Resolvidos / Todos / Arquivadas, sobre a caixa e as arquivadas juntas (a loja traz as duas).
+   * 🔎 Pendentes / Não lidas / Resolvidos / Todos / Arquivadas, sobre a caixa e as arquivadas juntas (a loja traz as duas).
    * Pendentes: na caixa e com algo em aberto. Resolvidos: o pedido sem nada em aberto (resolvido vai sozinho às arquivadas).
-   * Todos: tudo. Arquivadas: só as arquivadas. Cada filtro com a sua contagem.
+   * Não lidas: tudo o que tem mensagem do agente por ler, INCLUSIVE nas arquivadas (a resposta num pedido resolvido vai para
+   * lá sem a pessoa ver). Todos: tudo. Arquivadas: só as arquivadas. Cada filtro com a sua contagem.
    */
   const FILTERS = [
     { id: 'open', label: 'Pendentes' },
+    { id: 'unread', label: 'Não lidas' },
     { id: 'resolved', label: 'Resolvidos' },
     { id: 'all', label: 'Todos' },
     { id: 'archived', label: 'Arquivadas' },
@@ -114,21 +116,31 @@
   type TFilter = (typeof FILTERS)[number]['id']
   // Abre nos Pendentes: é o que pede ação.
   const filter = ref<TFilter>('open')
-  const isDone = (thread: IPersonThread) => !!thread.requestId && thread.open === 0
   const searched = computed(() => {
     const term = search.value.trim().toLowerCase()
     return term ? messages.threads.filter((thread) => `${agentName(thread.agentId)} ${thread.title ?? ''} ${thread.last.body}`.toLowerCase().includes(term)) : messages.threads
   })
   const applyFilter = (id: TFilter, list: IPersonThread[]) =>
     id === 'open'
-      ? list.filter((thread) => !thread.archived && !isDone(thread))
-      : id === 'resolved'
-        ? list.filter(isDone)
-        : id === 'archived'
-          ? list.filter((thread) => thread.archived)
-          : list
+      ? list.filter(isPendingThread)
+      : id === 'unread'
+        ? list.filter((thread) => thread.unread > 0)
+        : id === 'resolved'
+          ? list.filter(isDoneThread)
+          : id === 'archived'
+            ? list.filter((thread) => thread.archived)
+            : list
   const filterCount = (id: TFilter) => applyFilter(id, searched.value).length
-  const shown = computed(() => applyFilter(filter.value, searched.value))
+  // Abrir um item o marca como lido: ele segue nas "Não lidas" até a pessoa sair dele, em vez de sumir debaixo do clique.
+  const reading = ref<string>()
+  watch(
+    () => props.id,
+    (id) => (reading.value = messages.threads.some((thread) => thread.id === id && thread.unread > 0) ? id : undefined),
+    { immediate: true, flush: 'sync' },
+  )
+  const shown = computed(() =>
+    filter.value === 'unread' ? searched.value.filter((thread) => thread.unread > 0 || thread.id === reading.value) : applyFilter(filter.value, searched.value),
+  )
   function chooseFilter(id: TFilter): void {
     filter.value = id
   }
@@ -363,9 +375,6 @@
         search-testid="messages-search"
         data-test="messages-list"
       >
-        <template #title-extra>
-          <span v-if="messages.totalUnread" class="badge bg-emerald-500 font-semibold text-zinc-950">{{ messages.totalUnread }}</span>
-        </template>
         <template #notices>
           <p v-for="server in messages.serverStates" :key="server.id" class="px-4 pb-1 text-xs text-amber-300" data-test="server-state">
             {{ server.name }}

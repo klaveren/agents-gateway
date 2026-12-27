@@ -145,7 +145,7 @@ describe('mensagens de vários servidores', () => {
     await vi.waitFor(() => expect(store.threads).toHaveLength(2))
     expect(store.threads.map((item) => item.id)).toEqual(['b::t1', 't1'])
     expect(store.threads[0].server).toMatchObject({ name: 'Servidor B', projectName: 'Projeto Um' })
-    expect(store.totalUnread).toBe(5)
+    expect(store.totalPending).toBe(2)
     expect(store.serverStates).toEqual([{ id: 'c', name: 'Servidor C', state: 'offline' }])
   })
 
@@ -161,7 +161,7 @@ describe('mensagens de vários servidores', () => {
     await vi.waitFor(() => expect(store.threads).toHaveLength(2))
     await store.openThread('b::t1')
     expect(store.open?.key).toBe('b::t1')
-    expect(store.totalUnread).toBe(2)
+    expect(store.threads.find((item) => item.id === 'b::t1')?.unread).toBe(0)
     await store.reply('b::t1', 'oi de volta')
     expect(writes.some((write) => write.path === '/messages/t1/reply' && (write.body as { message: string }).message === 'oi de volta')).toBe(true)
     await store.archive('b::t1')
