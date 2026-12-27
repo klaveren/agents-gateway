@@ -238,6 +238,37 @@ describe('AgentProvider', () => {
     await assert.rejects(drain(provider.sendMessage(session.id, { text: 'oi' })), ModelDisabledError)
   })
 
+  it('⚖️ o modelo saiu do agente com a conversa parada: volta na mesma linha, com aviso; sem a linha, no padrão; sem nenhum, model_disabled', async () => {
+    const stored = {
+      id: 'antiga',
+      agentId: 'm',
+      provider: EProvider.GOOGLE,
+      mode: EMode.CHAT,
+      model: '',
+      title: 'Antiga',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      turns: 1,
+      usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+    }
+    const resumed = async (models: string[]) => {
+      const store = new SessionStore()
+      const chat = spyAdapter(store, EProvider.GOOGLE, EMode.CHAT, [{ type: 'message.completed', sessionId: 's', timestamp: new Date() }])
+      const agent = { id: 'm', name: 'M', providers: [{ provider: 'google', models }], systemPrompt: 'p', modes: [EMode.CHAT], allowedTools: [] }
+      const provider = new AgentProvider(new Map([[adapterKey(EProvider.GOOGLE, EMode.CHAT), chat.adapter]]), store, undefined, { list: () => [agent], get: () => agent })
+      await provider.resume({ session: { ...stored, model: 'claude-sonnet-5-5' }, turns: [] })
+      const warnings = async () =>
+        (await drain(provider.sendMessage(stored.id, { text: 'oi' }))).filter((event) => event.type === 'warning' && /não está mais disponível/.test(String(event.payload.message)))
+      return { model: store.get(stored.id)?.model, first: await warnings(), second: await warnings() }
+    }
+    const same = await resumed(['claude-opus-5-6', 'claude-sonnet-5-6'])
+    assert.strictEqual(same.model, 'claude-sonnet-5-6')
+    assert.deepStrictEqual([same.first.length, same.second.length], [1, 0], 'o aviso vai uma vez')
+    assert.strictEqual((await resumed(['gemini-a'])).model, 'gemini-a')
+    assert.deepStrictEqual((await resumed(['claude-sonnet-5-5'])).first, [])
+    await assert.rejects(resumed([]), ModelDisabledError)
+  })
+
   it('sem agente pedido e sem nenhum ativo: nenhum agente disponível', async () => {
     const provider = new AgentProvider(new Map(), new SessionStore(), undefined, { list: () => [], get: () => undefined, fallback: () => undefined })
 

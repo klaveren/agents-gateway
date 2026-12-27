@@ -318,6 +318,13 @@ export function offers(agent: IAgent, provider: string, model: string): boolean 
   return agent.providers.some((target) => target.provider === provider && target.models.includes(model))
 }
 
+/** A linha do modelo, sem a versão: `claude-opus-5-5` e `claude-opus-5-6` são da mesma (`claude-opus`). */
+export const modelFamily = (model: string): string =>
+  model
+    .split('-')
+    .filter((part) => !/^\d/.test(part))
+    .join('-')
+
 /** Todos os pares provider + modelo do agente, o padrão primeiro. */
 export function choicesOf(agent: IAgent): IAgentChoice[] {
   return agent.providers.flatMap((target) => target.models.map((model) => ({ provider: target.provider, model })))
