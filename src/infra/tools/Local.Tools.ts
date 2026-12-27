@@ -412,15 +412,16 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     let wrapped: string | undefined
     let released = false
     const token = gate.register((host, port) => {
+      // 🧱 As portas do loopback que SÓ este processo do gateway alcança, sem regra do agente: o portão do navegador e o CDP
+      // dele (no Mac o Node do MCP vai ao CDP pelo portão; no Linux, direto). ANTES das regras: depois delas, cada acesso
+      // liberado aqui ficava gravado como negado na auditoria (27/12: 146 linhas falsas em 5 min).
+      if ((launch?.reach.includes(port) || launch?.listen.includes(port)) && host === 'localhost')
+        return { allowed: true, reason: 'the sandboxed browser reaches its network gate', pattern: `localhost:${port}` }
       // O portão quer o PADRÃO que liberou: rede local só passa com regra exata (sem `*`).
       const verdict = permissions.check(asker, { category: 'network', value: `${host}:${port}` }, { log: true })
       // ⚖️ A conta liberada abre a rede para o servidor dela (o GitHub, o host do Git HTTPS) sem regra `network`. Só onde nenhuma
       // regra decidiu (`default`): negar, do agente ou do projeto, e as travas do sistema seguem vencendo.
       if (accountOpensHost(verdict, accounts?.hosts, host, port)) return { allowed: true, reason: `allowed by the opened account (${host})`, ...(machine ? { open: true } : {}) }
-      // 🧱 As portas do loopback que SÓ este processo do gateway alcança, sem regra do agente: o portão do navegador e o CDP
-      // dele (no Mac o Node do MCP vai ao CDP pelo portão; no Linux, direto).
-      if ((launch?.reach.includes(port) || launch?.listen.includes(port)) && host === 'localhost')
-        return { allowed: true, reason: 'the sandboxed browser reaches its network gate', pattern: `localhost:${port}` }
       const pattern = loopbackPattern(verdict.allowed ? verdict.rule?.pattern : undefined, host, port, localPorts) ?? verdict.rule?.pattern
       return { allowed: verdict.allowed, reason: verdict.reason, ...(pattern ? { pattern } : {}), ...(machine && verdict.allowed ? { open: true } : {}) }
     })

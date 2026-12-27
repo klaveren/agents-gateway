@@ -16,6 +16,10 @@ const freePort = async () => {
   return port
 }
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** Espera a condição (até 5 s), não um tempo fixo: com a máquina carregada, 30 ms não bastavam e o servidor aberto prendia o processo. */
+const until = async (ready: () => boolean) => {
+  for (let i = 0; i < 500 && !ready(); i += 1) await wait(10)
+}
 const ask = (port: number) =>
   new Promise<string>((resolve, reject) => {
     const socket = connect(port, '127.0.0.1', () => socket.write('oi'))
@@ -47,11 +51,12 @@ describe('porta local publicada (Linux)', () => {
     assert.strictEqual(publishPrelude([], '/n', '/s', '/d'), '')
   })
 
-  it('o socket é do host; conexão do auxiliar esperando abre a porta no 127.0.0.1; sem ela, fecha; porta já ocupada não é tomada', async () => {
+  it('o socket é do host; conexão do auxiliar esperando abre a porta no 127.0.0.1; sem ela, fecha; porta já ocupada não é tomada', async (t) => {
     const dir = mkdtempSync(join(tmpdir(), 'pp-'))
     const port = await freePort()
     const logs: string[] = []
     const publisher = new PortPublisher(join(dir, 'ports'), [port], (message) => logs.push(message)).start()
+    t.after(() => publisher.stop())
     const sock = join(dir, 'ports', `${port}.sock`)
     assert.ok(existsSync(sock), 'o host cria o socket antes do comando')
     assert.deepStrictEqual(publisher.published(), [])
@@ -69,22 +74,23 @@ describe('porta local publicada (Linux)', () => {
         })
       })
     const first = await helper()
-    await wait(30)
+    await until(() => publisher.published().length === 1)
     assert.deepStrictEqual(publisher.published(), [port])
     assert.strictEqual(await ask(port), 'eco:oi')
 
     // Sem conexão esperando (o servidor de dentro parou): a porta do host fecha.
     await helper().then((conn) => conn.destroy())
-    await wait(30)
+    await until(() => publisher.published().length === 0)
     assert.deepStrictEqual(publisher.published(), [])
     first.destroy()
 
     // Porta já ocupada no host: não publica, avisa uma vez.
     const other = createServer()
+    t.after(() => other.close())
     await listen(other, port, '127.0.0.1')
     const a = await helper()
     const b = await helper()
-    await wait(30)
+    await until(() => logs.length > 0)
     assert.deepStrictEqual(publisher.published(), [])
     assert.strictEqual(logs.length, 1)
     assert.match(logs[0]!, /already in use/)

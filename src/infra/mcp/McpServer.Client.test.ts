@@ -1,6 +1,7 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { createHash } from 'node:crypto'
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { BASE_RETRY_MS, MAX_RETRY_MS, McpServerClient, downloadLink } from './McpServer.Client'
@@ -511,6 +512,45 @@ describe('McpServerClient reconnection', () => {
     assert.strictEqual(client.isConnected(), true)
   })
 
+  it('⏱️ a chamada que estoura o tempo não derruba quem ainda responde ao ping; quem não responde cai', async () => {
+    const log: IFakeClientLog = { connects: 0, closed: false }
+    let alive = true
+    let failure: Error = new McpError(ErrorCode.RequestTimeout, 'Request timed out')
+    const client = new McpServerClient('process://playwright', {
+      createClient: () =>
+        fakeClient(
+          {
+            callTool: async () => {
+              throw failure
+            },
+            ping: async () => {
+              if (!alive) throw new Error('sem resposta')
+              return {}
+            },
+          } as unknown as Partial<Client>,
+          log,
+        ),
+    })
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 5))
+    await client.connect()
+
+    assert.match((await client.callTool('browser_wait_for', {})).result, /timed out/)
+    await settle()
+    assert.deepStrictEqual([client.isConnected(), log.closed], [true, false])
+
+    // O servidor respondeu que o argumento está errado: também está de pé.
+    failure = new McpError(ErrorCode.InvalidParams, 'Input validation error')
+    await client.callTool('sprint_search', {})
+    await settle()
+    assert.strictEqual(client.isConnected(), true)
+
+    failure = new McpError(ErrorCode.RequestTimeout, 'Request timed out')
+    alive = false
+    await client.callTool('browser_wait_for', {})
+    await settle()
+    assert.deepStrictEqual([client.isConnected(), log.closed], [false, true])
+  })
+
   it('bumps the generation on every successful connect so cached servers can expire', async () => {
     const state = { up: true, listed: 0 }
     const time = clock()
@@ -557,9 +597,14 @@ describe('McpServerClient resource hygiene', () => {
     // reconexão, então cada tentativa acumulava um handle no processo.
     const client = new McpServerClient('http://127.0.0.1:1/mcp')
 
-    const before = process.getActiveResourcesInfo().length
-    for (let attempt = 0; attempt < 3; attempt += 1) await client.connect()
-    const after = process.getActiveResourcesInfo().length
+    // O socket recusado leva um instante para fechar: a conta é depois disso, dos dois lados.
+    const settled = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return process.getActiveResourcesInfo().length
+    }
+    const before = await settled()
+    for (let attempt = 0; attempt < 10; attempt += 1) await client.connect()
+    const after = await settled()
 
     // `<=`: a tentativa agora conecta de verdade (o loopback cadastrado passa), e um handle de antes pode fechar no meio.
     assert.ok(after <= before, `tentativa falha deixou handle vivo (${before} → ${after})`)

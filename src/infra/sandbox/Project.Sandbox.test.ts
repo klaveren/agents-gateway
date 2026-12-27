@@ -1,7 +1,26 @@
 import assert from 'node:assert'
 import { resolveReadDeny } from '@infra/sandbox/ReadDeny.Globs'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  fchmodSync,
+  fstatSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs'
 import { homedir, networkInterfaces, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, describe, it } from 'node:test'
@@ -13,6 +32,7 @@ import {
   claimScratch,
   mainCheckout,
   DEV_HMR_PORTS,
+  emptyArgsProfile,
   ensureEmptyAttributes,
   cleanLegacyScratch,
   ensureGitProxyAuth,
@@ -103,6 +123,24 @@ describe('ProjectSandbox', () => {
       (new ProjectSandbox({ ...env, SANDBOX_NESTED: '1' }, fakeSrt().load).policy('xpto') as { enableWeakerNestedSandbox?: boolean }).enableWeakerNestedSandbox,
       true,
     )
+  })
+
+  it('🧹 o perfil do cerco é esvaziado quando o comando acaba; ⛔ o escrito no comando do agente, nunca', { skip: process.platform === 'win32' }, () => {
+    const path = join(root, 'perfil')
+    const fd = openSync(path, 'w+')
+    writeSync(fd, 'x'.repeat(1000))
+    fchmodSync(fd, 0o400)
+    const line = `/bin/sh -c 'exec 9<"$1" && shift && exec "$@"' srt-args /proc/${process.pid}/fd/${fd} /usr/bin/bwrap --args 9`
+    // Com nome no disco não é o do srt.
+    assert.strictEqual(emptyArgsProfile(line), false)
+    unlinkSync(path)
+    assert.strictEqual(emptyArgsProfile(`/usr/bin/bwrap -- bash -c "${line}"`), false)
+    assert.strictEqual(emptyArgsProfile(undefined), false)
+    assert.strictEqual(fstatSync(fd).size, 1000)
+    assert.strictEqual(emptyArgsProfile(line), true)
+    assert.strictEqual(fstatSync(fd).size, 0)
+    closeSync(fd)
+    assert.strictEqual(emptyArgsProfile(line), false)
   })
 
   it('o wrap leva a política do projeto e põe HOME, TMPDIR e caches dentro dele', async () => {

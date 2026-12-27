@@ -6,6 +6,7 @@ import {
   type Dirent,
   existsSync,
   fstatSync,
+  ftruncateSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -85,6 +86,29 @@ export interface IProjectSandbox {
 }
 
 /** Um comando cercado rodando: a linha que o embrulho devolveu (quando já devolveu) e as pastas que a varredura dele toca. */
+/**
+ * ⚖️ O PERFIL DO CERCO QUE FICAVA NO DISCO. O perfil que não cabe na linha de comando vai num arquivo sem nome no `/tmp`
+ * (~200 KB), que o srt só fecha quando NENHUM comando cercado está vivo. Na .4 sempre há um (o navegador, o servidor de um
+ * agente): em 4 h eram 855 abertos, 174 MB. Aqui, quando o comando acaba, o arquivo DELE é esvaziado. ⛔ Não fechado: o srt
+ * guarda o número e o fecharia de novo depois, quando já poderia ser de outro arquivo.
+ * Sinal de falha: `ls -l /proc/<pid>/fd` cheio de `/tmp/#… (deleted)` com tamanho maior que zero.
+ */
+export function emptyArgsProfile(line: string | undefined, self = process.pid): boolean {
+  // ⛔ Só o COMEÇO da linha, que é do srt: o comando do agente vem depois, e um `srt-args` escrito nele esvaziaria o de outro.
+  const head = `/bin/sh -c 'exec 9<"$1" && shift && exec "$@"' srt-args /proc/${self}/fd/`
+  const fd = line?.startsWith(head) ? Number(/^\d+(?= )/.exec(line.slice(head.length, head.length + 12))?.[0]) : NaN
+  if (!(fd > 2)) return false
+  try {
+    const found = fstatSync(fd)
+    // Só o arquivo sem nome (nenhum link), comum e só leitura que o srt escreve.
+    if (!found.isFile() || found.nlink !== 0 || (found.mode & 0o777) !== 0o400) return false
+    ftruncateSync(fd, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 interface IRunningCommand {
   line?: string
   dirs: readonly string[]
@@ -535,7 +559,10 @@ export class ProjectSandbox implements IProjectSandbox {
   }
 
   done(line?: string): void {
-    const entry = (line !== undefined && this.running.find((command) => command.line === line)) || this.running[0]
+    const own = line === undefined ? undefined : this.running.find((command) => command.line === line)
+    // Só o que casou com a linha: o que cai no mais antigo (`running[0]`) pode ainda estar vivo.
+    if (own && this.platform === 'linux') emptyArgsProfile(own.line)
+    const entry = own ?? this.running[0]
     if (entry) this.finish(entry)
   }
 
