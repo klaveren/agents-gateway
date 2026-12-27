@@ -393,7 +393,11 @@ describe('Mensagens', () => {
       const rows = () => [...host.querySelectorAll('[data-testid=list-row-link]')].map((row) => row.getAttribute('href'))
       const count = (id: string) => host.querySelector(`[data-test="filter-${id}"]`)?.textContent?.replace(/\D/g, '')
       expect([count('open'), count('resolved'), count('all'), count('archived')]).toEqual(['1', '1', '2', '1'])
-      // Abre nos Pendentes.
+      // Abre nas Não lidas, que é a primeira guia.
+      expect(host.querySelector('[data-test="messages-filter"] button')?.getAttribute('data-test')).toBe('filter-unread')
+      expect(rows()).toEqual(['/messages/m2', '/messages/m3'])
+      host.querySelector<HTMLButtonElement>('[data-test="filter-open"]')!.click()
+      await flush()
       expect(rows()).toEqual(['/messages/m2'])
       host.querySelector<HTMLButtonElement>('[data-test="filter-all"]')!.click()
       await flush()
