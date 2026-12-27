@@ -7,6 +7,7 @@ import { join, sep } from 'node:path'
 import { dataDir } from '@infra/adapters/support/Subscription.Workspace'
 import { after, before, describe, it } from 'node:test'
 import type { query } from '@anthropic-ai/claude-agent-sdk'
+import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { EMode } from '@domain/enums/EMode.Enum'
 import { EProvider } from '@domain/enums/EProvider.Enum'
 import { IAgent } from '@domain/models/Agent.Model'
@@ -287,6 +288,35 @@ describe('ClaudeAgentAdapter', () => {
       assert.strictEqual((await gate('Read', { file_path: join(repoB, 'README.md') }, {})).behavior, 'deny')
       rules = []
       assert.strictEqual((await gate('Read', { file_path: join(repoB, 'README.md') }, {})).behavior, 'deny')
+    } finally {
+      rmSync(project, { recursive: true, force: true })
+    }
+  })
+
+  it('🧭 `switch_context` no meio do turno: as nativas passam a ler e gravar na pasta nova, e a antiga fecha', async () => {
+    const seen: TQueryParams[] = []
+    const init = { type: 'system', subtype: 'init', session_id: 'cli-1', tools: ['Read', 'Write'] }
+    mkdirSync(dataDir(), { recursive: true })
+    const project = realpathSync(mkdtempSync(join(dataDir(), 'projects-switch-')))
+    const [first, second] = ['um', 'dois'].map((name) => join(project, 'repositories', 'A', '_worktrees', name))
+    for (const dir of [first, second]) mkdirSync(dir, { recursive: true })
+    writeFileSync(join(second, '.env'), 'K=1')
+    try {
+      const permissions = { check: () => ({ allowed: true, layer: 'project' as const, reason: '' }) }
+      const adapter = new ClaudeAgentAdapter({ query: queryWith(() => [init, ...turn()], seen), permissions })
+      const agent = { ...getAgent(), allowedTools: ['sdk:Read', 'sdk:Write'] }
+      const session = await adapter.createSession(agent, { agentId: CLAUDE_TEST_AGENT.id })
+      const context: IExecutionContext = { workFolder: { dir: first, projectDir: project, repository: 'A', worktree: 'um' } }
+      await drain(adapter.sendMessage(agent, session.id, { text: 'hi' }, context))
+      const gate = seen.at(-1)!.options?.canUseTool as (name: string, input: Record<string, unknown>, options: unknown) => Promise<{ behavior: string }>
+      const verdict = async (name: string, path: string) => (await gate(name, { file_path: path, content: 'x' }, {})).behavior
+      assert.deepStrictEqual([await verdict('Read', join(first, 'a.ts')), await verdict('Read', join(second, 'a.ts'))], ['allow', 'deny'])
+      context.workFolder = { dir: second, projectDir: project, repository: 'A', worktree: 'dois' }
+      assert.deepStrictEqual([await verdict('Read', join(first, 'a.ts')), await verdict('Read', join(second, 'a.ts'))], ['deny', 'allow'])
+      assert.strictEqual(await verdict('Write', join(second, 'a.ts')), 'allow')
+      assert.strictEqual(await verdict('Read', join(second, '.env')), 'deny')
+      // O relativo ainda resolve no `cwd` do CLI, a pasta do começo do turno: fora da nova.
+      assert.strictEqual(await verdict('Write', 'a.ts'), 'deny')
     } finally {
       rmSync(project, { recursive: true, force: true })
     }
