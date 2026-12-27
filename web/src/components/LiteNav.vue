@@ -87,7 +87,7 @@
         :key="link.key"
         :to="link.to"
         :title="link.label"
-        class="relative flex min-h-12 min-w-0 flex-1 flex-col items-center md:min-w-0 gap-1 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
+        class="relative flex min-w-0 flex-1 flex-col items-center gap-1 max-md:min-h-12 py-2.5 text-[11px] font-medium transition-colors md:h-9 md:w-9 md:flex-none md:justify-center md:gap-0 md:rounded-lg md:py-0"
         :class="[
           BAR_KEYS.includes(link.key) ? '' : 'max-md:hidden',
           section === link.key ? 'bg-zinc-800 text-emerald-300 md:text-zinc-50' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',

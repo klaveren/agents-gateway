@@ -83,7 +83,7 @@ describe('ConversationBar', () => {
     expect(detail().style.display).toBe('')
   })
 
-  it('os painéis e o menu ficam à direita: o clique avisa qual; na barra estreita só o que tem novidade', async () => {
+  it('os painéis e o menu ficam à direita: o clique avisa qual', async () => {
     const pinia = createPinia()
     setActivePinia(pinia)
     const picked = vi.fn()
@@ -106,7 +106,6 @@ describe('ConversationBar', () => {
     const tool = (id: string) => host.querySelector<HTMLButtonElement>(`[data-test="tool-${id}"]`)!
     expect(tool('board').title).toBe('Board — 1 plano(s) esperando a sua aprovação')
     expect(tool('browser').title).toBe('Navegador (⌘⇧B)')
-    expect(['board', 'browser', 'files', 'terminal'].map((id) => tool(id).className.includes('@max-3xl:hidden'))).toEqual([false, false, true, false])
     expect(tool('terminal').getAttribute('aria-pressed')).toBe('true')
     expect(host.querySelector('b')?.textContent).toBe('menu')
     tool('browser').click()

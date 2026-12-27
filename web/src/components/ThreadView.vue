@@ -246,7 +246,7 @@
   onMounted(() => window.addEventListener('keydown', onShortcut, true))
   onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut, true))
 
-  /** Os painéis da coluna ao lado, um ícone por recurso (em ordem alfabética): a `ConversationBar` e, no celular, o alto da coluna. */
+  /** Os painéis da coluna ao lado, um ícone por recurso (em ordem alfabética): o alto da coluna; a `ConversationBar` mostra os em uso. */
   const sideItems = computed(() =>
     [
       { id: 'changes' as const, label: 'Alterações', icon: 'git' as const, keys: '⌃⇧G', count: changesCount.value, show: inRepository.value },
@@ -264,6 +264,15 @@
       { id: 'files' as const, label: 'Repositório', icon: 'folder' as const, keys: '⌘⇧E', show: inRepository.value && !!thread.sessionId },
       { id: 'terminal' as const, label: 'Terminal', icon: 'slash' as const, keys: '⌃`', show: terminalAvailable.value },
     ].filter((item) => item.show),
+  )
+  /**
+   * Na `ConversationBar`, só o que está EM USO: o painel aberto, o navegador que o agente usa, os arquivos entregues, o Board
+   * com item em aberto. ⚖️ As Alterações do git ficam no menu "⋯" mesmo com contagem: ela quase nunca zera e não diz nada na barra.
+   */
+  const toolsInUse = computed(() =>
+    sideItems.value.filter(
+      (item) => item.id === sidePane.value || (item.id !== 'changes' && (!!item.count || !!('live' in item && item.live) || !!('alert' in item && item.alert))),
+    ),
   )
   const sideLabel = computed(() => sideItems.value.find((item) => item.id === sidePane.value)?.label ?? '')
 
@@ -818,7 +827,7 @@
         :todos="thread.todos"
         :stop-watch="thread.stopWatch"
         :show-cost="projects.manages"
-        :tools="sideItems"
+        :tools="toolsInUse"
         :tool="sidePane"
         @tool="sidePane = sidePane === $event ? undefined : $event"
         :tunable="!!(thread.liveSession && agent && !thread.readOnly)"
@@ -844,11 +853,11 @@
               class="absolute top-full right-0 z-50 mt-2 max-h-[70dvh] w-56 overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-900 text-sm shadow-xl shadow-black/40"
               data-test="thread-menu-items"
             >
-              <!-- Os painéis: só quando a barra é estreita (na larga, todos têm o ícone nela). -->
+              <!-- Todos os painéis: a barra só mostra os que estão em uso (`toolsInUse`). -->
               <button
                 v-if="inRepository"
                 role="menuitem"
-                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                 @click="fromMenu(openChanges)"
               >
                 <Icon name="git" class="h-4 w-4 text-zinc-400" />
@@ -859,7 +868,7 @@
               <button
                 v-if="deliveredCount > 0 && header"
                 role="menuitem"
-                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                 data-test="deliveries-item"
                 @click="fromMenu(() => openDeliveries())"
               >
@@ -869,7 +878,7 @@
               </button>
               <button
                 role="menuitem"
-                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                 @click="
                   fromMenu(() => ((panelOpen = !panelOpen), (browserOpen = false), (filesOpen = false), (deliveriesOpen = false), (changesOpen = false), (terminalOpen = false)))
                 "
@@ -881,7 +890,7 @@
               <button
                 v-if="thread.sessionId"
                 role="menuitem"
-                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                 data-test="browser-item"
                 @click="fromMenu(openBrowser)"
               >
@@ -893,7 +902,7 @@
               <button
                 v-if="inRepository && thread.sessionId"
                 role="menuitem"
-                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                 data-test="files-item"
                 @click="fromMenu(openFiles)"
               >
@@ -904,7 +913,7 @@
               <button
                 v-if="terminalAvailable"
                 role="menuitem"
-                class="flex w-full items-center @3xl:hidden gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
+                class="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-zinc-200 hover:bg-zinc-800"
                 data-test="terminal-item"
                 @click="fromMenu(openTerminal)"
               >
@@ -912,7 +921,7 @@
                 Terminal
                 <kbd class="ml-auto pl-2 font-sans text-[10px] text-zinc-500">⌃`</kbd>
               </button>
-              <div role="separator" class="my-1 @3xl:hidden border-t border-zinc-800" />
+              <div role="separator" class="my-1 border-t border-zinc-800" />
               <button
                 v-if="canCompact"
                 role="menuitem"
@@ -1117,7 +1126,7 @@
           <IconButton
             v-for="item in sideItems"
             :key="item.id"
-            class="side-icon relative rounded-md md:hidden"
+            class="side-icon relative rounded-md"
             :class="{ on: sidePane === item.id }"
             :label="item.id === 'board' && plansWaiting ? `Board — ${plansWaiting} plano(s) esperando a sua aprovação` : item.keys ? `${item.label} (${item.keys})` : item.label"
             :data-test="`side-${item.id}`"
@@ -1131,7 +1140,7 @@
               data-test="side-board-waiting"
             />
           </IconButton>
-          <span class="mx-1 h-4 w-px bg-[#3b3a32] md:hidden" />
+          <span class="mx-1 h-4 w-px bg-[#3b3a32]" />
           <IconButton class="side-icon rounded-md" label="Fechar" data-test="side-close" @click="sidePane = undefined">
             <Icon name="x" class="h-4 w-4" />
           </IconButton>

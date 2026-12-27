@@ -27,7 +27,7 @@
    * No celular, só ícone e badge (é o que faz as quatro caberem): o nome aparece na seção aberta e no `aria-label`.
    * À direita, os PAINÉIS da coluna ao lado (`tools`: Board, Arquivos, Navegador…) e o menu "⋯" (slot `menu`): no cabeçalho fica
    * só o título e o contexto. A medida é a da BARRA (`@container`), não a da janela: com a coluna aberta ela estreita também no
-   * computador. Estreita, some o nome das seções e o painel sem novidade, que continua no menu "⋯".
+   * computador. Estreita, some o nome das seções. Quem usa a barra manda só os painéis em uso; todos ficam no menu "⋯".
    * São botões que abrem e fecham (`aria-expanded`), não guias: nenhuma aberta é o normal, e o `TabBar` sempre tem uma.
    */
   const props = defineProps<{
@@ -49,7 +49,6 @@
   const chosen = ref<TSection>()
   const working = computed(() => props.children.filter((child) => conversations.running.has(child.id)))
   const current = computed(() => props.todos.find((item) => item.status === 'in_progress'))
-  const next = computed(() => [...props.watches].sort((a, b) => new Date(a.deadlineAt).getTime() - new Date(b.deadlineAt).getTime())[0])
 
   const sections = computed(() =>
     [
@@ -77,11 +76,16 @@
   )
   // A seção aberta que esvaziou (a última vigia acabou) fecha sozinha.
   const open = computed(() => (sections.value.some((section) => section.id === chosen.value) ? chosen.value : undefined))
-  /** O que está acontecendo agora, no espaço que sobra (só na tela larga): a tarefa, quem trabalha ou a próxima a acordar. */
-  const now = computed(() => {
-    if (current.value) return current.value.title
-    if (working.value.length) return `${working.value.map((child) => agents.byId.get(child.agentId)?.name ?? child.agentId).join(', ')} trabalhando`
-    return next.value?.label
+  /**
+   * O que está acontecendo agora: a tarefa em andamento ou quem trabalha. ⚖️ Uma etiqueta que flutua logo abaixo da barra (não
+   * ocupa altura do chat) e abre a seção dela. Dentro da barra, solto entre os botões, o texto não se explicava. No celular
+   * não aparece: cobriria a conversa, e o badge azul já diz que há algo em andamento.
+   */
+  const now = computed<{ section: TSection; text: string } | undefined>(() => {
+    if (current.value) return { section: 'todos', text: current.value.title }
+    if (working.value.length)
+      return { section: 'delegations', text: `${working.value.map((child) => agents.byId.get(child.agentId)?.name ?? child.agentId).join(', ')} trabalhando` }
+    return undefined
   })
 
   const toolHint = (item: IBarTool<T>) => `${item.label}${item.alert ? ` — ${item.alert}` : item.count ? `: ${item.count}` : ''}${item.keys ? ` (${item.keys})` : ''}`
@@ -115,17 +119,13 @@
             {{ section.count }}
           </span>
         </button>
-        <span v-if="!open && now" class="mx-2 min-w-0 flex-1 truncate text-right text-xs text-zinc-500 @max-3xl:hidden" data-test="conversation-now">{{ now }}</span>
         <div v-if="tools?.length" class="ml-auto flex shrink-0 items-center">
           <button
             v-for="item in tools"
             :key="item.id"
             type="button"
             class="flex min-h-8 min-w-8 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-xs @3xl:gap-1.5 @3xl:px-2"
-            :class="[
-              tool === item.id ? 'bg-zinc-800 text-emerald-300' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200',
-              { '@max-3xl:hidden': !item.count && !item.live && !item.alert && tool !== item.id },
-            ]"
+            :class="tool === item.id ? 'bg-zinc-800 text-emerald-300' : 'text-zinc-400 hover:bg-zinc-800/60 hover:text-zinc-200'"
             :aria-pressed="tool === item.id"
             :aria-label="toolHint(item)"
             :title="toolHint(item)"
@@ -148,5 +148,16 @@
       <!-- `v-show`: o aviso da troca ("agora em X") não se perde ao fechar. -->
       <div v-if="tunable" v-show="open === 'model'"><slot name="model" /></div>
     </div>
+    <button
+      v-if="!open && now"
+      type="button"
+      class="absolute top-full left-3 mt-2 flex max-w-[60%] items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 text-xs text-zinc-300 shadow-lg shadow-black/30 hover:bg-zinc-800 max-md:hidden"
+      :title="now.text"
+      data-test="conversation-now"
+      @click="chosen = now.section"
+    >
+      <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-sky-400" />
+      <span class="truncate">{{ now.text }}</span>
+    </button>
   </div>
 </template>
