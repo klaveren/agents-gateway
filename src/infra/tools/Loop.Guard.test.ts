@@ -58,6 +58,28 @@ describe('LoopGuard — o detector de laço', () => {
     assert.match(call('browser_evaluate', { function: '() => innerWidth' })!, /identical call #4/)
   })
 
+  it('navegador: esperar e ler o console depois de cada ação diferente não é laço', () => {
+    const guard = new LoopGuard(limits)
+    guard.open('s')
+    for (let index = 0; index < 8; index += 1) {
+      assert.strictEqual(guard.check('s', 'browser_click', { target: `e${index}` }), undefined)
+      assert.strictEqual(guard.check('s', 'browser_wait_for', { time: 2 }), undefined)
+      assert.strictEqual(guard.check('s', 'browser_console_messages', { level: 'error' }), undefined)
+    }
+    assert.strictEqual(guard.stopReason('s'), undefined)
+  })
+
+  it('⛔ navegador: o mesmo clique com a mesma espera e o mesmo script, sem nada novo, ainda para o turno', () => {
+    const guard = new LoopGuard(limits)
+    guard.open('s')
+    for (let index = 0; index < 7; index += 1) {
+      guard.check('s', 'browser_click', { target: 'e1' })
+      guard.check('s', 'browser_wait_for', { time: 2 })
+      guard.check('s', 'browser_evaluate', { function: 'x' })
+    }
+    assert.match(guard.stopReason('s') ?? '', /repetido 6 vezes/)
+  })
+
   it('⛔ navegador: ir e voltar entre os mesmos estados ainda é laço', () => {
     const guard = new LoopGuard(limits)
     guard.open('s')
