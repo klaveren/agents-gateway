@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, statSync, symlinkSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
+import { pathGlobMatches, sparedTemplate } from '@domain/Permission.Policy'
 import { drainConcurrently, expandReadDenyGlobs, forgetReadDenyScans, READ_DENY_WALK_LIMIT } from './ReadDeny.Globs'
 
 /** Uma worktree de mentira: segredos na raiz, num app, num pacote (`node_modules`) e atrás de um link. */
@@ -241,6 +242,46 @@ describe('expandReadDenyGlobs (a varredura dividida entre os comandos)', () => {
     await expandReadDenyGlobs([`${root}/**/.env`], undefined, { ttlMs: 0 })
     writeFileSync(join(root, 'infra/.env'), 'x')
     assert.ok((await expandReadDenyGlobs([`${root}/**/.env`], undefined, { ttlMs: 0 })).includes(join(root, 'infra/.env')))
+  })
+})
+
+describe('expandReadDenyGlobs (o padrão que só olha o nome)', () => {
+  it('⛔ acha o mesmo que comparar cada caminho com cada padrão, em árvores e padrões sorteados', async () => {
+    // Sorteio com semente: a falha se repete.
+    let seed = 20261227
+    const pick = <T>(list: readonly T[]): T => list[(seed = (seed * 1103515245 + 12345) % 2147483648) % list.length]!
+    const names = ['.env', '.env.local', '.env.example', 'a.pem', 'secrets', 'secrets.yml', '.credentials', 'src', 'index.ts', 'x']
+    const forms = ['.env', '.env*', '.env.*', '*.pem', '*secret*', '?', '.credentials/**', 'secrets/**', '*/x/**', 'src/*.pem', 'src/**/.env', '*', 'x**']
+    for (let round = 0; round < 40; round += 1) {
+      const root = realpathSync(mkdtempSync(join(tmpdir(), 'gw-readdeny-same-')))
+      const entries: string[] = []
+      for (let index = 0; index < 25; index += 1) {
+        const rel = Array.from({ length: 1 + (index % 4) }, () => pick(names)).join('/')
+        try {
+          mkdirSync(join(root, rel, '..'), { recursive: true })
+          if (index % 3) writeFileSync(join(root, rel), '')
+          else mkdirSync(join(root, rel), { recursive: true })
+        } catch {
+          // O nome já existe como arquivo no meio do caminho: a árvore segue sem ele.
+        }
+      }
+      for (const entry of readdirSync(root, { recursive: true })) entries.push(String(entry))
+      const patterns = [...new Set([0, 1, 2].map(() => `${root}/${pick(['**/', '**/', ''])}${pick(forms)}`))].filter(
+        (pattern) => /[*?]/.test(pattern.slice(root.length)) && !pattern.endsWith('src/**'),
+      )
+      const direct = new Set<string>()
+      for (const pattern of patterns) {
+        const rel = pattern.slice(root.length + 1)
+        for (const entry of entries)
+          if ((pathGlobMatches(rel, entry) || (rel.endsWith('/**') && pathGlobMatches(rel.slice(0, -3), entry))) && !sparedTemplate(pattern, join(root, entry)))
+            direct.add(join(root, entry))
+      }
+      const top = (paths: Iterable<string>) => {
+        const all = [...new Set(paths)].sort()
+        return all.filter((path) => !all.some((dir) => path.startsWith(`${dir}/`)))
+      }
+      assert.deepStrictEqual(top(await expandReadDenyGlobs(patterns)), top(direct), patterns.join(' '))
+    }
   })
 })
 
