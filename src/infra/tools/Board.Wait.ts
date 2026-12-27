@@ -28,7 +28,10 @@ export const WAIT_SCHEMA = {
     },
     ask: { type: 'string', description: 'person: the self-contained question; it goes to their Messages inbox and the reply comes back here' },
     request: { type: 'string', description: 'person: instead of ask, what you already asked: notify request id (m_…) or open board question (q…). Several items may share one' },
-    at: { type: 'string', description: 'time/agent: when to wake and check, as local date and time (2026-12-27T09:00). Prefer it over minutes for a known hour' },
+    at: {
+      type: 'string',
+      description: "time/agent: when to wake and check, date and time with the person's UTC offset (2026-12-27T09:00-03:00). Prefer it over minutes for a known hour",
+    },
     minutes: {
       type: 'number',
       description: `instead of at; agent defaults to ${AGENT_MINUTES}. ${WATCH_LIMITS.minWakeMinutes} to ${WATCH_LIMITS.maxMinutes}`,
@@ -65,7 +68,7 @@ export async function settleWait(
   const kind = input.kind as TPanelWaitKind
   if (kind === 'later') return { kind }
   if (kind !== 'person') {
-    // ⚖️ A hora por extenso (`at`) existe porque o modelo errava a conta em minutos ("9h" virou 11h no teste real).
+    // ⚖️ A hora por extenso (`at`) poupa o modelo da conta em minutos. Vai com o fuso: o do servidor pode não ser o da pessoa.
     const at = typeof input.at === 'string' && input.at.trim() ? (Date.parse(input.at) - context.now.getTime()) / 60_000 : undefined
     const minutes = at !== undefined ? at : input.minutes === undefined && kind === 'agent' ? AGENT_MINUTES : Number(input.minutes)
     if (!Number.isFinite(minutes) || minutes < WATCH_LIMITS.minWakeMinutes || minutes > WATCH_LIMITS.maxMinutes)
