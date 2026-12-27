@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { decide, type IPermissionRule } from '@domain/Permission.Policy'
 import type { IPermissionChecker } from '@application/Permissions.Service'
@@ -208,6 +208,43 @@ describe('ClaudeAgentAdapter', () => {
     assert.strictEqual((await gate('Read', { file_path: '/srv/app/notas.md' }, {})).behavior, 'deny')
     const reader = await run(false)
     assert.match((await reader('Write', { file_path: join(mine, 'b.md'), content: 'x' }, {})).message ?? '', /read-only for you/)
+  })
+
+  it('⛔ numa worktree, as nativas alcançam o $TMPDIR do próprio agente (a pasta mora na do projeto); o de outro e um link, nunca', async () => {
+    const seen: TQueryParams[] = []
+    const init = { type: 'system', subtype: 'init', session_id: 'cli-1', tools: ['Read', 'Write'] }
+    mkdirSync(dataDir(), { recursive: true })
+    const project = realpathSync(mkdtempSync(join(dataDir(), 'projects-tmp-')))
+    const worktree = join(project, 'repositories', '_worktrees', 'x')
+    const tmp = join(project, '.tmp', CLAUDE_TEST_AGENT.id)
+    for (const dir of [worktree, tmp, join(project, '.tmp', 'outro')]) mkdirSync(dir, { recursive: true })
+    try {
+      const permissions = { check: () => ({ allowed: false, layer: 'default' as const, reason: 'sem regra' }) }
+      const open = async (dir: string, write: boolean) => {
+        const agentFolder = () => ({ dir: join(dataDir(), 'global', 'agents', CLAUDE_TEST_AGENT.id), read: true, write })
+        const adapter = new ClaudeAgentAdapter({ query: queryWith(() => [init, ...turn()], seen), permissions, agentFolder })
+        const agent = { ...getAgent(), allowedTools: ['sdk:Read', 'sdk:Write'] }
+        const session = await adapter.createSession(agent, { agentId: CLAUDE_TEST_AGENT.id })
+        await drain(adapter.sendMessage(agent, session.id, { text: 'hi' }, { agentId: CLAUDE_TEST_AGENT.id, workFolder: { dir, projectDir: project, repository: 'x' } }))
+        const gate = seen.at(-1)!.options?.canUseTool as (name: string, input: Record<string, unknown>, options: unknown) => Promise<{ behavior: string; message?: string }>
+        return async (name: string, path: string) => (await gate(name, { file_path: path, content: 'x' }, {})).behavior
+      }
+      const gate = await open(worktree, true)
+      assert.strictEqual(await gate('Write', join(tmp, 'a', 'sonda.sh')), 'allow')
+      assert.strictEqual(await gate('Read', join(tmp, 'sonda.sh')), 'allow')
+      assert.strictEqual(await gate('Write', join(tmp, '.env')), 'deny')
+      assert.strictEqual(await gate('Write', join(project, '.tmp', 'outro', 'a.sh')), 'deny')
+      assert.strictEqual(await gate('Read', join(project, '.home', CLAUDE_TEST_AGENT.id, 'x')), 'deny')
+      symlinkSync(project, join(tmp, 'link'))
+      assert.strictEqual(await gate('Read', join(tmp, 'link', 'notas.md')), 'deny')
+      assert.strictEqual(await (await open(worktree, false))('Write', join(tmp, 'b.sh')), 'deny', 'sem Escrever arquivos')
+      // A própria pasta trocada por um link: não vale.
+      rmSync(tmp, { recursive: true })
+      symlinkSync(join(project, '.tmp', 'outro'), tmp)
+      assert.strictEqual(await gate('Read', join(tmp, 'a.sh')), 'deny')
+    } finally {
+      rmSync(project, { recursive: true, force: true })
+    }
   })
 
   it('⛔ repositório irmão: nenhuma nativa o alcança, nem com regra de leitura que o nomeia (trocar é `switch_context`)', async () => {

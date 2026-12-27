@@ -36,6 +36,8 @@ export interface IFileToolDeps {
    * absoluto (ou de dentro da raiz), pela capacidade e sem regra. A de outro agente é recusada sempre.
    */
   ownFolder?: (context?: IExecutionContext) => IOwnFolder | undefined
+  /** O `$TMPDIR` do agente quando a raiz é uma worktree (ver `ownScratch`): vale como a pasta privada, só pelo caminho absoluto. */
+  scratch?: (context?: IExecutionContext) => IOwnFolder | undefined
   /**
    * ⛔ As pastas de arquivos das skills e commands que outro projeto COMPARTILHOU com o da conversa: SÓ LEITURA (read_file,
    * list_files, search_files, pelo caminho absoluto), sem regra; a escrita nunca as alcança. Ausente = nenhuma.
@@ -55,6 +57,8 @@ export interface IFileToolDeps {
 
 export interface IOwnFolder {
   dir: string
+  /** É o `$TMPDIR` do agente (ver `ownScratch`), não a pasta privada dele. */
+  scratch?: true
   read: boolean
   write: boolean
 }
@@ -219,6 +223,10 @@ function placeOf(
     return { root: '/', ...(own ? { own } : {}), machine: true, show: (abs) => abs }
   if (own && typeof path === 'string' && isAbsolute(path) && isInside(realOf(resolve(own.dir)), realOf(resolve(path))))
     return { root: realOf(resolve(own.dir)), own, show: (abs) => abs }
+  if (typeof path === 'string' && isAbsolute(path)) {
+    const scratch = deps.scratch?.(context)
+    if (scratch && isInside(scratch.dir, realOf(resolve(path)))) return { root: scratch.dir, own: scratch, show: (abs) => abs }
+  }
   // ⛔ Só LEITURA: a pasta de um item compartilhado com o projeto vira a raiz da chamada (nada fora dela). Escrever nunca entra aqui.
   if (reading && typeof path === 'string' && isAbsolute(path)) {
     const target = realOf(resolve(path))
@@ -254,6 +262,7 @@ function folderOf(abs: string, own: IOwnFolder | undefined): 'mine' | 'other' | 
   // ⚡ Fora da pasta de dados (pelo nome e pelo real) não há pasta de agente: sem resolver de novo a pasta de dados por arquivo.
   const data = dataDir()
   if (!abs.startsWith(data + sep) && !abs.startsWith(realOf(data) + sep)) return undefined
+  if (own?.scratch && isInside(own.dir, abs)) return 'mine'
   const owner = agentFolderOwner(abs)
   if (!owner) return undefined
   return own && realOf(resolve(owner.dir)) === realOf(resolve(own.dir)) ? 'mine' : 'other'

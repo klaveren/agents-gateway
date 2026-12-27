@@ -1699,6 +1699,29 @@ export function scratchDirs(base: string, agentKey?: string): [string, string, s
 }
 
 /**
+ * O `$TMPDIR` do agente para as ferramentas de ARQUIVO, quando a conversa trabalha numa worktree.
+ *
+ * ⚖️ O gateway manda o agente gravar roteiro ali ("write it to a file in $TMPDIR with the write tool"), e o terminal grava. Mas a
+ * pasta mora na do PROJETO, fora da worktree: na raiz do projeto o Write passava, na worktree a mesma pasta era recusada como
+ * "gateway data" (26 e 27/12, na .4: 27 falhas em `.tmp`, a maior parte por isto). Vale pela capacidade de arquivo, como a pasta privada.
+ * ⛔ Só a DESTE agente, e só se é pasta de verdade no lugar dela: um link plantado em `.tmp/<chave>` abriria o que ele apontasse.
+ * Sinal de falha: `.tmp/<agente>/… (gateway data): this file is protected` para o próprio agente.
+ */
+export function ownScratch(
+  folder: { dir: string; projectDir: string } | undefined,
+  agentId: string | undefined,
+  own: { read: boolean; write: boolean } | undefined,
+): { dir: string; read: boolean; write: boolean; scratch: true } | undefined {
+  const key = agentScratchKey(agentId)
+  if (!folder || !key || !own) return undefined
+  const project = realOrSelf(folder.projectDir)
+  if (realOrSelf(folder.dir) === project) return undefined
+  const dir = scratchDirs(project, key)[1]
+  if (!isRealDirectory(dir) || realOrSelf(dir) !== dir) return undefined
+  return { dir, read: own.read, write: own.write, scratch: true }
+}
+
+/**
  * ⛔ B-07: cria `.home/<chave>` e `.tmp/<chave>` de cada agente conhecido (por aqui, fora do cerco). Se a pasta já existia e o
  * gateway não a criou (sem marcador, guardado na pasta de dados, fora do alcance do agente), foi plantada por um agente antes
  * de o dono existir: é esvaziada e recriada. Com todas existindo, `otherScratch` as fecha: ninguém cria a de outro.

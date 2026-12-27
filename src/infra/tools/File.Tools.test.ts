@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { ownScratch } from '@infra/sandbox/Project.Sandbox'
 import { deniedPath, makeFileTools, resolveInside } from './File.Tools'
 
 describe('File.Tools', () => {
@@ -282,6 +283,36 @@ describe('File.Tools — ⛔ a pasta privada do agente', () => {
     assert.ok(!String(listed.result).includes('segredo.md'))
     const found = await call('search_files', { pattern: 'dele' })
     assert.equal(found.result, 'No matches.')
+  })
+})
+
+describe('File.Tools — o $TMPDIR do agente numa worktree', () => {
+  it('grava, lê, edita e lista sem regra; o do vizinho e o nome protegido, não', async () => {
+    const before_ = process.env.CONVERSATIONS_DB
+    const data = realpathSync(mkdtempSync(join(tmpdir(), 'file-tools-scratch-')))
+    process.env.CONVERSATIONS_DB = join(data, 'gateway.db')
+    try {
+      const project = join(data, 'projects', 'alfa')
+      const worktree = join(project, 'repositories', '_worktrees', 'x')
+      const tmp = join(project, '.tmp', 'atlas')
+      for (const dir of [worktree, tmp, join(project, '.tmp', 'leo')]) mkdirSync(dir, { recursive: true })
+      const scratch = () => ownScratch({ dir: worktree, projectDir: project }, 'atlas', { read: true, write: true })
+      const tools = makeFileTools({ rootFor: () => worktree, scratch, access: () => 'sem regra' })
+      const run = async (name: string, args: Record<string, unknown>) => (await tools.find((tool) => tool.name === name)!.execute(args)).status
+      const file = join(tmp, 'aopv', 'sonda.sh')
+      assert.equal(await run('write_file', { path: file, content: 'oi' }), 'success')
+      assert.equal(await run('read_file', { path: file }), 'success')
+      assert.equal(await run('edit_file', { path: file, old_string: 'oi', new_string: 'olá' }), 'success')
+      assert.equal(readFileSync(file, 'utf8'), 'olá')
+      assert.equal(await run('write_file', { path: join(tmp, '.env'), content: 'A=1' }), 'error')
+      assert.equal(await run('write_file', { path: join(project, '.tmp', 'leo', 'a.sh'), content: 'x' }), 'error')
+      // Na raiz do projeto a pasta já está dentro da raiz: nada muda ali.
+      assert.equal(ownScratch({ dir: project, projectDir: project }, 'atlas', { read: true, write: true }), undefined)
+    } finally {
+      if (before_ === undefined) delete process.env.CONVERSATIONS_DB
+      else process.env.CONVERSATIONS_DB = before_
+      rmSync(data, { recursive: true, force: true })
+    }
   })
 })
 

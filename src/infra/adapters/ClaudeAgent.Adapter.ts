@@ -12,7 +12,7 @@ import { nativeToolsOf } from '@domain/Native.Tools'
 import { IConnectionSource, requireConnection, UnavailableProviderError } from './support/Keyed.Client'
 import { conversationWorkspace, dataDir, workspaceFor, subscriptionEnv } from './support/Subscription.Workspace'
 import { query, type CanUseTool, type EffortLevel, type Options, type HookCallback, type PermissionResult, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { IProjectSandbox, PATH_FIELDS, projectPathIssue, projectSandbox, releaseConversationWorkspace } from '@infra/sandbox/Project.Sandbox'
+import { IProjectSandbox, ownScratch, PATH_FIELDS, projectPathIssue, projectSandbox, releaseConversationWorkspace } from '@infra/sandbox/Project.Sandbox'
 import { deniedPath, type IOwnFolder, realOf } from '@infra/tools/File.Tools'
 import { askerOf } from '@infra/tools/Local.Tools'
 import type { IPermissionChecker } from '@application/Permissions.Service'
@@ -542,7 +542,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
       if (!remote && allowed.includes(bare)) {
         // ⛔ A pasta privada: a de outro agente nunca; a própria pela capacidade, sem passar pelas regras nem pelo filtro
         // da pasta do projeto (o agente global numa conversa de projeto também alcança a dele).
-        const folder = agentFolderVerdict(bare, input, who?.cwd ?? project?.dir ?? process.cwd(), own)
+        const folder = agentFolderVerdict(bare, input, who?.cwd ?? project?.dir ?? process.cwd(), own, ownScratch(who?.folder, who?.asker.agentId, own))
         if (folder.refused) return { behavior: 'deny', message: folder.refused }
         // ⛔ A pasta de uma skill ou command compartilhado com o projeto: Read e LS leem (sem regra); nada grava; o resto do dado, fechado.
         const shared = sharedFolderVerdict(bare, input, who?.cwd ?? project?.dir ?? process.cwd(), sharedDirs())
@@ -552,7 +552,7 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         // Na própria pasta, ela é a raiz (a do agente de projeto mora nos dados, fora da worktree): só os nomes protegidos valem.
         // 🖥️ O agente de máquina: a lista de proteção dele também (a instalação do gateway), a mesma das ferramentas do gateway.
         const machine = !!who && this.permissions?.layers?.(who.asker).machine === true
-        const protectedPath = protectedPathOf(bare, input, folder.mine ? own!.dir : project?.dir, folder.mine || !project ? undefined : who?.cwd, machine && !folder.mine)
+        const protectedPath = protectedPathOf(bare, input, folder.mine ?? project?.dir, folder.mine || !project ? undefined : who?.cwd, machine && !folder.mine)
         if (protectedPath) return { behavior: 'deny', message: `${protectedPath}: this file is protected.` }
         // ⛔ Bash, Grep e Glob do CLI rodam FORA do cerco e das regras (`terminal`/`read`/`write`, SYSTEM_RULES, Bash.Guard, rede
         // com token): leem o ambiente do gateway (/proc), o HOME e as pastas de outros agentes. Só o agente GLOBAL e `adminOnly`
@@ -982,24 +982,25 @@ function sharedFolderVerdict(toolName: string, input: Record<string, unknown>, c
 
 /**
  * ⛔ A PASTA PRIVADA nas nativas de arquivo: um caminho na pasta de OUTRO agente recusa a chamada; todos na do próprio
- * (`mine`) dispensam as regras e valem pela capacidade (gravar pede `write`). Glob relativo não sai do cwd.
+ * (`mine`, a pasta: a privada ou o `$TMPDIR` dele, ver `ownScratch`) dispensam as regras e valem pela capacidade (gravar pede `write`). Glob relativo não sai do cwd.
  */
-function agentFolderVerdict(toolName: string, input: Record<string, unknown>, cwd: string, own: IOwnFolder | undefined): { refused?: string; mine: boolean } {
+function agentFolderVerdict(toolName: string, input: Record<string, unknown>, cwd: string, own: IOwnFolder | undefined, scratch?: IOwnFolder): { refused?: string; mine?: string } {
   let paths = 0
-  let mine = 0
+  const mine: string[] = []
   for (const field of PATH_FIELDS[toolName] ?? []) {
     const value = input[field]
     if (typeof value !== 'string' || !value || ((field === 'pattern' || field === 'glob') && !isAbsolute(value))) continue
     paths += 1
     const abs = realOf(resolve(cwd, value))
-    const owner = agentFolderOwner(abs)
-    if (!owner) continue
-    if (!own || realOf(owner.dir) !== realOf(own.dir)) return { refused: `${toolName}: ${value} (private folder of another agent: only that agent reaches it)`, mine: false }
-    if (WRITE_TOOLS.has(toolName) && !own.write)
-      return { refused: `${toolName}: ${value} (your folder is read-only for you: writing in it needs the Write files capability)`, mine: false }
-    mine += 1
+    const inScratch = !!scratch && (abs === scratch.dir || abs.startsWith(scratch.dir + sep))
+    const owner = inScratch ? undefined : agentFolderOwner(abs)
+    if (!owner && !inScratch) continue
+    if (!own || (owner && realOf(owner.dir) !== realOf(own.dir))) return { refused: `${toolName}: ${value} (private folder of another agent: only that agent reaches it)` }
+    if (WRITE_TOOLS.has(toolName) && !own.write) return { refused: `${toolName}: ${value} (your folder is read-only for you: writing in it needs the Write files capability)` }
+    mine.push(inScratch ? scratch!.dir : own.dir)
   }
-  return { mine: paths > 0 && mine === paths }
+  // Todos na MESMA pasta: ela vira a raiz da conferência.
+  return paths > 0 && mine.length === paths && mine.every((dir) => dir === mine[0]) ? { mine: mine[0] } : {}
 }
 
 /** O nome das ferramentas no Claude: as do gateway com o prefixo do servidor local; as nativas, sem prefixo. */
