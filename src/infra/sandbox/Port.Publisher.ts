@@ -24,7 +24,7 @@ import { join } from 'node:path'
  */
 
 /** O nome muda com a versão do auxiliar (o arquivo é gravado uma vez só, com `O_EXCL`, como o `writeConnector`). */
-export const PUBLISHER_NAME = '.gateway-publish-v2.cjs'
+export const PUBLISHER_NAME = '.gateway-publish-v3.cjs'
 /** Quanto o auxiliar espera entre uma olhada e outra. */
 export const PUBLISH_POLL_MS = 500
 /** Quantas conexões o auxiliar deixa esperando por porta (repostas a cada uso). */
@@ -44,18 +44,24 @@ export const PUBLISHER_SOURCE = [
   "const path = require('path')",
   'const [dir, ...list] = process.argv.slice(2)',
   'const ports = list.map(Number).filter((port) => Number.isInteger(port) && port > 0 && port < 65536)',
-  // Quem ouve na porta, na tabela DESTA rede: o host de onde ligar (`null`: ninguém).
-  'const listener = (port) => {',
-  "  const hex = ':' + port.toString(16).toUpperCase().padStart(4, '0')",
+  // Quem ouve em cada porta pedida, na tabela DESTA rede: porta → o host de onde ligar (fora do mapa: ninguém).
+  // ⚖️ Uma leitura das tabelas por VOLTA, não por porta: o kernel percorre a tabela inteira do servidor a cada leitura (~1,7 ms),
+  // e com 11 portas liberadas cada comando parado gastava 7,6% de CPU (27/12, na .4: cinco deles, ~40% de um núcleo).
+  // Sinal de falha: `.gateway-publish-*.cjs` com CPU acima de 1% parado.
+  'const wanted = new Set(ports)',
+  'const listeners = () => {',
+  '  const found = new Map()',
   "  for (const [file, host] of [['/proc/net/tcp', '127.0.0.1'], ['/proc/net/tcp6', '::1']]) {",
   "    let text = ''",
   "    try { text = fs.readFileSync(file, 'utf8') } catch { continue }",
   "    for (const line of text.split('\\n').slice(1)) {",
   '      const cols = line.trim().split(/\\s+/)',
-  "      if (cols.length > 3 && cols[3] === '0A' && cols[1].endsWith(hex)) return host",
+  "      if (cols.length < 4 || cols[3] !== '0A') continue",
+  "      const port = parseInt(cols[1].slice(cols[1].lastIndexOf(':') + 1), 16)",
+  '      if (wanted.has(port) && !found.has(port)) found.set(port, host)',
   '    }',
   '  }',
-  '  return null',
+  '  return found',
   '}',
   // As conexões esperando no socket do host, por porta.
   'const idle = new Map(ports.map((port) => [port, new Set()]))',
@@ -82,8 +88,9 @@ export const PUBLISHER_SOURCE = [
   '}',
   `const fill = (port) => { while (hosts.get(port) && idle.get(port).size < ${PUBLISH_POOL}) wait(port) }`,
   'const tick = () => {',
+  '  const found = listeners()',
   '  for (const port of ports) {',
-  '    const host = listener(port)',
+  '    const host = found.get(port)',
   '    if (host) {',
   '      hosts.set(port, host)',
   '      fill(port)',
