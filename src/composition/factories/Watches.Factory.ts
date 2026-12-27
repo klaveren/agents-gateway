@@ -1,5 +1,6 @@
 import { WatchRunner } from '@application/Watch.Runner'
 import { IWatchConversation, WatchService } from '@application/Watch.Service'
+import { nextReview } from '@domain/models/ConversationPanel.Model'
 import { DELEGATED_BY } from '@domain/models/Delegation.Model'
 import { IConversationRepository } from '@domain/ports/ConversationRepository.Port'
 import { liveBrowsers } from '@infra/mcp/LiveBrowser.Adapter'
@@ -55,6 +56,11 @@ export function makeWatches(): WatchService {
       if (!found) return undefined
       const ownerId = ownerOf(found.metadata)
       return { agentId: found.agentId, ...(ownerId ? { ownerId } : {}), delegated: Boolean(found.metadata?.[DELEGATED_BY]), archived: found.archived }
+    },
+    nextReview: async (sessionId, now) => {
+      conversations ??= makeConversationRepository()
+      const panel = await conversations.panel?.(sessionId)
+      return panel ? nextReview(panel, now) : undefined
     },
     ownerActive: (userId) => Boolean(makeAuth().accounts?.sessionForHook(userId)),
   })

@@ -26,6 +26,8 @@ export interface IWatchServiceDeps {
   conversation(sessionId: string): Promise<IWatchConversation | undefined>
   /** A conta existe e está ativa. */
   ownerActive(userId: string): boolean
+  /** A próxima hora que o quadro da conversa pede (outro item bloqueado). Ausente = o quadro não é lido aqui. */
+  nextReview?(sessionId: string, now: Date): Promise<Date | undefined>
   now?: () => Date
   newId?: () => string
   maxActive?: () => number
@@ -181,7 +183,15 @@ export class WatchService {
     if (!this.deps.ownerActive(watch.runAs)) return this.close(watch.id, 'failed', 'the account that owns the conversation was deactivated')
 
     if (watch.kind === 'timer' || watch.kind === 'review') {
-      if (watch.deadlineAt.getTime() <= this.now().getTime()) await this.end(watch.id, 'met')
+      if (watch.deadlineAt.getTime() > this.now().getTime()) return
+      await this.end(watch.id, 'met')
+      // ⚖️ Há UM despertador do quadro por conversa: o do item mais próximo. Antes, o que tocava só dava lugar ao do item
+      // seguinte se o agente mexesse no quadro; agora o próximo é armado aqui. Sinal de falha: item bloqueado com hora
+      // marcada e nenhuma vigia `review` ativa na conversa.
+      if (watch.kind === 'review') {
+        const next = await this.deps.nextReview?.(watch.sessionId, this.now()).catch(() => undefined)
+        if (next) await this.review(watch.sessionId, next)
+      }
       return
     }
 

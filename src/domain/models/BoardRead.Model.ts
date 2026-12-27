@@ -40,9 +40,31 @@ function paginate<T>(all: readonly T[], options: { limit?: number; page?: number
 
 const short = (text: string, max = 160) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
 
+/** O que o item bloqueado espera e até quando: sem isto o agente não tinha como conferir a espera que ele mesmo armou. */
+export function waitText(item: IPanelItem): string | undefined {
+  const wait = item.status === 'blocked' ? item.waitsFor : undefined
+  if (!wait) return undefined
+  return `${wait.kind}${wait.request ? ` (${wait.request})` : ''}${wait.until ? `, wakes at ${wait.until}` : ''}`
+}
+
+/**
+ * O filtro de status como o modelo o escreve: um, uma lista, a lista em texto JSON (`'["blocked","doing"]'`) ou separada
+ * por vírgula (a forma que a própria linha de paginação do `board read` ensina).
+ */
+export function statusFilter(raw: unknown): TPanelItemStatus[] {
+  const parts = Array.isArray(raw) ? raw : raw === undefined || raw === null ? [] : [raw]
+  return parts
+    .flatMap((part) =>
+      String(part)
+        .replace(/[[\]"'\s]/g, '')
+        .split(','),
+    )
+    .filter(Boolean) as TPanelItemStatus[]
+}
+
 /** Uma linha do item: id, status, título, passo do plano e com quem está. Sem detalhe, nota nem links. */
 export const itemRow = (item: IPanelItem) =>
-  `- ${item.id} [${item.status}] ${item.title}${item.plan ? ` [${item.plan.id}·${item.plan.step}]` : ''}${item.delegatedTo ? ` (with ${item.delegatedTo.agentId})` : ''}`
+  `- ${item.id} [${item.status}] ${item.title}${item.plan ? ` [${item.plan.id}·${item.plan.step}]` : ''}${item.delegatedTo ? ` (with ${item.delegatedTo.agentId})` : ''}${waitText(item) ? ` (waits for ${waitText(item)})` : ''}`
 export const decisionRow = (decision: IPanelDecision) => `- ${decision.id} ${short(decision.text)}`
 export const questionRow = (question: IPanelQuestion) =>
   `- ${question.id} [${question.answer ? 'answered' : 'open'}] ${short(question.text)}${question.answer ? ` → ${short(question.answer, 80)}` : ''}`
@@ -115,6 +137,7 @@ export function boardEntryMarkdown(panel: IConversationPanel, id: string): strin
   const item = panel.items.find((candidate) => candidate.id === id)
   if (item) {
     const lines = [`${item.id} ${item.title}`, `Status: ${item.status}`]
+    if (waitText(item)) lines.push(`Waits for: ${waitText(item)}`)
     if (item.detail) lines.push(`Detail: ${item.detail}`)
     if (item.note) lines.push(`Note: ${item.note}`)
     if (item.links?.length) lines.push('Links:', ...item.links.map((link) => `- ${link.href ? `[${link.label}](${link.href})` : link.label}`))

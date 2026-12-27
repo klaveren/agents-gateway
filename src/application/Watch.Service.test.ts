@@ -7,7 +7,7 @@ import { IWatchConversation, TWatchDelivery, WatchService } from './Watch.Servic
 const START = '2026-01-01T10:00:00Z'
 const command = { label: 'servidor voltar', command: 'test -f pronto', everySeconds: 60, deadlineMinutes: 10, then: 'avisar' }
 
-const setup = (options: { maxActive?: number } = {}) => {
+const setup = (options: { maxActive?: number; nextReview?: (sessionId: string, now: Date) => Promise<Date | undefined> } = {}) => {
   let clock = new Date(START)
   let next = 0
   const repository = new SqliteWatchRepository()
@@ -26,6 +26,7 @@ const setup = (options: { maxActive?: number } = {}) => {
     ownerActive: (id) => owners.has(id),
     now: () => clock,
     newId: () => `w-${++next}`,
+    ...(options.nextReview ? { nextReview: options.nextReview } : {}),
     ...(options.maxActive ? { maxActive: () => options.maxActive! } : {}),
   })
   service.useCheck(async () => {
@@ -71,6 +72,24 @@ describe('WatchService', () => {
     await service.review('s1')
     assert.strictEqual(active().length, 0)
     assert.ok((await service.review('filha', at(60))).refused)
+  })
+
+  it('o despertador do quadro que toca arma o do próximo item, sem o agente mexer no quadro', async () => {
+    const at = (minutes: number) => new Date(new Date(START).getTime() + minutes * 60_000)
+    const times = [at(30), at(90)]
+    const { service, delivered, advance, cycle } = setup({ nextReview: async (_, now) => times.find((time) => time > now) })
+    await service.review('s1', at(30))
+    advance(30 * 60)
+    await cycle()
+    const active = () => service.list('s1').filter((watch) => watch.status === 'active')
+    assert.deepStrictEqual(
+      active().map((watch) => watch.deadlineAt.toISOString()),
+      [at(90).toISOString()],
+    )
+    advance(60 * 60)
+    await cycle()
+    assert.strictEqual(active().length, 0)
+    assert.strictEqual(delivered.length, 2)
   })
 
   it('arma depois de conferir uma vez, e agenda a próxima conferência', async () => {

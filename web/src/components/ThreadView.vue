@@ -1054,7 +1054,7 @@
           <template v-for="(turn, index) in thread.turns" :key="`${turn.sessionId}-${turn.index}`">
             <p v-if="switchBefore(index)" class="mx-auto rounded-full border border-zinc-800 px-3 py-0.5 font-mono text-[11px] text-zinc-500">{{ switchBefore(index) }}</p>
             <div :data-turn="turn.index" class="flex flex-col gap-5 rounded-2xl transition-colors">
-              <TurnBubbles :turn="turn" :show-cost="projects.manages" @open-file="openDeliveries" @resend="resend" />
+              <TurnBubbles :turn="turn" :show-cost="projects.manages" @open-file="openDeliveries" :on-resend="thread.readOnly ? undefined : resend" />
             </div>
           </template>
           <TurnBubbles v-if="thread.pending" :pending="thread.pending" :show-cost="projects.manages" />
