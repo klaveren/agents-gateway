@@ -70,6 +70,12 @@ export function switchServer(id: string, project?: string, path?: 'notifications
   return ask({ op: 'switch', id, ...(project ? { project } : {}), ...(path ? { path } : {}) })
 }
 
+/** A janela passa a mostrar UMA conversa de outro servidor, no turno pedido (o app antigo não conhece o caminho e abre o início de lá). */
+export function openServerConversation(id: string, conversationId: string, options: { project?: string; turn?: number } = {}): Promise<void> {
+  const { project, turn } = options
+  return ask({ op: 'switch', id, path: `c/${conversationId}`, ...(project ? { project } : {}), ...(turn === undefined ? {} : { turn }) })
+}
+
 /**
  * 🗂️ Abre uma ABA NOVA do app (Cmd+clique no menu de projetos): no servidor `id`, já no projeto. A aba em que se está não muda.
  * Fora do app (ou app antigo, sem a operação), devolve `false` e quem chamou segue como um clique normal.

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createApp, h, nextTick, type App } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/lib/api'
+import { forgetServers } from '@/lib/servers'
 import { useMessagesStore } from '@/stores/messages'
 import MessagesView from './MessagesView.vue'
 
@@ -430,5 +431,43 @@ describe('Mensagens: item de projeto conectado', () => {
     await store.reply('m_r1', 'Pode seguir')
     await store.setStatus('m_r1', 'm_r1', 'resolved')
     expect(calls.map((call) => call.path)).toEqual(expect.arrayContaining(['/messages/m_r1/reply', '/messages/m_r1/m_r1/status']))
+  })
+})
+
+describe('🌐 mensagem de outro servidor salvo', () => {
+  afterEach(() => {
+    delete (globalThis as { webkit?: unknown }).webkit
+    forgetServers()
+  })
+
+  it('tem o mesmo ícone no topo: o app leva a janela à conversa de lá, no projeto e no turno', async () => {
+    const message = { ...agentMessage, conversationId: 'c_la' }
+    const remote = { ...thread, id: 'c_la', conversationId: 'c_la', projectId: 'beta', last: message }
+    const ok = (result: unknown) => ({ status: 200, body: { ok: true, result } })
+    const post = vi.fn(async (sent: { op: string; path?: string }) => {
+      if (sent.op !== 'request')
+        return {
+          current: 'local',
+          manage: true,
+          servers: [
+            { id: 'local', name: 'Este Mac', local: true },
+            { id: 's4', name: 'Servidor 4' },
+          ],
+        }
+      if (sent.path === '/v1/messages') return ok({ threads: [remote], unread: 0, pending: 0 })
+      if (sent.path === '/v1/messages?archived=1') return ok({ threads: [] })
+      if (sent.path === '/v1/messages/c_la') return ok({ messages: [message] })
+      if (sent.path === '/v1/projects') return ok([{ id: 'beta', name: 'Beta' }])
+      return ok({ unread: 0 })
+    })
+    ;(globalThis as { webkit?: unknown }).webkit = { messageHandlers: { gatewayServers: { postMessage: post } } }
+    const { host } = await mount('s4::c_la', [])
+    await vi.waitFor(() => expect(host.querySelector('[data-test="thread-open"]')).not.toBeNull())
+    await flush()
+    const open = host.querySelector<HTMLButtonElement>('[data-test="thread-open"]')!
+    expect(open.title).toBe('Abrir na conversa')
+    open.click()
+    await flush()
+    expect(post).toHaveBeenCalledWith({ op: 'switch', id: 's4', path: 'c/c_la', project: 'beta', turn: 4 })
   })
 })

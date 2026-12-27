@@ -109,8 +109,21 @@ enum BridgePolicy {
   /// O par (tela de origem → servidor de destino) que "Não perguntar de novo por 1 hora" libera.
   static func trustKey(pageServerId: String?, targetId: String) -> String { "\(pageServerId ?? "?")→\(targetId)" }
 
-  /// Os caminhos que a troca de servidor pode abrir direto (a tela de lá, sem item): só os da lista.
-  static func switchPath(_ path: String?) -> String? { path == "notifications" || path == "messages" ? path : nil }
+  /// Os caminhos que a troca de servidor pode abrir direto: as telas da lista e UMA conversa (`c/<id>`, o "Abrir na conversa"
+  /// de uma mensagem de outro servidor). Só navega, com o login de lá: a página daqui não lê nada da conversa.
+  static func switchPath(_ path: String?) -> String? {
+    guard let path else { return nil }
+    if path == "notifications" || path == "messages" { return path }
+    // `\z`, e não `$`: o `$` aceitaria uma quebra de linha no fim.
+    return path.range(of: "\\Ac/\(id)\\z", options: .regularExpression) != nil ? path : nil
+  }
+
+  /// O turno em que a conversa abre (`?turn=`): inteiro, e só junto com uma conversa.
+  static func switchTurn(path: String?, turn: Any?) -> Int? {
+    guard path?.hasPrefix("c/") == true, let number = turn as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+    let value = number.doubleValue
+    return value >= 0 && value <= 1_000_000_000 && value == value.rounded() ? Int(value) : nil
+  }
 
   /// O que a confirmação diz que vai acontecer.
   static func writeLabel(path: String) -> String {

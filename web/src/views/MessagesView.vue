@@ -20,6 +20,7 @@
   import { useAgentsStore } from '@/stores/agents'
   import { useSpeechStore } from '@/stores/speech'
   import { useRefreshHandler } from '@/lib/pullRefresh'
+  import { bridgeReason, openServerConversation } from '@/lib/servers'
   import { isResolved, useMessagesStore, type IOutgoingReply, type IPersonMessage, type IPersonThread } from '@/stores/messages'
   import IconButton from '../components/ui/IconButton.vue'
 
@@ -191,6 +192,17 @@
   }
 
   const turn = computed(() => [...fio.value].reverse().find((message) => message.from === 'agent' && message.turn !== undefined)?.turn)
+
+  /** 🌐 A conversa de outro servidor salvo: quem troca a janela é o app do Mac (só nele esses itens existem). */
+  async function openElsewhere() {
+    const server = current.value?.server
+    if (!server || !conversationId.value) return
+    try {
+      await openServerConversation(server.id, conversationId.value, { project: current.value?.projectId, turn: turn.value })
+    } catch (failure) {
+      error.value = bridgeReason(failure)
+    }
+  }
 
   // O CONTEXTO: os turnos até aquele em que o agente escreveu; "Ler mais acima" traz mais.
   const context = ref<ITurn[]>()
@@ -480,6 +492,16 @@
           >
             <Icon name="external" class="h-4 w-4" />
           </RouterLink>
+          <!-- De outro servidor salvo: a janela passa para lá, já na conversa. -->
+          <IconButton
+            v-else-if="conversationId && !origin && current?.server"
+            class="rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            label="Abrir na conversa"
+            data-test="thread-open"
+            @click="openElsewhere"
+          >
+            <Icon name="external" class="h-4 w-4" />
+          </IconButton>
           <IconButton
             v-if="request?.status"
             class="rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
