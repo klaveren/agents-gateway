@@ -25,6 +25,7 @@
   import Composer from './Composer.vue'
   import ConfirmDialog from './ConfirmDialog.vue'
   import Icon from './Icon.vue'
+  import JumpToEnd from './JumpToEnd.vue'
   import TokensMenu from './TokensMenu.vue'
   import SessionTuner from './SessionTuner.vue'
   import TurnBubbles from './TurnBubbles.vue'
@@ -430,6 +431,12 @@
   /** A sessão não está viva, mas a conversa volta ao enviar (o gateway a retoma do histórico gravado). */
   // Com um turno rodando a conversa não está encerrada, mesmo que o servidor ainda não a tenha marcado viva de novo.
   const resumable = computed(() => thread.liveSession === false && !thread.pending && !thread.readOnly)
+  /**
+   * O seletor de modelo aparece sempre que dá para escrever. ⚖️ Antes só com a sessão na memória do servidor: depois de um
+   * deploy (ou de expirar) ele sumia de todas as conversas até a próxima mensagem, que saía no modelo antigo. Trocar agora
+   * reabre a sessão no servidor. A de um subagente parada não reabre pela tela.
+   */
+  const tunable = computed(() => !!agent.value && !!thread.sessionId && !thread.readOnly && (thread.liveSession === true || (thread.liveSession === false && !parentId.value)))
 
   /** De quem esta conversa é filha (delegada por outro agente) e as filhas que ela abriu. */
   const parentId = computed(() => (typeof header.value?.metadata?.delegatedBy === 'string' ? header.value.metadata.delegatedBy : undefined))
@@ -830,7 +837,7 @@
         :tools="toolsInUse"
         :tool="sidePane"
         @tool="sidePane = sidePane === $event ? undefined : $event"
-        :tunable="!!(thread.liveSession && agent && !thread.readOnly)"
+        :tunable="tunable"
       >
         <template #model>
           <SessionTuner v-if="agent" :agent="agent" :mode="header?.mode" :fallback="{ provider: header?.provider, model: header?.model }" />
@@ -1054,11 +1061,7 @@
           <p v-if="thread.error" class="mx-auto max-w-full text-sm wrap-anywhere text-rose-300">{{ thread.error }}</p>
         </div>
         <!-- A pessoa subiu para ler e chegou coisa nova embaixo: o atalho de volta ao fim (e a rolagem volta a seguir). -->
-        <div v-if="!pinned" class="pointer-events-none sticky bottom-2 flex justify-center">
-          <button type="button" class="btn btn-secondary btn-sm pointer-events-auto shadow-lg shadow-black/40" data-test="thread-to-bottom" @click="toBottom">
-            ↓ {{ unseen ? 'Novas mensagens' : 'Ir para o fim' }}
-          </button>
-        </div>
+        <JumpToEnd v-if="!pinned" :unseen="unseen" @jump="toBottom" />
       </div>
 
       <ConfirmDialog

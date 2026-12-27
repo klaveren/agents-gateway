@@ -656,7 +656,10 @@ export const useThreadStore = defineStore('thread', () => {
     const id = sessionId.value
     if (!id || sending.value) return
     const updated = await api<ISessionState>(`/sessions/${encodeURIComponent(id)}`, { method: 'PATCH', body: change })
-    if (id === sessionId.value) session.value = { ...sessionState(updated), place: session.value?.place }
+    if (id !== sessionId.value) return
+    session.value = { ...sessionState(updated), place: updated.place ?? session.value?.place }
+    // A que estava fora da memória foi reaberta pela troca.
+    liveSession.value = true
   }
 
   /** Compacta o contexto da conversa no início da próxima mensagem (o servidor resume e recomeça). */

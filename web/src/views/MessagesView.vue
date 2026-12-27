@@ -366,7 +366,7 @@
 </script>
 
 <template>
-  <MasterDetail :open="!!id" back-to="/messages" back-label="Mensagens" :title="current ? agentName(current.agentId) : undefined">
+  <MasterDetail flush :open="!!id" back-to="/messages" back-label="Mensagens" :title="current ? agentName(current.agentId) : undefined">
     <template #list>
       <ListPane
         v-model="search"
@@ -694,13 +694,13 @@
           @drop="attachments.onDrop"
         >
           <p v-if="error" class="mb-2 text-sm text-rose-300">{{ error }}</p>
-          <div v-if="targetMessage" class="mx-auto mb-2 flex max-w-3xl items-center gap-2 text-xs" data-test="reply-target">
+          <div v-if="targetMessage" class="mb-2 flex items-center gap-2 text-xs" data-test="reply-target">
             <span class="min-w-0 truncate rounded-full bg-emerald-500/15 px-3 py-1 text-emerald-300">Respondendo: {{ requestLabel(targetMessage) }}</span>
             <IconButton size="sm" class="text-zinc-400 hover:text-zinc-100" label="Cancelar a resposta ao pedido" data-test="reply-target-cancel" @click="replyTarget = undefined">
               <Icon name="x" class="h-3.5 w-3.5" />
             </IconButton>
           </div>
-          <div v-if="replyFiles.length" class="mx-auto mb-2 flex max-w-3xl flex-wrap gap-1.5" data-test="message-reply-files">
+          <div v-if="replyFiles.length" class="mb-2 flex flex-wrap gap-1.5" data-test="message-reply-files">
             <span v-for="(file, index) in replyFiles" :key="index" class="flex max-w-full min-w-0 items-center gap-1 rounded-full bg-zinc-800 px-2.5 py-1 text-xs">
               <span class="truncate">{{ file.name }}</span>
               <IconButton size="sm" class="-mr-1.5 text-zinc-400 hover:text-white" :label="`Remover ${file.name}`" @click="replyFiles.splice(index, 1)">
@@ -709,7 +709,7 @@
             </span>
           </div>
           <!-- 📱 No celular o "Responder e resolver" desce para uma linha própria: o campo fica com a largura toda. -->
-          <div class="mx-auto flex max-w-3xl flex-wrap items-end gap-2 sm:flex-nowrap">
+          <div class="flex flex-wrap items-end gap-2 sm:flex-nowrap">
             <IconButton size="lg" class="text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200" label="Anexar" data-test="message-reply-attach" @click="picker?.click()">
               <Icon name="clip" class="h-5 w-5" />
             </IconButton>
