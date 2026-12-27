@@ -407,6 +407,7 @@ export function nativeToolsRule(toolNames: readonly string[]): string {
     '',
     `- The native terminal (${NATIVE_TERMINAL_TOOL}) is OFF: never call it. ${terminalHint(toolNames)}.`,
     `- The project and its files are reachable only through the ${ANTIGRAVITY_TURN_TOOLS_SERVER} server tools (read_file, write_file, edit_file, search_files); this conversation's local folder is empty.`,
+    `- Tools of ${ANTIGRAVITY_TURN_TOOLS_SERVER} listed as lazy work the same: call them with call_mcp_tool. A tool on that list is available.`,
     '- If a gateway tool fails, read the reason and retry or use another gateway tool; always finish with a text reply.',
     '',
   ].join('\n')
@@ -525,6 +526,14 @@ export function closeOpenSteps(sessionId: string, state: IAntigravityTurn, messa
 }
 
 /** Uma linha do NDJSON do `agy` nos eventos do gateway. Linha que não é JSON é ignorada. */
+/** O `call_mcp_tool` do `agy` como a ferramenta que ele chama: `{ ServerName, ToolName, Arguments }`. */
+function lazyCall(name: string, parameters: unknown): { tool: string; args: Record<string, unknown> } | undefined {
+  if (name !== 'call_mcp_tool' || !isRecord(parameters)) return undefined
+  const { ServerName: server, ToolName: tool, Arguments: args } = parameters
+  if (typeof server !== 'string' || typeof tool !== 'string') return undefined
+  return { tool: `mcp_${server}_${tool}`, args: isRecord(args) ? args : {} }
+}
+
 export function antigravityEvents(line: string, sessionId: string, state: IAntigravityTurn): IAgentEvent[] {
   let parsed: IAgyLine
   try {
@@ -549,7 +558,9 @@ export function antigravityEvents(line: string, sessionId: string, state: IAntig
     }
     if (step.step_type === 'tool' && step.tool_name) {
       const index = step.step_index ?? -1
-      const tool = step.tool_name
+      // A ferramenta que não foi direto no prompt (ver `eagerTools`) sai com o nome e os argumentos dela, não os do `call_mcp_tool`.
+      const lazy = lazyCall(step.tool_name, step.tool_info?.parameters)
+      const tool = lazy?.tool ?? step.tool_name
       // ⛔ O resultado vai para a chamada do MESMO passo (o id), nunca para a "mais antiga em aberto" da ferramenta: um passo
       // cancelado (sem DONE) empurrava cada resultado seguinte do `run_bash` para a chamada de antes (26/11).
       const callId = stepCallId(state, index)
@@ -559,7 +570,7 @@ export function antigravityEvents(line: string, sessionId: string, state: IAntig
         state.toolSteps.add(index)
         state.turns += 1
         open.set(index, tool)
-        events.push({ type: 'tool.started', sessionId, timestamp, payload: { tool, args: step.tool_info?.parameters ?? {}, callId } })
+        events.push({ type: 'tool.started', sessionId, timestamp, payload: { tool, args: lazy?.args ?? step.tool_info?.parameters ?? {}, callId } })
       }
       // Um passo fecha uma vez só: o `agy` pode repetir o estado final.
       const closing = open.has(index)
