@@ -25,9 +25,10 @@ export interface IPanelLink {
 /**
  * O que um item bloqueado espera (ver `Turn.Closing`). `time` e `agent`: até quando (`until`), quando o gateway acorda a
  * conversa. `person`: o pedido em Mensagens (`m_…`) ou a pergunta do board (`q…`) que ela tem de responder.
+ * `later`: a pessoa mandou deixar para depois; não pergunta nem acorda, e a tela diz que foi ela.
  */
-export type TPanelWaitKind = 'person' | 'agent' | 'time'
-export const PANEL_WAIT_KINDS: readonly TPanelWaitKind[] = ['person', 'agent', 'time']
+export type TPanelWaitKind = 'person' | 'agent' | 'time' | 'later'
+export const PANEL_WAIT_KINDS: readonly TPanelWaitKind[] = ['person', 'agent', 'time', 'later']
 export interface IPanelWait {
   kind: TPanelWaitKind
   until?: string

@@ -18,6 +18,8 @@ import { ITodoItem, UPDATE_TODOS_TOOL } from '@domain/models/ConversationTodo.Mo
  *     tem de sair como: feito agora, já feito, esperando (de quem ou até quando) ou descartado. A mesma regra para board e to-do.
  *  2. Bloquear exige `waitsFor`. `time` e `agent` têm hora de revisão, e o gateway acorda a conversa (a vigia `review`, uma por
  *     conversa, na data mais próxima); `person` vira pedido em Mensagens, e a resposta já volta como mensagem.
+ *     `later` é o "deixa pra depois" da pessoa: sem ele, no teste com modelo real, o agente repetia a resposta a cada cobrança e
+ *     o item saía como largado sem ser.
  *  3. Para depois de `CLOSING_IDLE_MAX` cobranças SEM progresso (e em `CLOSING_ROUNDS_MAX` no total): o que sobrou é marcado
  *     "largado" no board e avisado na conversa. O mesmo resto não é cobrado de novo no turno seguinte.
  *  4. Vale para todos; `closeOpenWork: false` no agente desliga.
@@ -29,6 +31,7 @@ import { ITodoItem, UPDATE_TODOS_TOOL } from '@domain/models/ConversationTodo.Mo
  *
  * SINAIS DE QUE NÃO FUNCIONOU, e o que rever:
  *  - muitos itens "largado" → a mensagem da cobrança (`closingNotice`) não convence, ou o teto é baixo;
+ *  - muito item em `later` que a pessoa não pediu → virou atalho; exigir a citação dela ou tirar a opção;
  *  - itens fechados sem entrega → falta conferir a prova do "feito" (link, arquivo);
  *  - turnos longos ou caros demais → `CLOSING_ROUNDS_MAX`, ou cobrar só o que o turno tocou;
  *  - Mensagens cheia de pedidos → agrupar as perguntas (hoje vários itens podem dividir o mesmo `request`).
@@ -58,6 +61,7 @@ export interface IOpenWorkContext {
 
 /** A espera ainda vale: a hora não chegou, ou a pessoa ainda não respondeu (o pedido em Mensagens ou a pergunta do board). */
 export function waitHolds(wait: IPanelWait, panel: IConversationPanel, context: IOpenWorkContext): boolean {
+  if (wait.kind === 'later') return true
   if (wait.kind !== 'person') return !!wait.until && new Date(wait.until).getTime() > context.now.getTime()
   if (!wait.request) return false
   const question = panel.questions.find((candidate) => candidate.id === wait.request)
@@ -117,7 +121,7 @@ export function closingStep(
 }
 
 /** A cobrança, para o modelo. */
-export function closingNotice(open: IOpenWork, delegated = false): string {
+export function closingNotice(open: IOpenWork, now: Date, delegated = false): string {
   const lines = [
     ...open.items.map((item) => `- board ${item.id} (${item.status}${item.waitsFor ? ', its wait is over' : ''}): ${item.title}`),
     ...open.todos.map((todo) => `- to-do (${todo.status}): ${todo.title}`),
@@ -132,10 +136,10 @@ export function closingNotice(open: IOpenWork, delegated = false): string {
       `2. Already delivered: mark it done (${BOARD_TOOL} update status=done with a note of what was delivered; ${UPDATE_TODOS_TOOL} for steps). Only if it really is.`,
       delegated
         ? `3. It depends on something else: ${BOARD_TOOL} update status=blocked with the reason in note, and say it in your reply to the agent that delegated to you.`
-        : `3. It waits for something: ${BOARD_TOOL} update status=blocked with waitsFor (person, agent or time). The gateway brings you back when it is over. A to-do that waits belongs to a blocked board item.`,
+        : `3. It waits for something: ${BOARD_TOOL} update status=blocked with waitsFor (person, agent or time). The gateway brings you back when it is over. The time now is ${now.toLocaleString('sv-SE', { timeZoneName: 'longOffset' })}. A to-do that waits belongs to a blocked board item.`,
       '4. No longer needed: mark it dropped (board) or cancelled (to-do), with the reason.',
       '',
-      "An action that needs the person's approval still needs it: that is case 3, not case 1. If the person told you to leave something for later, leave it as it is.",
+      "An action that needs the person's approval still needs it: that is case 3, not case 1. If the PERSON told you to leave something for later (never your own choice): status=blocked, waitsFor kind=later.",
       'Do not repeat your previous answer: finish with one or two lines about what changed.',
     ].join('\n'),
   )

@@ -99,6 +99,7 @@
   /** O que o item bloqueado espera, para a pessoa. */
   function waitLabel(wait: NonNullable<IPanelItem['waitsFor']>): string {
     if (wait.kind === 'person') return 'Espera a sua resposta'
+    if (wait.kind === 'later') return 'Você pediu para deixar para depois'
     const at = wait.until ? `; o agente confere em ${new Date(wait.until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''
     return `${wait.kind === 'agent' ? 'Espera outro agente' : 'Espera uma data ou evento'}${at}`
   }

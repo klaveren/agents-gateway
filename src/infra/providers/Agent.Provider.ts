@@ -572,7 +572,7 @@ export class AgentProvider implements IAgentProvider {
             if (!hasOpenWork(open)) record.leftOpen = undefined
             if (step.action !== 'none') yield { type: 'warning', sessionId, timestamp: new Date(), payload: { message: closingWarning(step.action, open) } }
             if (step.action === 'ask') {
-              sent = { text: closingNotice(open, delegated) }
+              sent = { text: closingNotice(open, new Date(), delegated) }
               extraRound = true
               textGap = true
               continue

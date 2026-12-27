@@ -40,6 +40,10 @@ describe('Turn.Closing — o que está aberto sem destino', () => {
     assert.deepStrictEqual(ids(openWork({ ...asked, questions: [{ id: 'q1', text: 'pode?', answer: 'sim' }] }, [], context)), ['p1'])
   })
 
+  it('o que a pessoa deixou para depois não é cobrado', () => {
+    assert.deepStrictEqual(ids(openWork(panel(item('p1', 'blocked', { waitsFor: { kind: 'later' } })), [], context)), [])
+  })
+
   it('o to-do aberto conta, menos quando o board espera algo', () => {
     const todos = [
       { title: 'a', status: 'done' as const },
@@ -92,7 +96,7 @@ describe('Turn.Closing — cobrar, largar ou nada', () => {
   })
 
   it('a cobrança se identifica como do gateway e não manda furar aprovação', () => {
-    const text = closingNotice(open(item('p1', 'doing')))
+    const text = closingNotice(open(item('p1', 'doing')), now)
     assert.match(text, /^\[Gateway notice — not from the person: /)
     assert.match(text, /p1 \(doing\)/)
     assert.match(text, /still needs it/)

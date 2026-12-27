@@ -23,13 +23,15 @@ export const WAIT_SCHEMA = {
     kind: {
       type: 'string',
       enum: [...PANEL_WAIT_KINDS],
-      description: 'person = a decision, access or approval; agent = another agent delivers; time = a date or an outside event',
+      description:
+        'person = a decision, access or approval; agent = another agent delivers; time = a date or an outside event; later = the person told you to leave it for later (only their words, never your choice)',
     },
     ask: { type: 'string', description: 'person: the self-contained question; it goes to their Messages inbox and the reply comes back here' },
     request: { type: 'string', description: 'person: instead of ask, what you already asked: notify request id (m_…) or open board question (q…). Several items may share one' },
+    at: { type: 'string', description: 'time/agent: when to wake and check, as local date and time (2026-12-27T09:00). Prefer it over minutes for a known hour' },
     minutes: {
       type: 'number',
-      description: `time (required) and agent (default ${AGENT_MINUTES}): when this conversation is woken to check, ${WATCH_LIMITS.minWakeMinutes} to ${WATCH_LIMITS.maxMinutes}`,
+      description: `instead of at; agent defaults to ${AGENT_MINUTES}. ${WATCH_LIMITS.minWakeMinutes} to ${WATCH_LIMITS.maxMinutes}`,
     },
   },
   required: ['kind'],
@@ -51,15 +53,23 @@ export async function settleWait(
   }
   // Só mexeu no texto do item: a espera que ainda vale continua.
   const current = item.current
-  if (raw === undefined && current && (current.request ? alive(current.request) : !!current.until && Date.parse(current.until) > context.now.getTime())) return current
-  const input = (typeof raw === 'object' && raw !== null ? raw : {}) as { kind?: unknown; ask?: unknown; request?: unknown; minutes?: unknown }
+  if (
+    raw === undefined &&
+    current &&
+    (current.kind === 'later' || (current.request ? alive(current.request) : !!current.until && Date.parse(current.until) > context.now.getTime()))
+  )
+    return current
+  const input = (typeof raw === 'object' && raw !== null ? raw : {}) as { kind?: unknown; ask?: unknown; request?: unknown; minutes?: unknown; at?: unknown }
   if (!PANEL_WAIT_KINDS.includes(input.kind as TPanelWaitKind))
     throw new Error(`waitsFor: required when blocked — { kind: ${PANEL_WAIT_KINDS.join(' | ')} }. If it waits for nothing, do it, or drop it`)
   const kind = input.kind as TPanelWaitKind
+  if (kind === 'later') return { kind }
   if (kind !== 'person') {
-    const minutes = input.minutes === undefined && kind === 'agent' ? AGENT_MINUTES : Number(input.minutes)
+    // ⚖️ A hora por extenso (`at`) existe porque o modelo errava a conta em minutos ("9h" virou 11h no teste real).
+    const at = typeof input.at === 'string' && input.at.trim() ? (Date.parse(input.at) - context.now.getTime()) / 60_000 : undefined
+    const minutes = at !== undefined ? at : input.minutes === undefined && kind === 'agent' ? AGENT_MINUTES : Number(input.minutes)
     if (!Number.isFinite(minutes) || minutes < WATCH_LIMITS.minWakeMinutes || minutes > WATCH_LIMITS.maxMinutes)
-      throw new Error(`waitsFor.minutes: ${WATCH_LIMITS.minWakeMinutes} to ${WATCH_LIMITS.maxMinutes} (7 days; to wait longer, block it again when you wake)`)
+      throw new Error(`waitsFor.at or minutes: from now, ${WATCH_LIMITS.minWakeMinutes} to ${WATCH_LIMITS.maxMinutes} (7 days; to wait longer, block it again when you wake)`)
     return { kind, until: new Date(context.now.getTime() + minutes * 60_000).toISOString() }
   }
   const request = typeof input.request === 'string' ? input.request.trim() : ''

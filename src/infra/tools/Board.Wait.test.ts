@@ -53,6 +53,20 @@ describe('board — bloquear diz o que espera', () => {
     assert.deepStrictEqual(env.resolved, ['m_1'])
   })
 
+  it('por data e hora: acorda na hora escrita; a que já passou é recusada', async () => {
+    const env = setup()
+    const at = new Date(Date.now() + 3 * 3_600_000).toISOString()
+    await env.run({ op: 'update', id: 'p1', status: 'blocked', waitsFor: { kind: 'time', at } })
+    assert.ok(Math.abs(Date.parse(env.item().waitsFor!.until!) - Date.parse(at)) < 1000)
+    assert.strictEqual((await env.run({ op: 'update', id: 'p1', status: 'blocked', waitsFor: { kind: 'time', at: '2020-01-01T09:00' } })).status, 'error')
+  })
+
+  it('deixado para depois pela pessoa: não pergunta nem acorda', async () => {
+    const env = setup()
+    await env.run({ op: 'update', id: 'p1', status: 'blocked', waitsFor: { kind: 'later' } })
+    assert.deepStrictEqual([env.item().waitsFor, env.asked.length, env.reviews.at(-1)], [{ kind: 'later' }, 0, undefined])
+  })
+
   it('item que não existe não manda mensagem a ninguém', async () => {
     const env = setup()
     assert.strictEqual((await env.run({ op: 'update', id: 'p9', status: 'blocked', waitsFor: { kind: 'person', ask: 'oi?' } })).status, 'error')

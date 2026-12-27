@@ -13,7 +13,7 @@ export interface IPanelItem {
   note?: string
   links?: IPanelLink[]
   /** Bloqueado: o que espera (`until` = quando o gateway acorda a conversa). */
-  waitsFor?: { kind: 'person' | 'agent' | 'time'; until?: string; request?: string }
+  waitsFor?: { kind: 'person' | 'agent' | 'time' | 'later'; until?: string; request?: string }
   /** O agente encerrou o turno sem dar destino ao item. */
   left?: boolean
   delegatedTo?: { agentId: string; sessionId?: string }
