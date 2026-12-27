@@ -120,6 +120,13 @@ export class McpRegistry {
    * `shared` é a exceção escolhida no cadastro: uma instância só (`servidor + *`).
    */
   private readonly instances = new Map<string, IInstance>()
+  /** As ferramentas que cada servidor por conversa listou por último, por agente e projeto (ver `listed`). */
+  private readonly listings = new Map<string, { definitions?: IToolDefinition[]; raw?: Array<Record<string, unknown>> }>()
+  /**
+   * 🧱 O contexto com que o turno listou cada servidor por conversa: a listagem já não abre o processo, e a chamada que o
+   * abre pode vir sem contexto (o proxy MCP). ⛔ Sem isto, o navegador do agente subiria FORA do cerco.
+   */
+  private readonly contexts = new Map<string, IExecutionContext>()
   private readonly starting = new Map<string, Promise<IInstance | undefined>>()
   private sessionLookup: (sessionId: string) => { agentId: string; metadata?: Record<string, unknown> } | undefined = () => undefined
   /**
@@ -235,7 +242,8 @@ export class McpRegistry {
     // ⚖️ O `shared` que pede valor ao projeto vira UM POR PROJETO: o processo de um projeto nunca roda com a chave de outro.
     const instance = config.kind === 'process' && config.process?.scope === 'shared' ? (mcpAsksProject(config) ? `${SHARED}@${project ?? ''}` : SHARED) : sessionId
     if (!config.enabled || !instance) return undefined
-    return (await this.instance(config, instance, project, instance === sessionId ? context : undefined))?.client
+    const own = instance === sessionId ? (context ?? this.contexts.get(`${key}\u0000${instance}`)) : undefined
+    return (await this.instance(config, instance, project, own))?.client
   }
 
   private async instance(config: IMcpServerConfig, sessionId: string, project?: string, context?: IExecutionContext): Promise<IInstance | undefined> {
@@ -261,7 +269,7 @@ export class McpRegistry {
   }
 
   private async startInstance(config: IMcpServerConfig, sessionId: string, key: string, project?: string, context?: IExecutionContext): Promise<IInstance | undefined> {
-    if (this.instances.size + this.starting.size > maxInstances()) throw new Error(`too many MCP instances running (MCP_CONTAINER_MAX=${maxInstances()}); try again later`)
+    if (!sessionId.startsWith(SHARED)) await this.makeRoom(key, sessionId)
     // As fixas por baixo, as do projeto por cima. A conversa (não a instância compartilhada nem o teste) aprende os secretos.
     const conversation = sessionId.startsWith(SHARED) || sessionId.startsWith('probe:') ? undefined : sessionId
     const vars = { ...mcpFixedVars(config), ...this.projectEnv(config, project, conversation) }
@@ -300,6 +308,29 @@ export class McpRegistry {
     this.startReaper()
     this.cameBack(mcpServerKey(config))
     return entry
+  }
+
+  /**
+   * ⚖️ O teto conta só as instâncias de conversa (as compartilhadas são uma por servidor). Cheio, sai a parada há mais
+   * tempo — nunca a de turno rodando, de tela aberta ou de vigia ativa. ⛔ Em 26/12 o teto só recusava: navegadores
+   * parados seguravam as vagas, e as conversas novas do Zeus nasciam com o Playwright ligado e zero ferramentas.
+   */
+  private async makeRoom(own: string, ownSession: string): Promise<void> {
+    const ofConversation = (key: string) => key !== own && !(key.split('\u0000')[1] ?? '').startsWith(SHARED)
+    const others = () => new Set([...this.instances.keys(), ...this.starting.keys()].filter(ofConversation)).size
+    while (others() >= maxInstances()) {
+      const idle = [...this.instances.entries()]
+        .filter(([key, entry]) => ofConversation(key) && entry.sessionId !== ownSession && !this.busy(entry.sessionId))
+        .map(([, entry]) => ({ entry, at: Math.max(entry.lastUsed, liveBrowsers().get(entry.sessionId)?.touchedAt ?? 0) }))
+        .sort((a, b) => a.at - b.at)[0]
+      if (!idle) throw new Error(`too many MCP instances running (MCP_CONTAINER_MAX=${maxInstances()}), all in use; try again later`)
+      await idle.entry.close().catch(() => undefined)
+    }
+  }
+
+  /** A conversa usa as instâncias dela agora: turno rodando, a pessoa na tela do navegador, ou uma vigia que depende dele. */
+  private busy(sessionId: string): boolean {
+    return this.profiles.isRunning(sessionId) || (liveBrowsers().get(sessionId)?.watchers ?? 0) > 0 || this.safeKeepAlive(sessionId)
   }
 
   private async launchContainer(config: IMcpServerConfig, sessionId: string, vars: Record<string, string>): Promise<ILaunched> {
@@ -807,7 +838,51 @@ export class McpRegistry {
   /** As ferramentas do servidor. `token`: a credencial de quem pede, que um servidor `caller` exige até para listar. */
   async tools(key: string, sessionId?: string, token?: string, context?: IExecutionContext): Promise<IToolDefinition[]> {
     const caller = this.servers.get(key)?.auth === 'caller' ? token : undefined
-    return (await this.connected(key, sessionId, caller, context))?.listToolsAs(caller) ?? []
+    return this.listed(key, 'definitions', sessionId, context, async () => (await this.connected(key, sessionId, caller, context))?.listToolsAs(caller) ?? [])
+  }
+
+  /** As ferramentas como o servidor as descreve, para o proxy MCP (ver `McpServerClient.listToolsRaw`). */
+  async toolsRaw(key: string, sessionId: string, token?: string): Promise<Array<Record<string, unknown>>> {
+    return this.listed(key, 'raw', sessionId, undefined, async () => (await this.clientFor(key, sessionId))?.listToolsRaw(token) ?? [])
+  }
+
+  /**
+   * ⚡ Listar não abre: um servidor por conversa que este agente já listou responde da lembrança, e o processo (com o
+   * navegador dele) só sobe na primeira CHAMADA. Antes, todo turno de quem tinha o Playwright abria um navegador, usasse ou
+   * não. Com a instância no ar, a lista vem dela e renova a lembrança; se a listagem falhar, vale a última que deu certo.
+   */
+  private async listed<K extends 'definitions' | 'raw', T>(
+    key: string,
+    form: K,
+    sessionId: string | undefined,
+    context: IExecutionContext | undefined,
+    live: () => Promise<T[]>,
+  ): Promise<T[]> {
+    const config = this.servers.get(key)
+    if (!config?.enabled || !sessionId || !isLaunchedMcp(config) || config.process?.scope === 'shared') return live()
+    const slot = `${key}\u0000${sessionId}`
+    if (context) this.rememberContext(slot, context)
+    const known = JSON.stringify([key, config.updatedAt, this.sessionLookup(sessionId)?.agentId ?? context?.agentId ?? '', this.projectOf(sessionId) ?? ''])
+    const last = this.listings.get(known)?.[form] as T[] | undefined
+    if (last && !this.instances.has(slot)) return last
+    try {
+      const tools = await live()
+      if (tools.length) {
+        this.listings.set(known, { ...this.listings.get(known), [form]: tools })
+        return tools
+      }
+      console.warn(`[mcp] ${key}: a listagem veio vazia${last ? '; vale a última' : ''} (${sessionId})`)
+    } catch (error: unknown) {
+      console.warn(`[mcp] ${key}: a listagem falhou${last ? '; vale a última' : ''} (${sessionId}):`, error instanceof Error ? error.message : error)
+      if (!last) throw error
+    }
+    return last ?? []
+  }
+
+  private rememberContext(slot: string, context: IExecutionContext): void {
+    this.contexts.delete(slot)
+    this.contexts.set(slot, context)
+    if (this.contexts.size > OUTAGE_SESSIONS_MAX) this.contexts.delete(this.contexts.keys().next().value as string)
   }
 
   /**

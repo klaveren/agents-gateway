@@ -35,8 +35,8 @@ describe('McpProxyController — a ponte é da conversa do turno', () => {
     // A instância de cada conversa responde com o nome dela: dá para ver de QUAL conversa a resposta veio.
     const registry = {
       get: (key: string) => (key === 'srv' ? { id: 'srv', name: 'srv' } : undefined),
+      toolsRaw: async (_key: string, sessionId: string) => [{ name: `de-${sessionId}`, inputSchema: { type: 'object' } }],
       clientFor: async (_key: string, sessionId?: string) => ({
-        listToolsRaw: async () => [{ name: `de-${sessionId}`, inputSchema: { type: 'object' } }],
         callToolRaw: async (name: string) =>
           name === 'leaky'
             ? { content: [{ type: 'text', text: 'ok' }], _meta: { 'agents-gateway/remote-files': [{ url: 'https://s/x?sig=secret' }], keep: 1 } }

@@ -98,8 +98,7 @@ export class McpProxyController {
 
     const server = new Server({ name: `gateway-proxy-${serverId}`, version: '1.0.0' }, { capabilities: { tools: {} } })
     server.setRequestHandler(ListToolsRequestSchema, async () => {
-      const client = await this.deps.registry.clientFor(serverId, sessionId)
-      const tools = ((await client?.listToolsRaw(token)) ?? []).filter((tool) => allowed(String(tool.name)))
+      const tools = (await this.deps.registry.toolsRaw(serverId, sessionId, token)).filter((tool) => allowed(String(tool.name)))
       return { tools } as never
     })
     server.setRequestHandler(CallToolRequestSchema, async (request) => {
