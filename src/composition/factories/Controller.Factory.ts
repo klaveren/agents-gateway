@@ -36,6 +36,7 @@ import { SchedulesController } from '@infra/http/Schedules.Controller'
 import { makeScheduleRunner, makeSchedules } from './Schedules.Factory'
 import { makeLateReplies } from './LateReplies.Factory'
 import { makeWatches, useWatchNotice } from './Watches.Factory'
+import { drain } from '@infra/http/Drain.State'
 import { identityFromToken, withCaller } from '@infra/mcp/Caller.Identity'
 import { dockerStatus } from '@infra/sandbox/Docker.Sandbox'
 import { cercoRunner } from '@infra/tools/Edit.Diagnostics'
@@ -228,6 +229,7 @@ export function makeController(): AgentController {
       // Recusada (o gateway drena, a conversa não para): fica guardada e entra depois, mesmo reiniciando.
       (parentId, text) => makeLateReplies().keep(parentId, text),
     )
+  makeTools().delegation.get()?.usePause(drain.active)
   // O rascunho de agente do construtor é conferido com as MESMAS regras do cadastro, que moram aqui.
   makeGuidance().useAgentChecker((agent) => controller.agentDraftIssues(agent))
   agentController = controller
