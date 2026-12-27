@@ -109,6 +109,24 @@ describe('DelegationService', () => {
     assert.match(late[0].text, /Reply from tradutor \(conversation filha-2\), that arrived after your turn ended[\s\S]*\[tradutor\] dois/)
   })
 
+  it('⚖️ o turno cortado no meio volta com o aviso e o motivo; sem texto nenhum, volta como falha', async () => {
+    const { service } = build()
+    const { provider } = service as unknown as { provider: IAgentProvider }
+    let text = 'Gravado. Agora a prova.'
+    provider.sendMessage = async function* (sessionId) {
+      const timestamp = new Date()
+      if (text) yield { type: 'text.delta', sessionId, timestamp, payload: { text } }
+      yield { type: 'warning', sessionId, timestamp, payload: { message: 'Laço: run_bash {} repetido 6 vezes; turno parado.' } }
+      yield { type: 'message.aborted', sessionId, timestamp }
+    }
+    const cut = await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'oi' }, { sessionId: 'pai' })
+    assert.ok(cut.ok)
+    assert.match(cut.reply ?? '', /^\[Gateway notice: this turn was CUT before the end \(Laço: run_bash .*6 vezes.*partial[\s\S]*Gravado\. Agora a prova\.$/)
+    text = ''
+    const failed = await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', message: 'oi' }, { sessionId: 'pai' })
+    assert.deepStrictEqual(failed, { ok: false, error: 'tradutor failed: the turn was interrupted' })
+  })
+
   it('⚖️ a filha sai da memória ao fim do turno dela (não ocupa a vaga de conversa viva); a mãe, não', async () => {
     const { service: base } = build()
     const internals = base as unknown as { provider: IAgentProvider; createSession: CreateSessionUseCase; sendMessage: SendMessageUseCase }

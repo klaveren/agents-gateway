@@ -37,6 +37,38 @@ describe('LoopGuard — o detector de laço', () => {
     assert.strictEqual(guard.check('s', 'run_bash', { command: 'cat y' }), undefined)
   })
 
+  it('navegador: a mesma medição em outra janela ou outro endereço não é laço; no mesmo estado, é', () => {
+    const guard = new LoopGuard(limits)
+    guard.open('s')
+    const call = (tool: string, args: unknown) => {
+      guard.observe('s', { type: 'tool.started', tool: `mcp__mcp_playwright__${tool}`, args })
+      return guard.check('s', `mcp__mcp_playwright__${tool}`, args)
+    }
+    for (const url of ['https://a.test', 'https://b.test']) {
+      call('browser_navigate', { url })
+      for (const width of [390, 768, 1440]) {
+        call('browser_resize', { width })
+        assert.strictEqual(call('browser_evaluate', { function: '() => innerWidth' }), undefined)
+        assert.strictEqual(call('browser_wait_for', { time: 7 }), undefined)
+      }
+    }
+    assert.strictEqual(guard.stopReason('s'), undefined)
+    // No mesmo estado, a conta segue: a 1ª foi no laço acima.
+    for (let index = 2; index < 4; index += 1) assert.strictEqual(call('browser_evaluate', { function: '() => innerWidth' }), undefined)
+    assert.match(call('browser_evaluate', { function: '() => innerWidth' })!, /identical call #4/)
+  })
+
+  it('⛔ navegador: ir e voltar entre os mesmos estados ainda é laço', () => {
+    const guard = new LoopGuard(limits)
+    guard.open('s')
+    for (let round = 0; round < 6; round += 1)
+      for (const url of ['https://a.test', 'https://b.test']) {
+        guard.check('s', 'browser_navigate', { url })
+        guard.check('s', 'browser_evaluate', { function: 'x' })
+      }
+    assert.match(guard.stopReason('s') ?? '', /repetido 6 vezes/)
+  })
+
   it('a chamada vista na execução E no fluxo de eventos conta uma vez só', () => {
     const guard = new LoopGuard(limits)
     guard.open('s')

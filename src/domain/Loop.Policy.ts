@@ -45,6 +45,26 @@ export function callSignature(tool: string, args: unknown): string {
   return `${tool} ${stableJson(args)}`
 }
 
+/**
+ * ⚖️ O ESTADO DA PÁGINA: no navegador, a mesma chamada depois de outra janela ou de outro endereço mede outra coisa. Em 27/12 o
+ * easy2b-sre provava uma publicação em três tamanhos e dois sites, com o mesmo `browser_evaluate` em cada um, e o detector cortou o
+ * turno duas vezes. Por isso o último `browser_resize`, `browser_navigate` e `browser_tabs` entram na assinatura das chamadas do
+ * navegador. ⛔ Não é isenção: repetir no mesmo estado conta, e ir e voltar entre os mesmos estados também (a conta de cada um
+ * segue). Sinal de falha: `Laço: …browser_…` num turno que alternava janelas ou endereços.
+ */
+const PAGE_STATE = /(?:^|__)(browser_(?:resize|navigate|tabs))$/
+const BROWSER_CALL = /(?:^|__)browser_/
+export type TPageState = Map<string, string>
+
+/** A assinatura no estado atual da página; a chamada que muda o estado o atualiza (e conta só pelos próprios argumentos). */
+export function signatureInPage(state: TPageState, tool: string, args: unknown): string {
+  const signature = callSignature(tool, args)
+  const setter = PAGE_STATE.exec(tool)?.[1]
+  if (setter) state.set(setter, stableJson(args))
+  if (setter || !state.size || !BROWSER_CALL.test(tool)) return signature
+  return `${signature} @ ${[...state].sort(([a], [b]) => a.localeCompare(b)).join(' ')}`
+}
+
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`
   if (value && typeof value === 'object')

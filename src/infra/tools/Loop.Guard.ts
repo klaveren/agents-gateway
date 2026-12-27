@@ -1,4 +1,4 @@
-import { callSignature, ILoopLimits, limitsForCall, loopLimits, loopRefusal } from '@domain/Loop.Policy'
+import { ILoopLimits, limitsForCall, loopLimits, loopRefusal, signatureInPage, TPageState } from '@domain/Loop.Policy'
 
 /** O que o turno tem de contagem: as chamadas por assinatura e os erros seguidos. */
 interface ITurnCount {
@@ -6,6 +6,9 @@ interface ITurnCount {
   checked: Map<string, number>
   /** Vistas no fluxo de eventos do turno (todas as lanes, inclusive as nativas do Codex). */
   seen: Map<string, number>
+  /** O estado da página em cada caminho: na execução e no fluxo, a ordem das chamadas pode diferir. */
+  checkedPage: TPageState
+  seenPage: TPageState
   errors: number
   stop?: string
 }
@@ -23,7 +26,7 @@ export class LoopGuard {
   constructor(private readonly limits: () => ILoopLimits = loopLimits) {}
 
   open(sessionId: string): void {
-    this.turns.set(sessionId, { checked: new Map(), seen: new Map(), errors: 0 })
+    this.turns.set(sessionId, { checked: new Map(), seen: new Map(), checkedPage: new Map(), seenPage: new Map(), errors: 0 })
   }
 
   close(sessionId: string): void {
@@ -34,7 +37,7 @@ export class LoopGuard {
   check(sessionId: string | undefined, tool: string, args: unknown): string | undefined {
     const turn = sessionId ? this.turns.get(sessionId) : undefined
     if (!turn) return undefined
-    const signature = callSignature(tool, args)
+    const signature = signatureInPage(turn.checkedPage, tool, args)
     const times = (turn.checked.get(signature) ?? 0) + 1
     turn.checked.set(signature, times)
     const limits = limitsForCall(this.limits(), tool, args)
@@ -48,7 +51,7 @@ export class LoopGuard {
     if (!turn) return
     const limits = this.limits()
     if (event.type === 'tool.started') {
-      const signature = callSignature(event.tool, event.args)
+      const signature = signatureInPage(turn.seenPage, event.tool, event.args)
       turn.seen.set(signature, (turn.seen.get(signature) ?? 0) + 1)
       this.stopIfRepeated(turn, event.tool, signature, limitsForCall(limits, event.tool, event.args))
     } else if (event.type === 'tool.error') {
