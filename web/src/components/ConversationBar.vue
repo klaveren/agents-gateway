@@ -77,9 +77,10 @@
   // A seção aberta que esvaziou (a última vigia acabou) fecha sozinha.
   const open = computed(() => (sections.value.some((section) => section.id === chosen.value) ? chosen.value : undefined))
   /**
-   * O que está acontecendo agora: a tarefa em andamento ou quem trabalha. ⚖️ Uma etiqueta que flutua logo abaixo da barra (não
-   * ocupa altura do chat) e abre a seção dela. Dentro da barra, solto entre os botões, o texto não se explicava. No celular
-   * não aparece: cobriria a conversa, e o badge azul já diz que há algo em andamento.
+   * O que está acontecendo agora: a tarefa em andamento ou quem trabalha. ⚖️ Uma linha própria, de ponta a ponta, embaixo da
+   * barra; clicar abre a seção dela. Antes: solto entre os botões, o texto não se explicava; como etiqueta flutuante, se
+   * misturava com o texto da conversa. No celular não aparece: a altura é da conversa, e o badge azul já diz que há algo em
+   * andamento.
    */
   const now = computed<{ section: TSection; text: string } | undefined>(() => {
     if (current.value) return { section: 'todos', text: current.value.title }
@@ -151,7 +152,7 @@
     <button
       v-if="!open && now"
       type="button"
-      class="absolute top-full left-3 mt-2 flex max-w-[60%] items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 py-1 text-xs text-zinc-300 shadow-lg shadow-black/30 hover:bg-zinc-800 max-md:hidden"
+      class="flex w-full items-center gap-2.5 border-t border-zinc-800/60 px-4 py-2.5 text-left text-xs text-zinc-300 hover:bg-zinc-800/60 max-md:hidden"
       :title="now.text"
       data-test="conversation-now"
       @click="chosen = now.section"
