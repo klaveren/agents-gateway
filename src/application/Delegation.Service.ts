@@ -117,6 +117,21 @@ export type TDelegationResult = { ok: true; agentId: string; sessionId: string; 
 
 type TOutcome = { ok: true; reply: string } | { ok: false; error: string }
 
+/**
+ * ⚖️ O TURNO CORTADO NÃO É RESPOSTA: o que o agente escreveu até parar segue para quem pediu, com o aviso no começo. Antes ia sem
+ * nada, igual a uma resposta completa: em 27/12, na .4, o Argos foi parado duas vezes pelo detector de laço no meio de uma prova, e
+ * a Maya só descobriu investigando. Sinal de falha: `[Reply from …]` que acaba no meio do trabalho, sem este aviso.
+ */
+function cutReply(reply: string, failure: string, loop: string | undefined): string {
+  return `[Gateway notice: this turn was CUT before the end (${loop ?? failure}). The text below is partial, not a conclusion: check what was really done before you ask it to continue.]\n\n${reply}`
+}
+
+/** O motivo do detector de laço (ver `Loop.Guard`), que chega como aviso logo antes do corte. */
+function loopStop(event: { type: string; payload?: unknown }): string | undefined {
+  const message = event.type === 'warning' ? String((event.payload as { message?: unknown } | undefined)?.message ?? '') : ''
+  return message.startsWith('Laço: ') ? message : undefined
+}
+
 /** A resposta que achou a conversa ocupada: quantas vezes tenta, e a pausa entre elas (um fim de turno leva instantes). */
 const BUSY_ATTEMPTS = 5
 const BUSY_WAIT_MS = 300
@@ -788,6 +803,7 @@ export class DelegationService {
   private async exchange(parent: { id: string; agentId: string }, request: IDelegationRequest, sessionId: string, own: { resumed: boolean } | undefined): Promise<TOutcome> {
     let reply = ''
     let failure: string | undefined
+    let loop: string | undefined
     const startedAt = Date.now()
     console.log(`[delegação] ${parent.agentId} → ${request.agentId} (${sessionId}${own ? ', conversa da pessoa' : ''}): turno começou`)
     const text = own ? relayedMessage(parent.agentId, parent.id, request.message) : request.message
@@ -797,10 +813,12 @@ export class DelegationService {
         if (event.type === 'text.delta') reply += String(payload.text ?? '')
         if (event.type === 'error') failure = String(payload.message ?? 'error')
         if (event.type === 'message.aborted') failure ??= 'the turn was interrupted'
+        loop ??= loopStop(event)
       }
     } catch (error: unknown) {
       failure = error instanceof Error ? error.message : String(error)
     }
+    if (failure && reply) reply = cutReply(reply, failure, loop)
     if (!failure || reply) reply = await this.concluded(parent, request, sessionId, reply)
     const took = `${Math.round((Date.now() - startedAt) / 1000)} s`
     // A conversa da pessoa que já estava viva fica como estava (ela pode estar na tela); a que voltou aqui sai, como a filha.
@@ -917,6 +935,7 @@ export class DelegationService {
         let reply = ''
         let failure: string | undefined
         let began = false
+        let loop: string | undefined
         try {
           for await (const event of this.sendMessage.execute(sessionId, { text })) {
             began = true
@@ -925,6 +944,7 @@ export class DelegationService {
             if (event.type === 'text.delta') reply += String(payload.text ?? '')
             if (event.type === 'error') failure = String(payload.message ?? 'error')
             if (event.type === 'message.aborted') failure ??= 'the turn was interrupted'
+            loop ??= loopStop(event)
           }
         } catch (error: unknown) {
           // Antes de começar: quem guardou tenta de novo. Depois, a falha é da filha, e a mãe fica sabendo.
@@ -932,6 +952,7 @@ export class DelegationService {
           failure = error instanceof Error ? error.message : String(error)
         }
         resolve(true)
+        if (failure && reply) reply = cutReply(reply, failure, loop)
         reply = await this.concluded({ agentId: 'gateway' }, { agentId } as IDelegationRequest, sessionId, reply)
         // 🌉 A filha de outro projeto: a resposta passa de novo pela máscara dela (ver `shielded`).
         if (bridged && this.bridge) reply = this.bridge.mask(reply, sessionId)
