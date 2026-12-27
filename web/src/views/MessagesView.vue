@@ -101,21 +101,21 @@
   const agentName = (id: string) => agents.byId.get(id)?.name ?? id
   const agentProvider = (id: string) => agents.byId.get(id)?.providers?.[0]?.id ?? ''
   /**
-   * 🔎 Pendentes / Não lidas / Resolvidos / Todos / Arquivadas, sobre a caixa e as arquivadas juntas (a loja traz as duas).
+   * 🔎 Não lidas / Pendentes / Resolvidos / Todos / Arquivadas, sobre a caixa e as arquivadas juntas (a loja traz as duas).
    * Pendentes: na caixa e com algo em aberto. Resolvidos: o pedido sem nada em aberto (resolvido vai sozinho às arquivadas).
    * Não lidas: tudo o que tem mensagem do agente por ler, INCLUSIVE nas arquivadas (a resposta num pedido resolvido vai para
    * lá sem a pessoa ver). Todos: tudo. Arquivadas: só as arquivadas. Cada filtro com a sua contagem.
    */
   const FILTERS = [
-    { id: 'open', label: 'Pendentes' },
     { id: 'unread', label: 'Não lidas' },
+    { id: 'open', label: 'Pendentes' },
     { id: 'resolved', label: 'Resolvidos' },
     { id: 'all', label: 'Todos' },
     { id: 'archived', label: 'Arquivadas' },
   ] as const
   type TFilter = (typeof FILTERS)[number]['id']
-  // Abre nos Pendentes: é o que pede ação.
-  const filter = ref<TFilter>('open')
+  // Abre nas Não lidas: nos Pendentes, a resposta que chegava num pedido já resolvido passava sem ser vista.
+  const filter = ref<TFilter>('unread')
   const searched = computed(() => {
     const term = search.value.trim().toLowerCase()
     return term ? messages.threads.filter((thread) => `${agentName(thread.agentId)} ${thread.title ?? ''} ${thread.last.body}`.toLowerCase().includes(term)) : messages.threads
@@ -437,7 +437,9 @@
           v-if="messages.loaded && !shown.length"
           :text="
             searched.length
-              ? 'Nenhuma mensagem com esse filtro.'
+              ? filter === 'unread'
+                ? 'Nada por ler.'
+                : 'Nenhuma mensagem com esse filtro.'
               : filter === 'archived'
                 ? 'Nenhuma mensagem arquivada.'
                 : 'Nenhuma mensagem. Quando um agente precisar de você, ela aparece aqui.'
