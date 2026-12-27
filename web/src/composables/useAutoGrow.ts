@@ -1,4 +1,4 @@
-import { type Ref, watch } from 'vue'
+import { nextTick, type Ref, watch } from 'vue'
 
 /** Até onde a caixa de mensagem cresce antes de rolar por dentro (o `max-h-[200px]` dela). */
 const MAX_HEIGHT_PX = 200
@@ -9,13 +9,12 @@ const MAX_HEIGHT_PX = 200
  * toda caixa de escrever mensagem; a de Mensagens nasceu sem isto e escondia as linhas de cima numa rolagem.
  */
 export function useAutoGrow(area: Ref<HTMLTextAreaElement | undefined>, text: Ref<string>): void {
-  watch(
-    [area, text],
-    ([element]) => {
-      if (!element) return
-      element.style.height = 'auto'
-      element.style.height = `${Math.min(element.scrollHeight, MAX_HEIGHT_PX)}px`
-    },
-    { flush: 'post', immediate: true },
-  )
+  function grow() {
+    const element = area.value
+    if (!element) return
+    element.style.height = 'auto'
+    element.style.height = `${Math.min(element.scrollHeight, MAX_HEIGHT_PX)}px`
+  }
+  // ⚠️ `nextTick`, não `flush: 'post'`: na montagem o `v-model` escreve o rascunho na caixa DEPOIS do `ref`, e a medida saía da caixa vazia.
+  watch([area, text], () => void nextTick(grow), { immediate: true })
 }
