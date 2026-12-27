@@ -24,7 +24,7 @@ export interface IPanelAccess {
   }
 }
 import { DELEGATE_TOOL_NAME, DELEGATED_BY, delegatesOf } from '@domain/models/Delegation.Model'
-import { offers, targetFor } from '@domain/Agent.Policy'
+import { modelFamily, offers, targetFor } from '@domain/Agent.Policy'
 import { browserProfileChangedNote, conversationNote, IAmbient, IAmbientSecrets, mcpBackNote, mcpDownNote, secretNamesOf, secretsChangedNote } from '@domain/Ambient.Policy'
 import { agentFolderAccess, hasTerminal, hasWatch, resolveCapabilities } from '@domain/Capability.Catalog'
 import { COMPACT_REQUEST, compactHandoff, shouldCompact } from '@domain/Compaction.Policy'
@@ -105,6 +105,9 @@ import { ProviderBench } from './Provider.Bench'
 export function adapterKey(provider: EProvider, mode: EMode): string {
   return `${provider}:${mode}`
 }
+
+const swapNotice = (before: string, now: { provider: string; model?: string }): string =>
+  `O modelo ${before} não está mais disponível; a conversa segue em ${now.provider} · ${now.model}.`
 
 export class AgentProvider implements IAgentProvider {
   /**
@@ -275,14 +278,19 @@ export class AgentProvider implements IAgentProvider {
     if (record.model && !offers(agent, record.provider, record.model)) {
       const before = `${record.provider} · ${record.model}`
       const settings = this.current ?? (await this.settings?.read()) ?? DEFAULT_SETTINGS
+      const next = this.replacementFor(this.agentOf(record), record.provider, record.model, settings, conversationProject)
       try {
-        this.reconfigure(sessionId, this.chooseTarget(this.agentOf(record), {}, settings, projectOf(record.metadata)))
+        if (!next) throw new ModelDisabledError(record.provider, record.model)
+        this.reconfigure(sessionId, next)
       } catch {
         throw new ModelDisabledError(record.provider, record.model)
       }
       ;({ agent, unavailable } = this.prepare(this.agentOf(record), conversationProject, record.provider, record.protocol, record.mode))
-      swapped = `O modelo ${before} não está mais disponível; a conversa segue em ${record.provider} · ${record.model}.`
+      swapped = swapNotice(before, record)
     }
+    // A troca feita na retomada (ver `resume`) é avisada no primeiro turno.
+    swapped ??= record.swapNotice
+    record.swapNotice = undefined
     // 📁 A worktree da conversa foi removida (o trabalho entrou e a pasta foi apagada): a conversa SEGUE na raiz do
     // repositório, com aviso ao agente e à pessoa. Antes cada mensagem dava "Internal error" e a conversa morria.
     const worktreeGone = leaveGoneWorktree(record, conversationProject)
@@ -999,12 +1007,22 @@ export class AgentProvider implements IAgentProvider {
     const last = input.turns[input.turns.length - 1]
     const via = input.adminVia
     const inherited = !!via && this.adminSessions.has(via) && this.adminSessions.get(via) === (this.getAgent(stored.agentId).projectId ?? null)
+    // ⚖️ O agente já não oferece o modelo da conversa: ela volta no que o substitui (`replacementFor`), com aviso no turno.
+    // Antes a troca só valia com a sessão na memória (`sendMessage`), e a retomada recusava. Em 27/12/2026 dois projetos
+    // passaram os agentes do Claude 5.5 para o 5.6 logo depois de um reinício: as conversas paradas recusavam toda mensagem, e
+    // com elas as vigias e as respostas de outros agentes. Sinal de que voltou: "is no longer enabled for" ao escrever.
+    const before = { provider: last?.provider ?? stored.provider, model: last?.model ?? stored.model }
+    const project = projectOf(stored.metadata)
+    const today = this.agentOf({ agentId: stored.agentId, metadata: stored.metadata })
+    const next = offers(today, before.provider, before.model)
+      ? undefined
+      : this.replacementFor(today, before.provider, before.model, this.current ?? (await this.settings?.read()) ?? DEFAULT_SETTINGS, project)
     const created = await this.createSession({
       agentId: stored.agentId,
-      provider: last?.provider ?? stored.provider,
-      model: last?.model ?? stored.model,
+      ...(next ?? before),
       mode: stored.mode as EMode,
-      ...(last?.effort ? { reasoning: last.effort } : {}),
+      // O nível é do provider de antes: noutro, vale o padrão dele.
+      ...(last?.effort && (!next || next.provider === before.provider) ? { reasoning: last.effort } : {}),
       ...(stored.metadata ? { metadata: stored.metadata } : {}),
       ...(input.adminAccess || inherited ? { adminAccess: true } : {}),
       ...(typeof parent === 'string' ? { delegated: true, parentSessionId: parent } : {}),
@@ -1014,6 +1032,7 @@ export class AgentProvider implements IAgentProvider {
     if (this.adminSessions.delete(created.id)) this.adminSessions.set(stored.id, adminScope ?? null)
 
     const record = this.sessions.get(stored.id)!
+    if (next) record.swapNotice = swapNotice(`${before.provider} · ${before.model}`, record)
     const transcript = input.turns.map((turn) => ({
       request: turn.request,
       ...(turn.files?.length ? { files: turn.files.map((file) => file.name) } : {}),
@@ -1160,6 +1179,21 @@ export class AgentProvider implements IAgentProvider {
     if (!choice && this.isConnected(scope)) throw new ModelNotConfiguredError(agent.id, scope, agent.modelGroup)
     if (!choice) throw new AgentWithoutModelError(agent.id)
     return choice
+  }
+
+  /**
+   * O modelo que assume uma conversa cujo modelo o agente já não oferece: o da MESMA linha no mesmo provider (Opus segue em
+   * Opus, Sonnet em Sonnet), senão o que o agente escolheria hoje. Ausente = nenhum pode rodar.
+   */
+  private replacementFor(agent: IAgent, provider: string, model: string, settings: IAgentSettings, projectId?: string): { provider: string; model: string } | undefined {
+    const target = agent.providers.find((candidate) => candidate.provider === provider)
+    const same = target?.models.find((candidate) => modelFamily(candidate) === modelFamily(model))
+    if (target && same && !this.bench?.isBenched(provider) && (this.agents.isTargetRunnable?.(agent, { ...target, models: [same] }) ?? true)) return { provider, model: same }
+    try {
+      return this.chooseTarget(agent, {}, settings, projectId)
+    } catch {
+      return undefined
+    }
   }
 
   private requireSession(sessionId: string): ISessionRecord {

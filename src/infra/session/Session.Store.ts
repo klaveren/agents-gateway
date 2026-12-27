@@ -44,6 +44,8 @@ export interface ISessionRecord {
   handoff?: string
   /** Por que o `handoff` vai: a falha do turno o refaz com o mesmo aviso. Ausente = troca de provider. */
   handoffKind?: THandoffKind
+  /** A conversa voltou noutro modelo (o dela saiu do agente): o aviso do próximo turno, uma vez. */
+  swapNotice?: string
   /** O resumo da última compactação (ver `Compaction.Policy`): a falha do turno refaz o `handoff` com ele. */
   compactSummary?: string
   /** Pedida à mão (`compact`): o próximo turno compacta, passe ou não do gatilho. */
