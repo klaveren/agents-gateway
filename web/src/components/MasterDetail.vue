@@ -8,8 +8,9 @@
    *
    * ⚖️ Telas largas (`lg`): as duas colunas. Média: uma de cada vez. Celular (< `md`): o detalhe abre por
    * cima de TUDO, em tela cheia (inclusive da barra de navegação), com a volta no topo — como num app de mensagens.
+   * `flush`: o detalhe vai até a borda (uma conversa, com a caixa de escrever embaixo), sem a margem dos formulários.
    */
-  defineProps<{ open: boolean; backTo: string; backLabel: string; title?: string }>()
+  defineProps<{ open: boolean; backTo: string; backLabel: string; title?: string; flush?: boolean }>()
   const { width: listWidth } = useListWidth()
 </script>
 
@@ -36,7 +37,7 @@
         <!-- As ações do item aberto (arquivar...): na tela estreita a barra do detalhe some, e elas vêm para cá. -->
         <span class="ml-auto flex shrink-0 items-center gap-1"><slot name="actions" /></span>
       </header>
-      <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5">
+      <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" :class="{ 'px-4 py-5': !flush }">
         <slot name="detail" />
       </div>
     </section>

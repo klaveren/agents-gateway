@@ -3401,7 +3401,7 @@ export class AgentController {
   }
 
   /**
-   * Troca o modelo e/ou o raciocínio de uma sessão viva, a partir do próximo turno. Mesma regra de
+   * Troca o modelo e/ou o raciocínio da conversa, a partir do próximo turno. Mesma regra de
    * dono das outras rotas da sessão: de outra pessoa é 404.
    */
   async reconfigureSession(req: Request, res: Response) {
@@ -3409,8 +3409,9 @@ export class AgentController {
       res,
       async () => {
         const id = req.params.id as string
-        await this.requireOwnedSession(id)
         const body = parseBody(reconfigureSessionSchema, req.body)
+        // Fora da memória (expirou, ou o gateway reiniciou): é retomada, como ao mandar mensagem. A troca vale para a próxima.
+        await this.requireOwnedSession(id).catch(() => this.requireOwnedSession(id, { resume: true }))
 
         return toSessionDto(this.usecases.reconfigureSession.execute(id, body))
       },

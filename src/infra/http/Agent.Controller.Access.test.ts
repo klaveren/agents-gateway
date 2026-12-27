@@ -377,6 +377,20 @@ describe('AgentController: o admin do projeto, só o projeto dele', () => {
     assert.deepStrictEqual(resumed, [])
     await send('c-mae', 'sendMessage')
     assert.deepStrictEqual(resumed, ['c-mae'])
+
+    // Trocar o modelo com a conversa fora da memória a retoma; a do subagente e a de outra pessoa, nunca.
+    const patch = async (id: string, token = CAIO) => {
+      const res = { status: () => res, json: () => res, setHeader: () => res } as unknown as Response
+      await withCaller({ token, ...identityFromToken(token) }, () =>
+        direct.reconfigureSession({ params: { id }, body: { model: 'x' }, query: {}, headers: {} } as unknown as Request, res),
+      )
+    }
+    resumed.length = 0
+    await patch('c-filha')
+    await patch('c-mae', ANA)
+    assert.deepStrictEqual(resumed, [])
+    await patch('c-mae')
+    assert.deepStrictEqual(resumed, ['c-mae'])
     await conversations.deleteSession('c-filha')
     await conversations.deleteSession('c-mae')
   })
