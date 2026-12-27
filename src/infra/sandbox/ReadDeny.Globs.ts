@@ -98,6 +98,25 @@ export function drainConcurrently<T>(queue: T[], concurrency: number, work: (ite
   })
 }
 
+/** Quanto um trecho só de memória pode segurar o servidor antes de devolver a vez. */
+const BREATH_MS = 12
+let sliceStart = 0
+let breath: Promise<void> | undefined
+/**
+ * ⛔ A varredura que acha tudo na memória (as listagens já lidas) nunca espera o disco: os `await` dela não devolvem a vez ao
+ * servidor. Quem anda uma árvore assim chama isto a cada passo; passado o tempo, todos esperam a próxima volta do loop.
+ */
+export async function breathe(): Promise<void> {
+  if (!breath && performance.now() - sliceStart < BREATH_MS) return
+  await (breath ??= new Promise((resolve) =>
+    setImmediate(() => {
+      breath = undefined
+      sliceStart = performance.now()
+      resolve()
+    }),
+  ))
+}
+
 const hasWildcard = (segment: string) => /[*?]/.test(segment)
 
 /** O padrão que a expansão sabe ler: absoluto, com `*`/`?`, sem classes nem chaves, sem nomear o que ela pula. */
@@ -107,7 +126,7 @@ function expandable(pattern: string): boolean {
 }
 
 /** A pasta literal de onde o padrão parte (os trechos antes do primeiro curinga). */
-function baseOf(pattern: string): string {
+export function baseOf(pattern: string): string {
   const segments = pattern.split('/').filter(Boolean)
   const first = segments.findIndex(hasWildcard)
   return `/${segments.slice(0, first).join('/')}`
@@ -120,6 +139,8 @@ interface ISought {
   /** `x/**` vale também para a pasta `x` (a montagem sobre ela esconde o que tem dentro). */
   form?: string
   found: Set<string>
+  /** Os links que casaram, pelo caminho DELES (`found` guarda o destino): a negação de escrita fecha também o link. */
+  links: Set<string>
   overflow: boolean
   /** Os trechos do padrão, um por pasta: dizem até onde a varredura precisa descer por ele. */
   segments: string[]
@@ -127,7 +148,7 @@ interface ISought {
 
 function soughtOf(pattern: string, base: string): ISought {
   const rel = pattern.slice(base === '/' ? 1 : base.length + 1)
-  return { pattern, rel, ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}), found: new Set(), overflow: false, segments: rel.split('/') }
+  return { pattern, rel, ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}), found: new Set(), links: new Set(), overflow: false, segments: rel.split('/') }
 }
 
 /**
@@ -179,13 +200,14 @@ async function walk(
   const pending: Array<{ rel: string; real: string; live: ISought[] }> = [{ rel: '', real, live: sought }]
   let count = 0
   let incomplete = false
-  const visit = (live: readonly ISought[], rel: string, path: string) => {
+  const visit = (live: readonly ISought[], rel: string, path: string, link?: string) => {
     for (const item of live) {
       if (item.overflow || !(pathGlobMatches(item.rel, rel) || (item.form !== undefined && pathGlobMatches(item.form, rel)))) continue
       // ⚖️ O modelo poupado (`.env.example`) não vira montagem, então não conta para o teto. Contando, um repositório com
       // dezenas de worktrees passava de mil só com modelos (22/12: 1.022 de 1.041 no Brandshub), e o padrão voltava ao runtime.
       if (sparedTemplate(item.pattern, path)) continue
       item.found.add(path)
+      if (link) item.links.add(link)
       if (item.found.size > limits.matches) item.overflow = true
     }
   }
@@ -243,7 +265,7 @@ async function walk(
             visit(frame.live, rel, path)
             return
           }
-          visit(frame.live, rel, target)
+          visit(frame.live, rel, target, path)
           if (dir) enqueue(frame.live, rel, target)
         }),
       )
@@ -343,11 +365,23 @@ function sharedScan(base: string, patterns: readonly string[], fs: IReadDenyFs, 
   return entry.done
 }
 
-export async function expandReadDenyGlobs(
+interface IReadDenyLimits {
+  walk?: number
+  matches?: number
+  concurrency?: number
+  ttlMs?: number
+}
+
+export async function expandReadDenyGlobs(paths: readonly string[], fs: IReadDenyFs = nodeFs, limits: IReadDenyLimits = {}): Promise<string[]> {
+  return (await resolveReadDeny(paths, fs, limits)).paths
+}
+
+/** As negações expandidas e, em `matches`, o que cada padrão casou (a negação de ESCRITA do mesmo padrão reusa). */
+export async function resolveReadDeny(
   paths: readonly string[],
   fs: IReadDenyFs = nodeFs,
-  limits: { walk?: number; matches?: number; concurrency?: number; ttlMs?: number } = {},
-): Promise<string[]> {
+  limits: IReadDenyLimits = {},
+): Promise<{ paths: string[]; matches: ReadonlyMap<string, readonly string[]> }> {
   const bounds = { walk: limits.walk ?? READ_DENY_WALK_LIMIT, matches: limits.matches ?? READ_DENY_MATCH_LIMIT, concurrency: limits.concurrency ?? READ_DENY_WALK_CONCURRENCY }
   // Uma varredura por base, com todos os padrões dela; as bases andam juntas.
   const byBase = new Map<string, Set<string>>()
@@ -368,6 +402,7 @@ export async function expandReadDenyGlobs(
   const done = new Map<string, IScan>()
   await Promise.all([...byBase].map(async ([base, patterns]) => done.set(base, await sharedScan(base, [...patterns], fs, bounds, limits.ttlMs ?? READ_DENY_SCAN_TTL_MS))))
   const out: string[] = []
+  const matches = new Map<string, string[]>()
   for (const entry of plan) {
     if (typeof entry === 'string') {
       out.push(entry)
@@ -377,7 +412,9 @@ export async function expandReadDenyGlobs(
     const item = result.sought.get(entry.pattern)!
     if (item.overflow) throw unresolved(entry.pattern, `mais de ${bounds.matches} arquivos casam`)
     if (!result.complete) throw unresolved(entry.pattern, `a pasta ${entry.base} tem mais de ${bounds.walk} entradas`)
-    out.push(...outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path)))
+    const hits = outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path))
+    matches.set(entry.pattern, [...hits, ...[...item.links].filter((path) => !sparedTemplate(entry.pattern, path))])
+    out.push(...hits)
   }
-  return [...new Set(out)]
+  return { paths: [...new Set(out)], matches }
 }

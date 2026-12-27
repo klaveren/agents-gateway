@@ -28,7 +28,7 @@ import { deniedGatewayPorts } from '@infra/permissions/Gateway.Reach'
 import { networkGate } from '@infra/permissions/Network.Gate'
 import { commandDirOf } from '@infra/accounts/Ssh.Kit'
 import { PortPublisher, portsDir, publishPrelude, PUBLISHER_NAME, PUBLISHER_SOURCE, splitLocalPorts } from '@infra/sandbox/Port.Publisher'
-import { drainConcurrently, expandReadDenyGlobs, READ_DENY_WALK_CONCURRENCY } from '@infra/sandbox/ReadDeny.Globs'
+import { baseOf, breathe, drainConcurrently, READ_DENY_WALK_CONCURRENCY, resolveReadDeny } from '@infra/sandbox/ReadDeny.Globs'
 import type { ICercoBase, ICercoPlan } from '@domain/Cerco.Plan'
 import { ENV_FILE_PATTERNS, globToRegex, isSecretPath, pathMatches, SECRET_TEMPLATES, sparedTemplate } from '@domain/Permission.Policy'
 import { FILE_DIRS } from '@domain/models/ResourceFile.Model'
@@ -447,10 +447,11 @@ export class ProjectSandbox implements IProjectSandbox {
     const published = ports.publish.length ? portsDir(own) : undefined
     // ⛔ Sem escrita: a pasta do comando entra só leitura (ver `forBubblewrap`, `sealed`); o socket é do host (`PortPublisher`).
     if (published) mkdirSync(published, { recursive: true, mode: 0o700 })
-    const bubblewrap = this.platform === 'linux' ? await withWriteGlobsExpanded(forBubblewrap(planned, root, listDir, [dirname(own)])) : undefined
+    const layout = this.platform === 'linux' ? forBubblewrap(planned, root, listDir, [dirname(own)]) : undefined
     // ⚡ No Linux as negações de leitura com curinga chegam ao runtime já expandidas (ver `ReadDeny.Globs`): a varredura
     // dele, a cada comando, prendia o servidor por minutos numa worktree com `node_modules`.
-    const cerco = bubblewrap ? { ...bubblewrap, readDeny: await expandReadDenyGlobs(bubblewrap.readDeny) } : planned
+    const hidden = layout ? await resolveReadDeny(layout.readDeny) : undefined
+    const cerco = layout && hidden ? { ...(await withWriteGlobsExpanded(layout, globLister(), hidden.matches)), readDeny: hidden.paths } : planned
     for (const dir of writeFolders(cerco, root)) mkdirSync(dir, { recursive: true, mode: 0o700 })
     if (place.gitCommonDir) ensureEmptyAttributes(place.gitCommonDir)
     const scratch = (name: string) => {
@@ -852,12 +853,18 @@ const KERNEL_DIRS = new Set(['/proc', '/dev', '/sys'])
 
 /** Fecha tudo dentro de `dir` menos o que leva ao que fica aberto (`keep`). */
 function denyAllBut(dir: string, keep: readonly string[], list: (dir: string) => string[], sealed: readonly string[] = []): string[] {
-  return list(dir).flatMap((name) => {
-    const child = join(dir, name)
-    if (keep.includes(child) || KERNEL_DIRS.has(child)) return []
-    if (sealed.includes(child)) return [child]
-    return keep.some((path) => isAtOrUnder(path, child)) ? denyAllBut(child, keep, list, sealed) : [child]
-  })
+  const open = new Set(keep)
+  // ⚡ As pastas no caminho do que fica aberto, de uma vez: comparar cada vizinho com cada caminho aberto custava segundos.
+  const ways = new Set<string>()
+  for (const path of keep) for (let up = dirname(resolve(path)); !ways.has(up); up = dirname(up)) ways.add(up)
+  const close = (parent: string): string[] =>
+    list(parent).flatMap((name) => {
+      const child = join(parent, name)
+      if (open.has(child) || KERNEL_DIRS.has(child)) return []
+      if (sealed.includes(child)) return [child]
+      return ways.has(child) ? close(child) : [child]
+    })
+  return close(dir)
 }
 
 function isAtOrUnder(path: string, dir: string): boolean {
@@ -873,13 +880,20 @@ function isAtOrUnder(path: string, dir: string): boolean {
  * ⚖️ Criar um arquivo NOVO por um padrão desses segue só pela ferramenta de edição: o terminal não abre a pasta inteira.
  * As negações com curinga também se expandem: o que existe fica fechado.
  */
-export async function withWriteGlobsExpanded(plan: ICercoPlan, list: TGlobLister = globLister()): Promise<ICercoPlan> {
+export async function withWriteGlobsExpanded(plan: ICercoPlan, list: TGlobLister = globLister(), hidden: ReadonlyMap<string, readonly string[]> = new Map()): Promise<ICercoPlan> {
   // ⚡ Uma listagem por pasta para TODOS os padrões (`list` guarda as lidas): cada `<raiz>/**/x` repetia a árvore inteira.
   const expand = async (paths: readonly string[]) => {
     const out: string[] = []
-    for (const path of paths) out.push(path, ...(await expandGlobPath(path, list)).filter((found) => !sparedTemplate(path, found)))
+    for (const path of paths) out.push(path, ...(sharedMatches(path) ?? (await expandGlobPath(path, list)).filter((found) => !sparedTemplate(path, found))))
     return [...new Set(out)]
   }
+  // ⚡ O padrão que a negação de LEITURA já procurou (os segredos do sistema, 24 por comando) usa o que ela achou, numa varredura
+  // dividida entre os comandos. ⛔ Antes, cada comando andava a árvore uma vez POR PADRÃO: em 26/12, com o easy2b em 17 mil
+  // pastas, eram segundos de processador e centenas de MB por comando, e o gateway da .4 parou por horas.
+  // ⚖️ As worktrees seguem de fora daqui (como no `**` da escrita): a montagem que esconde o segredo já impede gravá-lo.
+  // Pela contagem, não pelo prefixo: a varredura devolve o caminho REAL, que muda quando a base é um link.
+  const worktrees = (path: string) => path.split('/').filter((segment) => WORKTREE_DIRS.has(segment)).length
+  const sharedMatches = (path: string) => hidden.get(path)?.filter((found) => worktrees(found) <= worktrees(baseOf(path)))
   const allow = await expand(plan.writeAllow)
   // ⛔ Cada caminho é uma montagem, e o bwrap aceita ~3000: passou do teto, a LIBERAÇÃO expandida sai (fica o padrão, que o
   // runtime ignora: escrever ali pelo terminal falha, mas o terminal funciona). A NEGAÇÃO expandida fica sempre.
@@ -950,6 +964,7 @@ export async function expandGlobPath(path: string, list: TGlobLister = globListe
     READ_DENY_WALK_CONCURRENCY,
     async ({ dir, rest }) => {
       visited += 1
+      await breathe()
       const [head, ...tail] = rest
       if (head === undefined) {
         found.add(dir)
