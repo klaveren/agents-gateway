@@ -451,7 +451,11 @@ export class ProjectSandbox implements IProjectSandbox {
     // ⚡ No Linux as negações de leitura com curinga chegam ao runtime já expandidas (ver `ReadDeny.Globs`): a varredura
     // dele, a cada comando, prendia o servidor por minutos numa worktree com `node_modules`.
     const hidden = layout ? await resolveReadDeny(layout.readDeny) : undefined
-    const cerco = layout && hidden ? { ...(await withWriteGlobsExpanded(layout, globLister(), hidden.matches)), readDeny: hidden.paths } : planned
+    const lister = globLister()
+    const cerco =
+      layout && hidden
+        ? withoutCoveredReads(await withReadGlobsExpanded({ ...(await withWriteGlobsExpanded(layout, lister, hidden.matches)), readDeny: hidden.paths }, listDir, lister))
+        : planned
     for (const dir of writeFolders(cerco, root)) mkdirSync(dir, { recursive: true, mode: 0o700 })
     if (place.gitCommonDir) ensureEmptyAttributes(place.gitCommonDir)
     const scratch = (name: string) => {
@@ -725,21 +729,22 @@ export function forBubblewrap(plan: ICercoPlan, root: string, list: (dir: string
  */
 function readAround(readAllow: readonly string[], writeAllow: readonly string[], list: (dir: string) => string[]): string[] {
   const bare = (path: string) => path.replace(/\/\*\*$/, '')
-  const writes = writeAllow.map(bare).filter((path) => !/[*?[\]{}]/.test(path))
+  const writes = new Set(writeAllow.map(bare).filter((path) => !/[*?[\]{}]/.test(path)))
+  // ⚡ As pastas ACIMA de cada escrita, de uma vez: comparar cada leitura com cada escrita crescia com o produto das duas.
+  const above = new Set<string>()
+  for (const write of writes) for (let up = dirname(write); !above.has(up); up = dirname(up)) above.add(up)
   const around = (dir: string): string[] => {
-    const inside = writes.filter((write) => write !== dir && isAtOrUnder(write, dir))
-    if (!inside.length) return [dir]
+    if (!above.has(dir)) return [dir]
     return list(dir).flatMap((name) => {
       const child = join(dir, name)
-      if (writes.includes(child)) return []
-      return inside.some((write) => isAtOrUnder(write, child)) ? around(child) : [child]
+      return writes.has(child) ? [] : around(child)
     })
   }
   return [
     ...new Set(
       readAllow.flatMap((path) => {
         const dir = bare(path)
-        return /[*?[\]{}]/.test(dir) || !writes.some((write) => write !== dir && isAtOrUnder(write, dir)) ? [path] : around(dir)
+        return /[*?[\]{}]/.test(dir) || !above.has(dir) ? [path] : around(dir)
       }),
     ),
   ]
@@ -898,6 +903,55 @@ export async function withWriteGlobsExpanded(plan: ICercoPlan, list: TGlobLister
   // ⛔ Cada caminho é uma montagem, e o bwrap aceita ~3000: passou do teto, a LIBERAÇÃO expandida sai (fica o padrão, que o
   // runtime ignora: escrever ali pelo terminal falha, mas o terminal funciona). A NEGAÇÃO expandida fica sempre.
   return { ...plan, writeAllow: allow.length > WRITE_EXPAND_TOTAL ? [...plan.writeAllow] : allow, writeDeny: await expand(plan.writeDeny) }
+}
+
+/**
+ * ⚡ A LIBERAÇÃO DE LEITURA de pastas com curinga (`_worktrees/release-*\/infra/k3s/**`) chega ao runtime como as PASTAS que
+ * existem, não como o padrão.
+ *
+ * ⚖️ O que havia antes: o runtime trocava o padrão por CADA arquivo e pasta que casava, e cruzava essa lista com cada pasta
+ * fechada, tudo no thread do servidor. Na .4, em 27/12/2026, três regras do Argos sobre 119 worktrees davam ~25 mil itens
+ * contra ~390 pastas fechadas: cada comando dele congelava o gateway INTEIRO por 33 a 37 s (seis vezes em dez minutos).
+ * Sinal de que voltou: `[vigia] event loop TRAVADO` com `pushReadDenyDirMounts` na pilha.
+ * ⛔ De quebra, o segredo dentro da pasta segue fechado: item a item, a regra citava o próprio `.env`, e o runtime entende o
+ * nome exato como exceção à negação.
+ * ⚖️ Só o padrão que termina em `/**` e sem `**` no meio: o `**` daqui não atravessa `node_modules` nem worktrees, o do
+ * runtime sim, e trocá-lo fecharia leituras que hoje valem. No teto da expansão, também fica o padrão.
+ * ⚠️ A leitura que contém uma escrita vira as vizinhas dela (ver `readAround`), agora também com as escritas expandidas.
+ */
+export async function withReadGlobsExpanded(plan: ICercoPlan, list: (dir: string) => string[] = listDir, lister: TGlobLister = globLister()): Promise<ICercoPlan> {
+  const opened: string[] = []
+  const kept: string[] = []
+  for (const path of plan.readAllow) {
+    const base = path.endsWith('/**') ? path.slice(0, -3) : ''
+    if (!isAbsolute(base) || !/[*?]/.test(base) || /[[\]{}]/.test(base) || base.includes('**')) {
+      kept.push(path)
+      continue
+    }
+    const found = await expandGlobPath(path, lister)
+    if (found.length >= GLOB_EXPAND_LIMIT) kept.push(path)
+    else opened.push(...found)
+  }
+  if (!opened.length && kept.length === plan.readAllow.length) return plan
+  return { ...plan, readAllow: [...new Set([...kept, ...readAround(opened, plan.writeAllow, list)])] }
+}
+
+/**
+ * ⚡ Tira a leitura que já está DENTRO de outra liberada, sem negação no caminho entre as duas: montar a pasta de cima já a
+ * mostra. O custo do runtime é leituras × pastas fechadas, por comando, no thread do servidor (ver `withReadGlobsExpanded`),
+ * e cada modelo de env de cada worktree entrava na conta mesmo com a pasta inteira aberta.
+ * ⛔ Com uma negação entre elas (ou nela mesma), a entrada fica: é ela que reabre o que a negação fechou.
+ */
+export function withoutCoveredReads(plan: ICercoPlan): ICercoPlan {
+  const bare = (path: string) => path.replace(/\/\*\*$/, '') || '/'
+  const literal = (path: string) => isAbsolute(path) && !/[*?[\]{}]/.test(path)
+  const open = new Set(plan.readAllow.map(bare).filter(literal))
+  const denied = new Set(plan.readDeny.map(bare))
+  const covered = (path: string): boolean => {
+    for (let at = path; at !== '/' && !denied.has(at); at = dirname(at)) if (open.has(dirname(at))) return true
+    return false
+  }
+  return { ...plan, readAllow: plan.readAllow.filter((path) => !literal(bare(path)) || !covered(bare(path))) }
 }
 
 /** Teto das liberações de escrita expandidas, somadas: o bwrap para em ~9000 argumentos (~3000 montagens) no total. */
