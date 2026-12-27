@@ -36,7 +36,7 @@
     Array<{ to: string; key: string; label: string; icon: 'inbox' | 'chart' | 'agents' | 'bell' | 'users' | 'key' | 'plug' | 'settings' | 'bolt'; badge: number }>
   >(() => [
     { to: '/', key: 'inbox', label: 'Conversas', icon: 'inbox' as const, badge: conversations.unread.size },
-    ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalUnread }] : []),
+    ...(auth.signedIn ? [{ to: '/messages', key: 'messages', label: 'Mensagens', short: 'Mensagens', icon: 'bell' as const, badge: messages.totalPending }] : []),
     ...(auth.signedIn ? [{ to: '/usage', key: 'usage', label: 'Uso', icon: 'chart' as const, badge: 0 }] : []),
     ...(projects.manages || auth.isAdmin ? [{ to: '/agents', key: 'agents', label: 'Agentes', icon: 'agents' as const, badge: 0 }] : []),
     ...(auth.isAdmin ? [{ to: '/users', key: 'users', label: 'Usuários', icon: 'users' as const, badge: 0 }] : []),

@@ -278,6 +278,24 @@ describe('Mensagens', () => {
     expect(calls.filter((call) => call.path.endsWith('/archive')).map((call) => call.path)).toEqual(['/messages/info/archive', '/messages/m_res/archive'])
   })
 
+  it('📬 Não lidas junta a caixa e as arquivadas; o selo do sino conta os Pendentes, não as não lidas', async () => {
+    const make = (id: string, patch: object) => ({ ...thread, id, last: { ...agentMessage, id }, unread: 0, ...patch })
+    const { host } = await mount(undefined, [
+      make('aviso', { title: 'Aviso lido' }),
+      make('m_novo', { title: 'Pedido novo', requestId: 'm_novo', open: 1, unread: 1 }),
+      make('m_feito', { title: 'Resolvido na caixa', requestId: 'm_feito', open: 0, unread: 4 }),
+      make('m_arq', { title: 'Resolvido arquivado', requestId: 'm_arq', open: 0, unread: 2, archived: true }),
+    ])
+    const count = (id: string) => host.querySelector(`[data-test="filter-${id}"]`)?.textContent?.replace(/\D/g, '')
+    expect([count('open'), count('unread')]).toEqual(['2', '3'])
+    expect(useMessagesStore().totalPending).toBe(2)
+    host.querySelector<HTMLButtonElement>('[data-test="filter-unread"]')!.click()
+    await flush()
+    const text = host.querySelector('[data-test="messages-list"]')?.textContent
+    for (const title of ['Pedido novo', 'Resolvido na caixa', 'Resolvido arquivado']) expect(text).toContain(title)
+    expect(text).not.toContain('Aviso lido')
+  })
+
   it('o filtro Arquivadas leva às arquivadas e Todos volta; sem resolvidas, o menu não aparece', async () => {
     const { host, calls } = await mount()
     expect(host.querySelector('[data-testid="messages-menu"]')).toBeNull()

@@ -103,8 +103,17 @@ export interface IPersonThread {
   server?: { id: string; name: string; current: boolean; projectName?: string }
 }
 
+/** O pedido sem nada em aberto. */
+export const isDoneThread = (thread: IPersonThread): boolean => !!thread.requestId && thread.open === 0
 /**
- * 💬 A CAIXA DE MENSAGENS da pessoa: os itens (um por pedido; os avisos, um por conversa), o total não lido (o selo da navegação) e
+ * ⚖️ O QUE ESTÁ PENDENTE: na caixa e com algo em aberto. É a ÚNICA regra, do filtro "Pendentes" e do selo do sino: antes o
+ * selo somava mensagens não lidas (até as de pedidos resolvidos, que o filtro esconde) e os dois números nunca batiam (26/12: 13
+ * no selo, 9 pendentes, nenhum em comum). O que não foi lido tem o filtro próprio, "Não lidas".
+ */
+export const isPendingThread = (thread: IPersonThread): boolean => !thread.archived && !isDoneThread(thread)
+
+/**
+ * 💬 A CAIXA DE MENSAGENS da pessoa: os itens (um por pedido; os avisos, um por conversa), os pendentes (o selo da navegação) e
  * o fio aberto. O stream da caixa de entrada avisa (`message.created`) e a lista se relê.
  */
 export const useMessagesStore = defineStore('messages', () => {
@@ -184,8 +193,8 @@ export const useMessagesStore = defineStore('messages', () => {
       ownThreads.value = value
     },
   })
-  /** O selo da navegação: soma todos os servidores. */
-  const totalUnread = computed(() => unread.value + Object.values(remote.value).reduce((sum, entry) => sum + entry.unread, 0))
+  /** O selo da navegação: os itens pendentes de todos os servidores, o mesmo número do filtro "Pendentes". */
+  const totalPending = computed(() => threads.value.filter(isPendingThread).length)
   /** Servidores que não deram a caixa (o aviso "entrar" / "fora do ar"). */
   const serverStates = computed(() =>
     Object.entries(remote.value)
@@ -318,7 +327,9 @@ export const useMessagesStore = defineStore('messages', () => {
       patchRemote(origin.serverId, (entry) => ({
         pending: result.pending,
         threads: entry.threads.map((thread) =>
-          thread.id === threadId ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0, archived: result.status === 'resolved' } : thread,
+          thread.id === threadId
+            ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0, archived: result.status === 'resolved' }
+            : thread,
         ),
       }))
     } else pending.value = result.pending
@@ -341,7 +352,9 @@ export const useMessagesStore = defineStore('messages', () => {
     if (!origin.serverId)
       ownThreads.value = ownThreads.value.map((thread) =>
         // O pedido resolvido vai às arquivadas (e o reaberto volta), como no servidor.
-        thread.id === messageId ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0, archived: result.status === 'resolved' } : thread,
+        thread.id === messageId
+          ? { ...thread, pending: result.status === 'pending' ? 1 : 0, open: result.status === 'pending' ? 1 : 0, archived: result.status === 'resolved' }
+          : thread,
       )
   }
 
@@ -391,7 +404,7 @@ export const useMessagesStore = defineStore('messages', () => {
   return {
     threads,
     unread,
-    totalUnread,
+    totalPending,
     serverStates,
     loadRemote,
     pending,
