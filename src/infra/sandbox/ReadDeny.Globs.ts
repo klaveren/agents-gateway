@@ -1,6 +1,6 @@
 import { Dirent } from 'node:fs'
 import { readdir, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { pathGlobMatches, sparedTemplate } from '@domain/Permission.Policy'
 
 /**
@@ -117,6 +117,9 @@ export async function breathe(): Promise<void> {
   ))
 }
 
+/** Nomes lembrados por varredura. */
+const NAMES_LIMIT = 50_000
+
 const hasWildcard = (segment: string) => /[*?]/.test(segment)
 
 /** O padrão que a expansão sabe ler: absoluto, com `*`/`?`, sem classes nem chaves, sem nomear o que ela pula. */
@@ -144,11 +147,34 @@ interface ISought {
   overflow: boolean
   /** Os trechos do padrão, um por pasta: dizem até onde a varredura precisa descer por ele. */
   segments: string[]
+  /** O padrão que só olha o NOME (ver `nameOnly`): o trecho que o nome tem de casar. */
+  name?: string
+}
+
+/**
+ * ⚡ `**` + `/.env*` (ou `**` + `/x/**`, pela pasta `x`) só depende do NOME: `*` e `?` não atravessam a barra. A varredura pergunta uma
+ * vez por nome, e não por caminho: em 27/12, na .4, comparar cada caminho com cada padrão era 65% da CPU do gateway num minuto a 87%.
+ * ⛔ O `x/**` não precisa casar o que há DENTRO de `x`: a varredura larga o padrão ao entrar na pasta que o casou (`soughtBelow`).
+ * Sinal de falha: `ReadDeny.Globs` no topo de `[vigia] CPU`, ou um segredo que o teste contra `pathGlobMatches` deixe passar.
+ */
+function nameOnly(rel: string): string | undefined {
+  const target = rel.endsWith('/**') ? rel.slice(0, -3) : rel
+  const name = target.startsWith('**/') ? target.slice(3) : ''
+  return name && !name.includes('/') && !name.includes('**') ? name : undefined
 }
 
 function soughtOf(pattern: string, base: string): ISought {
   const rel = pattern.slice(base === '/' ? 1 : base.length + 1)
-  return { pattern, rel, ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}), found: new Set(), links: new Set(), overflow: false, segments: rel.split('/') }
+  return {
+    pattern,
+    rel,
+    ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}),
+    found: new Set(),
+    links: new Set(),
+    overflow: false,
+    segments: rel.split('/'),
+    name: nameOnly(rel),
+  }
 }
 
 /**
@@ -168,12 +194,14 @@ function reaches(item: ISought, dir: readonly string[]): boolean {
 }
 
 /** A pasta já casou o `x/**` do padrão: a montagem sobre ela esconde o que tem dentro, e não há mais o que procurar ali. */
-const covers = (item: ISought, rel: string) => item.form !== undefined && pathGlobMatches(item.form, rel)
+const covers = (item: ISought, rel: string, name: string) =>
+  item.form !== undefined && (item.name !== undefined ? pathGlobMatches(item.name, name) : pathGlobMatches(item.form, rel))
 
 /** Os padrões que ainda têm o que achar abaixo da pasta `rel`. Nenhum: a varredura não desce nela. */
 function soughtBelow(live: readonly ISought[], rel: string): ISought[] {
   const dir = rel.split('/')
-  return live.filter((item) => !item.overflow && !covers(item, rel) && reaches(item, dir))
+  const name = dir[dir.length - 1]!
+  return live.filter((item) => !item.overflow && !covers(item, rel, name) && reaches(item, dir))
 }
 
 /**
@@ -200,9 +228,26 @@ async function walk(
   const pending: Array<{ rel: string; real: string; live: ISought[] }> = [{ rel: '', real, live: sought }]
   let count = 0
   let incomplete = false
+  // Os padrões que só olham o nome, respondidos uma vez por nome (`package.json`, `index.ts` repetem aos milhares).
+  const named = sought.filter((item) => item.name !== undefined)
+  const byPath = new WeakMap<readonly ISought[], ISought[]>()
+  const byName = new Map<string, ISought[]>()
+  const matching = (live: readonly ISought[], rel: string): ISought[] => {
+    const name = rel.slice(rel.lastIndexOf('/') + 1)
+    let hits = byName.get(name)
+    if (!hits) {
+      hits = named.filter((item) => pathGlobMatches(item.name!, name))
+      if (byName.size >= NAMES_LIMIT) byName.clear()
+      byName.set(name, hits)
+    }
+    let others = byPath.get(live)
+    if (!others) byPath.set(live, (others = live.filter((item) => item.name === undefined)))
+    const found = others.filter((item) => pathGlobMatches(item.rel, rel) || (item.form !== undefined && pathGlobMatches(item.form, rel)))
+    return hits.length ? [...found, ...hits.filter((item) => live.includes(item))] : found
+  }
   const visit = (live: readonly ISought[], rel: string, path: string, link?: string) => {
-    for (const item of live) {
-      if (item.overflow || !(pathGlobMatches(item.rel, rel) || (item.form !== undefined && pathGlobMatches(item.form, rel)))) continue
+    for (const item of matching(live, rel)) {
+      if (item.overflow) continue
       // ⚖️ O modelo poupado (`.env.example`) não vira montagem, então não conta para o teto. Contando, um repositório com
       // dezenas de worktrees passava de mil só com modelos (22/12: 1.022 de 1.041 no Brandshub), e o padrão voltava ao runtime.
       if (sparedTemplate(item.pattern, path)) continue
@@ -246,7 +291,8 @@ async function walk(
           return
         }
         const rel = frame.rel ? `${frame.rel}/${child.name}` : child.name
-        const path = join(frame.real, child.name)
+        // `frame.real` já vem normalizado: o `join` por entrada era 13% da varredura.
+        const path = frame.real === '/' ? `/${child.name}` : `${frame.real}/${child.name}`
         if (child.isSymbolicLink()) links.push({ rel, path })
         else {
           visit(frame.live, rel, path)
