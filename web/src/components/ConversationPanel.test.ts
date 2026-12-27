@@ -259,6 +259,36 @@ describe('ConversationPanel', () => {
     expect(host.querySelector('[data-plan="pl1"] [data-test="plan-steps"]')).toBeTruthy()
   })
 
+  it('🔎 filtra por estado: só a seção escolhida; "Tudo" volta; estado vazio não vira filtro', async () => {
+    current = { ...fake(), items: fake().items.filter((item) => item.id !== 'p2') }
+    const host = await mount()
+    const chips = () => [...host.querySelectorAll('[data-test="board-filter"] button')].map((chip) => chip.textContent?.replace(/\s+/g, ' ').trim())
+    expect(chips()).toEqual(['Tudo', 'Perguntas 1', 'Bloqueado 1', 'Na fila 2', 'Entregue 1', 'Descartado 1', 'Decisões 1'])
+    const seen = () => [...host.querySelectorAll<HTMLElement>('section[data-test]')].filter((section) => section.style.display !== 'none').map((section) => section.dataset.test)
+
+    await click(host.querySelector('[data-test="board-filter-done"]'))
+    expect(seen()).toEqual(['section-done'])
+    expect(host.querySelector('[data-test="board-filter-done"]')?.getAttribute('aria-pressed')).toBe('true')
+    await click(host.querySelector('[data-test="board-filter-dropped"]'))
+    expect(seen()).toEqual(['section-dropped'])
+    expect(host.querySelector('[data-item="p6"]')).not.toBeNull()
+    await click(host.querySelector('[data-test="board-filter-questions"]'))
+    expect(seen()).toEqual(['questions'])
+    await click(host.querySelector('[data-test="board-filter-all"]'))
+    expect(seen()).toContain('goal')
+    expect(seen()).toContain('section-queued')
+  })
+
+  it('🔎 o filtro que esvazia volta a "Tudo" (o board não fica em branco)', async () => {
+    const host = await mount()
+    await click(host.querySelector('[data-test="board-filter-blocked"]'))
+    current = { ...current, items: current.items.map((item) => (item.id === 'p3' ? { ...item, status: 'done' as const } : item)) }
+    await click(host.querySelector('[data-test="menu-p3"]'))
+    await click(host.querySelector('[data-item="p3"] [data-test="status-done"]'))
+    expect(host.querySelector('[data-test="board-filter-all"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('[data-test="goal"]')).not.toBeNull()
+  })
+
   it('mostra o estado vazio', async () => {
     current = { items: [], decisions: [], questions: [], plans: [], history: [] }
     const host = await mount()

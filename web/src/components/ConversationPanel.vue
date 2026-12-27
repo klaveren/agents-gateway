@@ -79,6 +79,32 @@
   const openQuestions = computed(() => (panel.value?.questions ?? []).filter((question) => !question.answer))
   const answeredQuestions = computed(() => (panel.value?.questions ?? []).filter((question) => question.answer))
   const isEmpty = computed(() => !!panel.value && !panel.value.goal && !items.value.length && !panel.value.decisions.length && !panel.value.questions.length)
+  /**
+   * 🔎 O FILTRO por estado: mostra só uma seção (num board longo, as perguntas e o entregue ficam muito abaixo). Só aparecem
+   * os estados com algo dentro; o que esvaziar com o filtro ligado volta a "Tudo", em vez de deixar o board em branco.
+   */
+  type TBoardFilter = 'all' | TPanelStatus | 'questions' | 'decisions'
+  const chosen = ref<TBoardFilter>('all')
+  const filters = computed<Array<{ id: TBoardFilter; label: string; count: number }>>(() => {
+    const found = [
+      { id: 'questions' as const, label: 'Perguntas', count: openQuestions.value.length },
+      ...SECTIONS.map(({ status, title }) => ({ id: status, label: title, count: inSection(status).length })),
+      { id: 'dropped' as const, label: 'Descartado', count: dropped.value.length },
+      { id: 'decisions' as const, label: 'Decisões', count: panel.value?.decisions.length ?? 0 },
+    ].filter((option) => option.count)
+    return found.length > 1 ? [{ id: 'all', label: 'Tudo', count: items.value.length }, ...found] : []
+  })
+  const filter = computed<TBoardFilter>(() => (filters.value.some((option) => option.id === chosen.value) ? chosen.value : 'all'))
+  const visible = (id: TBoardFilter) => filter.value === 'all' || filter.value === id
+  watch(
+    () => props.conversationId,
+    () => (chosen.value = 'all'),
+  )
+  /** Do passo do plano ao item: o board inteiro, para o filtro não esconder o item. */
+  function showBoard() {
+    chosen.value = 'all'
+    tab.value = 'board'
+  }
   const plans = computed(() => panel.value?.plans ?? [])
   const tabItems = computed<ITabItem<'board' | 'plans'>[]>(() => [
     { id: 'board', label: 'Board' },
@@ -268,7 +294,9 @@
       </div>
     </header>
 
-    <p v-if="notified" class="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200" role="status" data-test="panel-notified">O agente foi avisado.</p>
+    <p v-if="notified" class="rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-200" role="status" data-test="panel-notified">
+      O agente foi avisado.
+    </p>
     <p v-if="error" class="rounded-lg border border-rose-500/20 bg-rose-500/10 px-3 py-2 text-sm text-rose-200" data-test="panel-error">{{ error }}</p>
     <p v-if="!panel && loading" class="text-sm text-zinc-500">Carregando…</p>
     <TabBar v-if="panel" v-model="tab" :items="tabItems" variant="segmented" class="self-stretch" aria-label="Board e planos" />
@@ -304,7 +332,7 @@
                   <span class="text-zinc-200">{{ step.title }}</span>
                   <span v-if="step.detail" class="block text-xs text-zinc-400">{{ step.detail }}</span>
                 </span>
-                <button v-if="stepItem(step.item)" class="badge badge-neutral hover:text-zinc-100" :title="`Item ${step.item} no board`" @click="tab = 'board'">
+                <button v-if="stepItem(step.item)" class="badge badge-neutral hover:text-zinc-100" :title="`Item ${step.item} no board`" @click="showBoard">
                   {{ step.item }} · {{ ITEM_LABEL[stepItem(step.item)!.status] }}
                 </button>
               </li>
@@ -329,7 +357,23 @@
     </section>
 
     <template v-if="panel && tab === 'board'">
-      <section data-test="goal">
+      <div v-if="filters.length" class="-mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Filtrar o board" data-test="board-filter">
+        <button
+          v-for="option in filters"
+          :key="option.id"
+          type="button"
+          class="chip shrink-0"
+          :class="{ on: filter === option.id }"
+          :aria-pressed="filter === option.id"
+          :data-test="`board-filter-${option.id}`"
+          @click="chosen = option.id"
+        >
+          {{ option.label }}
+          <span v-if="option.id !== 'all'" class="text-zinc-400">{{ option.count }}</span>
+        </button>
+      </div>
+
+      <section v-if="filter === 'all'" data-test="goal">
         <h3 class="mb-1 text-xs font-medium tracking-wide text-zinc-400 uppercase">Objetivo</h3>
         <form v-if="editingGoal" class="flex flex-col gap-2" @submit.prevent="saveGoal">
           <textarea v-model="goalDraft" rows="2" class="input" data-test="goal-input" aria-label="Objetivo" />
@@ -344,7 +388,7 @@
         </p>
       </section>
 
-      <section v-for="section in SECTIONS" v-show="inSection(section.status).length" :key="section.status" :data-test="`section-${section.status}`">
+      <section v-for="section in SECTIONS" v-show="inSection(section.status).length && visible(section.status)" :key="section.status" :data-test="`section-${section.status}`">
         <h3 class="mb-2 text-xs font-medium tracking-wide uppercase" :class="section.tone">{{ section.title }} · {{ inSection(section.status).length }}</h3>
         <ul class="flex flex-col gap-2">
           <li v-for="item in inSection(section.status)" :key="item.id" :data-item="item.id" class="rounded-xl border border-zinc-800 bg-zinc-900/50 p-3">
@@ -413,11 +457,11 @@
         </ul>
       </section>
 
-      <section v-if="dropped.length" data-test="section-dropped">
+      <section v-if="dropped.length && visible('dropped')" data-test="section-dropped">
         <button class="mb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase hover:text-zinc-300" data-test="dropped-toggle" @click="showDropped = !showDropped">
-          {{ showDropped ? '▾' : '▸' }} Descartado · {{ dropped.length }}
+          {{ showDropped || filter === 'dropped' ? '▾' : '▸' }} Descartado · {{ dropped.length }}
         </button>
-        <ul v-if="showDropped" class="flex flex-col gap-2">
+        <ul v-if="showDropped || filter === 'dropped'" class="flex flex-col gap-2">
           <li v-for="item in dropped" :key="item.id" :data-item="item.id" class="flex items-start gap-2 rounded-xl border border-zinc-800/60 p-3 opacity-70">
             <div class="min-w-0 flex-1">
               <p class="text-sm text-zinc-300 line-through">{{ item.title }}</p>
@@ -429,7 +473,7 @@
         </ul>
       </section>
 
-      <section v-if="panel.decisions.length" data-test="decisions">
+      <section v-if="panel.decisions.length && visible('decisions')" data-test="decisions">
         <h3 class="mb-2 text-xs font-medium tracking-wide text-zinc-400 uppercase">Decisões · {{ panel.decisions.length }}</h3>
         <ul class="flex flex-col gap-2">
           <li v-for="decision in panel.decisions" :key="decision.id" class="rounded-xl border border-zinc-800 p-3 text-sm">
@@ -442,7 +486,7 @@
         </ul>
       </section>
 
-      <section v-if="panel.questions.length" data-test="questions">
+      <section v-if="panel.questions.length && visible('questions')" data-test="questions">
         <h3 v-if="openQuestions.length" class="mb-2 text-xs font-medium tracking-wide text-amber-300 uppercase">Perguntas para você</h3>
         <ul v-if="openQuestions.length" class="flex flex-col gap-2">
           <li v-for="question in openQuestions" :key="question.id" :data-question="question.id" class="rounded-xl border border-zinc-800 p-3 text-sm">
@@ -482,7 +526,7 @@
         </ul>
       </section>
 
-      <section v-if="panel.history.length" data-test="timeline">
+      <section v-if="panel.history.length && filter === 'all'" data-test="timeline">
         <button class="mb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase hover:text-zinc-300" data-test="timeline-toggle" @click="showTimeline = !showTimeline">
           {{ showTimeline ? '▾' : '▸' }} Linha do tempo · {{ panel.history.length }}
         </button>
