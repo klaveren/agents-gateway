@@ -159,7 +159,7 @@ describe('terminal — /tmp privado do cerco e recusas com a saída', () => {
       ['$B validate', /write the literal path \(relative to the folder\) instead of \$VAR.*\(dynamic-command\)$/],
       ['echo x > $LOG', /the target comes from a variable; write the literal path \(dynamic-redirect\)$/],
       ['f() { echo x; }; f', /shell function hides what runs.*write tool.*\(function\)$/],
-      ['python3 - <<EOF\nprint(1)\nEOF', /write it to a file in \$TMPDIR.*interpreter your rule allows.*\(heredoc-interpreter\)$/],
+      ['python3 - <<EOF\nprint(1)\nEOF', /write it to a file in your private folder.*interpreter your rule allows.*\(heredoc-interpreter\)$/],
     ]
     for (const [command, expected] of cases) assert.match((await inSandbox(command)) ?? '', expected, command)
   })

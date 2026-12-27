@@ -549,7 +549,9 @@ const OPAQUE_ADVICE: Readonly<Record<string, string>> = {
   'dynamic-redirect': 'the target comes from a variable; write the literal path',
   function: 'a shell function hides what runs on each call; write the commands out one at a time, or write each file with the write tool (instead of `f() { … }; f a; f b`)',
   'heredoc-interpreter':
-    'the heredoc script cannot be analyzed; write it to a file in $TMPDIR (with the write tool) and run the file with an interpreter your rule allows (`node $TMPDIR/x.mjs`, `python3 $TMPDIR/x.py`…)',
+    // ⚖️ Antes mandava gravar em `$TMPDIR`, que a ferramenta de arquivo recusa numa worktree (fica nos dados do gateway, fora da
+    // raiz da conversa). A pasta privada do agente ela grava. Sinal de falha: "this file is protected" logo depois desta recusa.
+    'the heredoc script cannot be analyzed; write it to a file in your private folder (with the write tool, by its absolute path) and run the file with an interpreter your rule allows (`node <your folder>/x.mjs`, `python3 <your folder>/x.py`…)',
 }
 
 /** A recusa por não poder analisar: a saída em uma linha por motivo, com o motivo técnico entre parênteses no fim (o log usa). */
