@@ -34,7 +34,7 @@ import { commandLimits } from '@infra/sandbox/Command.Limits'
 import { processRegistry } from '@infra/system/Process.Registry'
 import { CLUSTER_SECRET_REFUSAL, dumpsClusterSecret } from '@domain/Secret.Mask'
 import { BACKGROUND_LIMITS, backgroundMaxProcesses, BackgroundProcesses, backgroundProcesses, clipOutput, startCommand, tailOf } from './Background.Processes'
-import { agentScratchKey, CONNECTOR_NAME, IProjectSandbox, projectSandbox, SANDBOX_SHELL, scratchDirs } from '@infra/sandbox/Project.Sandbox'
+import { agentScratchKey, CONNECTOR_NAME, IProjectSandbox, ownScratch, projectSandbox, SANDBOX_SHELL, scratchDirs } from '@infra/sandbox/Project.Sandbox'
 import { DOC_KINDS, IProjectDoc, READ_DOC_TOOL, SEARCH_DOCS_TOOL, TDocKind, TDocStatus } from '@domain/models/ProjectDoc.Model'
 import { IDocHit } from '@domain/ports/GuidanceRepository.Port'
 import { SEARCH_RESOURCES_TOOL, TUsableKind, USABLE_KINDS, USE_RESOURCE_TOOL } from '@domain/models/Resource.Model'
@@ -686,6 +686,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     // 🖥️ O agente de máquina: o caminho absoluto fora da pasta vale (ver `IFileToolDeps.machine`).
     machine: (context) => deps.permissions?.layers?.(askerOf(context)).machine === true,
     ownFolder: (context) => (context?.agentId ? deps.agentFolder?.(context.agentId, context.conversationProjectId) : undefined),
+    scratch: (context) => (context?.agentId ? ownScratch(context.workFolder, context.agentId, deps.agentFolder?.(context.agentId, context.conversationProjectId)) : undefined),
     // Junto das pastas compartilhadas, a saída grande que o CLI do Claude guardou DESTA conversa (ver `Cli.ToolResults`).
     sharedFolders: (context) => [...(deps.sharedFolders?.(askerOf(context).projectId, context?.agentId) ?? []), ...cliToolResultDirs(context?.sessionId)],
     // 📸 As capturas do navegador (o `--output-dir` do Playwright é a `.tmp` do projeto): o terminal já as lê; o read_file e o deliver_file também.
