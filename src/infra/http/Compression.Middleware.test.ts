@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, describe, it } from 'node:test'
+import { after, before, describe, it } from 'node:test'
 import express from 'express'
 import { compressJson, gzipStatic } from './Compression.Middleware'
 
@@ -23,8 +23,12 @@ describe('Compression.Middleware — JSON da API e arquivos da tela em gzip', ()
   })
   app.use(gzipStatic(dir))
   app.use(express.static(dir))
-  const server = app.listen(0)
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  const server = app.listen(0, '127.0.0.1')
+  let base = ''
+  before(async () => {
+    if (!server.listening) await new Promise((resolve) => server.once('listening', resolve))
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
   after(() => {
     server.close()
     rmSync(dir, { recursive: true, force: true })

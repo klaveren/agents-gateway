@@ -656,7 +656,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
       })
       return {
         status: 'success',
-        result: `${prepared.notes}Started in background: id ${entry.id} (${entry.name}). Read with bash_logs id ${entry.id}; stop with bash_stop id ${entry.id}. Lives up to 8 h.`,
+        result: `${prepared.notes}Started in background: id ${entry.id} (${entry.name}). Read with bash_logs id ${entry.id} (waitSeconds waits for it to end); stop with bash_stop id ${entry.id}. Lives up to 8 h.`,
       }
     } finally {
       slot()
@@ -1697,6 +1697,15 @@ export function capNotice(askedSeconds: number, ceilingMs: number): string {
   return `Notice: you asked for ${askedSeconds}s, but this agent's run_bash limit is ${ceiling}s; the command runs with ${ceiling}s. For long commands (build, tests, pre-commit), use bash_start and follow with bash_logs.\n`
 }
 
+/**
+ * ⚖️ ESPERAR É DO GATEWAY, NÃO DO `sleep`. Medido na .4 em 26–27/12: 741 `run_bash` de `sleep` e 649 `bash_logs` em 12.529
+ * chamadas, só para saber se um build acabou. Cada volta relê a conversa inteira no modelo, monta um cerco, e a releitura
+ * igual ainda caía no detector de laço. Com `waitSeconds` a leitura volta no instante em que o processo acaba.
+ * O teto é o menor limite por chamada entre os provedores (`ANTIGRAVITY_BASH_MAX_S`).
+ * Sinal de falha: os `run_bash` que são só `sleep` não caem nos turnos com processo em segundo plano.
+ */
+const LOG_WAIT_MAX_S = 150
+
 /** `bash_logs`, `bash_stop` e `bash_list`: os processos da conversa (cada uma só vê os seus). */
 function backgroundTools(
   processes: BackgroundProcesses,
@@ -1727,13 +1736,15 @@ function backgroundTools(
     {
       origin: 'local',
       name: 'bash_logs',
-      description: 'Reads, by id, the output of a bash_start process or the full log of a long run_bash. `tail`: last lines; `grep`: filter.',
+      description:
+        'Reads, by id, the output of a bash_start process or the full log of a long run_bash. `tail`: last lines; `grep`: filter. To wait for the process, pass waitSeconds instead of running sleep.',
       inputSchema: {
         type: 'object',
         properties: {
           id: { type: 'string' },
           tail: { type: 'number', description: 'Last lines (default 200, max 2000)' },
           grep: { type: 'string', description: 'Only lines containing this text' },
+          waitSeconds: { type: 'number', description: `Wait for the process to END before reading; returns as soon as it does (max ${LOG_WAIT_MAX_S})` },
         },
         required: ['id'],
         additionalProperties: false,
@@ -1741,6 +1752,7 @@ function backgroundTools(
       async execute(args, context) {
         const entry = context?.sessionId ? processes.get(context.sessionId, String(args.id ?? '')) : undefined
         if (!entry?.logFile) return { status: 'error', result: `No process with id ${String(args.id)} in this conversation.` }
+        await processes.waitEnd(entry.id, Math.min(Math.max(Number(args.waitSeconds) || 0, 0), LOG_WAIT_MAX_S) * 1000)
         const lines = Math.min(Math.max(Number(args.tail) || 200, 1), 2000)
         const grep = typeof args.grep === 'string' && args.grep ? args.grep : undefined
         const text = tailOf(entry.logFile, grep ? 20_000 : lines)

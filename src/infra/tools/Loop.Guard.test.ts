@@ -7,6 +7,17 @@ import { LoopGuard } from './Loop.Guard'
 describe('LoopGuard — o detector de laço', () => {
   const limits = () => ({ refuseAt: 4, stopAt: 6, maxErrors: 8 })
 
+  it('a espera com tempo do bash_logs tem folga, mas não é infinita; sem tempo, recusa na 4ª', () => {
+    const guard = new LoopGuard(() => ({ refuseAt: 4, stopAt: 6, maxErrors: 8 }))
+    guard.open('s')
+    const wait = { id: 'a', waitSeconds: 150 }
+    for (let turn = 1; turn < 40; turn++) assert.strictEqual(guard.check('s', 'bash_logs', wait), undefined)
+    assert.match(guard.check('s', 'bash_logs', wait)!, /loop detector/)
+    assert.strictEqual(guard.stopReason('s'), undefined)
+    for (let turn = 1; turn < 4; turn++) assert.strictEqual(guard.check('s', 'bash_logs', { id: 'b' }), undefined)
+    assert.match(guard.check('s', 'bash_logs', { id: 'b' })!, /loop detector/)
+  })
+
   it('a 4ª chamada idêntica é recusada; a 6ª para o turno; argumentos diferentes contam à parte', () => {
     const guard = new LoopGuard(limits)
     guard.open('s')
