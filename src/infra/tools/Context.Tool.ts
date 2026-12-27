@@ -45,8 +45,8 @@ export function placedMetadata(metadata: Record<string, unknown> | undefined, re
  * trocar para lá. Só o que `resolveWorkFolder` aceita: repositório de `<projeto>/repositories/`, worktree listada pelo git dele,
  * dentro do projeto e com o `.git` conferido — nunca um caminho livre. Opcional por agente (tela Ferramentas).
  *
- * ⚖️ Vale na hora para as ferramentas do gateway (o contexto do turno é o mesmo objeto) e no próximo turno para o resto (o
- * `cwd` do CLI e as ferramentas próprias dele). O processo em segundo plano já aberto fica na pasta em que nasceu.
+ * ⚖️ Vale na hora para as ferramentas do gateway (o contexto do turno é o mesmo objeto) e para o portão das nativas do Claude, por
+ * caminho absoluto; o `cwd` do CLI e as nativas das outras lanes, no próximo turno. O processo em segundo plano já aberto fica na pasta em que nasceu.
  */
 export function switchContextTool(desk: IContextDesk): ILocalTool {
   return {
@@ -122,7 +122,7 @@ export function switchContextTool(desk: IContextDesk): ILocalTool {
 
 const AFTER =
   'run_bash, the file tools and git use it from now on; other repositories stay closed. ' +
-  'Built-in tools of your own runtime (if any) follow from the next turn; until then use the gateway tools. Background processes already running keep their folder.'
+  'Built-in file tools of your runtime (Read, Edit, Write): use absolute paths there until your next turn; if they refuse, use the gateway tools. Background processes already running keep their folder.'
 
 /** Os repositórios do projeto, as worktrees e os branches, com a marca do contexto atual. */
 function listing(projectDir: string, repository: string | undefined, worktree: string | undefined, startedAtRoot: boolean): string {

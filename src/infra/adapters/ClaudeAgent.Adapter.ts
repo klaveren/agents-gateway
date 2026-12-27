@@ -212,18 +212,29 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
     const natives = nativeToolsOf(agent.allowedTools, EProvider.CLAUDE).flatMap((tool) => tool.sdkNames ?? [tool.sdkName])
     const remotes = (await this.catalog?.mcpServersFor(agent.allowedTools, context)) ?? []
 
-    const project = agent.projectId || context.workFolder ? { projectId: agent.projectId ?? context.conversationProjectId ?? '', dir: workDir } : undefined
-    const gate = this.makeGate(
-      [...agent.allowedTools, ...natives, ...local.map((tool) => tool.name)],
-      remotes,
-      project,
-      { asker: askerOf(context), cwd: cliDir, root: workDir, ...(context.workFolder ? { folder: context.workFolder } : {}) },
-      Object.keys(context.secretEnv ?? {}),
-      this.agentFolder?.(agent.id, context.conversationProjectId),
-      agent.adminOnly === true,
-      // Lida a cada chamada: parou de compartilhar, a pasta sai na próxima. Junto, a saída grande que o CLI guardou desta conversa.
-      () => [...(this.sharedFolders?.(askerOf(context).projectId, agent.id) ?? []), ...cliToolResultDirs(sessionId)],
-    )
+    const gateIn = (folder: IExecutionContext['workFolder']) => {
+      const root = folder?.dir ?? workspaceFor(agent.projectId, sessionId)
+      return this.makeGate(
+        [...agent.allowedTools, ...natives, ...local.map((tool) => tool.name)],
+        remotes,
+        agent.projectId || folder ? { projectId: agent.projectId ?? context.conversationProjectId ?? '', dir: root } : undefined,
+        { asker: askerOf(context), cwd: cliDir, root, ...(folder ? { folder } : {}) },
+        Object.keys(context.secretEnv ?? {}),
+        this.agentFolder?.(agent.id, context.conversationProjectId),
+        agent.adminOnly === true,
+        // Lida a cada chamada: parou de compartilhar, a pasta sai na próxima. Junto, a saída grande que o CLI guardou desta conversa.
+        () => [...(this.sharedFolders?.(askerOf(context).projectId, agent.id) ?? []), ...cliToolResultDirs(sessionId)],
+      )
+    }
+    // ⚖️ O portão segue a pasta de AGORA: `switch_context` troca `context.workFolder` no meio do turno. Antes ele ficava com a do começo,
+    // e o Read, Edit e Write recusavam a worktree nova até o turno seguinte (31 vezes numa semana, na .4, em turnos de horas),
+    // enquanto a antiga continuava aberta. O `cwd` do CLI é que não muda: o caminho relativo ainda resolve na pasta do começo, e
+    // cai fora da nova. Sinal de falha: `_worktrees/<a atual>/… (gateway data): this file is protected` depois da troca.
+    let gated = { folder: context.workFolder, gate: gateIn(context.workFolder) }
+    const gate: CanUseTool = (tool, args, options) => {
+      if (gated.folder !== context.workFolder) gated = { folder: context.workFolder, gate: gateIn(context.workFolder) }
+      return gated.gate(tool, args, options)
+    }
     const trackResults = () => configDir && trackCliToolResults(sessionId, { configDir, cwd: cliDir, cliSessionId: native.sdkSessionId })
     trackResults()
     // ⛔ O CLI é um processo filho: o header do MCP do gateway fica no argv dele, ao alcance do agente. Leva a CONCESSÃO do
