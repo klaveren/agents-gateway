@@ -457,6 +457,29 @@
           </span>
           <span v-if="itemArchived" class="badge badge-neutral shrink-0" data-test="thread-archived">Arquivado</span>
           <span class="flex-1 lg:hidden" />
+          <!-- A conversa de origem, sempre à mão: o link do contexto some ao rolar. Link de verdade: Cmd+clique abre em outra aba. -->
+          <a
+            v-if="originLink"
+            :href="originLink"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            aria-label="Abrir na conversa"
+            title="Abrir na conversa"
+            data-test="thread-open"
+          >
+            <Icon name="external" class="h-4 w-4" />
+          </a>
+          <RouterLink
+            v-else-if="conversationId && !origin && !elsewhere"
+            :to="{ path: `/c/${conversationId}`, query: turn === undefined ? {} : { turn: String(turn) } }"
+            class="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+            aria-label="Abrir na conversa"
+            title="Abrir na conversa"
+            data-test="thread-open"
+          >
+            <Icon name="external" class="h-4 w-4" />
+          </RouterLink>
           <IconButton
             v-if="request?.status"
             class="rounded-lg text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
