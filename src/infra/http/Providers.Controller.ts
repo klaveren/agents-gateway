@@ -246,7 +246,7 @@ export class ProvidersController {
         if (isSubscription(provider.protocol)) {
           let listed
           try {
-            listed = await (this.deps.subscriptionList ?? listSubscriptionModels)(provider.protocol)
+            listed = await (this.deps.subscriptionList ?? listSubscriptionModels)(provider.protocol, this.deps.credentials.get(provider.id))
           } catch (error: unknown) {
             throw new HttpError(502, 'upstream_error', error instanceof Error ? error.message : String(error))
           }

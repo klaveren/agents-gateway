@@ -4,12 +4,12 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { query } from '@anthropic-ai/claude-agent-sdk'
+import { type ModelInfo, query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { Codex, CodexOptions } from '@openai/codex-sdk'
 import { EProvider } from '@domain/enums/EProvider.Enum'
 import { IListedModel } from '@domain/models/ModelCatalog.Model'
 import { IModelPrice, MODEL_PRICING, TModelPricing } from '@domain/models/Model.Pricing'
-import { REASONING_LEVELS } from '@domain/Reasoning.Levels'
+import { protocolLevels, REASONING_LEVELS } from '@domain/Reasoning.Levels'
 import { antigravityBin } from '@infra/adapters/AntigravityAgent.Adapter'
 import { CODEX_LOCKED_FEATURES } from '@infra/adapters/CodexAgent.Adapter'
 import { claudeBinary } from '@infra/adapters/support/Claude.Binary'
@@ -24,15 +24,8 @@ const run = promisify(execFile)
  * O que a tela de Providers faz com uma ASSINATURA: listar modelos, testar e entrar na conta.
  *
  * ⚖️ Nenhum deles tem uma API de listagem com chave: cada um sabe os modelos do seu jeito — o Claude
- * por uma lista fixa, o Codex pelo `models_cache.json` que ele mesmo grava, o Antigravity por `agy models`.
+ * pela consulta de modelos do próprio cliente (ver `claudeModels`), o Codex pelo `models_cache.json` que ele mesmo grava, o Antigravity por `agy models`.
  */
-
-const CLAUDE_SUB_MODELS: ReadonlyArray<[string, string]> = [
-  ['claude-opus-5-5', 'Claude Opus 5.5'],
-  ['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
-  ['claude-haiku-5-5', 'Claude Haiku 5.5'],
-  ['claude-fable-5-1', 'Claude Fable 5.1'],
-]
 
 const CODEX_FALLBACK = ['gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna', 'gpt-5.6-sol', 'gpt-5.6-terra']
 
@@ -53,18 +46,81 @@ export function equivalentPrice(modelId: string, pricing: TModelPricing = MODEL_
   return family ? pricing[family] : undefined
 }
 
-export async function listSubscriptionModels(protocol: EProvider, pricing: TModelPricing = MODEL_PRICING): Promise<IListedModel[]> {
+export async function listSubscriptionModels(protocol: EProvider, token?: string, pricing: TModelPricing = MODEL_PRICING): Promise<IListedModel[]> {
   const priced = (item: IListedModel): IListedModel => {
     const price = equivalentPrice(item.id, pricing)
     return price ? { ...item, price } : item
   }
 
-  if (protocol === EProvider.CLAUDE_SUB) {
-    return CLAUDE_SUB_MODELS.map(([id, label]) => priced({ id, label, reasoning: { supported: true, levels: [...REASONING_LEVELS[EProvider.CLAUDE_SUB]], source: 'provider' } }))
-  }
+  if (protocol === EProvider.CLAUDE_SUB) return (await claudeModels(token)).map(priced)
   if (protocol === EProvider.CODEX) return codexModels().map(priced)
   if (protocol === EProvider.ANTIGRAVITY) return (await antigravityModels()).map(priced)
   throw new Error(`${protocol} is not a subscription protocol`)
+}
+
+/** Uma linha de `supportedModels()` do SDK do Claude: o apelido (`opus`) ou o id, e o id de verdade em `resolvedModel`. */
+type TClaudeModel = Pick<ModelInfo, 'value' | 'resolvedModel' | 'displayName' | 'supportsEffort' | 'supportedEffortLevels'>
+
+/**
+ * As linhas do Claude viram modelos do catálogo: pelo id de verdade, uma vez cada. O apelido (`opus`) nunca entra: ele muda
+ * de modelo sozinho, e o agente trocaria de modelo sem ninguém pedir.
+ */
+export function claudeListed(rows: readonly TClaudeModel[]): IListedModel[] {
+  const out = new Map<string, IListedModel>()
+  for (const row of rows) {
+    if (row.value === 'default') continue
+    // `[1m]` no fim é a janela longa do mesmo modelo, não outro modelo.
+    const id = (row.resolvedModel ?? row.value).replace(/\[[^\]]*\]$/, '')
+    if (!/^claude-[a-z0-9.-]+$/.test(id) || out.has(id)) continue
+    const levels = protocolLevels(EProvider.CLAUDE_SUB, row.supportedEffortLevels ?? [])
+    out.set(id, { id, label: `Claude ${row.displayName.replace(/^Claude /, '')}`, reasoning: { supported: !!row.supportsEffort && levels.length > 0, levels, source: 'provider' } })
+  }
+  return [...out.values()]
+}
+
+/**
+ * ⚖️ OS MODELOS DO CLAUDE VÊM DO PRÓPRIO CLIENTE, sem gastar turno (`supportedModels`, na abertura da sessão).
+ * Antes era uma lista fixa neste arquivo: "Atualizar lista" nunca trazia nada, e em 26/12/2026 faltavam o Opus 5.6, o
+ * Sonnet 5.6 e o Fable 5.2 já lançados. Sinal de que falhou: modelo que o Claude Code oferece e a tela de Provedores não —
+ * confira primeiro a versão do `claude-agent-sdk`, que é quem conhece os modelos novos.
+ * ⛔ Sem resposta, é ERRO, nunca uma lista de reserva: o catálogo marca como indisponível o que não vier.
+ */
+async function claudeModels(token?: string): Promise<IListedModel[]> {
+  const workspace = mkdtempSync(join(tmpdir(), 'gateway-sub-models-'))
+  const abort = new AbortController()
+  let timer: NodeJS.Timeout | undefined
+  try {
+    // A entrada nunca manda mensagem: a sessão só abre e responde quais modelos tem.
+    const silent: AsyncIterable<SDKUserMessage> = {
+      [Symbol.asyncIterator]: () => ({
+        next: () => new Promise((resolve) => abort.signal.addEventListener('abort', () => resolve({ done: true, value: undefined }), { once: true })),
+      }),
+    }
+    const session = query({
+      prompt: silent,
+      options: {
+        cwd: workspace,
+        tools: [],
+        settingSources: [],
+        persistSession: false,
+        abortController: abort,
+        env: subscriptionEnv({ HOME: homedir(), CLAUDE_CODE_OAUTH_TOKEN: token, ENABLE_CLAUDEAI_MCP_SERVERS: 'false' }),
+      },
+    })
+    const rows = await Promise.race([
+      session.supportedModels(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('o Claude não respondeu a lista de modelos em 30 s')), 30_000)
+      }),
+    ])
+    const listed = claudeListed(rows)
+    if (!listed.length) throw new Error('o Claude não devolveu nenhum modelo: confira o login com Testar')
+    return listed
+  } finally {
+    clearTimeout(timer)
+    abort.abort()
+    rmSync(workspace, { recursive: true, force: true })
+  }
 }
 
 /** O cache que o Codex grava ao rodar (no HOME do gateway, ou o da pessoa); senão a lista de reserva. */
