@@ -246,6 +246,20 @@ describe('o terminal com o executor novo (spawn)', () => {
     assert.strictEqual((await find(list, 'run_bash').execute({ command: 'exit 3' }, context)).status, 'error')
   })
 
+  it('bash_logs com waitSeconds volta assim que o processo acaba, com a saída e o código; no prazo, volta ainda rodando', async () => {
+    const list = tools()
+    const waiting = { sessionId: 'espera', agentId: 'dev' }
+    const start = async (command: string) => String(/id (\w+)/.exec((await find(list, 'bash_start').execute({ command }, waiting)).result)?.[1])
+    const id = await start('sleep 0.5; echo PRONTO; exit 3')
+    const began = Date.now()
+    const ended = (await find(list, 'bash_logs').execute({ id, waitSeconds: 60 }, waiting)).result
+    assert.match(ended, /exited \(code 3\)[\s\S]*PRONTO/)
+    assert.ok(Date.now() - began < 20_000, 'não esperou o prazo inteiro')
+    const slow = await start('sleep 30')
+    assert.match((await find(list, 'bash_logs').execute({ id: slow, waitSeconds: 0.2 }, waiting)).result, /running/)
+    processes.stopSession('espera')
+  })
+
   it('⛔ máscara: a variável da conta sai mascarada, o kubectl que despeja Secret não roda, o literal gera aviso', async () => {
     const masker = new SecretMasker(new SecretBox(randomBytes(32)), ':memory:', () => [{ value: 'chave-do-provider-XYZ1', label: 'chave openai' }])
     const list = makeLocalTools({

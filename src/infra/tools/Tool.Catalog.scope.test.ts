@@ -146,7 +146,7 @@ describe('MCP de projeto — o proxy confere o projeto do agente da conversa', (
     })
     const app = express()
     app.post('/p/:serverId', express.json(), controller.handle)
-    const server = app.listen(0)
+    const server = app.listen(0, '127.0.0.1')
     await new Promise((resolve) => server.once('listening', resolve))
     try {
       const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/p/${serverKey}`, {
@@ -235,7 +235,7 @@ describe('MCP remoto externo — a credencial não vai ao argv do CLI', () => {
     })
     const app = express()
     app.post('/p/:serverId', express.json(), (req, res) => withCaller({ token: 'jwt-de-quem-conversa', id: 'u1' }, () => void controller.handle(req, res)))
-    const server = app.listen(0)
+    const server = app.listen(0, '127.0.0.1')
     await new Promise((resolve) => server.once('listening', resolve))
     try {
       const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/p/crm`, {

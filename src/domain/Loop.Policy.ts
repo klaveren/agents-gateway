@@ -30,6 +30,16 @@ export function loopLimits(env: NodeJS.ProcessEnv = process.env): ILoopLimits {
   return { refuseAt: read('loopRefuseAt'), stopAt: read('loopStopAt'), maxErrors: read('loopMaxErrors') }
 }
 
+/**
+ * ⚖️ A ESPERA COM TEMPO (`bash_logs` com `waitSeconds`) é igual a cada volta e mesmo assim avança: o relógio anda. Tem dez vezes
+ * a folga das outras, e não isenção: com o processo já terminado ela volta na hora, e repeti-la é laço.
+ */
+const TIMED_WAIT_SLACK = 10
+export function limitsForCall(limits: ILoopLimits, tool: string, args: unknown): ILoopLimits {
+  const wait = /(^|__)bash_logs$/.test(tool) ? Number((args as { waitSeconds?: unknown } | null | undefined)?.waitSeconds) : 0
+  return wait >= 30 ? { ...limits, refuseAt: limits.refuseAt * TIMED_WAIT_SLACK, stopAt: limits.stopAt * TIMED_WAIT_SLACK } : limits
+}
+
 /** A assinatura da chamada: a ferramenta e os argumentos em JSON com as chaves em ordem (a ordem não muda a chamada). */
 export function callSignature(tool: string, args: unknown): string {
   return `${tool} ${stableJson(args)}`
@@ -58,6 +68,6 @@ export function loopRefusal(times: number, stopAt: number): string {
   return [
     `Refused by the gateway loop detector: this is identical call #${times} in this turn (${times - 1} before), and the result does not change.`,
     countdown,
-    'Change approach or answer with what you know. To wait for something (a process, a time), do not repeat the call: use bash_start and bash_logs, or arm a watch (watch_start, wake_me) and end the turn. Without an armed watch, do not promise to notify: say the person must ask again.',
+    'Change approach or answer with what you know. To wait for something (a process, a time), do not repeat the call: use bash_start and bash_logs with waitSeconds, or arm a watch (watch_start, wake_me) and end the turn. Without an armed watch, do not promise to notify: say the person must ask again.',
   ].join(' ')
 }

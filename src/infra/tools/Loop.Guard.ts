@@ -1,4 +1,4 @@
-import { callSignature, ILoopLimits, loopLimits, loopRefusal } from '@domain/Loop.Policy'
+import { callSignature, ILoopLimits, limitsForCall, loopLimits, loopRefusal } from '@domain/Loop.Policy'
 
 /** O que o turno tem de contagem: as chamadas por assinatura e os erros seguidos. */
 interface ITurnCount {
@@ -37,7 +37,7 @@ export class LoopGuard {
     const signature = callSignature(tool, args)
     const times = (turn.checked.get(signature) ?? 0) + 1
     turn.checked.set(signature, times)
-    const limits = this.limits()
+    const limits = limitsForCall(this.limits(), tool, args)
     this.stopIfRepeated(turn, tool, signature, limits)
     return times >= limits.refuseAt ? loopRefusal(times, limits.stopAt) : undefined
   }
@@ -50,7 +50,7 @@ export class LoopGuard {
     if (event.type === 'tool.started') {
       const signature = callSignature(event.tool, event.args)
       turn.seen.set(signature, (turn.seen.get(signature) ?? 0) + 1)
-      this.stopIfRepeated(turn, event.tool, signature, limits)
+      this.stopIfRepeated(turn, event.tool, signature, limitsForCall(limits, event.tool, event.args))
     } else if (event.type === 'tool.error') {
       turn.errors += 1
       if (turn.errors >= limits.maxErrors) turn.stop ??= `Laço: ${turn.errors} erros de ferramenta seguidos; turno parado.`

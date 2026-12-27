@@ -298,6 +298,8 @@ export class BackgroundProcesses {
   private readonly entries = new Map<string, IProcessEntry>()
   /** As vagas guardadas por conversa: comandos em preparação, ainda sem processo (`reserve`). */
   private readonly pending = new Map<string, number>()
+  /** O fim de cada processo em segundo plano que ainda roda (ver `waitEnd`). */
+  private readonly endings = new Map<string, Promise<void>>()
 
   constructor() {
     process.once('exit', () => this.stopAll())
@@ -367,12 +369,25 @@ export class BackgroundProcesses {
       ...(started.pid ? { pid: started.pid } : {}),
     }
     this.entries.set(id, entry)
-    void started.done.then((result) => {
-      if (entry.status === 'running') entry.status = result.timedOut ? 'timed-out' : 'exited'
-      entry.code = result.code
-      this.prune()
-    })
+    this.endings.set(
+      id,
+      started.done.then((result) => {
+        if (entry.status === 'running') entry.status = result.timedOut ? 'timed-out' : 'exited'
+        entry.code = result.code
+        this.endings.delete(id)
+        this.prune()
+      }),
+    )
     return entry
+  }
+
+  /** Espera o processo acabar, no máximo `ms`. Já acabou (ou não é em segundo plano): volta na hora. */
+  async waitEnd(id: string, ms: number): Promise<void> {
+    const ending = this.endings.get(id)
+    if (!ending || ms <= 0) return
+    let timer: NodeJS.Timeout | undefined
+    await Promise.race([ending, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))])
+    clearTimeout(timer)
   }
 
   stop(sessionId: string, id: string): IProcessEntry | undefined {
