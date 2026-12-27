@@ -459,6 +459,21 @@ describe('DelegationService', () => {
       assert.deepStrictEqual(late, [])
     })
 
+    it('⚖️ várias mensagens lidas no MESMO turno do destino: a resposta chega uma vez só', async () => {
+      const { service, sessions, late, event, emit } = busy()
+      for (const message of ['um', 'dois', 'três']) await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message }, { sessionId: 'pai' })
+      event('ocupada', 'message.injected', { text: 'um' })
+      event('ocupada', 'text.delta', { text: 'li a primeira. ' })
+      event('ocupada', 'message.injected', { text: 'dois' })
+      event('ocupada', 'message.injected', { text: 'três' })
+      event('ocupada', 'text.delta', { text: 'pronto' })
+      sessions.get('ocupada')!.status = 'idle'
+      emit('ocupada', { type: 'turn.finished' })
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      assert.strictEqual(late.length, 1)
+      assert.match(late[0].text, /li a primeira\. pronto$/)
+    })
+
     it('📬 a guardada para uma FILHA abre o turno dela e a conclusão vai à mãe; a que não é filha, não é com este serviço', async () => {
       const { service, sessions, late } = build2()
       sessions.set('filha', session('filha', 'tradutor', { owner: { id: 'ana' }, delegatedBy: 'pai' }))
@@ -536,7 +551,7 @@ describe('DelegationService', () => {
       assert.match(queued[1].text, /Reply from tradutor[\s\S]*\n\none$/)
     })
 
-    it('duas mensagens para o mesmo destino seguem a ordem da fila; cada uma chega', async () => {
+    it('duas mensagens para o mesmo destino seguem a ordem da fila; lidas no mesmo turno, a resposta das duas é uma só', async () => {
       const { service, queued, late, event, emit } = busy()
       await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message: 'primeira' }, { sessionId: 'pai' })
       await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message: 'segunda' }, { sessionId: 'pai' })
@@ -548,9 +563,9 @@ describe('DelegationService', () => {
       event('ocupada', 'message.injected', { text: 'segunda' })
       event('ocupada', 'text.delta', { text: 'as duas' })
       emit('ocupada', { type: 'turn.finished' })
-      await tick()
-      assert.strictEqual(late.length, 2)
-      assert.ok(late.every((item) => item.text.endsWith('as duas')))
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      assert.strictEqual(late.length, 1)
+      assert.ok(late[0].text.endsWith('as duas'))
     })
 
     it('o turno acabou sem ela entrar (parou): vai como turno novo, como com o destino parado', async () => {

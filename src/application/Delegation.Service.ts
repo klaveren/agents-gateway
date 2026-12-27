@@ -121,6 +121,9 @@ type TOutcome = { ok: true; reply: string } | { ok: false; error: string }
 const BUSY_ATTEMPTS = 5
 const BUSY_WAIT_MS = 300
 
+/** Quanto a primeira resposta espera pelas outras do mesmo turno do destino (elas saem no mesmo instante). */
+const REPLY_BATCH_MS = 250
+
 /** Quantas vezes a mensagem volta para a fila quando o destino começou outro turno entre uma tentativa e a próxima. */
 const QUEUE_ATTEMPTS = 3
 
@@ -519,10 +522,38 @@ export class DelegationService {
       .catch((error: unknown): TOutcome => ({ ok: false, error: error instanceof Error ? error.message : String(error) }))
       .then((outcome) => {
         leave()
-        return this.deliver(parentId, agentId, target, outcome, why)
+        return this.deliverOnce(parentId, agentId, target, outcome, why)
       })
       .catch((error: unknown) => console.warn(`[delegação] a resposta de ${agentId} (${target}) não foi entregue: ${error instanceof Error ? error.message : String(error)}`))
       .finally(settle)
+  }
+
+  /** As respostas do mesmo destino para a mesma conversa que chegam juntas (ver `deliverOnce`). */
+  private readonly batches = new Map<string, { items: Array<{ reply: string; why: 'asked' | 'queued' }>; done: Promise<void> }>()
+
+  /**
+   * ⚖️ UM TURNO DO DESTINO, UMA RESPOSTA: a conversa mandou várias mensagens ao mesmo destino, e um turno só dele leu todas.
+   * Antes cada mensagem devolvia o mesmo texto e abria um turno de quem pediu: em 27/12, na .4, o mesmo retorno do Argos
+   * chegou cinco vezes à Maya, e ela gastou cinco turnos para dizer que já o tinha lido. Agora as que chegam juntas esperam um
+   * instante, e a que já está contida noutra (o fim dela) não entra. Só espera quem ainda aguarda mais de uma do destino.
+   * Sinal de falha: turnos seguidos com o mesmo `[Reply from …]` e o mesmo texto.
+   */
+  private deliverOnce(parentId: string, agentId: string, childId: string, outcome: TOutcome, why: 'asked' | 'queued'): Promise<void> {
+    if (!outcome.ok || !outcome.reply || (this.waiting.get(parentId)?.get(childId) ?? 0) < 2) return this.deliver(parentId, agentId, childId, outcome, why)
+    const key = `${parentId} ${childId}`
+    const open = this.batches.get(key)
+    if (open) {
+      open.items.push({ reply: outcome.reply, why })
+      return open.done
+    }
+    const items = [{ reply: outcome.reply, why }]
+    const done = new Promise((resolve) => setTimeout(resolve, REPLY_BATCH_MS)).then(async () => {
+      this.batches.delete(key)
+      const left = items.filter((item, at) => !items.some((other, i) => i !== at && other.reply.endsWith(item.reply) && (other.reply !== item.reply || i < at)))
+      for (const item of left) await this.deliver(parentId, agentId, childId, { ok: true, reply: item.reply }, item.why)
+    })
+    this.batches.set(key, { items, done })
+    return done
   }
 
   /** As cópias do próprio agente trabalhando agora para cada conversa (ver `SELF_DELEGATION_MAX`). */
