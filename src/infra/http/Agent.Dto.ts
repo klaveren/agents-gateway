@@ -93,6 +93,8 @@ export interface IAgentDetailDto extends IAgentDto {
   diagnostics?: IAgentDiagnostics
   /** O navegador do agente (guardar o login entre conversas). */
   browser?: IAgentBrowser
+  /** `false` = o gateway não cobra o trabalho aberto no fim do turno. */
+  closeOpenWork?: boolean
   /** Os triggers do agente (o corpo também): só para quem administra, como o prompt. */
   triggers?: IAgentTrigger[]
   /** O grupo de modelos (ausente = o padrão; `none` = não troca). */
@@ -171,6 +173,7 @@ export function toAgentDetailDto(
     ...(entry.agent.terminal ? { terminal: entry.agent.terminal } : {}),
     ...(entry.agent.diagnostics ? { diagnostics: entry.agent.diagnostics } : {}),
     ...(entry.agent.browser ? { browser: entry.agent.browser } : {}),
+    ...(entry.agent.closeOpenWork === false ? { closeOpenWork: false } : {}),
     ...(entry.agent.triggers?.length ? { triggers: entry.agent.triggers } : {}),
     ...(entry.agent.modelGroup ? { modelGroup: entry.agent.modelGroup } : {}),
     ...(entry.agent.env && Object.keys(entry.agent.env).length ? { env: entry.agent.env } : {}),

@@ -408,6 +408,7 @@ function toAgent(stored: IStoredAgent): IAgent {
     ...(stored.terminal && (stored.terminal.timeoutSeconds || stored.terminal.maxOutputChars) ? { terminal: { ...stored.terminal } } : {}),
     ...(diagnosticsOn(stored.diagnostics) ? { diagnostics: { ...stored.diagnostics } } : {}),
     ...(keepsBrowserLogin(stored.browser) ? { browser: { keepLogin: true } } : {}),
+    ...(stored.closeOpenWork === false ? { closeOpenWork: false } : {}),
     ...(stored.triggers?.length ? { triggers: stored.triggers.map((trigger) => ({ id: trigger.id, when: trigger.when, body: trigger.body })) } : {}),
     ...(stored.env && Object.keys(stored.env).length ? { env: { ...stored.env } } : {}),
     ...(stored.files?.length ? { files: stored.files.map((file) => ({ ...file })) } : {}),

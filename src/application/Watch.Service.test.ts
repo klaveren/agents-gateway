@@ -51,6 +51,28 @@ const setup = (options: { maxActive?: number } = {}) => {
 }
 
 describe('WatchService', () => {
+  it('a revisão do board: uma por conversa, fora dos tetos, sem segurar o navegador, e acorda na hora', async () => {
+    const { service, repository, delivered, advance, cycle } = setup({ maxActive: 1 })
+    const at = (minutes: number) => new Date(new Date(START).getTime() + minutes * 60_000)
+    assert.deepStrictEqual(await service.review('s1', at(60)), {})
+    await service.review('s1', at(30))
+    await service.review('s1', at(30))
+    const active = () => service.list('s1').filter((watch) => watch.status === 'active')
+    assert.deepStrictEqual(
+      active().map((watch) => watch.deadlineAt.toISOString()),
+      [at(30).toISOString()],
+    )
+    assert.strictEqual(service.hasActive('s1'), false)
+    assert.strictEqual(repository.countActive('s1'), 0)
+    advance(30 * 60)
+    await cycle()
+    assert.match(delivered[0].text, /wait of a blocked item/)
+    await service.review('s1', at(90))
+    await service.review('s1')
+    assert.strictEqual(active().length, 0)
+    assert.ok((await service.review('filha', at(60))).refused)
+  })
+
   it('arma depois de conferir uma vez, e agenda a próxima conferência', async () => {
     const { repository, armed, state } = setup()
     const watch = await armed()

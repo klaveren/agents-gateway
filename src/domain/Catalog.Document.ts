@@ -148,6 +148,7 @@ export const AGENT_SHAPE: TShape<IAgent> = {
   terminal: { object: TERMINAL_SHAPE },
   diagnostics: { object: DIAGNOSTICS_SHAPE },
   browser: { object: BROWSER_SHAPE },
+  closeOpenWork: 'value',
   // A ordem é a do índice "## Triggers" no prompt.
   triggers: { list: TRIGGER_SHAPE },
   modelGroup: 'value',

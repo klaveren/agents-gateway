@@ -22,6 +22,18 @@ export interface IPanelLink {
   href?: string
 }
 
+/**
+ * O que um item bloqueado espera (ver `Turn.Closing`). `time` e `agent`: até quando (`until`), quando o gateway acorda a
+ * conversa. `person`: o pedido em Mensagens (`m_…`) ou a pergunta do board (`q…`) que ela tem de responder.
+ */
+export type TPanelWaitKind = 'person' | 'agent' | 'time'
+export const PANEL_WAIT_KINDS: readonly TPanelWaitKind[] = ['person', 'agent', 'time']
+export interface IPanelWait {
+  kind: TPanelWaitKind
+  until?: string
+  request?: string
+}
+
 /** Um pedido da pessoa: o que ela quer, em que pé está e o que foi entregue. */
 export interface IPanelItem {
   id: string
@@ -31,6 +43,10 @@ export interface IPanelItem {
   /** O motivo do bloqueio ou do descarte, ou o resumo da entrega. */
   note?: string
   links?: IPanelLink[]
+  /** Bloqueado: o que espera. Sai quando o item muda de estado. */
+  waitsFor?: IPanelWait
+  /** O agente encerrou o turno sem dar destino a ele, depois de cobrado (ver `Turn.Closing`). Qualquer mudança no item limpa. */
+  left?: boolean
   /** Com outro agente (a delegação): quem e em que conversa. */
   delegatedTo?: { agentId: string; sessionId?: string }
   /** O turno em que foi pedido e o em que ficou pronto (ou descartado). */
@@ -91,7 +107,7 @@ export const emptyPanel = (): IConversationPanel => ({ items: [], decisions: [],
 /** Uma operação no painel (da ferramenta do agente ou da tela). */
 export type TPanelOp =
   | { op: 'set_goal'; goal: string }
-  | { op: 'add'; title: string; detail?: string; status?: TPanelItemStatus; delegatedTo?: { agentId: string; sessionId?: string } }
+  | { op: 'add'; title: string; detail?: string; status?: TPanelItemStatus; delegatedTo?: { agentId: string; sessionId?: string }; waitsFor?: IPanelWait }
   | {
       op: 'update'
       id: string
@@ -100,6 +116,7 @@ export type TPanelOp =
       status?: TPanelItemStatus
       note?: string
       links?: IPanelLink[]
+      waitsFor?: IPanelWait
       delegatedTo?: { agentId: string; sessionId?: string } | null
     }
   | { op: 'move'; id: string; before?: string }
@@ -180,6 +197,7 @@ export function applyPanelOp(
           ...(op.detail?.trim() ? { detail: clip(op.detail, PANEL_LIMITS.detail) } : {}),
           status,
           ...(op.delegatedTo?.agentId ? { delegatedTo: op.delegatedTo } : {}),
+          ...(status === 'blocked' && waitOf(op.waitsFor) ? { waitsFor: waitOf(op.waitsFor) } : {}),
           ...(context.turn !== undefined ? { askedTurn: context.turn } : {}),
         }
         panel.items.push(item)
@@ -205,6 +223,9 @@ export function applyPanelOp(
             if (context.turn !== undefined) item.doneTurn = context.turn
           } else delete item.doneTurn
         }
+        delete item.left
+        if (item.status !== 'blocked') delete item.waitsFor
+        else if (waitOf(op.waitsFor)) item.waitsFor = waitOf(op.waitsFor)
         changed = `${item.id} ${item.title} (${STATUS_LABEL[item.status]})${item.note ? `: ${item.note}` : ''}`
         break
       }
@@ -250,6 +271,27 @@ export function applyPanelOp(
         throw new Error('op: one of set_goal, add, update, move, decide, ask, answer')
     }
   return finish(panel, changed, context, turn)
+}
+
+/** A espera limpa (o corpo pode vir da tela, sem conferência): só os campos dela. */
+function waitOf(wait: IPanelWait | undefined): IPanelWait | undefined {
+  if (!wait || !PANEL_WAIT_KINDS.includes(wait.kind)) return undefined
+  const until = typeof wait.until === 'string' && !Number.isNaN(Date.parse(wait.until)) ? wait.until : undefined
+  return { kind: wait.kind, ...(until ? { until } : {}), ...(typeof wait.request === 'string' && wait.request ? { request: clip(wait.request, 80) } : {}) }
+}
+
+/** O board com estes itens marcados como largados (ver `Turn.Closing`). */
+export function markLeft(panel: IConversationPanel, ids: readonly string[]): IConversationPanel {
+  return { ...panel, items: panel.items.map((item) => (ids.includes(item.id) ? { ...item, left: true } : item)) }
+}
+
+/** Quando o gateway tem de acordar a conversa: a espera por hora ou por agente mais próxima. Ausente = nenhuma. */
+export function nextReview(panel: IConversationPanel, now: Date): Date | undefined {
+  const times = panel.items
+    .filter((item) => item.status === 'blocked' && item.waitsFor?.until)
+    .map((item) => Date.parse(item.waitsFor!.until!))
+    .filter((time) => time > now.getTime())
+  return times.length ? new Date(Math.min(...times)) : undefined
 }
 
 function finish(panel: IConversationPanel, changed: string, context: { by: string; now: Date }, turn: { turn?: number }): { panel: IConversationPanel; changed: string } {

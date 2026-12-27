@@ -4,7 +4,10 @@ import { IProjectModels, readsEnvFiles } from '@domain/models/Project.Model'
 import { isConnectedProject } from '@infra/http/Project.Access'
 import { conversationModelFilter } from '@domain/ModelAccess.Policy'
 import { projectFixedEnv } from './ProjectVariables.Factory'
-import { markAnswersDelivered } from '@domain/models/ConversationPanel.Model'
+import { openWork } from '@domain/Turn.Closing'
+import { drain } from '@infra/http/Drain.State'
+import { makePersonMessages } from './PersonMessages.Factory'
+import { markAnswersDelivered, markLeft } from '@domain/models/ConversationPanel.Model'
 import type { IConversationRepository } from '@domain/ports/ConversationRepository.Port'
 import { makeConversationRepository } from './Conversations.Factory'
 import { makeResourceSecrets } from './ResourceSecrets.Factory'
@@ -140,6 +143,21 @@ export function makeOrchestrator(): AgentProvider {
       ...(panelRepository.savePanel
         ? { markDelivered: async (sessionId, ids) => panelRepository.savePanel!(sessionId, markAnswersDelivered(await panelRepository.panel!(sessionId), ids)) }
         : {}),
+      todos: async (sessionId) => (await panelRepository.todos?.(sessionId))?.items ?? [],
+      // ⚖️ O fechamento do turno (ver `Turn.Closing`): o que ficou aberto, lido na hora do banco das conversas.
+      closing: {
+        open: async (sessionId, delegated) =>
+          openWork(await panelRepository.panel!(sessionId), (await panelRepository.todos?.(sessionId))?.items ?? [], {
+            now: new Date(),
+            delegated,
+            pendingRequest: (id) => makePersonMessages().isPending(sessionId, id),
+          }),
+        markLeft: async (sessionId, ids) => {
+          if (ids.length) await panelRepository.savePanel?.(sessionId, markLeft(await panelRepository.panel!(sessionId), ids))
+        },
+        // ⛔ Drenando para um deploy: a cobrança seguraria o reinício. O que ficou aberto é cobrado num próximo turno.
+        paused: drain.active,
+      },
     })
   // O começo do turno: os MCPs do agente que caíram e voltaram entram já (sem esperar o backoff); os que seguem fora, avisados.
   provider.useMcpWake((allowedTools, projectId, sessionId) => catalog.wakeMcp(allowedTools, projectId, sessionId))

@@ -935,6 +935,7 @@
           terminal: agent.terminal ? { ...agent.terminal } : null,
           diagnostics: agent.diagnostics ? { ...agent.diagnostics } : null,
           browser: agent.browser?.keepLogin ? { keepLogin: true } : null,
+          closeOpenWork: agent.closeOpenWork === false ? false : null,
           triggers: (agent.triggers ?? []).map((trigger) => ({ ...trigger })),
           tags: [...(agent.tags ?? [])],
           modelGroup: agent.modelGroup ?? null,
@@ -1188,6 +1189,7 @@
         diagnostics: form.value.diagnostics?.typecheck || form.value.diagnostics?.lint || form.value.diagnostics?.format ? form.value.diagnostics : null,
         // Desligado = cada conversa com um navegador limpo.
         browser: form.value.browser?.keepLogin ? { keepLogin: true } : null,
+        closeOpenWork: form.value.closeOpenWork === false ? false : null,
         // Nenhuma apaga todas.
         env: envRecord(envList.value),
         // Padrão vai como `null` (na edição volta ao grupo padrão); criando, ausente.
@@ -1751,6 +1753,22 @@
                   :value="form.diagnostics?.timeoutSeconds ?? ''"
                   @input="form.diagnostics = { ...(form.diagnostics ?? {}), timeoutSeconds: Number(($event.target as HTMLInputElement).value) || undefined }"
                 />
+              </label>
+            </div>
+            <div class="flex flex-col gap-2">
+              <h3 class="section-title">Trabalho aberto no fim do turno</h3>
+              <p class="text-xs text-zinc-400">
+                Ligado, o agente não encerra com item aberto no quadro ou na lista de tarefas sem dar um destino: fazer, marcar como feito, dizer o que espera ou descartar.
+              </p>
+              <label class="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  class="accent-emerald-500"
+                  data-test="agent-close-open-work"
+                  :checked="form.closeOpenWork !== false"
+                  @change="form.closeOpenWork = ($event.target as HTMLInputElement).checked ? null : false"
+                />
+                Cobrar o trabalho aberto
               </label>
             </div>
             <div class="flex flex-col gap-2" data-test="agent-browser">

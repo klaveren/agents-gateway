@@ -110,14 +110,41 @@ export class WatchService {
     return { watch }
   }
 
+  /**
+   * A REVISÃO DO BOARD (ver `Turn.Closing`): a conversa acorda em `at`, ou em nenhuma hora quando ausente. Uma só por conversa:
+   * a nova troca a anterior. ⚖️ Fora dos tetos: é um horário parado no banco, e recusá-la deixaria o item bloqueado sem volta.
+   */
+  async review(sessionId: string, at?: Date): Promise<{ refused?: string }> {
+    const current = this.deps.repository.listBySession(sessionId, 200).filter((watch) => watch.kind === 'review' && watch.status === 'active')
+    if (at && current.length === 1 && current[0].deadlineAt.getTime() === at.getTime()) return {}
+    if (at) {
+      const admitted = await this.admit(sessionId, false)
+      if ('refused' in admitted) return admitted
+      this.deps.repository.insert({
+        ...this.blank(
+          sessionId,
+          admitted,
+          this.now(),
+          'Revisar item bloqueado do quadro',
+          'Check on the board what that item was waiting for and continue it. Still waiting? Block it again with a new waitsFor.',
+        ),
+        kind: 'review',
+        deadlineAt: at,
+        nextCheckAt: at,
+      })
+    }
+    for (const watch of current) this.close(watch.id, 'cancelled', 'a espera do item mudou')
+    return {}
+  }
+
   /** As da conversa, da mais nova para a mais antiga. */
   list(sessionId: string, limit = 20): IWatch[] {
     return this.deps.repository.listBySession(sessionId, limit)
   }
 
-  /** A conversa tem ao menos uma vigia ativa (o navegador dela não fecha por ociosidade enquanto isso). */
+  /** A conversa tem ao menos uma vigia ativa (o navegador dela não fecha por ociosidade enquanto isso). ⛔ Sem a `review`: seriam dias de navegador aberto à toa. */
   hasActive(sessionId: string): boolean {
-    return this.deps.repository.listBySession(sessionId, 200).some((watch) => watch.status === 'active')
+    return this.deps.repository.listBySession(sessionId, 200).some((watch) => watch.status === 'active' && watch.kind !== 'review')
   }
 
   /** Cancela uma vigia ativa DESTA conversa. `undefined` = não existe aqui, ou já encerrou. */
@@ -153,7 +180,7 @@ export class WatchService {
     if (conversation.archived) return this.close(watch.id, 'cancelled', 'a conversa foi arquivada')
     if (!this.deps.ownerActive(watch.runAs)) return this.close(watch.id, 'failed', 'the account that owns the conversation was deactivated')
 
-    if (watch.kind === 'timer') {
+    if (watch.kind === 'timer' || watch.kind === 'review') {
       if (watch.deadlineAt.getTime() <= this.now().getTime()) await this.end(watch.id, 'met')
       return
     }
@@ -195,14 +222,14 @@ export class WatchService {
     }
   }
 
-  private async admit(sessionId: string): Promise<{ conversation: IWatchConversation; ownerId: string } | { refused: string }> {
+  private async admit(sessionId: string, counted = true): Promise<{ conversation: IWatchConversation; ownerId: string } | { refused: string }> {
     const conversation = await this.deps.conversation(sessionId)
     if (!conversation) return { refused: 'A vigia só funciona dentro de uma conversa.' }
     if (conversation.delegated)
       return { refused: 'Conversa de delegação não arma vigia: espere dentro do turno ou devolva à conversa-mãe o que falta. Quem arma vigia é a conversa principal.' }
     if (!conversation.ownerId || !this.deps.ownerActive(conversation.ownerId))
       return { refused: 'Esta conversa não tem uma conta dona em nome de quem retomar: espere dentro do turno e confira antes de responder.' }
-    const full = this.full(sessionId)
+    const full = counted ? this.full(sessionId) : undefined
     return full ? { refused: full } : { conversation, ownerId: conversation.ownerId }
   }
 

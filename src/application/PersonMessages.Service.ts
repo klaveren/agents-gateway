@@ -99,6 +99,33 @@ export class PersonMessagesService {
 
   /** O agente escreve. Devolve os nomes de quem recebeu. */
   async send(input: { sessionId: string; agentId: string; to: string; title?: string; body: string; level?: string; turn?: number; replyTo?: string }): Promise<string[]> {
+    return (await this.deliver(input)).names
+  }
+
+  /** O pedido de um item bloqueado do board (ver `Turn.Closing`): vai à pessoa dona da conversa e devolve o id dele. */
+  async ask(input: { sessionId: string; agentId: string; title: string; body: string; turn?: number }): Promise<string> {
+    return (await this.deliver({ ...input, to: 'owner', level: 'attention' })).ids[0]
+  }
+
+  /** O pedido `id` ainda espera a resposta da pessoa (em todas as cópias). O que não se acha não espera ninguém. */
+  isPending(conversationId: string, id: string): boolean {
+    try {
+      return this.copiesOf(this.requestAcross(conversationId, id)).every((copy) => copy.status === 'pending')
+    } catch {
+      return false
+    }
+  }
+
+  private async deliver(input: {
+    sessionId: string
+    agentId: string
+    to: string
+    title?: string
+    body: string
+    level?: string
+    turn?: number
+    replyTo?: string
+  }): Promise<{ names: string[]; ids: string[] }> {
     const body = input.body?.trim() ?? ''
     if (!body) throw new PersonMessageError('message is required')
     if (body.length > PERSON_MESSAGE_LIMITS.body) throw new PersonMessageError(`message is longer than ${PERSON_MESSAGE_LIMITS.body} characters`)
@@ -117,6 +144,7 @@ export class PersonMessagesService {
     const answering = input.replyTo ? this.requestAcross(input.sessionId, input.replyTo) : undefined
     if (answering && isRequestLevel(level)) throw new PersonMessageError('replyTo is for an info answer to a request; a new request (attention or urgent) opens its own item')
     const at = this.now()
+    const ids: string[] = []
     for (const recipient of recipients) {
       const message: IPersonMessage = {
         id: `m_${randomBytes(9).toString('hex')}`,
@@ -134,11 +162,12 @@ export class PersonMessagesService {
         createdAt: at,
       }
       this.deps.repository.insert(message)
+      ids.push(message.id)
       this.announce(recipient.id, input.sessionId)
       this.pushTo(message)
       this.told(message)
     }
-    return recipients.map((recipient) => recipient.name)
+    return { names: recipients.map((recipient) => recipient.name), ids }
   }
 
   /** ⛔ `replyTo` é um pedido do agente NESTE fio da pessoa (o id de outro fio ou de uma mensagem comum não vale). */

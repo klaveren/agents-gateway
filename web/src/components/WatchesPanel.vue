@@ -17,10 +17,11 @@
   const clock = setInterval(() => (now.value = new Date()), 30_000)
   onBeforeUnmount(() => clearInterval(clock))
 
+  const wakes = (watch: IWatchItem) => watch.kind === 'timer' || watch.kind === 'review'
   function detail(watch: IWatchItem): string {
     const left = new Date(watch.deadlineAt).getTime() - now.value.getTime()
     const parts = [ago(watch.createdAt, now.value)]
-    if (watch.kind === 'timer') parts.push(left > 0 ? `acorda em ${span(left)}` : 'acordando')
+    if (wakes(watch)) parts.push(left > 0 ? `acorda em ${span(left)}` : 'acordando')
     else {
       if (watch.everySeconds) parts.push(`confere a cada ${span(watch.everySeconds * 1000)}`)
       parts.push(left > 0 ? `prazo em ${span(left)}` : 'prazo vencido')
@@ -34,15 +35,15 @@
   /** "1 despertador · acorda em 29 min": quantos e quando acorda o próximo. */
   const summary = computed(() => {
     if (!next.value) return ''
-    const timers = props.items.filter((watch) => watch.kind === 'timer').length
+    const timers = props.items.filter(wakes).length
     const watching = props.items.length - timers
     const count = [timers ? `${timers} ${timers > 1 ? 'despertadores' : 'despertador'}` : '', watching ? `${watching} ${watching > 1 ? 'vigias' : 'vigia'}` : '']
       .filter(Boolean)
       .join(' · ')
     return `${count} · ${detail(next.value).split(' · ').slice(-1)[0]}`
   })
-  const iconOf = (watch: IWatchItem) => (watch.kind === 'timer' ? 'clock' : watch.kind === 'browser' ? 'globe' : 'refresh')
-  const kindOf = (watch: IWatchItem) => (watch.kind === 'timer' ? 'Despertador' : watch.kind === 'browser' ? 'Vigiando o título da aba' : 'Vigiando')
+  const iconOf = (watch: IWatchItem) => (wakes(watch) ? 'clock' : watch.kind === 'browser' ? 'globe' : 'refresh')
+  const kindOf = (watch: IWatchItem) => (wakes(watch) ? 'Despertador' : watch.kind === 'browser' ? 'Vigiando o título da aba' : 'Vigiando')
 
   const asking = ref<IWatchItem>()
   const busy = ref(false)
@@ -78,9 +79,9 @@
     </ul>
     <ConfirmDialog
       :open="!!asking"
-      :title="asking?.kind === 'timer' ? 'Desligar o despertador?' : 'Parar de vigiar?'"
+      :title="asking && wakes(asking) ? 'Desligar o despertador?' : 'Parar de vigiar?'"
       :message="`“${asking?.label ?? ''}”: o gateway para de esperar, e o agente não é avisado.`"
-      :action="asking?.kind === 'timer' ? 'Desligar' : 'Parar de vigiar'"
+      :action="asking && wakes(asking) ? 'Desligar' : 'Parar de vigiar'"
       tone="neutral"
       :busy="busy"
       busy-label="Parando…"

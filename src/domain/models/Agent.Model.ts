@@ -71,6 +71,11 @@ export interface IAgent {
    */
   browser?: IAgentBrowser
   /**
+   * O fechamento do turno (ver `Turn.Closing`): o gateway cobra o que ficou aberto no board e no to-do. Só `false` se grava
+   * (desligado); ausente = ligado.
+   */
+  closeOpenWork?: boolean
+  /**
    * Os triggers do agente: AÇÕES ATIVADAS SOB DEMANDA, dele e de mais ninguém. O prompt lista o id e o "quando" de cada
    * um (o índice "## Triggers"), e o corpo só entra quando o agente o carrega (`use_resource`, tipo trigger).
    */

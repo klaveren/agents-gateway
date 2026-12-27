@@ -43,6 +43,7 @@ import { DEFAULT_MCP_SERVER, ToolCatalog } from '@infra/tools/Tool.Catalog'
 import { makeAgents } from './Agents.Factory'
 import { makeCredentials } from './Credentials.Factory'
 import { makeImportBuild, makeRepositoryBrowse } from './ImportBuild.Factory'
+import { DELEGATED_BY } from '@domain/models/Delegation.Model'
 import { watchDesk } from './Watches.Factory'
 
 export interface ITools {
@@ -286,6 +287,17 @@ function panelStore(): NonNullable<ILocalToolDeps['panels']> {
     turnOf: (sessionId) => {
       const turns = makeSessionStore().get(sessionId)?.turns
       return turns !== undefined ? Math.max(turns - 1, 0) : undefined
+    },
+    waits: {
+      delegated: async (sessionId) => {
+        todos ??= makeConversationRepository()
+        const metadata = makeSessionStore().get(sessionId)?.metadata ?? (await todos.findSession(sessionId).catch(() => undefined))?.metadata
+        return Boolean(metadata?.[DELEGATED_BY])
+      },
+      ask: (input) => makePersonMessages().ask(input),
+      isPending: (sessionId, id) => makePersonMessages().isPending(sessionId, id),
+      resolve: async (sessionId, agentId, messageId) => void makePersonMessages().resolveByAgent({ sessionId, agentId, messageId }),
+      review: async (sessionId, at) => (await watchDesk().get()?.review(sessionId, at)) ?? {},
     },
   }
 }

@@ -201,6 +201,8 @@ export interface IAgentDetail extends IAgent {
   diagnostics?: IAgentDiagnostics
   /** O navegador: guardar o login entre conversas. Ausente = desligado. */
   browser?: IAgentBrowser
+  /** `false` = o gateway não cobra o trabalho aberto no fim do turno. */
+  closeOpenWork?: boolean
   /** As ações ativadas sob demanda (guia Triggers). */
   triggers?: IAgentTrigger[]
   /** O grupo de modelos: ausente = o padrão; `none` = não troca. */
@@ -283,6 +285,8 @@ export interface IAgentInput {
   diagnostics?: IAgentDiagnostics | null
   /** `null` desliga (cada conversa com um navegador limpo). */
   browser?: IAgentBrowser | null
+  /** `null` = ligado (o padrão). */
+  closeOpenWork?: boolean | null
   /** Vazio apaga todos. */
   triggers?: IAgentTrigger[]
   /** Ausente mantém; `null` volta ao grupo padrão; `none` = não troca; senão o id de um grupo. */
@@ -1002,7 +1006,7 @@ export interface ISchedule extends TScheduleInput {
  */
 export interface IWatchItem {
   id: string
-  kind: 'command' | 'browser' | 'timer'
+  kind: 'command' | 'browser' | 'timer' | 'review'
   label: string
   command?: string
   titleMatches?: string
