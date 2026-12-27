@@ -1,7 +1,7 @@
 import { afterBoardChange, type IBoardWaitDesk, settleWait, WAIT_SCHEMA } from './Board.Wait'
 import { type IContextDesk, switchContextTool } from './Context.Tool'
-import { BOARD_SECTIONS, boardEntryMarkdown, boardListMarkdown, planListMarkdown, touchedLine } from '@domain/models/BoardRead.Model'
-import { applyPanelOp, BOARD_TOOL, IConversationPanel, PANEL_ITEM_STATUSES, plansMarkdown, TPanelItemStatus, TPanelOp } from '@domain/models/ConversationPanel.Model'
+import { BOARD_SECTIONS, boardEntryMarkdown, boardListMarkdown, planListMarkdown, statusFilter, touchedLine } from '@domain/models/BoardRead.Model'
+import { applyPanelOp, BOARD_TOOL, IConversationPanel, PANEL_ITEM_STATUSES, plansMarkdown, TPanelOp } from '@domain/models/ConversationPanel.Model'
 import { PLAN_TOOL } from '@domain/models/ConversationPlan.Model'
 import { printsSecret } from '@domain/models/ResourceSecret.Model'
 import { terminalEnv } from '@domain/Agent.Identity'
@@ -1211,8 +1211,7 @@ function boardTool(panels: NonNullable<ILocalToolDeps['panels']>): ILocalTool {
 /** O `board`: `read` e `get` só leem (compactos); o resto grava e devolve a linha do que mudou. */
 async function runBoardOp(panels: NonNullable<ILocalToolDeps['panels']>, context: { sessionId?: string; agentId?: string }, args: Record<string, unknown>) {
   if (args.op === 'read') {
-    const raw = args.status
-    const status = (Array.isArray(raw) ? raw : raw === undefined ? [] : [raw]) as TPanelItemStatus[]
+    const status = statusFilter(args.status)
     return runPanelOp(panels, context, undefined, (panel) =>
       boardListMarkdown(panel, {
         ...(typeof args.section === 'string' ? { section: args.section as (typeof BOARD_SECTIONS)[number] } : {}),
