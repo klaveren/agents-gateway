@@ -115,10 +115,11 @@ export class SqliteWatchRepository implements IWatchRepository {
     return rows.map(toWatch)
   }
 
+  /** ⚖️ Sem as `review` (do gateway): elas não gastam o teto de vigias do agente. */
   countActive(sessionId?: string): number {
     const row = sessionId
-      ? this.db.prepare("SELECT COUNT(*) AS total FROM conversation_watches WHERE status = 'active' AND session_id = ?").get(sessionId)
-      : this.db.prepare("SELECT COUNT(*) AS total FROM conversation_watches WHERE status = 'active'").get()
+      ? this.db.prepare("SELECT COUNT(*) AS total FROM conversation_watches WHERE status = 'active' AND kind <> 'review' AND session_id = ?").get(sessionId)
+      : this.db.prepare("SELECT COUNT(*) AS total FROM conversation_watches WHERE status = 'active' AND kind <> 'review'").get()
     return Number((row as TRow | undefined)?.total ?? 0)
   }
 

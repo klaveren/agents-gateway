@@ -52,6 +52,8 @@ export interface ISessionRecord {
   panelSkipped?: boolean
   /** O que o turno anterior fez com o board: o aviso de pedido não anotado, de item que ficou em andamento e de passos fora do board (ver `panelTurnNote`). */
   panelLast?: IPanelLastTurn
+  /** O que o fechamento do turno já cobrou e ficou largado (ver `Turn.Closing`): o mesmo resto não é cobrado de novo. */
+  leftOpen?: string
   /** 🔑 Os nomes das variáveis secretas que o agente já conhece (o prompt da abertura e os avisos depois). Ver `secretsChangedNote`. */
   secretNames?: string[]
   /** O perfil de login do navegador que o agente já sabe que a conversa usa (ver `browserProfileChangedNote`). */

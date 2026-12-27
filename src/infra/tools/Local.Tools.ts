@@ -1,3 +1,4 @@
+import { afterBoardChange, type IBoardWaitDesk, settleWait, WAIT_SCHEMA } from './Board.Wait'
 import { type IContextDesk, switchContextTool } from './Context.Tool'
 import { BOARD_SECTIONS, boardEntryMarkdown, boardListMarkdown, planListMarkdown, touchedLine } from '@domain/models/BoardRead.Model'
 import { applyPanelOp, BOARD_TOOL, IConversationPanel, PANEL_ITEM_STATUSES, plansMarkdown, TPanelItemStatus, TPanelOp } from '@domain/models/ConversationPanel.Model'
@@ -132,6 +133,8 @@ export interface ILocalToolDeps {
     get(sessionId: string): Promise<IConversationPanel>
     save(sessionId: string, panel: IConversationPanel): Promise<void>
     turnOf?(sessionId: string): number | undefined
+    /** As esperas dos itens bloqueados (ver `Board.Wait`). Ausente = bloquear só com o motivo. */
+    waits?: IBoardWaitDesk
   }
   /** Os arquivos entregues à pessoa (ver `ConversationFile.Model`). Ausente = sem `deliver_file`. */
   deliveries?: IFileDeliveries
@@ -1187,6 +1190,7 @@ function boardTool(panels: NonNullable<ILocalToolDeps['panels']>): ILocalTool {
           additionalProperties: false,
           description: 'add/update: the agent (and its conversation) doing it.',
         },
+        waitsFor: WAIT_SCHEMA,
         before: { type: 'string', description: 'move: put the item before this one (absent = at the end).' },
         text: { type: 'string', description: 'decide/ask: the decision or the question.' },
         why: { type: 'string', description: 'decide: the reason.' },
@@ -1296,10 +1300,26 @@ async function runPanelOp(
     }
   }
   const turn = panels.turnOf?.(sessionId)
+  const now = new Date()
+  const agentId = context.agentId ?? 'agent'
+  const at = { ...(turn !== undefined ? { turn } : {}), by: agentId, now }
   try {
-    const { panel, changed } = applyPanelOp(current, op, { ...(turn !== undefined ? { turn } : {}), by: context.agentId ?? 'agent', now: new Date() })
+    // ⚖️ Quem marca bloqueado diz o que espera (ver `Turn.Closing`). O id e o título são conferidos ANTES de o pedido sair.
+    const waits = panels.waits && !(await panels.waits.delegated(sessionId)) ? panels.waits : undefined
+    if ((op.op === 'add' || op.op === 'update') && (op.status === 'blocked' || op.waitsFor !== undefined)) {
+      const { waitsFor, ...plain } = op
+      const dry = applyPanelOp(current, plain as TPanelOp, at).panel
+      const id = op.op === 'update' ? op.id : undefined
+      const item = dry.items.find((candidate) => candidate.id === id) ?? dry.items[dry.items.length - 1]
+      const wait =
+        waits && item.status === 'blocked' ? await settleWait(waits, current, { title: item.title, current: item.waitsFor }, waitsFor, { sessionId, agentId, now }) : undefined
+      op = { ...plain, ...(wait ? { waitsFor: wait } : {}) } as TPanelOp
+      current = await panels.get(sessionId)
+    }
+    const { panel, changed } = applyPanelOp(current, op, at)
     await panels.save(sessionId, panel)
-    return { status: 'success', result: `Saved: ${changed}\n${touchedLine(panel, op)}` }
+    const note = waits ? await afterBoardChange(waits, current, panel, { sessionId, agentId, now }) : ''
+    return { status: 'success', result: `Saved: ${changed}\n${touchedLine(panel, op)}${note}` }
   } catch (error: unknown) {
     return { status: 'error', result: `Not saved — fix and call again: ${toMessage(error)}` }
   }

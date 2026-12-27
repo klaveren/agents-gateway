@@ -32,6 +32,12 @@ export function todoIssues(items: unknown): string[] {
   return issues
 }
 
+/** Os passos que ficaram abertos, para o começo do turno seguinte: sem isto a lista ficava gravada e o agente nunca a revia. */
+export function todoTurnNote(items: readonly ITodoItem[]): string {
+  if (!items.some((item) => item.status === 'pending' || item.status === 'in_progress')) return ''
+  return `<open to-do list (keep it current with ${UPDATE_TODOS_TOOL})>\n${todoText(items)}\n</open to-do list>`
+}
+
 /** A lista como o modelo lê de volta: um item por linha, com o estado. */
 export function todoText(items: readonly ITodoItem[]): string {
   const mark: Record<TTodoStatus, string> = { pending: '[ ]', in_progress: '[~]', done: '[x]', cancelled: '[-]' }

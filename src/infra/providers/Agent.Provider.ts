@@ -2,7 +2,8 @@ import { gatewayNotice } from '@domain/Gateway.Notice'
 import { DELIVER_FILE_TOOL } from '@domain/models/ConversationFile.Model'
 import { emptyTurnSummary, type ITurnFailure } from '@domain/EmptyTurn.Policy'
 import { BOARD_TOOL, freshIds, IConversationPanel, LEGACY_BOARD_TOOL, panelMarkdown, panelTurnNote } from '@domain/models/ConversationPanel.Model'
-import { UPDATE_TODOS_TOOL } from '@domain/models/ConversationTodo.Model'
+import { ITodoItem, todoTurnNote, UPDATE_TODOS_TOOL } from '@domain/models/ConversationTodo.Model'
+import { closingNotice, closingStep, closingWarning, hasOpenWork, IOpenWork, newClosing } from '@domain/Turn.Closing'
 import { PLAN_TOOL } from '@domain/models/ConversationPlan.Model'
 import { deprecatedCitedIn } from '@domain/Tool.Deprecations'
 import { autoToolOff, isAutoToolOff, withoutOffMarks } from '@domain/Auto.Tools'
@@ -12,6 +13,15 @@ import { reaches, runsUnder } from '@domain/Share.Policy'
 export interface IPanelAccess {
   get(sessionId: string): Promise<IConversationPanel>
   markDelivered?(sessionId: string, ids: readonly string[]): Promise<void>
+  /** O to-do gravado da conversa. */
+  todos?(sessionId: string): Promise<ITodoItem[]>
+  /** O fechamento do turno (ver `Turn.Closing`). Ausente = sem cobrança. */
+  closing?: {
+    open(sessionId: string, delegated: boolean): Promise<IOpenWork>
+    markLeft(sessionId: string, ids: readonly string[]): Promise<void>
+    /** O gateway está drenando para um deploy: a cobrança fica para depois. */
+    paused(): boolean
+  }
 }
 import { DELEGATE_TOOL_NAME, DELEGATED_BY, delegatesOf } from '@domain/models/Delegation.Model'
 import { offers, targetFor } from '@domain/Agent.Policy'
@@ -286,7 +296,8 @@ export class AgentProvider implements IAgentProvider {
     // ⚖️ O PAINEL DA CONVERSA no começo de cada turno (ver `ConversationPanel.Model`): a rota — objetivo, em andamento,
     // fila, perguntas —, e o aviso quando o turno anterior não o atualizou. Só na entrada do modelo, nunca no turno gravado.
     const panelNow = this.panels ? await this.panels.get(record.id).catch(() => undefined) : undefined
-    const panelNote = this.panels ? panelTurnNote(panelNow, record.panelLast ?? { skipped: record.panelSkipped }) : ''
+    const todoNote = todoTurnNote((await this.panels?.todos?.(record.id).catch(() => [])) ?? [])
+    const panelNote = this.panels ? [panelTurnNote(panelNow, record.panelLast ?? { skipped: record.panelSkipped }), todoNote].filter(Boolean).join('\n\n') : ''
     // A resposta que a pessoa deu no painel vai UMA vez: entregue neste turno, sai do próximo aviso.
     const delivered = panelNow ? freshIds(panelNow) : []
     if (delivered.length) await this.panels?.markDelivered?.(record.id, delivered).catch(() => undefined)
@@ -461,6 +472,7 @@ export class AgentProvider implements IAgentProvider {
         return
       }
 
+      let closing = newClosing()
       let textGap = false
       // A última ferramenta que terminou, se falhou: o turno que acaba vazio depois dela é fechado com o motivo.
       let lastFailure: ITurnFailure | undefined
@@ -543,6 +555,37 @@ export class AgentProvider implements IAgentProvider {
             sent = { text: interjectionRound(rest), ...(files?.length ? { files } : {}) }
             extraRound = true
             continue
+          }
+          // ⚖️ O FECHAMENTO DO TURNO (o porquê e o que havia antes: `Turn.Closing`): sobrou trabalho aberto no board ou no to-do,
+          // o gateway cobra um destino para cada item, em mais uma rodada do mesmo turno.
+          const closingDesk = agent.closeOpenWork === false ? undefined : this.panels?.closing
+          const delegated = Boolean(record.metadata?.[DELEGATED_BY])
+          const open = closingDesk && !closingDesk.paused() ? await closingDesk.open(sessionId, delegated).catch(() => undefined) : undefined
+          if (closingDesk && open) {
+            const boardTools = [BOARD_TOOL, LEGACY_BOARD_TOOL, PLAN_TOOL, UPDATE_TODOS_TOOL]
+            const step = closingStep(closing, open, {
+              touched: turn.tools.some((tool) => boardTools.includes(tool)),
+              worked: turn.tools.some((tool) => !boardTools.includes(tool)),
+              ...(record.leftOpen ? { leftBefore: record.leftOpen } : {}),
+            })
+            closing = step.state
+            if (!hasOpenWork(open)) record.leftOpen = undefined
+            if (step.action !== 'none') yield { type: 'warning', sessionId, timestamp: new Date(), payload: { message: closingWarning(step.action, open) } }
+            if (step.action === 'ask') {
+              sent = { text: closingNotice(open, new Date(), delegated) }
+              extraRound = true
+              textGap = true
+              continue
+            }
+            if (step.action === 'left') {
+              record.leftOpen = closing.last
+              await closingDesk
+                .markLeft(
+                  sessionId,
+                  open.items.map((item) => item.id),
+                )
+                .catch(() => undefined)
+            }
           }
           // ⛔ O TURNO VAZIO DEPOIS DE UMA FERRAMENTA QUE FALHOU, em qualquer lane: a conversa e quem delegou recebem o que
           // falhou, marcado como do gateway, em vez de nada (ver `emptyTurnSummary`).

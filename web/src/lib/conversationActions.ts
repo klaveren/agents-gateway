@@ -26,7 +26,7 @@ export const CONVERSATION_ACTIONS = {
 export async function cancelTimers(sessionId: string): Promise<number> {
   const id = encodeURIComponent(sessionId)
   const { watches } = await api<{ watches: IWatchItem[] }>(`/sessions/${id}/watches`)
-  const timers = watches.filter((watch) => watch.kind === 'timer' && watch.status === 'active')
+  const timers = watches.filter((watch) => (watch.kind === 'timer' || watch.kind === 'review') && watch.status === 'active')
   await Promise.all(timers.map((watch) => api(`/sessions/${id}/watches/${encodeURIComponent(watch.id)}`, { method: 'DELETE' })))
   return timers.length
 }

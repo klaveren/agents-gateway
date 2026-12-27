@@ -9,6 +9,9 @@ import { gatewayNotice } from '@domain/Gateway.Notice'
  * lê o título das abas do navegador DA CONVERSA e dispara quando ele passa a casar com uma regex; nenhum código roda na
  * página) e `timer` (o `wake_me`: só o horário — para o que apenas uma ferramenta enxerga; o agente acorda, confere e
  * rearma). Enquanto espera, nenhuma gasta token.
+ *
+ * ⚖️ A quarta, `review`, é do GATEWAY: acorda a conversa quando a espera de um item bloqueado do board termina (ver
+ * `Turn.Closing`). Uma por conversa; não conta nos tetos do agente nem segura o navegador aberto.
  */
 export const WATCH_START_TOOL = 'watch_start'
 export const WAKE_ME_TOOL = 'wake_me'
@@ -16,7 +19,7 @@ export const WATCH_LIST_TOOL = 'watch_list'
 export const WATCH_STOP_TOOL = 'watch_stop'
 export const WATCH_TOOLS: readonly string[] = [WATCH_START_TOOL, WAKE_ME_TOOL, WATCH_LIST_TOOL, WATCH_STOP_TOOL]
 
-export type TWatchKind = 'command' | 'browser' | 'timer'
+export type TWatchKind = 'command' | 'browser' | 'timer' | 'review'
 /** `met` = aconteceu (ou o horário do `wake_me` chegou); `expired` = o prazo passou; `failed` = a conferência não roda. */
 export type TWatchStatus = 'active' | 'met' | 'expired' | 'failed' | 'cancelled'
 
@@ -214,21 +217,24 @@ export function watchNotice(watch: IWatch, now: Date): string {
   const late = lateMs > WATCH_LATE_AFTER_MS ? ` This notice is ${watchSpan(lateMs)} late: the gateway was down.` : ''
   const waited = watchSpan((watch.endedAt ?? now).getTime() - watch.createdAt.getTime())
   const what =
-    watch.kind === 'timer'
-      ? `the time has come for "${watch.label}", which you asked to be woken for (${waited} later).${late}`
-      : watch.status === 'met'
-        ? watch.kind === 'browser'
-          ? `the watch "${watch.label}" you set in this conversation fired: a browser tab title started matching after ${waited} (${watch.checks} check${watch.checks === 1 ? '' : 's'}).`
-          : `the watch "${watch.label}" you set in this conversation fired: the check passed after ${waited} (${watch.checks} check${watch.checks === 1 ? '' : 's'}).`
-        : watch.status === 'expired'
-          ? `the watch "${watch.label}" you set in this conversation hit its deadline (${waited}) WITHOUT the condition happening.${late}`
-          : `the watch "${watch.label}" you set in this conversation stopped: ${watch.endReason ?? 'the check cannot run'}.`
+    watch.kind === 'review'
+      ? `the wait of a blocked item on the conversation board is over (${waited} later).${late}`
+      : watch.kind === 'timer'
+        ? `the time has come for "${watch.label}", which you asked to be woken for (${waited} later).${late}`
+        : watch.status === 'met'
+          ? watch.kind === 'browser'
+            ? `the watch "${watch.label}" you set in this conversation fired: a browser tab title started matching after ${waited} (${watch.checks} check${watch.checks === 1 ? '' : 's'}).`
+            : `the watch "${watch.label}" you set in this conversation fired: the check passed after ${waited} (${watch.checks} check${watch.checks === 1 ? '' : 's'}).`
+          : watch.status === 'expired'
+            ? `the watch "${watch.label}" you set in this conversation hit its deadline (${waited}) WITHOUT the condition happening.${late}`
+            : `the watch "${watch.label}" you set in this conversation stopped: ${watch.endReason ?? 'the check cannot run'}.`
   const lines = [gatewayNotice(what)]
   if (watch.command) lines.push(`Command checked: ${watch.command}`)
   if (watch.titleMatches) lines.push(`Tab title pattern: /${watch.titleMatches}/${watch.urlContains ? ` on tabs whose address contains "${watch.urlContains}"` : ''}`)
   if (watch.kind === 'browser') {
     if (watch.lastOutput) lines.push(`Tab title seen: ${watch.lastOutput}`)
   } else if (watch.lastOutput) lines.push('Output of the last check:', watch.lastOutput)
+  if (watch.kind === 'review') return [...lines, watch.then].join('\n')
   lines.push(`What you noted to do now: ${watch.then}`)
   lines.push(
     watch.kind === 'timer'
@@ -247,7 +253,7 @@ export function watchLine(watch: IWatch, now: Date): string {
   const head = `${watch.id} · ${watch.label}`
   if (watch.status !== 'active') return `${head} · ${STATUS_LABEL[watch.status]}${watch.endReason ? ` (${watch.endReason})` : ''}`
   const left = watchSpan(watch.deadlineAt.getTime() - now.getTime())
-  return watch.kind === 'timer'
+  return watch.kind === 'timer' || watch.kind === 'review'
     ? `${head} · wakes in ${left}`
     : `${head} · ${watch.kind === 'browser' ? 'checks the tab title' : 'checks'} every ${watch.everySeconds} s · deadline in ${left} · ${watch.checks} check(s)`
 }

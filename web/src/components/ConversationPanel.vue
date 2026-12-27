@@ -96,6 +96,13 @@
     dropped: 'badge-neutral',
   }
   const stepItem = (id?: string) => items.value.find((item) => item.id === id)
+  /** O que o item bloqueado espera, para a pessoa. */
+  function waitLabel(wait: NonNullable<IPanelItem['waitsFor']>): string {
+    if (wait.kind === 'person') return 'Espera a sua resposta'
+    if (wait.kind === 'later') return 'Você pediu para deixar para depois'
+    const at = wait.until ? `; o agente confere em ${new Date(wait.until).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}` : ''
+    return `${wait.kind === 'agent' ? 'Espera outro agente' : 'Espera uma data ou evento'}${at}`
+  }
   const ITEM_LABEL: Record<TPanelStatus, string> = { queued: 'na fila', doing: 'em andamento', blocked: 'bloqueado', done: 'entregue', dropped: 'descartado' }
   function showPlan(id: string) {
     tab.value = 'plans'
@@ -346,6 +353,8 @@
                 <p class="text-sm font-medium text-zinc-100">{{ item.title }}</p>
                 <p v-if="item.detail" class="mt-0.5 text-xs whitespace-pre-line text-zinc-400">{{ item.detail }}</p>
                 <p v-if="item.note" class="mt-1 text-xs whitespace-pre-line" :class="item.status === 'blocked' ? 'text-amber-300' : 'text-zinc-300'">{{ item.note }}</p>
+                <p v-if="item.waitsFor && item.status === 'blocked'" class="mt-1 text-xs text-zinc-400" data-test="item-wait">{{ waitLabel(item.waitsFor) }}</p>
+                <span v-if="item.left" class="badge badge-warn mt-1" data-test="item-left" title="O agente encerrou o turno sem dar destino a este item">largado</span>
                 <div v-if="item.links?.length || item.delegatedTo || item.plan" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                   <button v-if="item.plan" class="badge badge-info" data-test="item-plan" @click="showPlan(item.plan.id)">{{ item.plan.id }} · {{ item.plan.step }}</button>
                   <template v-for="(link, index) in item.links ?? []" :key="index">

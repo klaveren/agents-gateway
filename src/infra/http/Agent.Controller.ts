@@ -1211,6 +1211,7 @@ export class AgentController {
         const modelGroup = body.modelGroup === undefined ? this.agents.get(parsed.id)?.modelGroup : undefined
         const diagnostics = body.diagnostics === undefined ? this.agents.get(parsed.id)?.diagnostics : undefined
         const browser = body.browser === undefined ? this.agents.get(parsed.id)?.browser : undefined
+        const closeOpenWork = body.closeOpenWork === undefined ? this.agents.get(parsed.id)?.closeOpenWork : undefined
         const triggers = body.triggers === undefined ? this.agents.get(parsed.id)?.triggers : undefined
         const tags = body.tags === undefined ? this.agents.get(parsed.id)?.tags : undefined
         const env = body.env === undefined ? this.agents.get(parsed.id)?.env : undefined
@@ -1225,6 +1226,7 @@ export class AgentController {
           ...(modelGroup ? { modelGroup } : {}),
           ...(diagnostics ? { diagnostics } : {}),
           ...(keepsBrowserLogin(browser) ? { browser } : {}),
+          ...(closeOpenWork === false ? { closeOpenWork } : {}),
           ...(triggers?.length ? { triggers } : {}),
           ...(tags?.length ? { tags } : {}),
           ...(env && Object.keys(env).length ? { env } : {}),
@@ -4453,6 +4455,7 @@ function toAgentInput(id: string, body: TAgentBody): IAgent {
     ...(body.terminal && (body.terminal.timeoutSeconds || body.terminal.maxOutputChars) ? { terminal: body.terminal } : {}),
     ...(body.diagnostics && diagnosticsOn(body.diagnostics) ? { diagnostics: body.diagnostics } : {}),
     ...(body.browser && keepsBrowserLogin(body.browser) ? { browser: { keepLogin: true } } : {}),
+    ...(body.closeOpenWork === false ? { closeOpenWork: false } : {}),
     ...(body.triggers?.length ? { triggers: body.triggers.map((trigger) => ({ id: trigger.id.trim(), when: trigger.when.trim(), body: trigger.body })) } : {}),
     ...(body.env && Object.keys(body.env).length ? { env: { ...body.env } } : {}),
     ...(body.files?.length ? { files: body.files.map(({ path, sha256, bytes }) => ({ path, sha256, bytes })) } : {}),

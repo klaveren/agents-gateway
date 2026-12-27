@@ -30,6 +30,7 @@ export const AGENT_PATCH_FIELDS = [
   'triggers',
   'env',
   'diagnostics',
+  'closeOpenWork',
 ] as const
 
 export type TAgentPatchField = (typeof AGENT_PATCH_FIELDS)[number]
@@ -49,6 +50,7 @@ export interface IAgentPatchSplit {
 function emptyValue(field: TAgentPatchField, value: unknown): boolean {
   if (value === null || value === undefined) return true
   if (field === 'adminOnly') return value !== true
+  if (field === 'closeOpenWork') return value !== false
   if (field === 'soul') return typeof value === 'string' && !value.trim()
   if (field === 'modelGroup') return typeof value !== 'string' || !value.trim()
   if (field === 'env') return typeof value === 'object' && !Object.keys(value as object).length

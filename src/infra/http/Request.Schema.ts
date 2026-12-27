@@ -304,6 +304,8 @@ export const agentBodySchema = z.object({
     .optional(),
   /** O navegador do agente (guardar o login entre conversas). Ausente na edição = mantém; `null` desliga. */
   browser: z.object({ keepLogin: z.boolean().optional() }).nullable().optional(),
+  /** O fechamento do turno: `false` desliga. Ausente na edição = mantém; `true` ou `null` volta ao ligado. */
+  closeOpenWork: z.boolean().nullable().optional(),
 })
 
 /** Escolher o perfil de login do navegador da conversa (só a pessoa, pela tela). */
