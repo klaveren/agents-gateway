@@ -10,7 +10,7 @@
   import ModelPicker from './ModelPicker.vue'
 
   /**
-   * Provider, modelo e raciocínio da sessão VIVA, trocáveis entre uma mensagem e outra. Só o que o agente
+   * Provider, modelo e raciocínio da sessão VIVA, trocáveis entre uma mensagem e outra: o detalhe do botão "Modelo" da `ConversationBar`. Só o que o agente
    * oferece, e só os níveis que o modelo escolhido aceita. Outro provider recebe a transcrição dos turnos
    * (o estado interno do anterior — ids de tool, raciocínio cifrado, cache — não atravessa).
    */
@@ -81,7 +81,7 @@
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2 border-t border-zinc-800/80 bg-zinc-900/40 px-4 py-1.5 text-xs text-zinc-400">
+  <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-400" data-test="session-tuner">
     <label class="flex items-center gap-1.5">
       Modelo
       <ModelPicker

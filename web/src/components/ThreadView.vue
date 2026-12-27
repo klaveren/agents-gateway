@@ -16,7 +16,7 @@
   import { useAgentsStore } from '@/stores/agents'
   import { useProtocolsStore } from '@/stores/protocols'
   import { useConversationsStore } from '@/stores/conversations'
-  import DelegationsPanel from './DelegationsPanel.vue'
+  import ConversationBar from './ConversationBar.vue'
   import { usePopover } from '@/lib/popover'
   import { useProjectsStore } from '@/stores/projects'
   import { openCount, type IConversationPanel } from '@/lib/conversationPanel'
@@ -27,8 +27,6 @@
   import Icon from './Icon.vue'
   import TokensMenu from './TokensMenu.vue'
   import SessionTuner from './SessionTuner.vue'
-  import TodoPanel from './TodoPanel.vue'
-  import WatchesPanel from './WatchesPanel.vue'
   import TurnBubbles from './TurnBubbles.vue'
   import { copyText } from '@/lib/clipboard'
   import { CONVERSATION_ACTIONS as ACTIONS, cancelTimers as cancelConversationTimers } from '@/lib/conversationActions'
@@ -988,9 +986,19 @@
         <template v-else>Delegada por {{ parentAgent }}.</template>
         <RouterLink :to="`/c/${parentId}`" class="ml-auto hover:text-white">← Voltar à conversa original</RouterLink>
       </div>
-      <DelegationsPanel v-if="children.length" :items="children" :show-cost="projects.manages" />
-      <!-- Logo abaixo das delegações: o que a conversa espera fica no alto, junto do que ela pediu a outros. -->
-      <WatchesPanel v-if="thread.watches.length" :items="thread.watches" :stop="thread.stopWatch" />
+      <ConversationBar
+        :key="header?.id"
+        :children="children"
+        :watches="thread.watches"
+        :todos="thread.todos"
+        :stop-watch="thread.stopWatch"
+        :show-cost="projects.manages"
+        :tunable="!!(thread.liveSession && agent && !thread.readOnly)"
+      >
+        <template #model>
+          <SessionTuner v-if="agent" :agent="agent" :mode="header?.mode" :fallback="{ provider: header?.provider, model: header?.model }" />
+        </template>
+      </ConversationBar>
       <SearchPanel v-if="searchOpen && header?.id" ref="searchPanel" :session-id="header.id" @go="searchGo" @close="searchOpen = false" @vue:mounted="searchPanel?.focus()" />
 
       <div v-if="compactNotice && thread.session?.compactNext" class="flex items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
@@ -1056,7 +1064,6 @@
         @confirm="remove"
         @cancel="confirming = false"
       />
-      <TodoPanel v-if="thread.todos.length" :items="thread.todos" />
       <!-- ⚖️ Sessão encerrada (expirou, ou o gateway reiniciou) não tranca a conversa: ao enviar, o gateway a retoma com o histórico. -->
       <div v-if="resumable" class="flex items-center gap-3 border-t border-zinc-800/80 bg-zinc-900/60 px-4 py-2 text-xs text-zinc-400">
         <span class="min-w-0 truncate">A conversa foi encerrada. Ao enviar, ela continua de onde parou.</span>
@@ -1070,7 +1077,6 @@
         Conversa de {{ owner?.email ?? owner?.id ?? 'outra pessoa' }} — só leitura.
       </p>
       <HostApprovals v-if="!thread.readOnly" :session-id="thread.loading || thread.revalidating ? undefined : thread.sessionId" :running="!!thread.pending || !!thread.following" />
-      <SessionTuner v-if="thread.liveSession && agent && !thread.readOnly" :agent="agent" :mode="header?.mode" :fallback="{ provider: header?.provider, model: header?.model }" />
       <Composer
         v-if="!thread.readOnly"
         :sending="thread.sending || thread.following"

@@ -32,7 +32,7 @@ let app: App | undefined
 function mount(items: IWatchItem[], stop: (id: string) => Promise<boolean>) {
   const host = document.createElement('div')
   document.body.append(host)
-  app = createApp({ render: () => h(WatchesPanel, { items, stop }) })
+  app = createApp({ render: () => h(WatchesPanel, { items, stop, open: true }) })
   app.mount(host)
   return host
 }
@@ -46,17 +46,10 @@ afterEach(() => {
 })
 
 describe('WatchesPanel', () => {
-  it('fechada mostra a próxima; aberta diz o que está sendo vigiado, há quanto tempo, de quanto em quanto e até quando', async () => {
+  it('o resumo diz quando acorda a próxima; a lista diz o que está sendo vigiado, há quanto tempo, de quanto em quanto e até quando', async () => {
     vi.useFakeTimers({ now: NOW })
     const host = mount([command, timer], async () => true)
-    // Fechada: a linha de cima é a próxima a acordar (o despertador), com o ícone no lugar do rótulo.
-    const toggle = host.querySelector<HTMLButtonElement>('[data-test="watches-toggle"]')!
-    expect(toggle.textContent).toContain('ticket fechar')
-    expect(toggle.textContent).toContain('1 despertador · 1 vigia · acorda em 28 min')
-    expect(host.querySelector('li')).toBeNull()
-
-    toggle.click()
-    await nextTick()
+    expect(host.querySelector('[data-test="watches-summary"]')?.textContent).toBe('1 despertador · 1 vigia · acorda em 28 min')
     const lines = [...host.querySelectorAll('li')].map((line) => [...line.querySelectorAll('span')].map((part) => part.textContent?.trim()))
     expect(lines[0]).toEqual(['servidor voltar', 'há 2 min · confere a cada 1 min · prazo em 58 min'])
     expect(lines[1]).toEqual(['ticket fechar', 'agora · acorda em 28 min'])
@@ -68,8 +61,6 @@ describe('WatchesPanel', () => {
   it('a vigia de título de aba tem rótulo e dica próprios', async () => {
     vi.useFakeTimers({ now: NOW })
     const host = mount([browser], async () => true)
-    host.querySelector<HTMLButtonElement>('[data-test="watches-toggle"]')!.click()
-    await nextTick()
     expect(host.querySelector('li svg')?.getAttribute('aria-label')).toBe('Vigiando o título da aba')
     expect(host.querySelector('li [title]')?.getAttribute('title')).toBe('Título da aba: ^\\(\\d+\\)')
   })
@@ -78,8 +69,6 @@ describe('WatchesPanel', () => {
     vi.useFakeTimers({ now: NOW })
     const stop = vi.fn(async () => true)
     const host = mount([command], stop)
-    host.querySelector<HTMLButtonElement>('[data-test="watches-toggle"]')?.click()
-    await nextTick()
     host.querySelector<HTMLButtonElement>('li button')?.click()
     await nextTick()
     expect(document.body.querySelector('[role="alertdialog"]')?.textContent).toContain('Parar de vigiar?')
