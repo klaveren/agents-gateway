@@ -228,6 +228,8 @@ systemctl enable "$SERVICE" >/dev/null 2>&1
 if systemctl is-active --quiet "$SERVICE"; then
   # shellcheck source=drain.sh
   source "$SOURCE/infra/debian/drain.sh"
+  quiet_wait ||
+    die "Seguem $DRAIN_LEFT turno(s) rodando e o teto da hora calma (DEPLOY_QUIET_MINUTES=$DEPLOY_QUIET_MINUTES) acabou: NÃO reiniciei nem liguei o dreno."
   drain_and_wait "${DEPLOY_WAIT_MINUTES:-}" ||
     die "Ainda há $DRAIN_LEFT turno(s) rodando e o teto de espera (DEPLOY_WAIT_MINUTES=$DEPLOY_WAIT_MINUTES) acabou: NÃO reiniciei (dreno desligado). O código novo está pronto em $STAGE e o que está no ar segue intacto; rode de novo quando os turnos acabarem."
 fi

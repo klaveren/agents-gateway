@@ -83,4 +83,28 @@ drain_running() { echo ""; }
 drain_and_wait 1
 check "sem resposta com teto: não reinicia" 1 "$?"
 
+# 7. Hora calma: espera sem ligar o dreno até sobrarem poucos turnos; com teto, desiste sem tocar em nada; sem a variável, nem pergunta.
+CLOCK=0 SETS=()
+seq_running 5 4 3 2
+DEPLOY_QUIET_BELOW=2 quiet_wait
+check "hora calma: espera chegar a 2" "0 4" "$? $(<"$STATE")"
+check "hora calma: não mexe no dreno" "" "${SETS[*]:-}"
+drain_running() { echo 6; }
+CLOCK=0
+DEPLOY_QUIET_BELOW=2 DEPLOY_QUIET_MINUTES=1 quiet_wait
+check "hora calma com teto: desiste" "1 6" "$? $DRAIN_LEFT"
+quiet_wait
+check "sem hora calma: segue" 0 "$?"
+
+# 8. ⛔ A conexão de quem disparou caiu (HUP) com o dreno ligado: ele desliga antes de sair.
+(
+  drain_set() { echo "$1" >>"$STATE"; }
+  drain_running() { echo 1; }
+  : >"$STATE"
+  # O sinal vai a ESTE subshell (o `$PPID` do `sh`; o bash do Mac não tem `BASHPID`). Sem o trap, o teste acaba no 2º.
+  sleep() { sh -c 'kill -HUP $PPID'; }
+  drain_and_wait ""
+) 2>/dev/null
+check "conexão caiu: dreno desligado" "on off" "$(tr '\n' ' ' <"$STATE" | sed 's/ $//')"
+
 exit $fail

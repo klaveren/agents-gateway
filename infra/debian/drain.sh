@@ -20,6 +20,25 @@ drain_running() {
   curl -fsS --max-time 15 "http://$GATEWAY_HOST:$GATEWAY_PORT/v1/health?turns=1" 2>/dev/null | sed -n 's/.*"running":\([0-9]*\).*/\1/p'
 }
 
+# Antes do dreno, espera a hora calma: no máximo `DEPLOY_QUIET_BELOW` turnos rodando (vazio = não espera), por até
+# `DEPLOY_QUIET_MINUTES` (vazio = sem teto). Com o dreno ligado ninguém começa turno; ligado cedo demais, a esteira para à toa.
+# Volta 1 se o teto acabou (nada foi tocado).
+quiet_wait() {
+  local below="${DEPLOY_QUIET_BELOW:-}" started running
+  [[ -n "$below" ]] || return 0
+  started=$(date +%s)
+  while :; do
+    running=$(drain_running)
+    [[ -n "$running" ]] && ((running <= below)) && return 0
+    if [[ -n "${DEPLOY_QUIET_MINUTES:-}" ]] && (($(date +%s) - started >= DEPLOY_QUIET_MINUTES * 60)); then
+      DRAIN_LEFT=$running
+      return 1
+    fi
+    log "Hora calma: ${running:-?} turno(s) rodando, espero $below ou menos (sem dreno)…"
+    sleep "${QUIET_POLL_SECONDS:-60}"
+  done
+}
+
 # Liga o dreno e espera `running: 0`. $1 = teto em minutos (vazio = sem teto; 0 = não espera nada).
 # Volta 0 quando pode reiniciar; volta 1 (dreno desligado, `DRAIN_LEFT` = turnos que sobraram) se o teto acabou.
 drain_and_wait() {
@@ -30,7 +49,9 @@ drain_and_wait() {
   if [[ "${DEPLOY_DRAIN:-}" != 1 ]]; then
     :
   elif drain_set on; then
-    trap 'drain_set off || true; exit 130' INT TERM
+    # HUP e PIPE: a conexão de quem disparou caiu. ⛔ Sem eles o script morria com o dreno LIGADO, e o gateway seguia recusando
+    # turno novo até alguém notar (o `deploy.sh` já não depende da conexão; isto cobre quem roda o setup à mão).
+    trap 'drain_set off || true; exit 130' INT TERM HUP PIPE
   else
     warn "O gateway no ar não aceitou o dreno (versão antiga?): espero os turnos acabarem mesmo assim, sem recusar os novos."
   fi
@@ -42,7 +63,7 @@ drain_and_wait() {
     [[ "$running" == "0" ]] && break
     if [[ -n "$ceiling" ]] && (($(date +%s) - started >= ceiling * 60)); then
       drain_set off || true
-      trap - INT TERM
+      trap - INT TERM HUP PIPE
       DRAIN_LEFT=$running
       return 1
     fi
@@ -53,6 +74,6 @@ drain_and_wait() {
     fi
     sleep "${DRAIN_POLL_SECONDS:-15}"
   done
-  trap - INT TERM
+  trap - INT TERM HUP PIPE
   return 0
 }
