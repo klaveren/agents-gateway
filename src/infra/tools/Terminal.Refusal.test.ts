@@ -317,6 +317,9 @@ describe('embutidos inofensivos do shell', () => {
     const allowGit = [rule('git *', 'allow')]
     const refuse = (command: string, rules: IPermissionRule[]) => terminalRefusal(command, '/w', checker(rules), {})
     assert.strictEqual(await refuse('cd repo && pwd; echo ---; git log -1', allowGit), undefined)
+    assert.strictEqual(await refuse('set -e; umask 077; for f in a b; do git log -1 -- "$f" || break; done; exit 0', allowGit), undefined)
+    assert.match((await refuse('set -e; rm -r x; exit 0', allowGit)) ?? '', /no terminal rule allows "rm -r x"/)
+    assert.match((await refuse('read PATH; git log -1', allowGit)) ?? '', /./)
     assert.match((await refuse('echo x > fora.txt', allowGit)) ?? '', /denied: no write rule allows/)
     assert.match((await refuse('echo ---', [...allowGit, rule('echo *', 'deny')])) ?? '', /denied/)
     assert.match((await refuse('ls', allowGit)) ?? '', /denied: no terminal rule allows/)
