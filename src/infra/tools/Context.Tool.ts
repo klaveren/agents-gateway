@@ -60,7 +60,7 @@ export function switchContextTool(desk: IContextDesk): ILocalTool {
     inputSchema: {
       type: 'object',
       properties: {
-        repository: { type: 'string', description: 'Repository folder in repositories/ (default: the current one)' },
+        repository: { type: 'string', description: 'Repository folder in repositories/ (default: the current one, or the only one)' },
         worktree: { type: 'string', description: `Worktree folder name or branch; "${MAIN_CHECKOUT}" = main checkout; "${PROJECT_ROOT}" = project root` },
         branch: { type: 'string', description: 'Branch: goes to the worktree (or main checkout) that has it checked out' },
       },
@@ -78,7 +78,10 @@ export function switchContextTool(desk: IContextDesk): ILocalTool {
       const startedAtRoot = !currentRepository || metadata[CONTEXT_ORIGIN_METADATA_KEY] === 'project'
       const worktree = text(args.worktree)
       const branch = text(args.branch)
-      const repository = text(args.repository) ?? currentRepository
+      // ⚖️ Na raiz de um projeto com UM repositório não há o que escolher: a recusa só custava uma segunda chamada. Com vários,
+      // o agente segue dizendo qual.
+      const all = currentRepository ? [] : listRepositories(projectDir)
+      const repository = text(args.repository) ?? currentRepository ?? (all.length === 1 ? all[0].name : undefined)
 
       try {
         if (!worktree && !branch && !text(args.repository)) return { status: 'success', result: listing(projectDir, currentRepository, currentWorktree, startedAtRoot) }

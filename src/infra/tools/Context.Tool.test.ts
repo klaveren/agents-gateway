@@ -69,6 +69,26 @@ describe('switch_context (o contexto da própria conversa)', () => {
     assert.ok(context.workFolder?.worktreeGitDir)
   })
 
+  it('na raiz de um projeto com um repositório só, a worktree basta', async () => {
+    const single = realpathSync(mkdtempSync(join(tmpdir(), 'gw-ctx-um-')))
+    try {
+      const only = join(single, 'repositories', 'unico')
+      initRepo(only)
+      git(only, 'worktree', 'add', '-q', '-b', 'feat-y', join(only, '_worktrees', 'y'))
+      let placed: unknown
+      const tool = switchContextTool({
+        metadataOf: () => ({ project: 'alfa' }),
+        place: (_id, repository, worktree) => void (placed = [repository, worktree]),
+        projectDir: () => single,
+      })
+      const out = await tool.execute({ worktree: 'y' }, { sessionId: 's1', agentId: 'dev', projectId: 'alfa' })
+      assert.strictEqual(out.status, 'success', String(out.result))
+      assert.deepStrictEqual(placed, ['unico', 'y'])
+    } finally {
+      rmSync(single, { recursive: true, force: true })
+    }
+  })
+
   it('pelo branch: vai à worktree que está nele; o do checkout principal volta a ele; branch sem worktree recusa', async () => {
     const { tool, sessions, context } = setup()
     assert.strictEqual((await tool.execute({ branch: 'feat-x' }, context)).status, 'success')

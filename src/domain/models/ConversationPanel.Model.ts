@@ -16,6 +16,22 @@ import { applyPlanOp, freshPlanFeedback, IPlan, isPlanOp, normalizePlans, PLAN_S
 export type TPanelItemStatus = 'queued' | 'doing' | 'blocked' | 'done' | 'dropped'
 export const PANEL_ITEM_STATUSES: readonly TPanelItemStatus[] = ['queued', 'doing', 'blocked', 'done', 'dropped']
 
+/**
+ * O status como o modelo o escreve. ⚖️ `update_todos` e os quadros de fora usam outros nomes (`todo`, `in_progress`), e o
+ * agente os trazia para cá: a recusa custava uma chamada por item, para um nome que só tem um sentido. Nome sem
+ * correspondência certa segue recusado.
+ */
+const STATUS_ALIASES: Readonly<Record<string, TPanelItemStatus>> = {
+  todo: 'queued',
+  pending: 'queued',
+  in_progress: 'doing',
+  'in-progress': 'doing',
+  completed: 'done',
+  cancelled: 'dropped',
+  canceled: 'dropped',
+}
+export const panelStatus = (raw: string): TPanelItemStatus => (Object.hasOwn(STATUS_ALIASES, raw) ? STATUS_ALIASES[raw] : (raw as TPanelItemStatus))
+
 export interface IPanelLink {
   label: string
   /** Um endereço (`https://…`), o caminho de um arquivo ou o id de uma conversa (`gw_…`). */
@@ -190,7 +206,7 @@ export function applyPanelOp(
         break
       }
       case 'add': {
-        const status = op.status ?? 'queued'
+        const status = panelStatus(op.status ?? 'queued')
         if (!PANEL_ITEM_STATUSES.includes(status)) throw new Error(`status: one of ${PANEL_ITEM_STATUSES.join(', ')}`)
         const item: IPanelItem = {
           id: nextId('p', panel.items),
@@ -208,7 +224,8 @@ export function applyPanelOp(
       case 'update': {
         const item = panel.items.find((candidate) => candidate.id === op.id)
         if (!item) throw new Error(`item not found: ${op.id} (see read)`)
-        if (op.status && !PANEL_ITEM_STATUSES.includes(op.status)) throw new Error(`status: one of ${PANEL_ITEM_STATUSES.join(', ')}`)
+        const status = op.status && panelStatus(op.status)
+        if (status && !PANEL_ITEM_STATUSES.includes(status)) throw new Error(`status: one of ${PANEL_ITEM_STATUSES.join(', ')}`)
         if (op.title !== undefined) item.title = clip(need(op.title, 'title'), PANEL_LIMITS.text)
         if (op.detail !== undefined) item.detail = clip(op.detail, PANEL_LIMITS.detail) || undefined
         if (op.note !== undefined) item.note = clip(op.note, PANEL_LIMITS.detail) || undefined
@@ -218,9 +235,9 @@ export function applyPanelOp(
             .slice(0, PANEL_LIMITS.links)
             .map((link) => ({ label: clip(link.label, PANEL_LIMITS.text), ...(link.href?.trim() ? { href: clip(link.href, 500) } : {}) }))
         if (op.delegatedTo !== undefined) item.delegatedTo = op.delegatedTo?.agentId ? op.delegatedTo : undefined
-        if (op.status) {
-          item.status = op.status
-          if (op.status === 'done' || op.status === 'dropped') {
+        if (status) {
+          item.status = status
+          if (status === 'done' || status === 'dropped') {
             if (context.turn !== undefined) item.doneTurn = context.turn
           } else delete item.doneTurn
         }

@@ -17,6 +17,13 @@ export interface IBoardWaitDesk {
 /** Sem prazo, a espera por outro agente é conferida em um dia: a resposta dele chega sozinha, isto é a rede. */
 const AGENT_MINUTES = 24 * 60
 
+/**
+ * ⚖️ O teto da espera do quadro: 60 dias. Antes valia o das vigias (7), que existe porque elas CONFEREM de tempos em tempos;
+ * esta é só um horário no banco. "Retomar depois das férias" não cabia, e o agente acordava à toa para bloquear de novo.
+ */
+const MAX_DAYS = 60
+const MAX_MINUTES = MAX_DAYS * 24 * 60
+
 export const WAIT_SCHEMA = {
   type: 'object',
   properties: {
@@ -34,7 +41,7 @@ export const WAIT_SCHEMA = {
     },
     minutes: {
       type: 'number',
-      description: `instead of at; agent defaults to ${AGENT_MINUTES}. ${WATCH_LIMITS.minWakeMinutes} to ${WATCH_LIMITS.maxMinutes}`,
+      description: `instead of at; agent defaults to ${AGENT_MINUTES}. ${WATCH_LIMITS.minWakeMinutes} to ${MAX_MINUTES} (${MAX_DAYS} days)`,
     },
   },
   required: ['kind'],
@@ -62,17 +69,19 @@ export async function settleWait(
     (current.kind === 'later' || (current.request ? alive(current.request) : !!current.until && Date.parse(current.until) > context.now.getTime()))
   )
     return current
-  const input = (typeof raw === 'object' && raw !== null ? raw : {}) as { kind?: unknown; ask?: unknown; request?: unknown; minutes?: unknown; at?: unknown }
+  const input = (typeof raw === 'object' && raw !== null ? raw : {}) as { kind?: unknown; ask?: unknown; request?: unknown; minutes?: unknown; at?: unknown; until?: unknown }
   if (!PANEL_WAIT_KINDS.includes(input.kind as TPanelWaitKind))
     throw new Error(`waitsFor: required when blocked — { kind: ${PANEL_WAIT_KINDS.join(' | ')} }. If it waits for nothing, do it, or drop it`)
   const kind = input.kind as TPanelWaitKind
   if (kind === 'later') return { kind }
   if (kind !== 'person') {
     // ⚖️ A hora por extenso (`at`) poupa o modelo da conta em minutos. Vai com o fuso: o do servidor pode não ser o da pessoa.
-    const at = typeof input.at === 'string' && input.at.trim() ? (Date.parse(input.at) - context.now.getTime()) / 60_000 : undefined
+    // `until` é o nome com que o quadro GUARDA a hora, e o agente o usa de volta: vale como `at`.
+    const when = [input.at, input.until].find((value): value is string => typeof value === 'string' && !!value.trim())
+    const at = when ? (Date.parse(when) - context.now.getTime()) / 60_000 : undefined
     const minutes = at !== undefined ? at : input.minutes === undefined && kind === 'agent' ? AGENT_MINUTES : Number(input.minutes)
-    if (!Number.isFinite(minutes) || minutes < WATCH_LIMITS.minWakeMinutes || minutes > WATCH_LIMITS.maxMinutes)
-      throw new Error(`waitsFor.at or minutes: from now, ${WATCH_LIMITS.minWakeMinutes} to ${WATCH_LIMITS.maxMinutes} (7 days; to wait longer, block it again when you wake)`)
+    if (!Number.isFinite(minutes) || minutes < WATCH_LIMITS.minWakeMinutes || minutes > MAX_MINUTES)
+      throw new Error(`waitsFor.at or minutes: from now, ${WATCH_LIMITS.minWakeMinutes} to ${MAX_MINUTES} (${MAX_DAYS} days)`)
     return { kind, until: new Date(context.now.getTime() + minutes * 60_000).toISOString() }
   }
   const request = typeof input.request === 'string' ? input.request.trim() : ''

@@ -61,6 +61,28 @@ describe('board — bloquear diz o que espera', () => {
     assert.strictEqual((await env.run({ op: 'update', id: 'p1', status: 'blocked', waitsFor: { kind: 'time', at: '2020-01-01T09:00' } })).status, 'error')
   })
 
+  it('aceita `until` (o nome com que o quadro guarda a hora) e uma data além de 7 dias; além de 60, recusa', async () => {
+    const env = setup()
+    const until = new Date(Date.now() + 12 * 86_400_000).toISOString()
+    assert.strictEqual((await env.run({ op: 'update', id: 'p1', status: 'blocked', waitsFor: { kind: 'time', until } })).status, 'success')
+    assert.ok(Math.abs(Date.parse(env.item().waitsFor!.until!) - Date.parse(until)) < 1000)
+    const far = new Date(Date.now() + 61 * 86_400_000).toISOString()
+    const refused = await env.run({ op: 'update', id: 'p1', status: 'blocked', waitsFor: { kind: 'time', at: far } })
+    assert.match(refused.result, /60 days/)
+  })
+
+  it('o status com o nome de outros quadros vale; um sem correspondência segue recusado', async () => {
+    const env = setup()
+    assert.strictEqual((await env.run({ op: 'update', id: 'p1', status: 'todo' })).status, 'success')
+    assert.strictEqual(env.item().status, 'queued')
+    await env.run({ op: 'update', id: 'p1', status: 'in_progress' })
+    assert.strictEqual(env.item().status, 'doing')
+    assert.match((await env.run({ op: 'read', status: 'in_progress' })).result, /Publicar/)
+    await env.run({ op: 'update', id: 'p1', status: 'completed' })
+    assert.strictEqual(env.item().status, 'done')
+    for (const status of ['review', 'constructor']) assert.strictEqual((await env.run({ op: 'update', id: 'p1', status })).status, 'error')
+  })
+
   it('deixado para depois pela pessoa: não pergunta nem acorda', async () => {
     const env = setup()
     await env.run({ op: 'update', id: 'p1', status: 'blocked', waitsFor: { kind: 'later' } })
