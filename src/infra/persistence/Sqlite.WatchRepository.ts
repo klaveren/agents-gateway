@@ -110,8 +110,14 @@ export class SqliteWatchRepository implements IWatchRepository {
     return row ? toWatch(row) : undefined
   }
 
+  /**
+   * ⚖️ As ATIVAS primeiro, depois as mais novas. ⛔ Só pela data, o teto cortava uma vigia armada atrás das já disparadas: em 27/12 a
+   * Maya não viu a das 05:46 na lista de 20, achou que tinha caído no reinício e armou outra igual.
+   */
   listBySession(sessionId: string, limit = 50): IWatch[] {
-    const rows = this.db.prepare('SELECT * FROM conversation_watches WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?').all(sessionId, limit) as TRow[]
+    const rows = this.db
+      .prepare("SELECT * FROM conversation_watches WHERE session_id = ? ORDER BY status = 'active' DESC, created_at DESC, rowid DESC LIMIT ?")
+      .all(sessionId, limit) as TRow[]
     return rows.map(toWatch)
   }
 
