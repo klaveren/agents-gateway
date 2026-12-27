@@ -5,6 +5,7 @@ import {
   IPanelItem,
   IPanelQuestion,
   PANEL_ITEM_STATUSES,
+  panelStatus,
   plansMarkdown,
   statusOf,
   TPanelItemStatus,
@@ -59,7 +60,8 @@ export function statusFilter(raw: unknown): TPanelItemStatus[] {
         .replace(/[[\]"'\s]/g, '')
         .split(','),
     )
-    .filter(Boolean) as TPanelItemStatus[]
+    .filter(Boolean)
+    .map(panelStatus)
 }
 
 /** Uma linha do item: id, status, título, passo do plano e com quem está. Sem detalhe, nota nem links. */
