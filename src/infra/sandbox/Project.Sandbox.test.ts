@@ -21,6 +21,7 @@ import {
   TREE_INDEX_TTL_MS,
   TreeIndexCache,
   forBubblewrap,
+  withReadGlobsExpanded,
   withWriteGlobsExpanded,
   globLister,
   hostPrivateRoots,
@@ -1379,5 +1380,38 @@ describe('removeDeadWorktree — a sobra da worktree apagada no cerco (o segredo
     assert.ok(found.includes(join(repo, '_worktrees', 'viva')))
     assert.deepStrictEqual(deadWorktreeCandidates(join(repo, '_worktrees', 'viva')), [join(repo, '_worktrees', 'viva')])
     assert.deepStrictEqual(deadWorktreeCandidates(join(base, 'nada')), [])
+  })
+})
+
+describe('withReadGlobsExpanded — a leitura com curinga chega ao runtime como pastas', () => {
+  const root = mkdtempSync(join(tmpdir(), 'gw-read-glob-'))
+  after(() => rmSync(root, { recursive: true, force: true }))
+  const at = (...path: string[]) => join(root, '_worktrees', ...path)
+  for (const dir of ['release-1/infra/k3s', 'release-2/infra/k3s', 'release-3/apps', 'infra-1/infra/k3s', 'infra-1/infra/deploy']) mkdirSync(at(dir), { recursive: true })
+  for (const file of [
+    'release-1/infra/k3s/a.yaml',
+    'release-1/infra/k3s/b.yaml',
+    'release-1/infra/k3s/.env',
+    'infra-1/infra/deploy/x.sh',
+    'infra-1/infra/deploy/publish.sh',
+    'infra-1/infra/leia.md',
+  ])
+    writeFileSync(at(file), '')
+  const plan = (readAllow: string[], writeAllow: string[] = []) => ({ readAllow, readDeny: [], writeAllow, writeDeny: [] })
+
+  it('⚡ uma entrada por pasta, nunca por arquivo; o `.env` de dentro não vira exceção', async () => {
+    const { readAllow } = await withReadGlobsExpanded(plan(['/fixo', join(root, '_worktrees/release-*/infra/k3s/**')]))
+    assert.deepStrictEqual(readAllow.sort(), ['/fixo', at('release-1/infra/k3s/**'), at('release-2/infra/k3s/**')].sort())
+  })
+
+  it('a leitura que contém uma escrita vira as vizinhas dela: a escrita segue valendo', async () => {
+    const { readAllow } = await withReadGlobsExpanded(plan([join(root, '_worktrees/infra-*/infra/**')], [at('infra-1/infra/k3s/**'), at('infra-1/infra/deploy/publish.sh')]))
+    assert.deepStrictEqual(readAllow.sort(), [at('infra-1/infra/deploy/x.sh'), at('infra-1/infra/leia.md')].sort())
+  })
+
+  it('o `**` no meio, o arquivo com curinga e o que não casa nada seguem como antes', async () => {
+    const same = [join(root, '**/k3s/**'), at('release-*/infra/k3s/*.yaml'), join(root, 'src/**')]
+    assert.deepStrictEqual((await withReadGlobsExpanded(plan(same))).readAllow, same)
+    assert.deepStrictEqual((await withReadGlobsExpanded(plan([at('nada-*/x/**')]))).readAllow, [])
   })
 })
