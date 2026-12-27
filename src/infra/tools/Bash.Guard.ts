@@ -1,6 +1,9 @@
 import { liveLimit } from '@domain/models/Limits.Model'
+import { DENIED, ESCALATE, HOST_POWER, POWER, PRIVILEGE_ESCALATION, SYSTEMCTL_POWER } from '@domain/Terminal.Locks'
 import path from 'node:path'
 import { analyzeShell, type IShellCommand } from '@infra/permissions/Shell.Parse'
+
+export { HOST_POWER, PRIVILEGE_ESCALATION }
 
 export interface IBashPolicy {
   /** Tempo máximo por comando. */
@@ -12,35 +15,7 @@ export interface IBashPolicy {
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000
-/** O motivo do `sudo` (ver `remoteSudoAllowed`: dentro do `ssh`, com regra que o cite, passa). */
-export const PRIVILEGE_ESCALATION = 'privilege escalation'
-/** O motivo de desligar ou reiniciar a máquina. Como o sudo, decidido pelos comandos que rodam (ver `realReasons`). */
-export const HOST_POWER = 'host power control'
 const DEFAULT_MAX_OUTPUT_CHARS = 4_000
-
-/**
- * Padrões que negamos sempre.
- *
- * Não é um sandbox e não pretende ser: é uma trava contra o comando catastrófico
- * digitado por engano — ou alucinado pelo modelo. Contenção de verdade é isolar o
- * processo (container, usuário sem privilégio), não filtrar string.
- */
-const DENIED: ReadonlyArray<{ pattern: RegExp; reason: string }> = [
-  // ⚖️ Só as OPÇÕES do `rm` (`-rf`, `-r -f`, `--recursive --force`), nunca o texto do caminho: "-surf" em
-  // `mcp-tool-surface.md` casava e recusava um `git rm` inocente.
-  {
-    pattern: /\brm\b(?=[^|;&\n]*\s(?:-[a-z]*r[a-z]*|--recursive)(?=\s|$))(?=[^|;&\n]*\s(?:-[a-z]*f[a-z]*|--force)(?=\s|$))/i,
-    reason: 'recursive force delete',
-  },
-  { pattern: /\bmkfs(\.\w+)?\b/i, reason: 'filesystem format' },
-  { pattern: /\bdd\b[^|;&\n]*\bof=\/dev\//i, reason: 'raw write to a block device' },
-  { pattern: />\s*\/dev\/(sd|nvme|disk|hd)/i, reason: 'redirect into a block device' },
-  { pattern: /:\s*\(\s*\)\s*\{.*\|.*&.*\}\s*;?\s*:/, reason: 'fork bomb' },
-  { pattern: /\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z|k|fi)?sh\b/i, reason: 'pipe from network straight into a shell' },
-  { pattern: /\b(shutdown|reboot|halt|poweroff)\b/i, reason: HOST_POWER },
-  { pattern: /\bchmod\b[^|;&\n]*-[a-z]*R[a-z]*\s+777\s+\//i, reason: 'recursive world-writable on a root path' },
-  { pattern: /\bsudo\b/i, reason: PRIVILEGE_ESCALATION },
-]
 
 export function bashPolicy(): IBashPolicy {
   return {
@@ -81,10 +56,6 @@ export function textLockCited(reason: string, pattern: string): boolean {
 
 /** Os motivos que o texto acusa mas só valem se o COMANDO roda (o sudo, o reboot): a palavra num grep ou num texto não conta. */
 export const COMMAND_REASONS: ReadonlySet<string> = new Set([PRIVILEGE_ESCALATION, HOST_POWER])
-
-const POWER = new Set(['shutdown', 'reboot', 'halt', 'poweroff'])
-const ESCALATE = new Set(['sudo', 'doas', 'su', 'pkexec', 'run0'])
-const SYSTEMCTL_POWER = new Set(['shutdown', 'reboot', 'halt', 'poweroff', 'kexec', 'soft-reboot'])
 
 /** Um comando que exige regra própria para rodar no host (ou nem isso, no local): o motivo e a palavra que a regra tem de citar. */
 export interface IPrivileged {
