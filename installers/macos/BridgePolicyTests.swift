@@ -107,6 +107,13 @@ check(!BridgePolicy.alwaysConfirm(path: "/v1/permission-requests/x/approve", bod
 check(!BridgePolicy.alwaysConfirm(path: "/v1/messages/m/reply", body: ["confirm": ["a"]]), "responder segue a liberação")
 check(BridgePolicy.trustKey(pageServerId: "a", targetId: "b") != BridgePolicy.trustKey(pageServerId: "b", targetId: "a"), "a liberação é por par e por sentido")
 check(BridgePolicy.switchPath("notifications") == "notifications" && BridgePolicy.switchPath("../x") == nil && BridgePolicy.switchPath(nil) == nil, "troca só abre caminho da lista")
+check(BridgePolicy.switchPath("c/c_AbC-12") == "c/c_AbC-12", "troca abre uma conversa pelo id")
+for bad in ["c/", "c", "c/a/b", "c/../x", "c/..", "c/a?x=1", "c/a#x", "c/%2e%2e", "c/a\n", "/c/a", "x/c/a", "agents/a", "c/a b"] {
+  check(BridgePolicy.switchPath(bad) == nil, "troca recusa o caminho \(bad.debugDescription)")
+}
+check(BridgePolicy.switchTurn(path: "c/a", turn: 4) == 4 && BridgePolicy.switchTurn(path: "c/a", turn: 0) == 0, "o turno acompanha a conversa")
+check(BridgePolicy.switchTurn(path: "messages", turn: 4) == nil && BridgePolicy.switchTurn(path: nil, turn: 4) == nil, "turno só com conversa")
+check(BridgePolicy.switchTurn(path: "c/a", turn: "4") == nil && BridgePolicy.switchTurn(path: "c/a", turn: -1) == nil && BridgePolicy.switchTurn(path: "c/a", turn: 1.5) == nil && BridgePolicy.switchTurn(path: "c/a", turn: true) == nil, "turno só inteiro")
 let reject = BridgePolicy.filteredBody(method: "POST", path: "/v1/permission-requests/x/reject", body: ["confirm": ["a"], "value": "s"])
 check(reject.ok && reject.body?.isEmpty == true, "reject sem note vira {}")
 let reply = BridgePolicy.filteredBody(method: "POST", path: "/v1/messages/m/reply", body: ["message": "oi", "replyTo": "r", "files": [["name": "a"]], "agentId": "z"])

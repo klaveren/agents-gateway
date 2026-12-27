@@ -423,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
   /// Carrega o início do servidor na janela. `false`: não existe (ou o daqui ainda não subiu).
   @discardableResult
-  private func show(_ id: String, project: String? = nil, path: String? = nil) -> Bool {
+  private func show(_ id: String, project: String? = nil, path: String? = nil, turn: Int? = nil) -> Bool {
     if id == Self.localId, stopped {
       web.loadHTMLString(Self.stoppedPage, baseURL: nil)
       // A página parada não tem endereço: o `didCommit` não a reconhece, quem marca a janela como "Este Mac" é aqui.
@@ -432,13 +432,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       rebuildServerMenu()
       return true
     }
-    guard let url = address(id, project: project, path: path) else { return false }
+    guard let url = address(id, project: project, path: path, turn: turn) else { return false }
     web.load(URLRequest(url: url))
     return true
   }
 
   /// O endereço da tela de um servidor (`id`), já no projeto e no caminho pedidos. `nil`: servidor que não existe.
-  private func address(_ id: String, project: String? = nil, path: String? = nil) -> URL? {
+  private func address(_ id: String, project: String? = nil, path: String? = nil, turn: Int? = nil) -> URL? {
     guard let base = id == Self.localId ? home : servers.first(where: { $0.id == id })?.url else { return nil }
     // Com projeto: a tela de lá abre já nele (`?project=`, que ela lê e tira do endereço).
     var url = base
@@ -447,8 +447,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
       parts.percentEncodedPath = "/" + path
       url = parts.url ?? base
     }
-    if let project, Self.isProjectId(project), var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-      parts.queryItems = [URLQueryItem(name: "project", value: project)]
+    var query: [URLQueryItem] = []
+    if let project, Self.isProjectId(project) { query.append(URLQueryItem(name: "project", value: project)) }
+    // Com turno: a conversa abre no ponto em que o agente escreveu.
+    if let turn { query.append(URLQueryItem(name: "turn", value: String(turn))) }
+    if !query.isEmpty, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+      parts.queryItems = query
       url = parts.url ?? url
     }
     return url
@@ -696,7 +700,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     case "list":
       break
     case "switch":
-      guard let id = body["id"] as? String, show(id, project: body["project"] as? String, path: BridgePolicy.switchPath(body["path"] as? String)) else { return replyHandler(nil, "Servidor não encontrado.") }
+      let path = BridgePolicy.switchPath(body["path"] as? String)
+      guard let id = body["id"] as? String, show(id, project: body["project"] as? String, path: path, turn: BridgePolicy.switchTurn(path: path, turn: body["turn"])) else { return replyHandler(nil, "Servidor não encontrado.") }
     case "openTab":
       // 🗂️ Cmd+clique num projeto: aba nova no servidor e no projeto pedidos, na tela em que a pessoa está.
       guard let id = body["id"] as? String else { return replyHandler(nil, "Servidor não encontrado.") }
