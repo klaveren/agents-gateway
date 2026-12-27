@@ -1,4 +1,5 @@
 import assert from 'node:assert'
+import { resolveReadDeny } from '@infra/sandbox/ReadDeny.Globs'
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, networkInterfaces, tmpdir } from 'node:os'
@@ -1039,6 +1040,32 @@ describe('expandGlobPath — a escrita com curinga no Linux (o runtime a ignora)
       [...reads.values()].every((count) => count === 1),
       'cada pasta lida uma vez só',
     )
+  })
+
+  it('⚡ o padrão que a negação de leitura já procurou não anda a árvore de novo; o segredo da worktree fica só com ela', async () => {
+    const repo = join(realpathSync(root), 'hidden')
+    for (const dir of ['api', '_worktrees/EP-1']) mkdirSync(join(repo, dir), { recursive: true })
+    for (const file of ['api/.env', '_worktrees/EP-1/.env', 'api/.env.example']) writeFileSync(join(repo, file), '')
+    const denied = [join(repo, '**/.env'), join(repo, '**/.env.*')]
+    const { paths, matches } = await resolveReadDeny(denied)
+    const read: string[] = []
+    const list = globLister(async (dir) => (read.push(dir), readdirSync(dir, { withFileTypes: true })))
+    const plan = { readAllow: [], readDeny: denied, writeAllow: [repo], writeDeny: denied }
+    const shared = await withWriteGlobsExpanded(plan, list, matches)
+    assert.deepStrictEqual(read, [], 'nenhuma pasta lida')
+    assert.deepStrictEqual([...shared.writeDeny].sort(), [...(await withWriteGlobsExpanded(plan)).writeDeny].sort(), 'o mesmo resultado de antes')
+    assert.ok(paths.includes(join(repo, '_worktrees/EP-1/.env')), 'a leitura esconde o da worktree')
+  })
+
+  it('⛔ a árvore toda na memória não prende o servidor', async () => {
+    const wide = Array.from({ length: 40 }, (_, i) => ({ name: `d${i}`, dir: true }))
+    // 40 + 1.600 + 64.000 pastas, sem disco nenhum: só promessas já resolvidas.
+    const list = async (dir: string) => (dir.split('/').length <= 4 ? (dir === '/' ? [{ name: 'p', dir: true }] : wide) : [])
+    let turns = 0
+    const tick = setInterval(() => turns++, 1)
+    await expandGlobPath('/p/**/x.ts', list)
+    clearInterval(tick)
+    assert.ok(turns >= 5, `o servidor só respirou ${turns} vezes`)
   })
 })
 

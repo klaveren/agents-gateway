@@ -98,6 +98,25 @@ export function drainConcurrently<T>(queue: T[], concurrency: number, work: (ite
   })
 }
 
+/** Quanto um trecho só de memória pode segurar o servidor antes de devolver a vez. */
+const BREATH_MS = 12
+let sliceStart = 0
+let breath: Promise<void> | undefined
+/**
+ * ⛔ A varredura que acha tudo na memória (as listagens já lidas) nunca espera o disco: os `await` dela não devolvem a vez ao
+ * servidor. Quem anda uma árvore assim chama isto a cada passo; passado o tempo, todos esperam a próxima volta do loop.
+ */
+export async function breathe(): Promise<void> {
+  if (!breath && performance.now() - sliceStart < BREATH_MS) return
+  await (breath ??= new Promise((resolve) =>
+    setImmediate(() => {
+      breath = undefined
+      sliceStart = performance.now()
+      resolve()
+    }),
+  ))
+}
+
 const hasWildcard = (segment: string) => /[*?]/.test(segment)
 
 /** O padrão que a expansão sabe ler: absoluto, com `*`/`?`, sem classes nem chaves, sem nomear o que ela pula. */
@@ -107,7 +126,7 @@ function expandable(pattern: string): boolean {
 }
 
 /** A pasta literal de onde o padrão parte (os trechos antes do primeiro curinga). */
-function baseOf(pattern: string): string {
+export function baseOf(pattern: string): string {
   const segments = pattern.split('/').filter(Boolean)
   const first = segments.findIndex(hasWildcard)
   return `/${segments.slice(0, first).join('/')}`
@@ -343,11 +362,23 @@ function sharedScan(base: string, patterns: readonly string[], fs: IReadDenyFs, 
   return entry.done
 }
 
-export async function expandReadDenyGlobs(
+interface IReadDenyLimits {
+  walk?: number
+  matches?: number
+  concurrency?: number
+  ttlMs?: number
+}
+
+export async function expandReadDenyGlobs(paths: readonly string[], fs: IReadDenyFs = nodeFs, limits: IReadDenyLimits = {}): Promise<string[]> {
+  return (await resolveReadDeny(paths, fs, limits)).paths
+}
+
+/** As negações expandidas e, em `matches`, o que cada padrão casou (a negação de ESCRITA do mesmo padrão reusa). */
+export async function resolveReadDeny(
   paths: readonly string[],
   fs: IReadDenyFs = nodeFs,
-  limits: { walk?: number; matches?: number; concurrency?: number; ttlMs?: number } = {},
-): Promise<string[]> {
+  limits: IReadDenyLimits = {},
+): Promise<{ paths: string[]; matches: ReadonlyMap<string, readonly string[]> }> {
   const bounds = { walk: limits.walk ?? READ_DENY_WALK_LIMIT, matches: limits.matches ?? READ_DENY_MATCH_LIMIT, concurrency: limits.concurrency ?? READ_DENY_WALK_CONCURRENCY }
   // Uma varredura por base, com todos os padrões dela; as bases andam juntas.
   const byBase = new Map<string, Set<string>>()
@@ -368,6 +399,7 @@ export async function expandReadDenyGlobs(
   const done = new Map<string, IScan>()
   await Promise.all([...byBase].map(async ([base, patterns]) => done.set(base, await sharedScan(base, [...patterns], fs, bounds, limits.ttlMs ?? READ_DENY_SCAN_TTL_MS))))
   const out: string[] = []
+  const matches = new Map<string, string[]>()
   for (const entry of plan) {
     if (typeof entry === 'string') {
       out.push(entry)
@@ -377,7 +409,9 @@ export async function expandReadDenyGlobs(
     const item = result.sought.get(entry.pattern)!
     if (item.overflow) throw unresolved(entry.pattern, `mais de ${bounds.matches} arquivos casam`)
     if (!result.complete) throw unresolved(entry.pattern, `a pasta ${entry.base} tem mais de ${bounds.walk} entradas`)
-    out.push(...outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path)))
+    const hits = outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path))
+    matches.set(entry.pattern, hits)
+    out.push(...hits)
   }
-  return [...new Set(out)]
+  return { paths: [...new Set(out)], matches }
 }
