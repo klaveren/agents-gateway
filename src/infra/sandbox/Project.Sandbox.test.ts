@@ -1046,6 +1046,8 @@ describe('expandGlobPath — a escrita com curinga no Linux (o runtime a ignora)
     const repo = join(realpathSync(root), 'hidden')
     for (const dir of ['api', '_worktrees/EP-1']) mkdirSync(join(repo, dir), { recursive: true })
     for (const file of ['api/.env', '_worktrees/EP-1/.env', 'api/.env.example']) writeFileSync(join(repo, file), '')
+    // ⛔ O segredo que é um link: fecha o destino E o link (senão o agente apaga o link e grava outro arquivo no lugar).
+    symlinkSync(join(repo, 'api/.env'), join(repo, 'api/.env.local'))
     const denied = [join(repo, '**/.env'), join(repo, '**/.env.*')]
     const { paths, matches } = await resolveReadDeny(denied)
     const read: string[] = []
@@ -1054,6 +1056,7 @@ describe('expandGlobPath — a escrita com curinga no Linux (o runtime a ignora)
     const shared = await withWriteGlobsExpanded(plan, list, matches)
     assert.deepStrictEqual(read, [], 'nenhuma pasta lida')
     assert.deepStrictEqual([...shared.writeDeny].sort(), [...(await withWriteGlobsExpanded(plan)).writeDeny].sort(), 'o mesmo resultado de antes')
+    assert.ok(shared.writeDeny.includes(join(repo, 'api/.env.local')))
     assert.ok(paths.includes(join(repo, '_worktrees/EP-1/.env')), 'a leitura esconde o da worktree')
   })
 

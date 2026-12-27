@@ -139,6 +139,8 @@ interface ISought {
   /** `x/**` vale também para a pasta `x` (a montagem sobre ela esconde o que tem dentro). */
   form?: string
   found: Set<string>
+  /** Os links que casaram, pelo caminho DELES (`found` guarda o destino): a negação de escrita fecha também o link. */
+  links: Set<string>
   overflow: boolean
   /** Os trechos do padrão, um por pasta: dizem até onde a varredura precisa descer por ele. */
   segments: string[]
@@ -146,7 +148,7 @@ interface ISought {
 
 function soughtOf(pattern: string, base: string): ISought {
   const rel = pattern.slice(base === '/' ? 1 : base.length + 1)
-  return { pattern, rel, ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}), found: new Set(), overflow: false, segments: rel.split('/') }
+  return { pattern, rel, ...(rel.endsWith('/**') ? { form: rel.slice(0, -3) } : {}), found: new Set(), links: new Set(), overflow: false, segments: rel.split('/') }
 }
 
 /**
@@ -198,13 +200,14 @@ async function walk(
   const pending: Array<{ rel: string; real: string; live: ISought[] }> = [{ rel: '', real, live: sought }]
   let count = 0
   let incomplete = false
-  const visit = (live: readonly ISought[], rel: string, path: string) => {
+  const visit = (live: readonly ISought[], rel: string, path: string, link?: string) => {
     for (const item of live) {
       if (item.overflow || !(pathGlobMatches(item.rel, rel) || (item.form !== undefined && pathGlobMatches(item.form, rel)))) continue
       // ⚖️ O modelo poupado (`.env.example`) não vira montagem, então não conta para o teto. Contando, um repositório com
       // dezenas de worktrees passava de mil só com modelos (22/12: 1.022 de 1.041 no Brandshub), e o padrão voltava ao runtime.
       if (sparedTemplate(item.pattern, path)) continue
       item.found.add(path)
+      if (link) item.links.add(link)
       if (item.found.size > limits.matches) item.overflow = true
     }
   }
@@ -262,7 +265,7 @@ async function walk(
             visit(frame.live, rel, path)
             return
           }
-          visit(frame.live, rel, target)
+          visit(frame.live, rel, target, path)
           if (dir) enqueue(frame.live, rel, target)
         }),
       )
@@ -410,7 +413,7 @@ export async function resolveReadDeny(
     if (item.overflow) throw unresolved(entry.pattern, `mais de ${bounds.matches} arquivos casam`)
     if (!result.complete) throw unresolved(entry.pattern, `a pasta ${entry.base} tem mais de ${bounds.walk} entradas`)
     const hits = outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path))
-    matches.set(entry.pattern, hits)
+    matches.set(entry.pattern, [...hits, ...[...item.links].filter((path) => !sparedTemplate(entry.pattern, path))])
     out.push(...hits)
   }
   return { paths: [...new Set(out)], matches }
