@@ -50,7 +50,7 @@ describe('ConversationBar', () => {
     expect(['delegations', 'watches', 'todos'].map((id) => text(`[data-test="${id}-toggle"]`)?.replace(/ /g, ''))).toEqual(['Delegações1/2', 'Vigias1', 'Tarefas0/1'])
     // No celular o nome some (fica o ícone com o badge) e volta na seção aberta.
     const label = () => host.querySelector('[data-test="delegations-toggle"] > span')!.className
-    expect(label()).toContain('max-md:hidden')
+    expect(label()).toContain('@max-3xl:hidden')
     expect(host.querySelector('[data-test="delegations-toggle"]')?.getAttribute('aria-label')).toBe('Delegações: 1 de 2')
     expect(host.querySelectorAll('[data-test="section-active"]')).toHaveLength(2)
     expect(text('[data-test="conversation-now"]')).toBe('Migrar')
@@ -58,7 +58,7 @@ describe('ConversationBar', () => {
 
     await click('delegations')
     expect(host.querySelectorAll('[data-child]')).toHaveLength(2)
-    expect(label()).not.toContain('max-md:hidden')
+    expect(label()).not.toContain('@max-3xl:hidden')
     await click('todos')
     expect(host.querySelector('[data-child]')).toBeNull()
     expect(text('[data-test="todos"]')).toContain('Migrar')
@@ -81,6 +81,36 @@ describe('ConversationBar', () => {
     host.querySelector<HTMLButtonElement>('[data-test="model-toggle"]')!.click()
     await nextTick()
     expect(detail().style.display).toBe('')
+  })
+
+  it('os painéis e o menu ficam à direita: o clique avisa qual; na barra estreita só o que tem novidade', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const picked = vi.fn()
+    const host = document.body.appendChild(document.createElement('div'))
+    const tools = [
+      { id: 'board', label: 'Board', icon: 'panel', count: 3, alert: '1 plano(s) esperando a sua aprovação' },
+      { id: 'browser', label: 'Navegador', icon: 'globe', keys: '⌘⇧B', live: true },
+      { id: 'files', label: 'Repositório', icon: 'folder' },
+      { id: 'terminal', label: 'Terminal', icon: 'slash' },
+    ] as const
+    app = createApp({
+      render: () =>
+        h(
+          ConversationBar,
+          { children: [], watches: [], todos: [], showCost: false, stopWatch: async () => true, tools, tool: 'terminal', onTool: picked },
+          { menu: () => h('b', 'menu') },
+        ),
+    })
+    app.use(pinia).mount(host)
+    const tool = (id: string) => host.querySelector<HTMLButtonElement>(`[data-test="tool-${id}"]`)!
+    expect(tool('board').title).toBe('Board — 1 plano(s) esperando a sua aprovação')
+    expect(tool('browser').title).toBe('Navegador (⌘⇧B)')
+    expect(['board', 'browser', 'files', 'terminal'].map((id) => tool(id).className.includes('@max-3xl:hidden'))).toEqual([false, false, true, false])
+    expect(tool('terminal').getAttribute('aria-pressed')).toBe('true')
+    expect(host.querySelector('b')?.textContent).toBe('menu')
+    tool('browser').click()
+    expect(picked).toHaveBeenCalledWith('browser')
   })
 
   it('a seção aberta que esvazia fecha sozinha', async () => {
