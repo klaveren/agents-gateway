@@ -47,15 +47,18 @@ describe('ConversationBar', () => {
 
   it('começa fechada (até com tarefa por fazer), abre uma por vez e o segundo clique fecha', async () => {
     const { host, text, click } = await mount({ children: [child('a'), child('b')], watches: [wake], todos: [{ title: 'Migrar', status: 'in_progress' }] }, ['b'])
-    expect(text('[data-test="delegations-toggle"]')).toBe('Delegações 1/2')
-    expect(text('[data-test="watches-toggle"]')).toBe('Vigias 1')
-    expect(text('[data-test="todos-toggle"]')).toBe('Tarefas 0/1')
+    expect(['delegations', 'watches', 'todos'].map((id) => text(`[data-test="${id}-toggle"]`)?.replace(/ /g, ''))).toEqual(['Delegações1/2', 'Vigias1', 'Tarefas0/1'])
+    // No celular o nome some (fica o ícone com o badge) e volta na seção aberta.
+    const label = () => host.querySelector('[data-test="delegations-toggle"] > span')!.className
+    expect(label()).toContain('max-md:hidden')
+    expect(host.querySelector('[data-test="delegations-toggle"]')?.getAttribute('aria-label')).toBe('Delegações: 1 de 2')
     expect(host.querySelectorAll('[data-test="section-active"]')).toHaveLength(2)
     expect(text('[data-test="conversation-now"]')).toBe('Migrar')
     expect(host.querySelector('ol, ul')).toBeNull()
 
     await click('delegations')
     expect(host.querySelectorAll('[data-child]')).toHaveLength(2)
+    expect(label()).not.toContain('max-md:hidden')
     await click('todos')
     expect(host.querySelector('[data-child]')).toBeNull()
     expect(text('[data-test="todos"]')).toContain('Migrar')
