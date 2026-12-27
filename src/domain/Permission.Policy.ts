@@ -187,6 +187,12 @@ function citedBy(floor: ISystemRule, rule: IPermissionRule): boolean {
   return denyCommandMatches(floor.pattern, rule.pattern.trim().split(/\s+/))
 }
 
+/** As travas de terminal do sistema que este padrão cita (e, sendo `allow`, abre). */
+export function citedFloors(pattern: string): string[] {
+  const words = pattern.trim().split(/\s+/)
+  return SYSTEM_RULES.filter((floor) => floor.category === 'terminal' && denyCommandMatches(floor.pattern, words)).map((floor) => floor.pattern)
+}
+
 /** A decisão das camadas do agente e do projeto, ou nada se nenhuma regra delas casa. */
 function layered(subject: IPermissionSubject, layers: IPermissionLayers): IPermissionVerdict | undefined {
   for (const layer of ['agent', 'project'] as const) {

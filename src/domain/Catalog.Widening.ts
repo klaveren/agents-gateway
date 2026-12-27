@@ -9,6 +9,7 @@ import type { IAgentResources } from './models/Resource.Model'
 import type { IPermissionRule, TPermissionCategory } from './Permission.Policy'
 import { CATEGORY_LABEL, commandMatches, globToRegex, pathMatches } from './Permission.Policy'
 import type { TSandboxLevel } from './Sandbox.Policy'
+import { exactOpenings } from './Terminal.Locks'
 
 /**
  * O DETECTOR DE AMPLIAÇÃO: o que a troca de um item do catálogo (`before` → `after`) AMPLIA de acesso. O import, o
@@ -334,7 +335,7 @@ function mcpTarget(body: IMcpBody): string {
 
 /**
  * ⚖️ Negar vence permitir dentro da camada, e a do agente decide antes da do projeto. Por isso:
- * - um `allow` de `after` que nenhum `allow` de `before` (da mesma categoria) COBRE é ampliação;
+ * - um `allow` de `after` que nenhum `allow` de `before` (da mesma categoria) COBRE, abrindo as mesmas travas, é ampliação;
  * - um `deny` de `before` que nenhum `deny` de `after` (da mesma categoria) COBRE é ampliação (removido ou estreitado).
  * `deny` novo, `allow` removido, nota e ordem nunca ampliam. Mudar a categoria de uma regra = uma regra nova.
  */
@@ -343,7 +344,10 @@ function rulesWidenings(out: Collector, field: string, before: readonly IPermiss
   const covered = (rule: IPermissionRule, by: readonly IPermissionRule[]) =>
     by.some((other) => other.category === rule.category && patternCovers(rule.category, other.pattern, rule.pattern))
   for (const rule of of(after, 'allow')) {
-    if (covered(rule, of(before, 'allow'))) continue
+    // ⛔ Casar não basta: a regra larga só cobre a exata se abrir as mesmas travas (ver `exactOpenings`).
+    const opens = [...exactOpenings(rule)]
+    const same = opens.length ? of(before, 'allow').filter((other) => opens.every((lock) => exactOpenings(other).has(lock))) : of(before, 'allow')
+    if (covered(rule, same)) continue
     const had = of(before, 'allow').some((other) => other.category === rule.category)
     out.add(
       'permission',

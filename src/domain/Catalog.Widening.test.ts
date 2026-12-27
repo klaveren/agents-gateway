@@ -371,6 +371,39 @@ describe('Catalog.Widening — chave estável', () => {
   })
 })
 
+describe('Catalog.Widening — ⛔ a regra exata que abre trava é ampliação, mesmo casada por uma larga', () => {
+  const widens = (category: TPermissionCategory, had: string, now: string) => {
+    const doc = (...patterns: string[]) =>
+      projectPermissionsDocument(
+        'alfa',
+        patterns.map((pattern): IPermissionRule => ({ category, pattern, decision: 'allow' })),
+      )
+    return wideningsOf(doc(had), doc(had, now)).length > 0
+  }
+  const cases: Array<[TPermissionCategory, string, string, boolean]> = [
+    ['terminal', 'ssh 10.10.0.1 *', 'ssh 10.10.0.1 rm -rf /data/x', true],
+    ['terminal', '*', 'rm -rf /data/*', true],
+    ['terminal', '*', 'rm --recursive --force /data/x', true],
+    ['terminal', '*', 'mkfs.ext4 /dev/sdb1', true],
+    ['terminal', 'ssh *', 'ssh 10.10.0.1 sudo k3s kubectl *', true],
+    ['terminal', 'systemctl *', 'systemctl reboot', true],
+    ['terminal', '*', 'bash', true],
+    ['terminal', 'ssh 10.10.0.4 *', 'ssh 10.10.0.4 bash -s', true],
+    ['network', '*', 'localhost:7099', true],
+    ['network', '*', '10.10.0.1:22', true],
+    ['network', 'localhost', 'localhost:7099', true],
+    // A larga que já cita a mesma trava cobre; e o que não abre trava segue sem pedir.
+    ['terminal', 'ssh 10.10.0.1 rm -rf *', 'ssh 10.10.0.1 rm -rf /data/*', false],
+    ['terminal', 'sudo systemctl *', 'sudo systemctl restart nginx', false],
+    ['terminal', 'git *', 'git push origin main', false],
+    ['terminal', 'ssh 10.10.0.4 *', 'ssh 10.10.0.4 docker *', false],
+    ['network', '10.10.0.1', '10.10.0.1:22', false],
+    ['network', '*', '*.github.com', false],
+  ]
+  for (const [category, had, now, expected] of cases)
+    it(`${category}: com "${had}", "${now}" ${expected ? 'pede aprovação' : 'não amplia'}`, () => assert.strictEqual(widens(category, had, now), expected))
+})
+
 describe('Catalog.Widening — comparar globs (patternCovers)', () => {
   const cases: Array<[TPermissionCategory, string, string, boolean, string]> = [
     // Igual.
