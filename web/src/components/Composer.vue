@@ -3,6 +3,7 @@
   import type { IOutgoingFile } from '@/stores/thread'
   import { shownSlashTab, SLASH_TABS, slashSuggestions, type ICommandHint, type TSlashKind } from '@/lib/commands'
   import { readDraft, writeDraft } from '@/lib/draftStorage'
+  import { useAutoGrow } from '@/composables/useAutoGrow'
   import { useAttachments } from '@/composables/useAttachments'
   import Icon from './Icon.vue'
   import IconButton from './ui/IconButton.vue'
@@ -55,7 +56,6 @@
     if (!offered.value) return
     text.value = offered.value
     void nextTick(() => {
-      grow()
       area.value?.focus()
       area.value?.setSelectionRange(text.value.length, text.value.length)
     })
@@ -67,7 +67,6 @@
     (key) => {
       if (!key) return
       text.value = readDraft(key)
-      void nextTick(grow)
     },
     { immediate: true },
   )
@@ -78,12 +77,7 @@
   // 📎 Anexar: o clipe, colar e arrastar (o mesmo da resposta pelas Mensagens).
   const { files, dragging, attach, onPaste, onDragOver, onDragLeave, onDrop } = useAttachments(() => !!props.disabled)
 
-  function grow() {
-    const element = area.value
-    if (!element) return
-    element.style.height = 'auto'
-    element.style.height = `${Math.min(element.scrollHeight, 200)}px`
-  }
+  useAutoGrow(area, text)
 
   // A fila que não entrou volta para a caixa (sem apagar o que já está digitado).
   watch(
@@ -108,7 +102,6 @@
       if (!restore) return
       text.value = text.value ? `${restore}\n\n${text.value}` : restore
       emit('restored')
-      void nextTick(grow)
     },
     { immediate: true },
   )
@@ -124,12 +117,10 @@
       if (ok || text.value || files.value.length) return
       text.value = message
       files.value = sentFiles
-      void nextTick(grow)
     }
     emit('send', message, sentFiles, settle)
     text.value = ''
     files.value = []
-    void nextTick(grow)
   }
 
   /**
@@ -179,7 +170,6 @@
   function complete(id: string) {
     text.value = `/${id} `
     void nextTick(() => {
-      grow()
       area.value?.focus()
     })
   }
@@ -358,7 +348,6 @@
         :disabled="disabled"
         :placeholder="shownPlaceholder"
         class="max-h-[200px] min-h-10 flex-1 resize-none rounded-2xl bg-zinc-800 px-4 py-2.5 text-sm outline-none placeholder:text-zinc-500 focus:ring-1 focus:ring-emerald-500/60 disabled:opacity-50"
-        @input="grow"
         @keydown="onKey"
         @paste="onPaste"
       />

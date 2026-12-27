@@ -15,6 +15,7 @@
   import { renderMarkdown } from '@/lib/markdown'
   import type { ITurn } from '@/lib/types'
   import { readDraft, writeDraft } from '@/lib/draftStorage'
+  import { useAutoGrow } from '@/composables/useAutoGrow'
   import { useAttachments } from '@/composables/useAttachments'
   import { useAgentsStore } from '@/stores/agents'
   import { useSpeechStore } from '@/stores/speech'
@@ -74,6 +75,7 @@
   const requestLabel = (message: IPersonMessage) => (message.title || message.body.replace(/\s+/g, ' ').trim()).slice(0, 60)
   const replyTarget = ref<string>()
   const composer = ref<HTMLTextAreaElement>()
+  useAutoGrow(composer, draft)
 
   // 🔄 Puxar para atualizar: a lista e o item aberto (com o contexto da conversa). O rascunho fica.
   useRefreshHandler(async () => {
