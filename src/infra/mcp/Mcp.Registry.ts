@@ -101,6 +101,36 @@ function dockerEnv(): Record<string, string> {
 
 export type TMcpClientFactory = (config: IMcpServerConfig, options: IMcpClientOptions) => McpServerClient
 
+/** O que `launchCaged` usa de uma instância recém-lançada. */
+export interface ICagedLaunch {
+  client: Pick<McpServerClient, 'connect' | 'close'> & { lastError?: string }
+  connected?: () => Promise<boolean>
+  cleanup: () => Promise<void>
+}
+
+/**
+ * 🧱 Sobe no cerco; o que não conectou, ou cujo navegador não respondeu, sai, e o MCP sobe como antes (fora, sem `run_code`).
+ * ⚖️ O cerco que falhou AO MONTAR (`bwrap: …`) tenta mais uma vez, isolado, antes disso: em 27/12, na .4, uma pasta temporária de
+ * `/tmp` sumiu entre a lista do cerco e a montagem dele ("Can't mkdir /tmp/tmp.X: Read-only file system"), e a conversa seguiu
+ * com o navegador fora do cerco. Só esse erro: ele volta na hora; o navegador que não responde já gastou a espera dele.
+ * Sinal de falha: `segue fora dele … bwrap:` no log.
+ */
+export async function launchCaged<T extends ICagedLaunch>(inside: () => Promise<T>, outside: () => Promise<T>, label: string): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    const launched = await inside()
+    if (!launched.connected || ((await launched.client.connect()) && (await launched.connected()))) return launched
+    const reason = launched.client.lastError ?? ''
+    await launched.client.close()
+    await launched.cleanup()
+    if (attempt === 1 && /\bbwrap: /.test(reason)) {
+      console.warn(`[McpRegistry] ${label}: o cerco do navegador não montou; tento de novo`, reason)
+      continue
+    }
+    console.warn(`[McpRegistry] ${label}: o navegador no cerco não respondeu; segue fora dele`, reason)
+    return outside()
+  }
+}
+
 /**
  * Os servidores MCP cadastrados, cada um com o SEU cliente (conexão, backoff e credencial próprios).
  *
@@ -275,14 +305,11 @@ export class McpRegistry {
     const vars = { ...mcpFixedVars(config), ...this.projectEnv(config, project, conversation) }
     const launch = (inside?: IExecutionContext) =>
       config.kind === 'process' ? this.launchProcess(config, sessionId, vars, project, inside) : this.launchContainer(config, sessionId, vars)
-    let launched = await launch(context)
-    // 🧱 O do cerco que não conectou, ou cujo navegador não respondeu: sai, e o MCP sobe como antes (fora, sem `run_code`).
-    if (launched.connected && !((await launched.client.connect()) && (await launched.connected()))) {
-      console.warn(`[McpRegistry] ${mcpServerKey(config)}: o navegador no cerco não respondeu; segue fora dele`, launched.client.lastError ?? '')
-      await launched.client.close()
-      await launched.cleanup()
-      launched = await launch(undefined)
-    }
+    const launched = await launchCaged(
+      () => launch(context),
+      () => launch(undefined),
+      mcpServerKey(config),
+    )
     const { client, cleanup, refusedBy } = launched
     if (!client.isConnected() && !(await client.connect())) {
       await client.close()
