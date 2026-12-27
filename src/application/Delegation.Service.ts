@@ -180,6 +180,19 @@ export class DelegationService {
     this.keep = keep
   }
 
+  /**
+   * O gateway drena para uma atualização. ⚖️ A porta HTTP já recusava turno novo, mas a delegação abria por dentro: a mensagem
+   * na fila e a resposta que voltava viravam turno, e um acionava o outro. Em 27/12, na .4, a troca chegou ao último turno e
+   * três novos nasceram assim, até o prazo acabar. Agora os dois ficam GUARDADOS e entram depois da troca. O agente chamado
+   * por quem ainda roda (e espera) segue abrindo: é parte do turno que a troca espera.
+   * Sinal de falha: turno com `[Reply from …]` iniciado enquanto o deploy mostra "Esperando N turno(s)".
+   */
+  private paused?: () => boolean
+
+  usePause(paused: () => boolean): void {
+    this.paused = paused
+  }
+
   private lookup?: ITalkLookup
 
   private bridge?: ITalkBridge
@@ -630,7 +643,7 @@ export class DelegationService {
       if (position === undefined) {
         // Não está mais rodando (ou a fila não coube): sem fila, é um turno normal.
         stop()
-        if (!this.runningNow(sessionId)) return await this.exchange(parent, request, sessionId, own)
+        if (!this.runningNow(sessionId)) return await this.afterQueue(parent, request, sessionId, own, text)
         await this.untilFinished(sessionId)
         return await this.queued(parent, request, sessionId, own, text, attempts - 1)
       }
@@ -642,10 +655,25 @@ export class DelegationService {
         return { ok: true, reply: this.shielded(request.agentId, sessionId, await this.concluded(parent, request, sessionId, reply)) }
       }
       if (this.runningNow(sessionId)) return await this.queued(parent, request, sessionId, own, text, attempts - 1)
-      return await this.exchange(parent, request, sessionId, own)
+      return await this.afterQueue(parent, request, sessionId, own, text)
     } finally {
       stop()
     }
+  }
+
+  /** A mensagem não entrou no turno que rodava: vira um turno novo, ou fica guardada enquanto o gateway drena (ver `paused`). */
+  private async afterQueue(
+    parent: { id: string; agentId: string },
+    request: IDelegationRequest,
+    sessionId: string,
+    own: { resumed: boolean } | undefined,
+    text: string,
+  ): Promise<TOutcome> {
+    if (!this.keep || !this.paused?.()) return this.exchange(parent, request, sessionId, own)
+    // A conversa da pessoa não devolve a resposta a quem pediu depois de reiniciar: o agente manda de novo.
+    if (own) return { ok: false, error: 'the gateway is restarting for an update and the message did not get in; send it again in a few minutes' }
+    this.keep(sessionId, text)
+    return { ok: true, reply: '(The gateway is restarting for an update. Your message is saved: it enters right after, and the reply arrives here. Do not send it again.)' }
   }
 
   /** As respostas que cada conversa ainda espera (pediu sem esperar, ou o destino estava ocupado). */
@@ -791,6 +819,11 @@ export class DelegationService {
     console.log(`[delegação] a resposta de ${agentId} (${childId}) entra como mensagem em ${parentId}`)
     for (let attempt = 1; ; attempt++) {
       if (this.runningNow(parentId) && (await this.intoRunningTurn(parentId, text))) return
+      if (this.keep && this.paused?.()) {
+        this.keep(parentId, text)
+        console.log(`[delegação] a resposta de ${agentId} (${childId}) para ${parentId} fica guardada: o gateway está drenando`)
+        return
+      }
       try {
         if (!(await this.childTurn(parentId, text))) await this.late?.(parentId, text)
         // O turno novo pode avisar o fim ao vivo um instante depois de a chamada voltar: quem lê o texto dele espera isso.
@@ -828,6 +861,56 @@ export class DelegationService {
     for await (const event of this.sendMessage.execute(sessionId, { text })) void event
     if (resumed) this.release?.(sessionId)
     return true
+  }
+
+  /**
+   * 📬 O texto GUARDADO para uma FILHA (ver `LateReplyService`) abre o turno dela, e o que ela concluir vai à mãe, que não o
+   * espera mais em memória. Volta quando o turno COMEÇA (ele pode durar horas); `false` = a conversa não é filha.
+   * ⛔ Antes a guardada ia sempre pela porta da pessoa, que recusa conversa de delegação: sumia depois das tentativas.
+   */
+  async kept(sessionId: string, text: string): Promise<boolean> {
+    let child: { agentId: string; by: string; bridged: boolean } | undefined
+    try {
+      const live = this.provider.describe(sessionId)
+      const by = live.metadata?.[DELEGATED_BY]
+      if (typeof by === 'string') child = { agentId: live.agentId, by, bridged: Boolean(live.metadata?.[CALLED_FROM]) }
+    } catch {
+      const by = (await this.resumeChild?.(sessionId, ''))?.delegatedBy
+      const back = typeof by === 'string' ? await this.resumeChild?.(sessionId, by) : undefined
+      if (typeof by === 'string' && back) child = { agentId: back.agentId, by, bridged: Boolean(back.metadata?.[CALLED_FROM]) }
+    }
+    if (!child) return false
+    const { agentId, by, bridged } = child
+    return new Promise<boolean>((resolve, reject) => {
+      const run = async () => {
+        let reply = ''
+        let failure: string | undefined
+        let began = false
+        try {
+          for await (const event of this.sendMessage.execute(sessionId, { text })) {
+            began = true
+            resolve(true)
+            const payload = (event.payload ?? {}) as Record<string, unknown>
+            if (event.type === 'text.delta') reply += String(payload.text ?? '')
+            if (event.type === 'error') failure = String(payload.message ?? 'error')
+            if (event.type === 'message.aborted') failure ??= 'the turn was interrupted'
+          }
+        } catch (error: unknown) {
+          // Antes de começar: quem guardou tenta de novo. Depois, a falha é da filha, e a mãe fica sabendo.
+          if (!began) return reject(error instanceof Error ? error : new Error(String(error)))
+          failure = error instanceof Error ? error.message : String(error)
+        }
+        resolve(true)
+        reply = await this.concluded({ agentId: 'gateway' }, { agentId } as IDelegationRequest, sessionId, reply)
+        // 🌉 A filha de outro projeto: a resposta passa de novo pela máscara dela (ver `shielded`).
+        if (bridged && this.bridge) reply = this.bridge.mask(reply, sessionId)
+        this.release?.(sessionId)
+        await this.deliver(by, agentId, sessionId, failure && !reply ? { ok: false, error: failure } : { ok: true, reply }, 'late')
+      }
+      void run().catch((error: unknown) =>
+        console.warn(`[delegação] a conclusão de ${agentId} (${sessionId}) não chegou a ${by}: ${error instanceof Error ? error.message : String(error)}`),
+      )
+    })
   }
 
   /** Põe a mensagem na fila do turno que roda e espera o fim dele; `false` = ela não entrou (não rodava mais, ou o turno acabou antes). */

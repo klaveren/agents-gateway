@@ -432,6 +432,63 @@ describe('DelegationService', () => {
       assert.match(kept[0], /\[tradutor\] um$/)
     })
 
+    it('⛔ drenando: a resposta e a mensagem que não entrou ficam guardadas, e nenhum turno novo nasce', async () => {
+      const { service, sessions, late, emit } = busy()
+      const kept: Array<{ id: string; text: string }> = []
+      let direct = 0
+      service.useLateDelivery(
+        (_parent, text) => void late.push({ parent: 'pai', text }),
+        (id, text) => void kept.push({ id, text }),
+      )
+      service.usePause(() => true)
+      const provider = (service as unknown as { provider: IAgentProvider }).provider
+      const original = provider.sendMessage.bind(provider)
+      provider.sendMessage = (id, input) => {
+        direct += 1
+        return original(id, input)
+      }
+      await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message: 'um' }, { sessionId: 'pai' })
+      // O destino acaba sem a mensagem ter entrado.
+      sessions.get('ocupada')!.status = 'idle'
+      emit('ocupada', { type: 'turn.finished' })
+      await until(() => kept.length > 1)
+      assert.deepStrictEqual(kept[0], { id: 'ocupada', text: 'um' })
+      assert.strictEqual(kept[1].id, 'pai')
+      assert.match(kept[1].text, /Your message is saved/)
+      assert.strictEqual(direct, 0)
+      assert.deepStrictEqual(late, [])
+    })
+
+    it('📬 a guardada para uma FILHA abre o turno dela e a conclusão vai à mãe; a que não é filha, não é com este serviço', async () => {
+      const { service, sessions, late } = build2()
+      sessions.set('filha', session('filha', 'tradutor', { owner: { id: 'ana' }, delegatedBy: 'pai' }))
+      assert.strictEqual(await service.kept('pai', 'oi'), false)
+      assert.strictEqual(await service.kept('filha', 'segue'), true)
+      await until(() => late.length > 0)
+      assert.match(late[0], /^\[Reply from tradutor \(conversation filha\), that arrived after your turn ended[\s\S]*\[tradutor\] segue$/)
+    })
+
+    it('🌉 a guardada para a filha de OUTRO projeto: a conclusão sai mascarada', async () => {
+      const { service, sessions, late } = build2()
+      sessions.set('filha', session('filha', 'tradutor', { owner: { id: 'ana' }, delegatedBy: 'pai', calledFrom: { conversationId: 'pai' } }))
+      service.useBridge({ mask: (text: string) => text.replace('segredo', '***') } as unknown as Parameters<typeof service.useBridge>[0])
+      assert.strictEqual(await service.kept('filha', 'segredo'), true)
+      await until(() => late.length > 0)
+      assert.match(late[0], /\*\*\*$/)
+    })
+
+    it('⛔ a guardada que não conseguiu começar o turno da filha falha, para ser tentada de novo', async () => {
+      const { service, sessions, late } = build2()
+      sessions.set('filha', session('filha', 'tradutor', { owner: { id: 'ana' }, delegatedBy: 'pai' }))
+      const provider = (service as unknown as { provider: IAgentProvider }).provider
+      // eslint-disable-next-line require-yield
+      provider.sendMessage = async function* () {
+        throw new SessionBusyError('filha')
+      }
+      await assert.rejects(service.kept('filha', 'segue'))
+      assert.deepStrictEqual(late, [])
+    })
+
     it('não recusa: enfileira e devolve na hora; a resposta ao que entrou vira um turno novo da mãe parada', async () => {
       const { service, sessions, queued, late, event, emit } = busy()
       const result = await service.delegate({ allowed: ['tradutor'], agentId: 'tradutor', sessionId: 'ocupada', message: 'traduza oi' }, { sessionId: 'pai' })

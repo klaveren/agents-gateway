@@ -1,9 +1,12 @@
 import { LateReplyService } from '@application/LateReply.Service'
+import { DELEGATED_BY } from '@domain/models/Delegation.Model'
 import { drain } from '@infra/http/Drain.State'
+import { identityFromToken, withCaller } from '@infra/mcp/Caller.Identity'
 import { DEFAULT_DB_PATH } from '@infra/persistence/Sqlite.ConversationRepository'
 import { SqliteLateReplyRepository } from '@infra/persistence/Sqlite.LateReplyRepository'
 import { makeAuth } from './Auth.Factory'
 import { makeSessionStore } from './Orchestrator.Factory'
+import { makeTools } from './Tools.Factory'
 import { noticeAs, ownerOf, watchedConversation } from './Watches.Factory'
 
 let service: LateReplyService | undefined
@@ -26,6 +29,12 @@ export function makeLateReplies(): LateReplyService {
       if (!session) return 'no-owner'
       // ⛔ Nunca pela fila do turno que roda: ela é apagada no fim dele, e a resposta sumiria de novo.
       if (makeSessionStore().get(sessionId)?.status === 'running') return 'busy'
+      // A filha de uma delegação: o serviço abre o turno dela, em nome do dono (a porta da pessoa a recusa).
+      const { token } = session
+      const kept = conversation.metadata?.[DELEGATED_BY]
+        ? await withCaller({ token, ...identityFromToken(token) }, () => makeTools().delegation.get()?.kept(sessionId, text))
+        : false
+      if (kept) return 'delivered'
       return (await noticeAs(session.token, sessionId, text)) === 'archived' ? 'archived' : 'delivered'
     },
   })
