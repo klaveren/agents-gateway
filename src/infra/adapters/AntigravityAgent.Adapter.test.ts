@@ -16,6 +16,7 @@ import {
   AntigravityAgentAdapter,
   allowTurnTools,
   antigravityArgs,
+  antigravityEvents,
   antigravityFailure,
   antigravityInput,
   ANTIGRAVITY_BASH_MAX_S,
@@ -374,6 +375,25 @@ describe('AntigravityAgentAdapter', () => {
     ),
     JSON.stringify({ event: 'result', result: { status: 'SUCCESS' } }),
   ]
+
+  it('📏 a ferramenta sob demanda (`call_mcp_tool`) aparece com o nome e os argumentos dela', () => {
+    const state = { native: { conversationId: 'c' }, toolSteps: new Set<number>(), sawResult: false, turns: 0 }
+    const step = (stepState: string, extra: Record<string, unknown> = {}) =>
+      JSON.stringify({
+        event: 'step_update',
+        step_update: {
+          step_index: 2,
+          state: stepState,
+          step_type: 'tool',
+          tool_name: 'call_mcp_tool',
+          tool_info: { name: 'call_mcp_tool', parameters: { ServerName: 'gateway_tools', ToolName: 'save_doc', Arguments: { id: 'x' } }, ...extra },
+        },
+      })
+    const [started] = antigravityEvents(step('ACTIVE'), 's', state)
+    assert.deepStrictEqual([started.type, started.payload], ['tool.started', { tool: 'mcp_gateway_tools_save_doc', args: { id: 'x' }, callId: 'c:2' }])
+    const [done] = antigravityEvents(step('DONE', { output: 'ok' }), 's', state)
+    assert.deepStrictEqual([done.type, done.payload], ['tool.result', { tool: 'mcp_gateway_tools_save_doc', result: 'ok', callId: 'c:2' }])
+  })
 
   it('⛔ cada resultado na SUA chamada (pelo passo): o cancelado e o que ficou aberto fecham com o motivo; o texto da ferramenta fica gravado', async () => {
     const adapter = new AntigravityAgentAdapter({ store: new SessionStore(), spawn: fakeSpawn([], toolTurn), home: () => '/h' })

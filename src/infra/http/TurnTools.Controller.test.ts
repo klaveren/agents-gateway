@@ -6,7 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import express from 'express'
 import { IExecutionContext } from '@domain/models/ExecutionContext.Model'
 import { TurnGrants } from '@infra/tools/Turn.Grants'
-import { TurnToolsController } from './TurnTools.Controller'
+import { eagerTools, TurnToolsController } from './TurnTools.Controller'
 
 describe('TurnTools.Controller', () => {
   const grants = new TurnGrants()
@@ -26,6 +26,32 @@ describe('TurnTools.Controller', () => {
     await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { 'X-Turn-Grant': grant } } }))
     return client
   }
+
+  it('📏 só o que cabe vai direto ao modelo; a grande não derruba a pequena, e todas continuam na lista', async () => {
+    const make = (name: string, size: number) => ({ name, description: 'x'.repeat(size), inputSchema: {} })
+    assert.deepStrictEqual([...eagerTools([make('a', 40), make('b', 500), make('c', 40)], 200)], ['a', 'c'])
+
+    const big = Array.from({ length: 4 }, (_, i) => ({
+      origin: 'local' as const,
+      name: `t${i}`,
+      description: 'x'.repeat(15_000),
+      inputSchema: { type: 'object' as const, properties: {}, required: [], additionalProperties: false as const },
+      execute: async () => ({ status: 'success' as const, result: 'ok' }),
+    }))
+    const token = grants.register({ tools: big, context: { agentId: 'dev', sessionId: 's2' } })
+    const client = await connect(token)
+    assert.deepStrictEqual(
+      (await client.listTools()).tools.map((item) => [item.name, item._meta?.['antigravity/alwaysLoad'] === true]),
+      [
+        ['t0', true],
+        ['t1', true],
+        ['t2', false],
+        ['t3', false],
+      ],
+    )
+    await client.close()
+    grants.release(token)
+  })
 
   it('⛔ só as ferramentas da concessão, no contexto dela; acabou o turno, nada', async () => {
     const seen: Array<IExecutionContext | undefined> = []
