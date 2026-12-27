@@ -35,7 +35,7 @@ import { buildClaudeMcpServers, claudeHiddenTools, claudeMcpServerName, LOCAL_SE
 import { turnGrants } from '@infra/tools/Turn.Grants'
 import { IAgentMcpServer, ToolCatalog } from '@infra/tools/Tool.Catalog'
 import { composeSystemPrompt, maxToolTurns } from './support/Prompt.Helper'
-import { agentFolderOwner, isResourceFilePath } from '@infra/workspace/Resource.Files'
+import { agentFolderOwner, isResourceFilePath, readOnlyResourceDirs } from '@infra/workspace/Resource.Files'
 import { networkGate } from '@infra/permissions/Network.Gate'
 import { projectAliases } from '@infra/workspace/Work.Folder'
 
@@ -563,6 +563,17 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         // gateway, enquanto o `read_file` a lia. Sinal de falha: `.tmp/<captura>.png (gateway data)`.
         const captures = who?.folder && who.asker.agentId ? join(who.folder.projectDir, '.tmp') : undefined
         if (bare === 'Read' && typeof input.file_path === 'string' && isCapture(captures, realOf(resolve(who!.cwd, input.file_path)))) return { behavior: 'allow' }
+        // 📚 As pastas de skills e commands do PRÓPRIO projeto, numa worktree: o cerco já as abre para ler no terminal
+        // (`readOnlyResourceDirs`), e o Read as recusava como dado do gateway (8 vezes numa semana, na .4). Só ler; a negação explícita
+        // de uma regra e os nomes de segredo seguem valendo. Sinal de falha: `skills/<id>/… (gateway data)` no projeto do agente.
+        if (bare === 'Read' && who?.folder && typeof input.file_path === 'string') {
+          const target = realOf(resolve(who.cwd, input.file_path))
+          const dir = readOnlyResourceDirs(who.folder.projectDir)
+            .map(realOf)
+            .find((item) => target.startsWith(item + sep))
+          const rule = !dir ? undefined : this.permissions?.check(who.asker, { category: 'read', value: target, aliases: projectAliases(target, who.folder) }, { log: false }).rule
+          if (dir && !deniedPath(target, dir) && rule?.decision !== 'deny') return { behavior: 'allow' }
+        }
         // ⛔ Em qualquer agente, de projeto ou global: as nativas de arquivo nunca tocam .env, chaves nem os dados do gateway.
         // Na própria pasta, ela é a raiz (a do agente de projeto mora nos dados, fora da worktree): só os nomes protegidos valem.
         // 🖥️ O agente de máquina: a lista de proteção dele também (a instalação do gateway), a mesma das ferramentas do gateway.
