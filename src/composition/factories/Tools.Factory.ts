@@ -12,7 +12,7 @@ import { realAgentFolder } from '@infra/workspace/Resource.Files'
 import { McpOAuth } from '@infra/mcp/Mcp.OAuth'
 import { agentFolderAccess } from '@domain/Capability.Catalog'
 import { makeResourceSecrets } from './ResourceSecrets.Factory'
-import type { IPermissionChecker } from '@application/Permissions.Service'
+import { lazyPermissionChecker } from '@application/Permissions.Service'
 import { makePermissions } from './Permissions.Factory'
 import { makeProjectAccounts } from './ProjectAccounts.Factory'
 import { makeSecretMasker } from './SecretMask.Factory'
@@ -248,10 +248,7 @@ export function makeTools(): ITools {
 }
 
 /** As permissões, pedidas na hora (a fábrica delas lê os agentes, que leem o catálogo de ferramentas ao nascer). */
-const lazyPermissions: IPermissionChecker = {
-  check: (asker, subject, options) => makePermissions().check(asker, subject, options),
-  layers: (asker) => makePermissions().layers(asker),
-}
+const lazyPermissions = lazyPermissionChecker(makePermissions)
 
 /** O dono (`metadata.owner.id`) da conversa: o da sessão viva, ou o da gravada. */
 async function ownerOfConversation(live: Record<string, unknown> | undefined, repository: IConversationRepository, sessionId: string): Promise<string | undefined> {
