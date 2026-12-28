@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { api, ApiError, authHeaders, url } from '@/lib/api'
 import { contextKey, type ILedgerContext, type ILedgerIndex, type ILedgerLine, type ILedgerRevision, type ILedgerWriteResult, type TLedgerLineInput } from '@/lib/ledger'
 import { keyedResource } from '@/lib/resource'
+import { saveBlob } from '@/lib/saveFile'
 
 /**
  * O ledger de cada agente (só admin): o índice por agente (`indexes`, a chave é o id), o contexto inteiro e as revisões
@@ -64,13 +65,7 @@ export const useLedgerStore = defineStore('ledger', () => {
       throw new ApiError(response.status, envelope?.code, envelope?.message ?? `HTTP ${response.status}`)
     }
     const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '')?.[1] ?? `${agentId}-ledger.tar.gz`
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(await response.blob())
-    link.download = name
-    document.body.appendChild(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    saveBlob(await response.blob(), name)
   }
 
   return { indexes, contexts, revisions, create, update, remove, addLine, updateLine, removeLine, search, download }

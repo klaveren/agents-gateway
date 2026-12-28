@@ -6,7 +6,9 @@
  * código, e a prévia (só no clique) é um `iframe` com `sandbox=""` via `srcdoc`. O resto só baixa. Os bytes vêm por
  * `fetch` com a credencial e viram blob: a URL do arquivo nunca abre no documento do gateway.
  */
+import { ref } from 'vue'
 import { apiBlob, url } from './api'
+import { linkTrapsFile, saveBlob } from './saveFile'
 
 export type TFileViewer = 'image' | 'pdf' | 'code' | 'html' | 'none'
 
@@ -121,4 +123,28 @@ export const downloadUrl = (conversationId: string, id: string): string => url(f
 /** Os bytes para o visualizador, com a credencial (`fetch`, nunca a URL no documento). */
 export function fetchFileBlob(conversationId: string, id: string, signal?: AbortSignal): Promise<Blob> {
   return apiBlob(`${filePath(conversationId, id)}/view`, { signal })
+}
+
+/**
+ * O clique em "Baixar" (num link com `downloadUrl`): no app da tela de início do iPhone, troca o link pelo blob (ver
+ * `saveFile.ts`); nos outros, não mexe. `saving` é o arquivo que está vindo; `failure`, por que não veio.
+ */
+export function useFileSaver() {
+  const saving = ref<string>()
+  const failure = ref<string>()
+  async function save(event: Event, conversationId: string, file: Pick<IDeliveredFile, 'id' | 'name'>): Promise<void> {
+    failure.value = undefined
+    if (!linkTrapsFile()) return
+    event.preventDefault()
+    if (saving.value) return
+    saving.value = file.id
+    try {
+      saveBlob(await fetchFileBlob(conversationId, file.id), file.name)
+    } catch (error) {
+      failure.value = `Não foi possível baixar ${file.name}: ${error instanceof Error ? error.message : String(error)}`
+    } finally {
+      saving.value = undefined
+    }
+  }
+  return { saving, failure, save }
 }

@@ -3,7 +3,7 @@
   import type { editor as MonacoEditor } from 'monaco-editor'
   import { api } from '@/lib/api'
   import { bytes, shortTime } from '@/lib/format'
-  import { downloadUrl, fetchFileBlob, kindLabel, languageOf, TEXT_VIEW_MAX_BYTES, viewable, viewerOf, type IDeliveredFile } from '@/lib/fileViewer'
+  import { downloadUrl, fetchFileBlob, kindLabel, languageOf, TEXT_VIEW_MAX_BYTES, useFileSaver, viewable, viewerOf, type IDeliveredFile } from '@/lib/fileViewer'
   import Icon from './Icon.vue'
   import { useRefreshHandler } from '@/lib/pullRefresh'
   import IconButton from './ui/IconButton.vue'
@@ -15,8 +15,11 @@
    * ⛔ Ver sem executar (ver `fileViewer.ts`): imagem como `<img>`, PDF no pdf.js, texto no Monaco somente leitura, HTML
    * como código e a prévia só no clique, num `iframe` com `sandbox=""`.
    */
-  /** Baixar sem sair da tela: um link temporário com `download`, o mesmo endereço de antes. */
-  function download(file: IDeliveredFile) {
+  const { saving, failure: saveFailure, save } = useFileSaver()
+  /** Baixar sem sair da tela: um link temporário com `download` (no app do iPhone, o blob: ver `saveFile.ts`). */
+  function download(event: Event, file: IDeliveredFile) {
+    void save(event, props.conversationId, file)
+    if (event.defaultPrevented) return
     const link = document.createElement('a')
     link.href = downloadUrl(props.conversationId, file.id)
     link.download = file.name
@@ -163,6 +166,7 @@
         <Icon name="refresh" class="h-4 w-4" />
       </IconButton>
     </div>
+    <p v-if="saveFailure" role="alert" class="p-3 text-sm wrap-anywhere text-rose-300" data-test="conversation-file-failure">{{ saveFailure }}</p>
     <p v-if="failure" role="alert" class="p-3 text-sm text-rose-300">{{ failure }}</p>
     <ListLoading v-else-if="loading && !files.length" />
     <ListEmpty v-else-if="!files.length" text="Nenhum arquivo entregue nesta conversa." />
@@ -193,7 +197,9 @@
           class="rounded text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
           :label="`Baixar ${file.name}`"
           data-test="conversation-file-download"
-          @click="download(file)"
+          :aria-busy="saving === file.id"
+          :class="{ 'animate-pulse text-emerald-300': saving === file.id }"
+          @click="download($event, file)"
         >
           <Icon name="download" class="h-3.5 w-3.5" />
         </IconButton>
@@ -210,7 +216,7 @@
       <p v-if="openFailure" role="alert" class="p-3 text-sm text-rose-300">{{ openFailure }}</p>
       <div v-else-if="viewer === 'none' || tooBig" class="p-4 text-sm text-zinc-400" data-test="download-only">
         {{ tooBig ? 'Grande demais para ver aqui.' : 'Este tipo não abre no gateway.' }}
-        <a :href="downloadUrl(conversationId, active.id)" :download="active.name" class="text-emerald-400 hover:underline">Baixar</a>
+        <a :href="downloadUrl(conversationId, active.id)" :download="active.name" class="text-emerald-400 hover:underline" @click="save($event, conversationId, active)">Baixar</a>
       </div>
       <template v-else>
         <p v-if="opening" class="p-3 text-xs text-zinc-400">Abrindo…</p>

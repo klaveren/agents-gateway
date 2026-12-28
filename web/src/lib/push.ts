@@ -1,4 +1,5 @@
 import { api } from '@/lib/api'
+import { isIos, standalone } from '@/lib/saveFile'
 
 /**
  * 📱 O AVISO NO APARELHO (Web Push): registra o service worker, pede a permissão (só num toque da pessoa — o iPhone exige,
@@ -7,8 +8,6 @@ import { api } from '@/lib/api'
 export type TPushState = 'unsupported' | 'install' | 'denied' | 'off' | 'on'
 
 const supported = () => typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
-const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
-const isIos = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
 
 async function registration(): Promise<ServiceWorkerRegistration> {
   return (await navigator.serviceWorker.getRegistration('/')) ?? navigator.serviceWorker.register('/sw.js', { scope: '/' })
