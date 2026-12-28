@@ -17,6 +17,7 @@
     type TPlanStatus,
   } from '@/lib/conversationPanel'
   import { renderMarkdown } from '@/lib/markdown'
+  import { saveBlob } from '@/lib/saveFile'
   import { useAgentsStore } from '@/stores/agents'
   import Icon from './Icon.vue'
   import IconButton from './ui/IconButton.vue'
@@ -232,12 +233,7 @@
       const response = await fetch(url(base.value, { format: 'md' }), { headers: authHeaders() })
       if (!response.ok) throw new Error(`HTTP ${response.status}`)
       const blob = new Blob([await response.text()], { type: 'text/markdown' })
-      const href = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = href
-      link.download = `board-${props.conversationId}.md`
-      link.click()
-      URL.revokeObjectURL(href)
+      saveBlob(blob, `board-${props.conversationId}.md`)
     } catch (failure) {
       error.value = `Não foi possível exportar: ${failure instanceof Error ? failure.message : String(failure)}`
     }

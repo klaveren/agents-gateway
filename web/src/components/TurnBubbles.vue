@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue'
   import { copyText } from '@/lib/clipboard'
-  import { downloadUrl, viewable } from '@/lib/fileViewer'
+  import { downloadUrl, useFileSaver, viewable } from '@/lib/fileViewer'
   import { bytes, CLASSIFICATION_COLOR, CLASSIFICATION_LABEL, shortTime, tokens, usd } from '@/lib/format'
   import { renderMarkdown } from '@/lib/markdown'
   import { agentReply, gatewayNotice } from '@/lib/notice'
@@ -100,6 +100,7 @@
     }),
   )
   const fileUrl = (id: string) => downloadUrl(props.turn!.sessionId, id)
+  const { saving, failure: saveFailure, save: saveFile } = useFileSaver()
   const canOpen = (name: string) => !!props.onOpenFile && viewable({ name, mime: '', size: 0 })
   const warnings = computed(() => visibleWarnings(props.turn?.warnings ?? props.pending?.warnings ?? []))
   const aborted = computed(() => props.turn?.aborted ?? props.pending?.aborted ?? false)
@@ -269,12 +270,16 @@
               class="shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-emerald-300"
               :title="`Baixar ${file.name}`"
               aria-label="Baixar"
+              :aria-busy="saving === file.id"
+              :class="{ 'animate-pulse text-emerald-300': saving === file.id }"
               data-test="delivered-file-download"
+              @click="saveFile($event, turn!.sessionId, file)"
             >
               <Icon name="download" class="h-3.5 w-3.5" />
             </a>
           </div>
         </div>
+        <p v-if="saveFailure" role="alert" class="mt-1 text-xs wrap-anywhere text-rose-300" data-test="delivered-file-failure">{{ saveFailure }}</p>
         <div v-if="turn" class="mt-1 flex items-center justify-end gap-2 text-[11px] text-zinc-500">
           <span v-if="turn.classification" class="flex items-center gap-1" :title="CLASSIFICATION_LABEL[turn.classification]">
             <span class="h-2 w-2 rounded-full" :class="CLASSIFICATION_COLOR[turn.classification]" />
