@@ -1,5 +1,6 @@
 import type { ICatalogDocument } from './Catalog.Document'
 import { wideningsOf } from './Catalog.Widening'
+import type { IPermissionRule } from './Permission.Policy'
 
 /**
  * DE ONDE VEM O QUE O PEDIDO ABRE (incidente de 26/11: ~170 restaurações misturadas com ampliações que ninguém pediu):
@@ -29,10 +30,11 @@ export function requestOrigin(keys: readonly string[], target: ICatalogDocument 
   if (!target || !past.length) return { origin: 'new' }
   const newestFirst = [...past].sort((a, b) => b.revision - a.revision)
   const latest = new Map<string, number>()
+  const asked = onlyAsked(keys, target)
   for (const { revision, document } of newestFirst) {
     let opened: Set<string>
     try {
-      opened = new Set(wideningsOf(document, target).map((item) => item.key))
+      opened = new Set(wideningsOf(document, asked).map((item) => item.key))
     } catch {
       continue
     }
@@ -42,4 +44,22 @@ export function requestOrigin(keys: readonly string[], target: ICatalogDocument 
   }
   if (keys.every((key) => latest.has(key))) return { origin: 'restoration', restoredRevision: Math.min(...keys.map((key) => latest.get(key)!)) }
   return { origin: 'new' }
+}
+
+/**
+ * ⚡ O alvo só com as liberações que o PEDIDO abre. Cada liberação do alvo é medida sozinha contra a revisão, com a chave dela:
+ * tirar as outras não muda a resposta sobre as que ficam. ⛔ As negações ficam TODAS: a negação antiga só conta como retirada
+ * se nenhuma das de agora a cobre.
+ *
+ * ⚖️ Em 28/12, na .4, a primeira abertura da lista depois do reinício (8 pedidos, 221 regras, 217 revisões) ainda parou o
+ * servidor por ~6 s: as 220 regras que ninguém pediu eram comparadas com cada revisão, e a resposta delas era jogada fora.
+ * Sinal de falha: `requestOrigin` na pilha de `[vigia] event loop TRAVADO`.
+ */
+function onlyAsked(keys: readonly string[], target: ICatalogDocument): ICatalogDocument {
+  const body = target.body as unknown as Record<string, unknown>
+  const field = Array.isArray(body.permissions) ? 'permissions' : Array.isArray(body.rules) ? 'rules' : undefined
+  if (!field) return target
+  // O fim da chave de `Catalog.Widening.rulesWidenings`. Regra a mais por coincidência só custa tempo, nunca muda a resposta.
+  const asked = (rule: IPermissionRule) => rule.decision !== 'allow' || keys.some((key) => key.endsWith(`+allow:${rule.category}:${rule.pattern.trim()}`))
+  return { ...target, body: { ...body, [field]: (body[field] as IPermissionRule[]).filter(asked) } as unknown as ICatalogDocument['body'] }
 }
