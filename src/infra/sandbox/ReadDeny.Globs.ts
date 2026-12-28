@@ -370,11 +370,21 @@ const asked = new Map<string, Set<string>>()
 /** Teto de padrões lembrados por base: passou, a lembrança recomeça dos padrões de quem chamou. */
 const ASKED_LIMIT = 2000
 /**
- * Teto da validade esticada. ⚡ A varredura que demora vale por 2× o que demorou (no mínimo o prazo): com 20 s fixos, uma
- * varredura de 40 s recomeçava assim que acabava, e o servidor varria sem parar. ⚖️ O segredo criado nesse intervalo
+ * Teto da validade esticada. ⚡ A varredura que demora vale por um múltiplo do que demorou (no mínimo o prazo): com 20 s fixos,
+ * uma varredura de 40 s recomeçava assim que acabava, e o servidor varria sem parar. ⚖️ O segredo criado nesse intervalo
  * (até este teto) só fica escondido depois dele.
  */
 export const READ_DENY_SCAN_MAX_TTL_MS = 300_000
+/**
+ * Quantas vezes o próprio custo a varredura vale: com 10, varrer ocupa no máximo ~1/10 do tempo, por mais comandos que cheguem.
+ * ⚖️ Antes era 2 (até 1/3 do tempo). Em 28/12, na .4, a pasta do easy2b (153 mil pastas, 1,9 milhão de entradas) custava 5,4 s de
+ * CPU por varredura, que valia ~20 s: com agentes trabalhando sem parar, era a maior CPU do gateway. A base rápida não muda: a
+ * worktree da conversa (~100 ms) segue no prazo mínimo. Sinal de falha: `ReadDeny.Globs` de novo no topo de `[vigia] CPU`.
+ */
+const READ_DENY_SCAN_COST_FACTOR = 10
+
+/** Por quanto tempo vale a varredura que levou `tookMs`. */
+export const scanLifetime = (tookMs: number, ttl: number): number => Math.max(ttl, Math.min(READ_DENY_SCAN_COST_FACTOR * tookMs, READ_DENY_SCAN_MAX_TTL_MS))
 
 /** Esquece as varreduras guardadas (testes). */
 export function forgetReadDenyScans(): void {
@@ -403,7 +413,7 @@ function sharedScan(base: string, patterns: readonly string[], fs: IReadDenyFs, 
   scans.set(key, entry)
   // Vale a partir do FIM; a que falhou não fica guardada (nem tira do lugar uma mais nova).
   entry.done.then(
-    () => (entry.until = Date.now() + Math.max(ttl, Math.min(2 * (Date.now() - started), READ_DENY_SCAN_MAX_TTL_MS))),
+    () => (entry.until = Date.now() + scanLifetime(Date.now() - started, ttl)),
     () => {
       if (scans.get(key) === entry) scans.delete(key)
     },

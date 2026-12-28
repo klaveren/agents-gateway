@@ -4,7 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { pathGlobMatches, sparedTemplate } from '@domain/Permission.Policy'
-import { drainConcurrently, expandReadDenyGlobs, forgetReadDenyScans, READ_DENY_WALK_LIMIT, resolveReadDeny } from './ReadDeny.Globs'
+import {
+  drainConcurrently,
+  expandReadDenyGlobs,
+  forgetReadDenyScans,
+  READ_DENY_SCAN_MAX_TTL_MS,
+  READ_DENY_SCAN_TTL_MS,
+  READ_DENY_WALK_LIMIT,
+  resolveReadDeny,
+  scanLifetime,
+} from './ReadDeny.Globs'
 
 /** Uma worktree de mentira: segredos na raiz, num app, num pacote (`node_modules`) e atrás de um link. */
 function tree(): string {
@@ -264,6 +273,12 @@ describe('expandReadDenyGlobs (a varredura dividida entre os comandos)', () => {
     assert.deepStrictEqual([...together.paths].sort(), [...new Set(alone.flatMap((item) => item.paths))].sort())
     // O que o padrão do repositório casou (a escrita reusa) é só o que mora nele.
     assert.deepStrictEqual([...together.matches.get(`${repo}/**/.env`)!].sort(), [...alone[3]!.matches.get(`${repo}/**/.env`)!].sort())
+  })
+
+  it('⚖️ a validade cresce com o custo: a pasta pequena fica no prazo mínimo, a enorme ocupa no máximo 1/10 do tempo, até o teto', () => {
+    assert.strictEqual(scanLifetime(100, READ_DENY_SCAN_TTL_MS), READ_DENY_SCAN_TTL_MS)
+    assert.strictEqual(scanLifetime(6_000, READ_DENY_SCAN_TTL_MS), 60_000)
+    assert.strictEqual(scanLifetime(90_000, READ_DENY_SCAN_TTL_MS), READ_DENY_SCAN_MAX_TTL_MS)
   })
 
   it('sem prazo (`ttlMs: 0`), cada chamada varre', async () => {
