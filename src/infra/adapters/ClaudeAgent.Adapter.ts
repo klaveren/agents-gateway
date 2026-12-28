@@ -10,7 +10,7 @@ import { homedir } from 'node:os'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { nativeToolsOf } from '@domain/Native.Tools'
 import { IConnectionSource, requireConnection, UnavailableProviderError } from './support/Keyed.Client'
-import { conversationWorkspace, dataDir, workspaceFor, subscriptionEnv } from './support/Subscription.Workspace'
+import { claudeConfigDir, conversationWorkspace, workspaceFor, subscriptionEnv } from './support/Subscription.Workspace'
 import { query, type CanUseTool, type EffortLevel, type Options, type HookCallback, type PermissionResult, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { IProjectSandbox, ownScratch, PATH_FIELDS, projectPathIssue, projectSandbox, releaseConversationWorkspace } from '@infra/sandbox/Project.Sandbox'
 import { deniedPath, type IOwnFolder, isCapture, realOf } from '@infra/tools/File.Tools'
@@ -939,10 +939,7 @@ function postEdit(diagnose: (file: string) => Promise<string | undefined>): Hook
   }
 }
 
-/** Onde o CLI do Claude guarda configuração e conversas: `<dados>/claude-cli` (no pod, o PVC). O CLI cria a pasta. */
-export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
-  return join(dataDir(env), 'claude-cli')
-}
+export { claudeConfigDir }
 
 /** O tamanho do nome de pasta que o CLI guarda inteiro (acima, corta e põe um sufixo). */
 const CLI_SLUG_MAX = 200

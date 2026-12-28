@@ -135,6 +135,11 @@ export function dataDir(env: NodeJS.ProcessEnv = process.env): string {
   return dirname(resolve(db && db !== 'off' ? db : DEFAULT_DB_PATH))
 }
 
+/** Onde o CLI do Claude guarda configuração e conversas: `<dados>/claude-cli` (no pod, o PVC). O CLI cria a pasta. */
+export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(dataDir(env), 'claude-cli')
+}
+
 const PASSTHROUGH = ['PATH', 'LANG', 'LC_ALL', 'TMPDIR', 'USER', 'LOGNAME', 'TERM'] as const
 
 /**

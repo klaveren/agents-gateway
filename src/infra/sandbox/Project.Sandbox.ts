@@ -23,7 +23,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { CONVERSATIONS_DIR, dataDir, projectWorkspace } from '@infra/adapters/support/Subscription.Workspace'
+import { claudeConfigDir, CONVERSATIONS_DIR, dataDir, projectWorkspace } from '@infra/adapters/support/Subscription.Workspace'
 import { esmImport } from '@infra/adapters/support/Esm.Import'
 import { deniedGatewayPorts } from '@infra/permissions/Gateway.Reach'
 import { networkGate } from '@infra/permissions/Network.Gate'
@@ -471,7 +471,7 @@ export class ProjectSandbox implements IProjectSandbox {
     const published = ports.publish.length ? portsDir(own) : undefined
     // ⛔ Sem escrita: a pasta do comando entra só leitura (ver `forBubblewrap`, `sealed`); o socket é do host (`PortPublisher`).
     if (published) mkdirSync(published, { recursive: true, mode: 0o700 })
-    const layout = this.platform === 'linux' ? forBubblewrap(planned, root, listDir, [dirname(own)]) : undefined
+    const layout = this.platform === 'linux' ? forBubblewrap(planned, root, listDir, [dirname(own), claudeConfigDir(this.env)]) : undefined
     // ⚡ No Linux as negações de leitura com curinga chegam ao runtime já expandidas (ver `ReadDeny.Globs`): a varredura
     // dele, a cada comando, prendia o servidor por minutos numa worktree com `node_modules`.
     const hidden = layout ? await resolveReadDeny(layout.readDeny) : undefined
@@ -734,6 +734,10 @@ export class ProjectSandbox implements IProjectSandbox {
  * tmpfs). É o caso de `run/commands`: quebrada em vizinhos, cada pasta de OUTRO comando entrava no plano; se aquele comando
  * acabava entre o plano e a subida do bwrap, a pasta sumia e o bwrap tentava criá-la no pai só leitura
  * ("bwrap: Can't mkdir …/run/commands/<token>: Read-only file system").
+ * ⚡ E a pasta do CLI do Claude (`claudeConfigDir`): a conversa que relê a saída grande dela (`cliToolResultDirs`) reabre UMA
+ * pasta lá dentro, e as outras ~1.380 entravam no plano uma a uma — 1.630 fechamentos × 189 leituras conferidos pelo runtime a
+ * cada comando (28/12, na .4: 56% da CPU num pico de 75%), crescendo a cada conversa nova. Sinal de falha: milhares de
+ * `--tmpfs` num comando, ou `generateFilesystemArgs` no topo de `[vigia] CPU`.
  */
 export function forBubblewrap(plan: ICercoPlan, root: string, list: (dir: string) => string[], sealed: readonly string[] = []): ICercoPlan {
   const bare = (path: string) => path.replace(/\/\*\*$/, '') || '/'

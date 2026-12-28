@@ -1,3 +1,4 @@
+import { claudeConfigDir } from '@infra/adapters/support/Subscription.Workspace'
 import assert from 'node:assert'
 import { resolveReadDeny } from '@infra/sandbox/ReadDeny.Globs'
 import { execFileSync, spawn } from 'node:child_process'
@@ -908,6 +909,26 @@ describe('forBubblewrap — o cerco no Linux', () => {
     // Sem a vedação, o comportamento antigo: cada vizinho entra (a corrida).
     const split = forBubblewrap(plan(['/data/tools', `${root}/**`, own]), root, (dir) => running[dir] ?? [])
     assert.ok(split.readDeny.includes(`${commands}/outro-a`))
+  })
+
+  it('⚡ a pasta do CLI do Claude fecha inteira, com só a saída grande DESTA conversa reaberta: o plano não cresce com as conversas', () => {
+    const cli = '/data/claude-cli'
+    const own = `${cli}/projects/-repo/s-meu/tool-results`
+    const others = Array.from({ length: 1000 }, (_, index) => `-outra-${index}`)
+    const sessions: Record<string, string[]> = {
+      ...tree,
+      '/data': [...tree['/data'], 'claude-cli'],
+      [cli]: ['.claude.json', 'projects'],
+      [`${cli}/projects`]: ['-repo', ...others],
+      [`${cli}/projects/-repo`]: ['s-meu', 's-meu.jsonl'],
+      [`${cli}/projects/-repo/s-meu`]: ['tool-results'],
+    }
+    const linux = forBubblewrap(plan(['/data/tools', `${root}/**`, own]), root, (dir) => sessions[dir] ?? [], [claudeConfigDir({ CONVERSATIONS_DB: '/data/gateway.db' })])
+    assert.deepStrictEqual(
+      linux.readDeny.filter((path) => path.startsWith(cli)),
+      [cli],
+    )
+    assert.ok(linux.readAllow.includes(own))
   })
 
   it('a vedação não vale para a pasta que contém a raiz (a escrita lá dentro morreria)', () => {
