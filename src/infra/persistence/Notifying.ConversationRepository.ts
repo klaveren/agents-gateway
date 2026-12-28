@@ -1,5 +1,5 @@
 import { IConversationFile } from '@domain/models/ConversationFile.Model'
-import { emptyPanel, IConversationPanel } from '@domain/models/ConversationPanel.Model'
+import { emptyPanel, type IPanelGlance, panelGlance, IConversationPanel } from '@domain/models/ConversationPanel.Model'
 import type { IErrorLog, IErrorLogQuery, ITurnRefusal } from '@domain/models/ErrorLog.Model'
 import { ITodoItem } from '@domain/models/ConversationTodo.Model'
 import { TClassification } from '@domain/models/Classification.Model'
@@ -180,6 +180,10 @@ export class NotifyingConversationRepository implements IConversationRepository 
 
   async panel(sessionId: string): Promise<IConversationPanel> {
     return (await this.inner.panel?.(sessionId)) ?? emptyPanel()
+  }
+
+  async panelGlance(sessionId: string): Promise<IPanelGlance> {
+    return (await this.inner.panelGlance?.(sessionId)) ?? panelGlance(await this.panel(sessionId))
   }
 
   async savePanel(sessionId: string, panel: IConversationPanel): Promise<void> {

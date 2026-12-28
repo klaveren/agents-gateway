@@ -1,5 +1,5 @@
 import type { IConversationFile } from '@domain/models/ConversationFile.Model'
-import type { IConversationPanel } from '@domain/models/ConversationPanel.Model'
+import type { IConversationPanel, IPanelGlance } from '@domain/models/ConversationPanel.Model'
 import type { IErrorLog, IErrorLogQuery, ITurnRefusal } from '@domain/models/ErrorLog.Model'
 import { ITodoItem } from '@domain/models/ConversationTodo.Model'
 import { TClassification } from '@domain/models/Classification.Model'
@@ -166,6 +166,8 @@ export interface IConversationRepository {
   /** O painel da conversa (ver `ConversationPanel.Model`). */
   panel?(sessionId: string): Promise<IConversationPanel>
   savePanel?(sessionId: string, panel: IConversationPanel): Promise<void>
+  /** O resumo do painel para a lista de conversas (ver `panelGlance`), sem reler o painel que não mudou. */
+  panelGlance?(sessionId: string): Promise<IPanelGlance>
   /** Os arquivos que o agente entregou (ver `ConversationFile.Model`): os dados, sem o conteúdo. */
   files?(sessionId: string): Promise<IConversationFile[]>
   /** Um arquivo entregue, com o conteúdo. */

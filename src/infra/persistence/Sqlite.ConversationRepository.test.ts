@@ -432,6 +432,14 @@ describe('SqliteConversationRepository', () => {
     const panel = { goal: 'Migrar', items: [{ id: 'p1', title: 'Ledgers', status: 'done' as const }], decisions: [], questions: [], plans: [], history: [] }
     await repo.savePanel('s1', panel)
     assert.deepStrictEqual(await repo.panel('s1'), panel)
+    // O resumo da lista acompanha cada gravação, mesmo duas no mesmo milissegundo.
+    const item = panel.items[0]!
+    for (const count of [1, 2, 0]) {
+      await repo.savePanel('s1', { ...panel, items: Array.from({ length: count }, (_, index) => ({ ...item, id: `d${index}`, status: 'doing' as const })) })
+      assert.strictEqual((await repo.panelGlance('s1')).doing, count)
+      assert.strictEqual((await repo.panelGlance('s1')).doing, count)
+    }
+    await repo.savePanel('s1', panel)
     await repo.saveSession(session({ id: 's1' }))
     await repo.deleteSession('s1')
     assert.deepStrictEqual((await repo.panel('s1')).items, [])

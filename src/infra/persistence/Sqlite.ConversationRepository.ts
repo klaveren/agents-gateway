@@ -1,5 +1,5 @@
 import { IConversationFile } from '@domain/models/ConversationFile.Model'
-import { emptyPanel, IConversationPanel, normalizePanel } from '@domain/models/ConversationPanel.Model'
+import { emptyPanel, type IPanelGlance, panelGlance, IConversationPanel, normalizePanel } from '@domain/models/ConversationPanel.Model'
 import type { IErrorLog, IErrorLogQuery, ITurnRefusal, TErrorKind, TRefusalOrigin } from '@domain/models/ErrorLog.Model'
 import { ITodoItem } from '@domain/models/ConversationTodo.Model'
 import { parseUsageKey } from '@domain/models/Session.Model'
@@ -806,8 +806,29 @@ export class SqliteConversationRepository implements IConversationRepository {
     )
   }
 
+  /**
+   * ⚡ O resumo guardado até o painel mudar (`updated_at`). ⛔ A lista de conversas pergunta a cada 15 s, por aba aberta, por até 100
+   * conversas, e cada pergunta relia e normalizava o painel inteiro (até 283 KB, por causa do histórico): em 28/12, na .4, isso era 31%
+   * da CPU do gateway num minuto a 97%. Sinal de falha: `panel (Sqlite.ConversationRepository)` no topo de `[vigia] CPU`.
+   */
+  async panelGlance(sessionId: string): Promise<IPanelGlance> {
+    const row = this.guard('panelGlance', () => this.db.prepare('SELECT updated_at FROM conversation_panels WHERE conversation_id = ?').get(sessionId)) as
+      { updated_at: string } | undefined
+    if (!row) return { waiting: 0, plans: 0, doing: 0 }
+    const known = this.glances.get(sessionId)
+    if (known?.at === row.updated_at) return known.glance
+    const glance = panelGlance(await this.panel(sessionId))
+    if (this.glances.size >= 2000) this.glances.clear()
+    this.glances.set(sessionId, { at: row.updated_at, glance })
+    return glance
+  }
+
+  private readonly glances = new Map<string, { at: string; glance: IPanelGlance }>()
+
   /** ⛔ Não engole o erro: a escrita é a ação pedida (como `saveTodos`). */
   async savePanel(sessionId: string, panel: IConversationPanel): Promise<void> {
+    // Duas gravações no mesmo milissegundo têm o mesmo `updated_at`.
+    this.glances.delete(sessionId)
     this.db
       .prepare(
         `INSERT INTO conversation_panels (conversation_id, document, updated_at) VALUES (?, ?, ?)

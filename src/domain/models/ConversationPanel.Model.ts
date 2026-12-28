@@ -112,6 +112,18 @@ export interface IConversationPanel {
   updatedAt?: string
 }
 
+/** O que a lista de conversas mostra do painel: os planos esperando aprovação (de quantos) e os itens em andamento. */
+export interface IPanelGlance {
+  waiting: number
+  plans: number
+  doing: number
+}
+
+export function panelGlance(panel: Pick<IConversationPanel, 'items' | 'plans'>): IPanelGlance {
+  const plans = panel.plans.filter((plan) => plan.status !== 'dropped')
+  return { waiting: plans.filter((plan) => plan.status === 'review').length, plans: plans.length, doing: panel.items.filter((item) => item.status === 'doing').length }
+}
+
 /** A ferramenta do board. */
 export const BOARD_TOOL = 'board'
 /** ⚠️ OBSOLETO: o nome de antes do board (ver `Tool.Deprecations`). */
