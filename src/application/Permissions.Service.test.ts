@@ -2,7 +2,7 @@ import assert from 'node:assert'
 import { describe, it } from 'node:test'
 import { IPermissionRule } from '@domain/Permission.Policy'
 import { SqlitePermissionRepository } from '@infra/persistence/Sqlite.PermissionRepository'
-import { PermissionsService } from './Permissions.Service'
+import { lazyPermissionChecker, PermissionsService } from './Permissions.Service'
 
 const agents: Record<string, IPermissionRule[]> = { dev: [{ category: 'write', pattern: 'apps/**', decision: 'allow' }] }
 const make = () =>
@@ -55,6 +55,22 @@ describe('PermissionsService', () => {
     )
     rules = [{ category: 'read', pattern: 'a/**', decision: 'allow' }]
     assert.strictEqual(can('dev'), true)
+  })
+
+  it('⚡ o invólucro da composição repassa o trecho síncrono: as regras são lidas uma vez também por ele', () => {
+    let reads = 0
+    const service = new PermissionsService(
+      new SqlitePermissionRepository(),
+      () => ((reads += 1), [{ category: 'read', pattern: 'a/**', decision: 'allow' }]),
+      () => [],
+    )
+    const lazy = lazyPermissionChecker(() => service)
+    const asker = { agentId: 'dev', projectId: 'xpto' }
+    lazy.steady(() => {
+      for (let index = 0; index < 500; index += 1) assert.strictEqual(lazy.check(asker, { category: 'read', value: 'a/x.ts' }).allowed, true)
+      assert.strictEqual(lazy.layers(asker), lazy.layers(asker))
+    })
+    assert.strictEqual(reads, 1)
   })
 
   it('projeto e agente em camadas; o registro guarda a decisão, com regra e camada', () => {
