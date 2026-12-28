@@ -32,6 +32,31 @@ describe('PermissionsService', () => {
     assert.ok(service.check({ agentId: 'dev', projectId: 'xpto' }, { category: 'terminal', value: 'brew install jq', argv: ['brew', 'install', 'jq'] }).allowed)
   })
 
+  it('⚡ num trecho síncrono as regras são lidas uma vez, por agente e projeto; fora dele, a mudança vale na hora', () => {
+    let reads = 0
+    let rules: IPermissionRule[] = [{ category: 'read', pattern: 'a/**', decision: 'allow' }]
+    const service = new PermissionsService(
+      new SqlitePermissionRepository(),
+      (id) => (id === 'dev' ? ((reads += 1), rules) : undefined),
+      () => [],
+    )
+    const can = (agentId: string) => service.check({ agentId, projectId: 'xpto' }, { category: 'read', value: 'a/x.ts' }).allowed
+    service.steady(() => {
+      for (let index = 0; index < 500; index += 1) assert.strictEqual(can('dev'), true)
+      assert.strictEqual(can('outro'), false)
+    })
+    assert.strictEqual(reads, 1)
+    rules = []
+    assert.strictEqual(can('dev'), false)
+    assert.throws(() =>
+      service.steady(() => {
+        throw new Error('x')
+      }),
+    )
+    rules = [{ category: 'read', pattern: 'a/**', decision: 'allow' }]
+    assert.strictEqual(can('dev'), true)
+  })
+
   it('projeto e agente em camadas; o registro guarda a decisão, com regra e camada', () => {
     const service = make()
     service.saveProjectRules(

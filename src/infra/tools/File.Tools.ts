@@ -31,6 +31,8 @@ export interface IFileToolDeps {
    * permissões (só a raiz e a lista protegida valem).
    */
   access?: (context: IExecutionContext | undefined, kind: 'read' | 'write', path: string, log: boolean) => string | undefined
+  /** ⚡ Roda um trecho síncrono com as regras lidas uma vez (ver `PermissionsService.steady`). Ausente = lidas a cada item. */
+  steady?: <T>(fn: () => T) => T
   /**
    * ⛔ A PASTA PRIVADA do agente da conversa e o que ele faz nela (ver `agentFolderAccess`): alcançada pelo caminho
    * absoluto (ou de dentro da raiz), pela capacidade e sem regra. A de outro agente é recusada sempre.
@@ -141,16 +143,18 @@ const CHECK_CHUNK = 500
 const yieldLoop = () => new Promise<void>((resolve) => setImmediate(resolve))
 
 /** Os caminhos que passam em `check`, conferidos em blocos com o `realOf` lembrado e uma volta do loop entre blocos. */
-async function checkedInChunks<T>(names: readonly string[], check: (name: string) => T | undefined): Promise<T[]> {
+async function checkedInChunks<T>(names: readonly string[], check: (name: string) => T | undefined, steady: <R>(fn: () => R) => R = (fn) => fn()): Promise<T[]> {
   const out: T[] = []
   for (let at = 0; at < names.length; at += CHECK_CHUNK) {
     if (at) await yieldLoop()
-    withRealMemo(() => {
-      for (const name of names.slice(at, at + CHECK_CHUNK)) {
-        const item = check(name)
-        if (item !== undefined) out.push(item)
-      }
-    })
+    steady(() =>
+      withRealMemo(() => {
+        for (const name of names.slice(at, at + CHECK_CHUNK)) {
+          const item = check(name)
+          if (item !== undefined) out.push(item)
+        }
+      }),
+    )
   }
   return out
 }
@@ -476,10 +480,14 @@ function listFilesTool(deps: IFileToolDeps): ILocalTool {
       if ('error' in checked) return checked.error
       try {
         const walked = await walk(checked.abs, pattern)
-        const names = await checkedInChunks(walked.names, (name) => {
-          const abs = resolveInside(root, join(checked.abs, name))
-          return listable(abs, root, own, (item) => !!shared || !deps.access?.(context, 'read', relOf(root, item), false), !!(machine || protect)) ? show(abs) : undefined
-        })
+        const names = await checkedInChunks(
+          walked.names,
+          (name) => {
+            const abs = resolveInside(root, join(checked.abs, name))
+            return listable(abs, root, own, (item) => !!shared || !deps.access?.(context, 'read', relOf(root, item), false), !!(machine || protect)) ? show(abs) : undefined
+          },
+          deps.steady,
+        )
         const note = walked.capped ? `\n(${WALK_CAPPED})` : ''
         if (!names.length) return { status: 'success', result: `No files match.${note}` }
         const shown = names.slice(0, LIST_MAX).join('\n')
@@ -530,10 +538,14 @@ function searchFilesTool(deps: IFileToolDeps): ILocalTool {
         // ⚡ Em janelas: os arquivos da janela são lidos juntos e casados numa chamada só da regex. Um por vez, cada
         // arquivo esperava ~6 voltas do loop do servidor, e o prazo do `vm` (~40 µs por chamada) esgotava o orçamento
         // da regex em ~40 mil arquivos sem casar nada. O resultado segue a ordem dos caminhos.
-        const allowed = await checkedInChunks(walked.names, (name) => {
-          const abs = resolveInside(root, join(checked.abs, name))
-          return listable(abs, root, own, permitted, !!(machine || protect)) ? abs : undefined
-        })
+        const allowed = await checkedInChunks(
+          walked.names,
+          (name) => {
+            const abs = resolveInside(root, join(checked.abs, name))
+            return listable(abs, root, own, permitted, !!(machine || protect)) ? abs : undefined
+          },
+          deps.steady,
+        )
         for (let at = 0; at < allowed.length && !truncated; at += SEARCH_WINDOW) {
           const read = (
             await Promise.all(

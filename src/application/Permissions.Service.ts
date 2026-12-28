@@ -13,6 +13,8 @@ export interface IPermissionAsker {
 
 /** Quem confere as permissões no ponto que executa (ferramentas, hook do Claude, catálogo de MCP). */
 export interface IPermissionChecker {
+  /** ⚡ Um trecho síncrono com as regras lidas uma vez (ver `PermissionsService.steady`). */
+  steady?<T>(fn: () => T): T
   /** `log`: registra a decisão (na execução, sim; ao montar a lista de ferramentas, não). */
   check(asker: IPermissionAsker, subject: IPermissionSubject, options?: { log?: boolean }): IPermissionVerdict
   /** As regras que valem para quem pede (o cerco do terminal é montado delas). Ausente = nenhuma: o cerco mais fechado. */
@@ -71,7 +73,33 @@ export class PermissionsService implements IPermissionChecker {
     this.repository.deleteProject(projectId)
   }
 
+  /**
+   * ⚡ As regras lidas UMA vez durante um trecho SÍNCRONO: a busca confere milhares de arquivos em seguida, e cada um relia do banco as
+   * regras do agente e do projeto (em 28/12, na .4, 42% da CPU do gateway num minuto a 95%). ⛔ Só síncrono: nada grava uma regra
+   * no meio, e o que está lembrado morre no fim. Sinal de falha: `layers (Permissions.Service)` no topo de `[vigia] CPU`.
+   */
+  steady<T>(fn: () => T): T {
+    const outer = this.steadyLayers
+    this.steadyLayers = outer ?? new Map()
+    try {
+      return fn()
+    } finally {
+      this.steadyLayers = outer
+    }
+  }
+
+  private steadyLayers?: Map<string, IPermissionLayers & { system: readonly IPermissionRule[] }>
+
   layers(asker: IPermissionAsker): IPermissionLayers & { system: readonly IPermissionRule[] } {
+    const key = JSON.stringify([asker.agentId ?? null, asker.projectId ?? null])
+    const known = this.steadyLayers?.get(key)
+    if (known) return known
+    const read = this.readLayers(asker)
+    this.steadyLayers?.set(key, read)
+    return read
+  }
+
+  private readLayers(asker: IPermissionAsker): IPermissionLayers & { system: readonly IPermissionRule[] } {
     const agent = asker.agentId ? this.agentRules(asker.agentId, asker.projectId) : undefined
     const project = asker.projectId ? this.repository.projectRules(asker.projectId).rules : undefined
     const envFiles = !!asker.projectId && !!asker.agentId && this.envFilesOf?.(asker.projectId, asker.agentId) === true

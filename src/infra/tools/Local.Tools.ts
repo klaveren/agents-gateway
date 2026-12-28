@@ -664,6 +664,9 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     }
   }
 
+  /** As pastas de trabalho já calculadas para as regras deste trecho (ver `openedByRepository`). */
+  const steadyWork = new WeakMap<object, { root: string; projectDir: string; work: readonly string[] }>()
+
   /**
    * ⚖️ O repositório liberado dá a pasta de trabalho (ver `repositoryFolders`): o arquivo dentro dela, sem regra de leitura ou
    * escrita que decida, vale. Na escrita, o `.git` que roda código fora do cerco (config, hooks…) segue fechado.
@@ -673,7 +676,13 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     const folder = context?.workFolder
     if (!layers || !folder) return false
     const root = fileRoot(context)
-    const { work } = repositoryFolders(layers, { root: realOf(root), repositories: repositoryDirs(folder.projectDir) })
+    // ⚡ As mesmas regras (o mesmo objeto, só dentro de `steady`): os repositórios do projeto não são listados de novo a cada arquivo.
+    const known = steadyWork.get(layers)
+    const work =
+      known?.root === root && known.projectDir === folder.projectDir
+        ? known.work
+        : repositoryFolders(layers, { root: realOf(root), repositories: repositoryDirs(folder.projectDir) }).work
+    steadyWork.set(layers, { root, projectDir: folder.projectDir, work })
     const abs = realOf(resolve(root, path))
     const within = (dirs: readonly string[]) => dirs.some((dir) => abs === dir || abs.startsWith(`${dir}/`))
     if (kind === 'read') return within(work)
@@ -696,6 +705,7 @@ export function makeLocalTools(deps: ILocalToolDeps = {}): ILocalTool[] {
     },
     ...(deps.permissions
       ? {
+          steady: (fn) => (deps.permissions!.steady ? deps.permissions!.steady(fn) : fn()),
           access: (context, kind, path, log) => {
             // Numa worktree, o mesmo arquivo também a partir da pasta do projeto (ver `projectAliases`).
             const aliases = projectAliases(resolve(fileRoot(context), path), context?.workFolder)
