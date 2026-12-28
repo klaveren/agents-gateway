@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { decide, type IPermissionRule } from '@domain/Permission.Policy'
 import type { IPermissionChecker } from '@application/Permissions.Service'
-import { join, sep } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { dataDir } from '@infra/adapters/support/Subscription.Workspace'
 import { after, before, describe, it } from 'node:test'
 import type { query } from '@anthropic-ai/claude-agent-sdk'
@@ -322,34 +322,42 @@ describe('ClaudeAgentAdapter', () => {
     }
   })
 
-  it('📚 numa worktree, o Read abre a skill do próprio projeto; gravar, segredo, pasta de agente e regra que nega, não', async () => {
-    const seen: TQueryParams[] = []
-    const init = { type: 'system', subtype: 'init', session_id: 'cli-1', tools: ['Read', 'Write'] }
-    mkdirSync(join(dataDir(), 'projects'), { recursive: true })
-    const project = realpathSync(mkdtempSync(join(dataDir(), 'projects', 'skill-')))
-    const worktree = join(project, 'repositories', 'A', '_worktrees', 'um')
-    const skill = join(project, 'skills', 'publicar')
-    for (const dir of [worktree, skill, join(project, 'agents', 'outro')]) mkdirSync(dir, { recursive: true })
-    for (const file of [join(skill, 'guia.md'), join(skill, '.env'), join(project, 'agents', 'outro', 'a.md')]) writeFileSync(file, 'x')
-    try {
-      let rules: IPermissionRule[] = []
-      const permissions = { check: (_asker: unknown, subject: Parameters<typeof decide>[0]) => decide(subject, { project: rules }) }
-      const adapter = new ClaudeAgentAdapter({ query: queryWith(() => [init, ...turn()], seen), permissions })
-      const agent = { ...getAgent(), allowedTools: ['sdk:Read', 'sdk:Write'] }
-      const session = await adapter.createSession(agent, { agentId: CLAUDE_TEST_AGENT.id })
-      await drain(adapter.sendMessage(agent, session.id, { text: 'hi' }, { workFolder: { dir: worktree, projectDir: project, repository: 'A', worktree: 'um' } }))
-      const gate = seen.at(-1)!.options?.canUseTool as (name: string, input: Record<string, unknown>, options: unknown) => Promise<{ behavior: string }>
-      const verdict = async (name: string, path: string) => (await gate(name, { file_path: path, content: 'x' }, {})).behavior
-      assert.strictEqual(await verdict('Read', join(skill, 'guia.md')), 'allow')
-      assert.strictEqual(await verdict('Write', join(skill, 'guia.md')), 'deny')
-      assert.strictEqual(await verdict('Read', join(skill, '.env')), 'deny')
-      assert.strictEqual(await verdict('Read', join(project, 'agents', 'outro', 'a.md')), 'deny')
-      rules = [{ category: 'read', pattern: 'skills/publicar/**', decision: 'deny' }]
-      assert.strictEqual(await verdict('Read', join(skill, 'guia.md')), 'deny')
-    } finally {
-      rmSync(project, { recursive: true, force: true })
-    }
-  })
+  for (const place of ['numa worktree', 'na pasta do projeto'])
+    it(`📚 ${place}, o Read abre a skill do próprio projeto; gravar, segredo, pasta de agente e regra que nega, não`, async () => {
+      const seen: TQueryParams[] = []
+      const init = { type: 'system', subtype: 'init', session_id: 'cli-1', tools: ['Read', 'Write'] }
+      mkdirSync(join(dataDir(), 'projects'), { recursive: true })
+      const project = join(realpathSync(join(dataDir(), 'projects')), `skill-${process.pid}-${place.length}`)
+      const worktree = join(project, 'repositories', 'A', '_worktrees', 'um')
+      const skill = join(project, 'skills', 'publicar')
+      for (const dir of [worktree, skill, join(project, 'agents', 'outro')]) mkdirSync(dir, { recursive: true })
+      for (const file of [join(skill, 'guia.md'), join(skill, '.env'), join(project, 'agents', 'outro', 'a.md')]) writeFileSync(file, 'x')
+      try {
+        let rules: IPermissionRule[] = []
+        const permissions = { check: (_asker: unknown, subject: Parameters<typeof decide>[0]) => decide(subject, { project: rules }) }
+        const adapter = new ClaudeAgentAdapter({ query: queryWith(() => [init, ...turn()], seen), permissions })
+        const agent = { ...getAgent(), allowedTools: ['sdk:Read', 'sdk:Write'], ...(place === 'numa worktree' ? {} : { projectId: basename(project) }) }
+        const session = await adapter.createSession(agent, { agentId: CLAUDE_TEST_AGENT.id })
+        await drain(
+          adapter.sendMessage(
+            agent,
+            session.id,
+            { text: 'hi' },
+            place === 'numa worktree' ? { workFolder: { dir: worktree, projectDir: project, repository: 'A', worktree: 'um' } } : { conversationProjectId: basename(project) },
+          ),
+        )
+        const gate = seen.at(-1)!.options?.canUseTool as (name: string, input: Record<string, unknown>, options: unknown) => Promise<{ behavior: string }>
+        const verdict = async (name: string, path: string) => (await gate(name, { file_path: path, content: 'x' }, {})).behavior
+        assert.strictEqual(await verdict('Read', join(skill, 'guia.md')), 'allow')
+        assert.strictEqual(await verdict('Write', join(skill, 'guia.md')), 'deny')
+        assert.strictEqual(await verdict('Read', join(skill, '.env')), 'deny')
+        assert.strictEqual(await verdict('Read', join(project, 'agents', 'outro', 'a.md')), 'deny')
+        rules = [{ category: 'read', pattern: 'skills/publicar/**', decision: 'deny' }]
+        assert.strictEqual(await verdict('Read', join(skill, 'guia.md')), 'deny')
+      } finally {
+        rmSync(project, { recursive: true, force: true })
+      }
+    })
 
   it('⛔ a pasta de uma skill compartilhada com o projeto: Read lê, nada grava, o resto do projeto de origem e parada de compartilhar negam', async () => {
     const seen: TQueryParams[] = []
