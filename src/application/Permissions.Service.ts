@@ -22,6 +22,20 @@ export interface IPermissionChecker {
 }
 
 /**
+ * As permissões pedidas na hora (quem as monta ainda não existe quando o catálogo de ferramentas nasce).
+ * ⚠️ Antes o invólucro era escrito à mão na composição e não repassava o `steady`, que é opcional: a busca voltava a reler
+ * as regras do banco a cada arquivo, e nenhum teste via (28/12: 96% da CPU de um minuto a 99% na .4, já com o `steady` pronto).
+ * ⚖️ Decisão: o tipo é `Required`. Um membro novo que não for repassado não compila.
+ */
+export function lazyPermissionChecker(permissions: () => Required<IPermissionChecker>): Required<IPermissionChecker> {
+  return {
+    check: (asker, subject, options) => permissions().check(asker, subject, options),
+    layers: (asker) => permissions().layers(asker),
+    steady: (fn) => permissions().steady(fn),
+  }
+}
+
+/**
  * As permissões dos agentes: as regras de cada projeto, as de cada agente (no cadastro dele), a decisão e o registro.
  * A política (camadas, quem vence) mora em `Permission.Policy`; aqui, de onde vêm as regras e para onde vai a decisão.
  */
