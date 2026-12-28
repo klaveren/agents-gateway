@@ -8,7 +8,7 @@ import { boardDecisionOf, type TBoardDecision } from '@application/BoardDecision
 import { PersonMessageError, type PersonMessagesService } from '@application/PersonMessages.Service'
 import type { ProjectConnectionService } from '@application/ProjectConnection.Service'
 import { RemoteRequestError } from '@domain/ports/RemoteCatalog.Port'
-import { applyPanelOp, emptyPanel, markAnswersDelivered, panelMarkdown, TPanelOp } from '@domain/models/ConversationPanel.Model'
+import { applyPanelOp, emptyPanel, panelGlance, markAnswersDelivered, panelMarkdown, TPanelOp } from '@domain/models/ConversationPanel.Model'
 import { AUDIT_ERROR_LOCAL, AUDIT_STATUS_LOCAL } from './Audit.Controller'
 import type { UsageCapService } from '@application/UsageCap.Service'
 import { usageCaps } from '@domain/Usage.Cap'
@@ -2659,11 +2659,10 @@ export class AgentController {
         const processes = this.usecases.processes?.(id) ?? 0
         const agents = waitingOn.get(id) ?? 0
         // 📋 Os planos esperando aprovação (`review`, de quantos: o selo 1/3) e os itens do quadro em andamento (`doing`).
-        const panel = await this.usecases.conversations.panel?.(id).catch(() => undefined)
-        const plans = (panel?.plans ?? []).filter((plan) => plan.status !== 'dropped')
-        const waiting = plans.filter((plan) => plan.status === 'review').length
-        const doing = (panel?.items ?? []).filter((item) => item.status === 'doing').length
-        const planned = waiting ? { waiting, total: plans.length } : undefined
+        const store = this.usecases.conversations
+        const glance = await (store.panelGlance ? store.panelGlance(id) : store.panel?.(id).then(panelGlance))?.catch(() => undefined)
+        const { waiting = 0, plans = 0, doing = 0 } = glance ?? {}
+        const planned = waiting ? { waiting, total: plans } : undefined
         if (watches || processes || agents || planned || doing) activity[id] = { watches, processes, agents, ...(planned ? { plans: planned } : {}), ...(doing ? { doing } : {}) }
       }
       return activity
