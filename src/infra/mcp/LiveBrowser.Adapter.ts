@@ -519,6 +519,31 @@ export class LiveBrowser {
     return { tabs: [...this.pages.values()].map((page) => ({ id: page.targetId, title: page.title, url: page.url })), current: this.current }
   }
 
+  /**
+   * As abas com o título de AGORA, perguntado ao navegador.
+   *
+   * ⚖️ Antes: a vigia de título lia `tabs()`, que guarda o último `Target.targetInfoChanged`. O Chromium não manda esse
+   * evento quando a própria página troca `document.title` (provado em 28/12): a vigia via "WhatsApp" enquanto a aba mostrava
+   * "(3) WhatsApp Business", e nunca disparava. Decisão: quem depende do título pergunta (`Target.getTargets`); nada roda na
+   * página. Sem resposta, vale o guardado, e a próxima conferência tenta de novo.
+   * ⚠️ Sinal de falha: vigia de título armada com texto diferente do que a aba mostra.
+   */
+  async freshTabs(): Promise<ILiveBrowserTabs> {
+    const answer = (await this.send('Target.getTargets', {}, undefined, INPUT_TIMEOUT_MS).catch(() => undefined)) as
+      { targetInfos?: Array<{ targetId: string; url: string; title: string }> } | undefined
+    let changed = false
+    for (const info of answer?.targetInfos ?? []) {
+      const page = this.pages.get(info.targetId)
+      // Só o título: o endereço que muda decide a aba à mostra, e isso é do evento.
+      if (!page || page.title === info.title) continue
+      this.pages.set(info.targetId, { ...page, title: info.title })
+      if (this.last && info.targetId === this.current) this.last = { ...this.last, title: info.title }
+      changed = true
+    }
+    if (changed) this.announceTabs()
+    return this.tabs()
+  }
+
   /** As abas mudaram (abriu, fechou, trocou de endereço ou de foco): avisa quem olha. */
   private announceTabs(): void {
     const tabs = this.tabs()

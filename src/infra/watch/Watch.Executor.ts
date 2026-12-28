@@ -23,7 +23,7 @@ export interface IWatchExecutorDeps {
    * As abas (título e endereço) do navegador DESTA conversa, ou `undefined` se não há navegador aberto nela.
    * ⛔ Só a conversa da vigia: nunca o navegador de outra conversa ou de outro agente.
    */
-  browserTabs(sessionId: string): Array<{ title: string; url: string }> | undefined
+  browserTabs(sessionId: string): Promise<Array<{ title: string; url: string }> | undefined>
   /** Uma sessão da conta dona, sem senha (ver `AccountsService.sessionForHook`). `undefined` = conta fora. */
   sessionFor(userId: string): { token: string } | undefined
   /** Entrega o aviso na conversa, em nome de quem tem este token (ver `AgentController.serverNotice`). */
@@ -33,8 +33,8 @@ export interface IWatchExecutorDeps {
 const refused = (output: string): IWatchCheck => ({ verdict: 'refused', output })
 
 /**
- * A conferência de uma vigia `browser`: lê os títulos das abas do navegador da conversa (o que o gateway já guarda do CDP;
- * nenhum código roda na página).
+ * A conferência de uma vigia `browser`: lê os títulos das abas do navegador da conversa (perguntados ao
+ * navegador na hora, ver `LiveBrowser.freshTabs`; nenhum código roda na página).
  *
  * ⚖️ Dispara na TRANSIÇÃO de "não casa" para "casa": o título lido agora casa e o da conferência anterior (`lastOutput`)
  * não casava. A primeira leitura (ao armar, `checks === 0`) é só a base e nunca dispara. Razão: o agente rearma DEPOIS de ler
@@ -69,7 +69,7 @@ function checkBrowser(watch: IWatch, tabs: Array<{ title: string; url: string }>
 export function makeWatchExecutor(deps: IWatchExecutorDeps): { check: TWatchChecker; deliver: TWatchDeliverer } {
   return {
     async check(watch) {
-      if (watch.kind === 'browser') return checkBrowser(watch, deps.browserTabs(watch.sessionId))
+      if (watch.kind === 'browser') return checkBrowser(watch, await deps.browserTabs(watch.sessionId))
       if (!watch.command) return refused('Esta vigia não tem comando.')
       const conversation = await deps.conversation(watch.sessionId)
       if (!conversation) return refused('A conversa desta vigia não existe mais.')

@@ -28,7 +28,7 @@ const watch = (patch: Partial<IWatch> = {}): IWatch => ({
 const setup = (browsers: Record<string, TTab[]>) => {
   const asked: string[] = []
   const deps = {
-    browserTabs: (sessionId: string) => {
+    browserTabs: async (sessionId: string) => {
       asked.push(sessionId)
       return browsers[sessionId]
     },
