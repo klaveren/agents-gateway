@@ -47,8 +47,27 @@ const OTHER_PRIVILEGED = ['machinectl', 'init', 'telinit']
  * ⚖️ Em 27/12, na .4, a comparação era só de padrões: a Maya pediu `ssh 10.10.0.1 rm -rf <pasta>` para o Argos, que tinha
  * `ssh 10.10.0.1 *`, e a regra entrou na hora, como "não abre acesso", sem o administrador. Ela mesma a retirou, sem uso.
  * Sinal de falha: `Applied now (restricts or does not open access)` numa regra que cita `rm -rf`, `sudo` ou rede local.
+ *
+ * ⚡ GUARDADO por regra (só depende da categoria e do texto): o detector de ampliação compara cada regra nova com cada antiga,
+ * em cada revisão do catálogo, para dizer se um pedido é restauração. Refeito a cada par, abrir a lista de pedidos de um agente
+ * de 221 regras parou o servidor INTEIRO por ~155 s, seis vezes seguidas (28/12, na .4). Sinal de falha: `exactOpenings` na
+ * pilha de `[vigia] event loop TRAVADO`.
  */
-export function exactOpenings(rule: Pick<IPermissionRule, 'category' | 'pattern'>): Set<string> {
+export function exactOpenings(rule: Pick<IPermissionRule, 'category' | 'pattern'>): ReadonlySet<string> {
+  const key = `${rule.category}\n${rule.pattern}`
+  const known = openings.get(key)
+  if (known) return known
+  const found = readOpenings(rule)
+  // Cheio, esvazia: refazer uma volta é barato, e o mapa não cresce com o que os agentes pedem.
+  if (openings.size >= OPENINGS_LIMIT) openings.clear()
+  openings.set(key, found)
+  return found
+}
+
+const OPENINGS_LIMIT = 5_000
+const openings = new Map<string, ReadonlySet<string>>()
+
+function readOpenings(rule: Pick<IPermissionRule, 'category' | 'pattern'>): Set<string> {
   const pattern = rule.pattern.trim()
   const found = new Set<string>()
   if (rule.category === 'network') {

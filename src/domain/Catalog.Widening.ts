@@ -343,7 +343,14 @@ function rulesWidenings(out: Collector, field: string, before: readonly IPermiss
   const of = (rules: readonly IPermissionRule[], decision: IPermissionRule['decision']) => rules.filter((rule) => rule.decision === decision)
   const covered = (rule: IPermissionRule, by: readonly IPermissionRule[]) =>
     by.some((other) => other.category === rule.category && patternCovers(rule.category, other.pattern, rule.pattern))
+  // ⚡ A regra IGUAL dos dois lados se cobre sozinha (mesmo padrão, mesmas travas): sai sem comparar com as outras. Entre duas
+  // revisões quase nada muda, e era o grosso da conta (ver `exactOpenings`).
+  const key = (rule: IPermissionRule) => `${rule.category}\n${rule.pattern.trim()}`
+  const keys = (rules: readonly IPermissionRule[], decision: IPermissionRule['decision']) => new Set(of(rules, decision).map(key))
+  const allowedBefore = keys(before, 'allow')
+  const deniedAfter = keys(after, 'deny')
   for (const rule of of(after, 'allow')) {
+    if (allowedBefore.has(key(rule))) continue
     // ⛔ Casar não basta: a regra larga só cobre a exata se abrir as mesmas travas (ver `exactOpenings`).
     const opens = [...exactOpenings(rule)]
     const same = opens.length ? of(before, 'allow').filter((other) => opens.every((lock) => exactOpenings(other).has(lock))) : of(before, 'allow')
@@ -356,7 +363,7 @@ function rulesWidenings(out: Collector, field: string, before: readonly IPermiss
     )
   }
   for (const rule of of(before, 'deny')) {
-    if (covered(rule, of(after, 'deny'))) continue
+    if (deniedAfter.has(key(rule)) || covered(rule, of(after, 'deny'))) continue
     const has = of(after, 'deny').some((other) => other.category === rule.category)
     out.add(
       'permission',
