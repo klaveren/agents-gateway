@@ -411,6 +411,44 @@ function sharedScan(base: string, patterns: readonly string[], fs: IReadDenyFs, 
   return entry.done
 }
 
+/**
+ * ⚡ O padrão `**` + `/x` de uma base que o MESMO comando já procura numa base de cima: a varredura de cima passa por ali e acha o
+ * mesmo. Tira o padrão da base de baixo (em `byBase`) e devolve, por padrão tirado, quem responde por ele.
+ *
+ * ⚖️ Numa worktree, cada negação vai para a worktree, para o repositório principal e para o projeto. Em 28/12, na .4, o
+ * repositório do easy2b tinha 127 mil das 148 mil pastas do projeto: as duas varreduras liam quase a mesma árvore, e era a maior
+ * CPU do gateway. ⛔ A base MAIS DE DENTRO (a pasta da conversa) continua com a varredura dela: a grande vale por minutos
+ * (`READ_DENY_SCAN_MAX_TTL_MS`), e o segredo que o agente acaba de criar na pasta dele tem de sumir no prazo curto.
+ * Sinal de falha: um `.env` do repositório principal legível de uma worktree.
+ */
+function coveredBases(byBase: Map<string, Set<string>>): Map<string, { base: string; pattern: string }> {
+  const covered = new Map<string, { base: string; pattern: string }>()
+  const bases = [...byBase.keys()].sort((a, b) => a.length - b.length)
+  const above = (outer: string, inner: string) => inner.startsWith(`${outer}/`)
+  for (const base of bases) {
+    if (!bases.some((other) => above(base, other))) continue
+    // A de cima sempre chega aqui: base com `node_modules` ou `.git` no caminho nem é aceita (ver `expandable`).
+    const outers = bases.filter(
+      (other) =>
+        above(other, base) &&
+        !base
+          .slice(other.length + 1)
+          .split('/')
+          .some((segment) => SKIPPED.has(segment)),
+    )
+    for (const pattern of byBase.get(base)!) {
+      const rel = pattern.slice(base.length + 1)
+      if (!rel.startsWith('**/')) continue
+      const outer = outers.find((other) => byBase.get(other)?.has(`${other}/${rel}`))
+      if (!outer) continue
+      covered.set(pattern, { base: outer, pattern: `${outer}/${rel}` })
+      byBase.get(base)!.delete(pattern)
+    }
+    if (!byBase.get(base)!.size) byBase.delete(base)
+  }
+  return covered
+}
+
 interface IReadDenyLimits {
   walk?: number
   matches?: number
@@ -445,6 +483,7 @@ export async function resolveReadDeny(
     byBase.set(base, (byBase.get(base) ?? new Set()).add(path))
     return { pattern: path, base }
   })
+  const inside = coveredBases(byBase)
   const done = new Map<string, IScan>()
   await Promise.all([...byBase].map(async ([base, patterns]) => done.set(base, await sharedScan(base, [...patterns], fs, bounds, limits.ttlMs ?? READ_DENY_SCAN_TTL_MS))))
   const out: string[] = []
@@ -454,12 +493,21 @@ export async function resolveReadDeny(
       out.push(entry)
       continue
     }
-    const result = done.get(entry.base)!
-    const item = result.sought.get(entry.pattern)!
+    const outer = inside.get(entry.pattern)
+    const result = done.get(outer?.base ?? entry.base)!
+    const item = result.sought.get(outer?.pattern ?? entry.pattern)!
     if (item.overflow) throw unresolved(entry.pattern, `mais de ${bounds.matches} arquivos casam`)
     if (!result.complete) throw unresolved(entry.pattern, `a pasta ${entry.base} tem mais de ${bounds.walk} entradas`)
-    const hits = outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path))
-    matches.set(entry.pattern, [...hits, ...[...item.links].filter((path) => !sparedTemplate(entry.pattern, path))])
+    let hits = outermost(new Set([...item.found, ...result.unlisted])).filter((path) => !sparedTemplate(entry.pattern, path))
+    let links = [...item.links]
+    if (outer) {
+      // Só o que mora nesta base; o resto já entrou pela de cima, que está neste mesmo comando.
+      const real = await fs.realpath(entry.base).catch(() => entry.base)
+      const here = (path: string) => path.startsWith(`${real}/`) || path.startsWith(`${entry.base}/`)
+      hits = hits.filter(here)
+      links = links.filter(here)
+    }
+    matches.set(entry.pattern, [...hits, ...links.filter((path) => !sparedTemplate(entry.pattern, path))])
     out.push(...hits)
   }
   return { paths: [...new Set(out)], matches }

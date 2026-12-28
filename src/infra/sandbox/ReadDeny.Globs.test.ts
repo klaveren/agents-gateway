@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { pathGlobMatches, sparedTemplate } from '@domain/Permission.Policy'
-import { drainConcurrently, expandReadDenyGlobs, forgetReadDenyScans, READ_DENY_WALK_LIMIT } from './ReadDeny.Globs'
+import { drainConcurrently, expandReadDenyGlobs, forgetReadDenyScans, READ_DENY_WALK_LIMIT, resolveReadDeny } from './ReadDeny.Globs'
 
 /** Uma worktree de mentira: segredos na raiz, num app, num pacote (`node_modules`) e atrás de um link. */
 function tree(): string {
@@ -234,6 +234,36 @@ describe('expandReadDenyGlobs (a varredura dividida entre os comandos)', () => {
     // Os subconjuntos usam a que existe: o que nasceu depois dela não aparece.
     assert.ok(!(await expandReadDenyGlobs([`${root}/**/.env`], undefined, ttl)).includes(join(root, 'infra/.env')))
     assert.deepStrictEqual(await expandReadDenyGlobs([`${root}/**/secrets.yml`], undefined, ttl), [join(root, 'infra/secrets.yml')])
+  })
+
+  it('⚡ numa worktree, o repositório do meio não é varrido de novo: o projeto responde por ele, e a pasta da conversa segue com a dela', async () => {
+    const project = tree()
+    const repo = join(project, 'repositories/r')
+    const work = join(repo, '_worktrees/w1')
+    const other = join(repo, '_worktrees/w2')
+    for (const dir of [join(repo, 'apps'), work, other]) mkdirSync(dir, { recursive: true })
+    for (const dir of [repo, join(repo, 'apps'), work, other]) writeFileSync(join(dir, '.env'), 'x')
+    writeFileSync(join(repo, 'apps/.env.example'), 'x')
+    symlinkSync(join(project, 'infra'), join(repo, 'certs'))
+    const reads = new Map<string, number>()
+    const fs = {
+      read: async (dir: string) => {
+        reads.set(dir, (reads.get(dir) ?? 0) + 1)
+        return readdirSync(dir, { withFileTypes: true })
+      },
+      stat: async (path: string) => statSync(path),
+      realpath: async (path: string) => realpathSync(path),
+    }
+    const rels = ['**/.env', '**/.env.*', '**/*.pem']
+    const all = [work, repo, project].flatMap((base) => rels.map((rel) => `${base}/${rel}`))
+    const together = await resolveReadDeny([...all, `${repo}/apps/*.key`], fs)
+    assert.strictEqual(reads.get(other), 1, 'só o projeto')
+    assert.strictEqual(reads.get(work), 2, 'a pasta da conversa tem a varredura dela')
+    // ⛔ O comando esconde exatamente o que esconderia com cada base varrida sozinha.
+    const alone = await Promise.all(all.map((pattern) => resolveReadDeny([pattern], fs)))
+    assert.deepStrictEqual([...together.paths].sort(), [...new Set(alone.flatMap((item) => item.paths))].sort())
+    // O que o padrão do repositório casou (a escrita reusa) é só o que mora nele.
+    assert.deepStrictEqual([...together.matches.get(`${repo}/**/.env`)!].sort(), [...alone[3]!.matches.get(`${repo}/**/.env`)!].sort())
   })
 
   it('sem prazo (`ttlMs: 0`), cada chamada varre', async () => {

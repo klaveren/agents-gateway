@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync, StatementSync } from 'node:sqlite'
 import { ICatalogModel, IModelImage, IModelReasoning, TPriceSource } from '@domain/models/ModelCatalog.Model'
 import { IModelPrice } from '@domain/models/Model.Pricing'
 import { IModelCatalogRepository, TCatalogPatch } from '@domain/ports/ModelCatalogRepository.Port'
@@ -46,9 +46,18 @@ const COLUMNS: Record<keyof TCatalogPatch, string> = {
   updatedBy: 'updated_by',
 }
 
+/** O catálogo lido de uma vez, e a versão do arquivo quando foi lido. */
+interface ICatalogRead {
+  version: number
+  all: ICatalogModel[]
+  byProvider: Map<string, Map<string, ICatalogModel>>
+}
+
 /** O catálogo de modelos, no mesmo arquivo das conversas. O preço vai como JSON (os campos de `IModelPrice`). */
 export class SqliteModelCatalogRepository implements IModelCatalogRepository {
   private readonly db: DatabaseSync
+  private readonly version: StatementSync
+  private known?: ICatalogRead
 
   constructor(path = ':memory:') {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
@@ -56,6 +65,7 @@ export class SqliteModelCatalogRepository implements IModelCatalogRepository {
     this.db.exec('PRAGMA journal_mode = WAL')
     this.db.exec(SCHEMA)
     this.migrate()
+    this.version = this.db.prepare('PRAGMA data_version')
   }
 
   private migrate(): void {
@@ -66,18 +76,40 @@ export class SqliteModelCatalogRepository implements IModelCatalogRepository {
   }
 
   list(providerId?: string): ICatalogModel[] {
-    const rows = providerId
-      ? this.db.prepare('SELECT * FROM provider_models WHERE provider_id = ? ORDER BY enabled DESC, model_id ASC').all(providerId)
-      : this.db.prepare('SELECT * FROM provider_models ORDER BY provider_id ASC, enabled DESC, model_id ASC').all()
-    return (rows as TRow[]).map(toModel)
+    const { all, byProvider } = this.read()
+    return [...(providerId ? (byProvider.get(providerId)?.values() ?? []) : all)]
   }
 
   get(providerId: string, modelId: string): ICatalogModel | undefined {
-    const row = this.db.prepare('SELECT * FROM provider_models WHERE provider_id = ? AND model_id = ?').get(providerId, modelId) as TRow | undefined
-    return row ? toModel(row) : undefined
+    return this.read().byProvider.get(providerId)?.get(modelId)
+  }
+
+  /**
+   * ⚡ O catálogo inteiro, já convertido e GUARDADO até alguém gravar. A lista de agentes pergunta por modelo de cada agente
+   * (preço, raciocínio, janela), e cada pergunta relia e convertia a tabela: em 28/12, na .4, era 15% da CPU do gateway num
+   * minuto a 88%. `data_version` acusa a gravação feita por OUTRA conexão ao arquivo; a desta limpa em `changed`.
+   * ⛔ As linhas são as mesmas para todos: ninguém as altera, troca-se pelo `update`.
+   * Sinal de falha: `toModel` na amostra do `[vigia]`, ou o modelo recém-ativado que não aparece na lista.
+   */
+  private read(): ICatalogRead {
+    const version = Number((this.version.get() as TRow).data_version)
+    if (this.known?.version === version) return this.known
+    const all = (this.db.prepare('SELECT * FROM provider_models ORDER BY provider_id ASC, enabled DESC, model_id ASC').all() as TRow[]).map(toModel)
+    const byProvider = new Map<string, Map<string, ICatalogModel>>()
+    for (const model of all) {
+      const models = byProvider.get(model.providerId)
+      if (models) models.set(model.modelId, model)
+      else byProvider.set(model.providerId, new Map([[model.modelId, model]]))
+    }
+    return (this.known = { version, all, byProvider })
+  }
+
+  private changed(): void {
+    this.known = undefined
   }
 
   insert(model: ICatalogModel): void {
+    this.changed()
     this.db
       .prepare(
         `INSERT INTO provider_models (provider_id, model_id, label, enabled, available, context_length, price, price_source, reasoning, image, synced_at, updated_at, updated_by)
@@ -104,6 +136,7 @@ export class SqliteModelCatalogRepository implements IModelCatalogRepository {
     // `price`/`priceSource` podem vir `undefined` DE PROPÓSITO (apagar o preço): presença da chave decide.
     const entries = (Object.keys(patch) as Array<keyof TCatalogPatch>).filter((key) => key in COLUMNS && (patch[key] !== undefined || key === 'price' || key === 'priceSource'))
     if (entries.length) {
+      this.changed()
       const values = entries.map((key) => toColumn(patch[key]))
       this.db
         .prepare(`UPDATE provider_models SET ${entries.map((key) => `${COLUMNS[key]} = ?`).join(', ')} WHERE provider_id = ? AND model_id = ?`)
@@ -113,6 +146,7 @@ export class SqliteModelCatalogRepository implements IModelCatalogRepository {
   }
 
   clear(providerId: string): void {
+    this.changed()
     this.db.prepare('DELETE FROM provider_models WHERE provider_id = ?').run(providerId)
   }
 }
