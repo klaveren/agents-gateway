@@ -1722,12 +1722,39 @@ export async function handleSelfMcp(req: Request, res: Response): Promise<void> 
   }
 }
 
+/** O que a API responde a quem NÃO administra: só isto quer dizer "não". */
+const NOT_ADMIN = new Set([401, 403, 404])
+/** As esperas antes de perguntar de novo quando a API falhou. */
+const ADMIN_RETRY_MS: readonly number[] = [250, 1_000]
+
+/**
+ * Quem chama administra o gateway, ou algum projeto?
+ *
+ * ⛔ FALHA NÃO É "NÃO". Antes, qualquer resposta que não fosse 200 contava como "não administra", e as ferramentas de admin
+ * sumiam da lista sem erro nenhum; o CLI guarda a lista pelo turno inteiro. Em 27/12, na .4, com a API lenta, o administrador
+ * do Logiccus ficou sem `get_agent` e `list_providers` ("connected but does not offer this tool") e parou. Agora a falha é
+ * perguntada de novo e, se persistir, a conexão responde ERRO: o cliente sabe que falhou, em vez de achar que não tem acesso.
+ */
+export async function administers(caller: TSelfApi, waits: readonly number[] = ADMIN_RETRY_MS): Promise<{ gateway: boolean; admin: boolean }> {
+  const ask = async (path: string): Promise<ISelfReply> => {
+    for (let attempt = 0; ; attempt += 1) {
+      const answer = await caller('GET', path).catch((error: unknown): ISelfReply => ({ ok: false, status: 0, message: error instanceof Error ? error.message : String(error) }))
+      if (answer.ok || NOT_ADMIN.has(answer.status)) return answer
+      const wait = waits[attempt]
+      if (wait === undefined) throw new Error(`GET ${path} failed (${answer.status}); the tool list was not served`)
+      await sleep(wait)
+    }
+  }
+  if ((await ask('/settings')).ok) return { gateway: true, admin: true }
+  const projects = ((await ask('/projects')).result as Array<{ role?: string }> | undefined) ?? []
+  return { gateway: false, admin: projects.some((project) => project.role === 'admin') }
+}
+
 async function serve(req: Request, res: Response): Promise<void> {
   const caller = callerApi(req)
   // A mesma regra da tela: só quem administra o gateway lê `/settings`; quem administra só projetos tem `role: 'admin'` na
   // lista deles. ⚠️ É só a VISIBILIDADE das ferramentas: cada uma passa pela rota, com a credencial de quem chama.
-  const gateway = (await caller('GET', '/settings')).ok
-  const admin = gateway || (((await caller('GET', '/projects')).result as Array<{ role?: string }> | undefined) ?? []).some((project) => project.role === 'admin')
+  const { gateway, admin } = await administers(caller)
   // ⛔ Um AGENTE (concessão do turno ou cabeçalhos de identidade) escreve só no projeto da conversa dele (ver `SelfMcp.Guard`).
   const scope = agentScopeOf(req, res, gateway)
   const api = scope ? scopedWrites(caller, scope) : caller
