@@ -563,15 +563,23 @@ export class ClaudeAgentAdapter implements IAgentAdapter {
         // gateway, enquanto o `read_file` a lia. Sinal de falha: `.tmp/<captura>.png (gateway data)`.
         const captures = who?.folder && who.asker.agentId ? join(who.folder.projectDir, '.tmp') : undefined
         if (bare === 'Read' && typeof input.file_path === 'string' && isCapture(captures, realOf(resolve(who!.cwd, input.file_path)))) return { behavior: 'allow' }
-        // 📚 As pastas de skills e commands do PRÓPRIO projeto, numa worktree: o cerco já as abre para ler no terminal
+        // 📚 As pastas de skills e commands do PRÓPRIO projeto, numa worktree ou na pasta do projeto: o cerco já as abre para ler no terminal
         // (`readOnlyResourceDirs`), e o Read as recusava como dado do gateway (8 vezes numa semana, na .4). Só ler; a negação explícita
-        // de uma regra e os nomes de segredo seguem valendo. Sinal de falha: `skills/<id>/… (gateway data)` no projeto do agente.
-        if (bare === 'Read' && who?.folder && typeof input.file_path === 'string') {
+        // de uma regra e os nomes de segredo seguem valendo. Sinal de falha: `skills/<id>/… (gateway data)` ou
+        // `no read rule allows "skills/…"` no projeto do agente (a segunda, na Clara em 27/12, que trabalha na pasta do projeto).
+        const home = who?.folder?.projectDir ?? project?.dir
+        if (bare === 'Read' && who && home && typeof input.file_path === 'string') {
           const target = realOf(resolve(who.cwd, input.file_path))
-          const dir = readOnlyResourceDirs(who.folder.projectDir)
+          const dir = readOnlyResourceDirs(home)
             .map(realOf)
             .find((item) => target.startsWith(item + sep))
-          const rule = !dir ? undefined : this.permissions?.check(who.asker, { category: 'read', value: target, aliases: projectAliases(target, who.folder) }, { log: false }).rule
+          const rule = !dir
+            ? undefined
+            : this.permissions?.check(
+                who.asker,
+                { category: 'read', value: target, aliases: who.folder ? projectAliases(target, who.folder) : [relative(realOf(home), target)] },
+                { log: false },
+              ).rule
           if (dir && !deniedPath(target, dir) && rule?.decision !== 'deny') return { behavior: 'allow' }
         }
         // ⛔ Em qualquer agente, de projeto ou global: as nativas de arquivo nunca tocam .env, chaves nem os dados do gateway.
