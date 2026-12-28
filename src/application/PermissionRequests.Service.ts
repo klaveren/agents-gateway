@@ -1,5 +1,5 @@
 import { secretNameIssue } from '@domain/models/ResourceSecret.Model'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { agentIssues, IAgentRules } from '@domain/Agent.Policy'
 import { toCapabilities } from '@domain/Capability.Catalog'
 import { IListChange, resolveAgentPatchDelta } from '@domain/AgentPatchDelta.Policy'
@@ -17,7 +17,7 @@ import {
 } from '@domain/errors/Domain.Error'
 import { agentDocument, documentFromText, ICatalogDocument, projectPermissionsDocument, TCatalogKind } from '@domain/Catalog.Document'
 import { IAgent } from '@domain/models/Agent.Model'
-import { IPastDocument, requestOrigin, TPermissionRequestOrigin } from '@domain/PermissionRequestOrigin.Policy'
+import { IPastDocument, IPermissionRequestOrigin, requestOrigin, TPermissionRequestOrigin } from '@domain/PermissionRequestOrigin.Policy'
 import {
   IPermissionRequest,
   IPermissionRequester,
@@ -767,12 +767,22 @@ export class PermissionRequestsService {
   /** ⛔ A variável secreta é sempre `new`: o valor é digitado agora, não há o que restaurar. */
   private origin(request: IPermissionRequest, widenings: readonly IPermissionWidening[], wanted: ICatalogDocument | undefined, past: TPastCache) {
     if (request.kind === 'secret') return requestOrigin(['secret'], undefined, [])
-    return requestOrigin(
-      widenings.map((item) => item.key),
-      wanted,
-      wanted ? past(wanted, () => this.past(wanted)) : [],
-    )
+    const keys = widenings.map((item) => item.key)
+    const revisions = wanted ? past(wanted, () => this.past(wanted)) : []
+    // ⚡ A mesma pergunta tem a mesma resposta: a conta passa por TODAS as revisões do alvo (217 num agente da .4), e a lista a
+    // refazia para cada pedido em aberto, a cada abertura. Muda o pedido, o alvo ou o histórico, muda a chave.
+    const key = createHash('sha256')
+      .update(JSON.stringify([keys, wanted ?? null, revisions.map((item) => item.revision)]))
+      .digest('hex')
+    const known = this.origins.get(key)
+    if (known) return known
+    const found = requestOrigin(keys, wanted, revisions)
+    if (this.origins.size >= ORIGINS_LIMIT) this.origins.clear()
+    this.origins.set(key, found)
+    return found
   }
+
+  private readonly origins = new Map<string, IPermissionRequestOrigin>()
 
   /** As revisões passadas do item, como documentos. ⚠️ O histórico que falha não derruba a leitura: o pedido fica `new`. */
   private past(item: ICatalogDocument): IPastDocument[] {
@@ -807,6 +817,9 @@ function gate(widenings: readonly IWidening[], confirm: readonly string[] | unde
 const NO_LINKS = { resources: { skills: [], commands: [] }, initialContext: [] }
 
 /** As revisões passadas de cada alvo, lidas uma vez por leitura da lista (centenas de pedidos do mesmo agente). */
+/** Quantas respostas de origem ficam guardadas (ver `origin`); cheio, esvazia. */
+const ORIGINS_LIMIT = 500
+
 type TPastCache = (item: ICatalogDocument, load: () => IPastDocument[]) => IPastDocument[]
 function pastCache(): TPastCache {
   const cache = new Map<string, IPastDocument[]>()
