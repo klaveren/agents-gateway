@@ -25,9 +25,13 @@ echo "🚀 $REF ($REVISION) → $HOST"
 # Só as variáveis do setup atravessam, entre aspas simples (o valor não é interpretado pelo shell remoto).
 # O commit vai junto (`GATEWAY_REVISION`): o servidor recebe um `git archive`, sem git para perguntar.
 export GATEWAY_REVISION="$REVISION"
+# ⛔ Elas vão pelo AMBIENTE (`export` + `--preserve-env`), nunca na linha de comando: em 27/12 o `stop.sh` do logiccus, que encerra todo
+# processo cuja linha cita a pasta do repositório, matou o deploy da 117 à espera, porque o caminho do `GATEWAY_ENV` mora lá.
+# Sinal de falha: `.code` com 137 e o log parado em `drain.sh: No such file or directory`.
 forward=""
+names=""
 for name in GATEWAY_REVISION GATEWAY_USER GATEWAY_HOME GATEWAY_DATA GATEWAY_HOST GATEWAY_PORT GATEWAY_ENV NODE_BIN SKIP_APT DEPLOY_WAIT_MINUTES DEPLOY_DRAIN DEPLOY_QUIET_BELOW DEPLOY_QUIET_MINUTES; do
-  if [[ -n "${!name:-}" ]]; then forward+=" $name='${!name//\'/}'"; fi
+  if [[ -n "${!name:-}" ]]; then forward+=" $name='${!name//\'/}'" names+=",$name"; fi
 done
 
 # Um deploy por vez (`flock`): dois dividiriam a mesma pasta de preparo e o mesmo dreno.
@@ -37,7 +41,8 @@ JOB="$(git archive --format=tar "$REF" | ssh -o BatchMode=yes "$HOST" "set -e
   tar -x -C \"\$src\"
   cat >\"\$src.run\" <<'RUN'
 src=\"\${0%.run}\"
-flock -n -E 75 \"\$HOME/.agents-gateway-deploy.lock\" sudo env$forward bash \"\$src/infra/debian/setup.sh\"
+export$forward
+flock -n -E 75 \"\$HOME/.agents-gateway-deploy.lock\" sudo --preserve-env=${names#,} bash \"\$src/infra/debian/setup.sh\"
 code=\$?
 [ \$code = 75 ] && echo '❌ Já há outro deploy rodando neste servidor.'
 rm -rf \"\$src\" \"\$0\"
