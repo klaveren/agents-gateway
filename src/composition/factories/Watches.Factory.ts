@@ -73,7 +73,7 @@ export function makeWatches(): WatchService {
     workFolder: workFolderOf,
     secretEnv: (agentId, sessionId, projectId) => makeResourceSecrets().envFor(agentId, sessionId, projectId).env,
     bash: (command, context) => desk.check(command, context),
-    browserTabs: (sessionId) => liveBrowsers().get(sessionId)?.tabs().tabs,
+    browserTabs: async (sessionId) => (await liveBrowsers().get(sessionId)?.freshTabs())?.tabs,
     sessionFor: (userId) => makeAuth().accounts?.sessionForHook(userId),
     notice: noticeAs,
   })

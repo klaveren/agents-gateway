@@ -55,3 +55,30 @@ describe('LiveBrowser: saída pelo portão (Chromium local)', { skip: !available
     assert.strictEqual(await hitsFor(undefined), 0)
   })
 })
+
+describe('LiveBrowser: título de agora (Chromium local)', { skip: !available && 'sem Chromium' }, () => {
+  it('freshTabs vê o título que a própria página trocou, sem evento do Chromium', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gw-title-'))
+    const page = `<title>WhatsApp</title><script>setTimeout(() => { document.title = '(2) WhatsApp Business' }, 1200)</script>`
+    let browser: LiveBrowser | undefined
+    try {
+      browser = await LiveBrowser.launch({
+        executable: executable!,
+        userDataDir: dir,
+        noSandbox: process.getuid?.() === 0,
+        url: `data:text/html,${encodeURIComponent(page)}`,
+      })
+      let titles: string[] = []
+      for (let i = 0; i < 20 && !titles.includes('(2) WhatsApp Business'); i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 300))
+        titles = (await browser.freshTabs()).tabs.map((tab) => tab.title)
+      }
+      assert.ok(titles.includes('(2) WhatsApp Business'), titles.join(' | '))
+      // O guardado acompanha: a tela também mostra o título novo.
+      assert.ok(browser.tabs().tabs.some((tab) => tab.title === '(2) WhatsApp Business'))
+    } finally {
+      await browser?.close()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
