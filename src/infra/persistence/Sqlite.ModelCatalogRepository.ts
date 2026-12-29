@@ -24,6 +24,18 @@ const SCHEMA = `
   );
 `
 
+/** O número que sobe a cada linha gravada na tabela, por QUALQUER conexão (ver `read`). */
+const REVISION = `
+  CREATE TABLE IF NOT EXISTS provider_models_revision (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
+  INSERT OR IGNORE INTO provider_models_revision (id, n) VALUES (1, 0);
+${['INSERT', 'UPDATE', 'DELETE']
+  .map(
+    (event) => `  CREATE TRIGGER IF NOT EXISTS provider_models_${event.toLowerCase()}_revision AFTER ${event} ON provider_models
+  BEGIN UPDATE provider_models_revision SET n = n + 1 WHERE id = 1; END;`,
+  )
+  .join('\n')}
+`
+
 type TRow = Record<string, unknown>
 
 /** Colunas que um arquivo antigo ainda não tem. `ALTER ADD COLUMN` só acrescenta; nunca reescreve. */
@@ -46,7 +58,7 @@ const COLUMNS: Record<keyof TCatalogPatch, string> = {
   updatedBy: 'updated_by',
 }
 
-/** O catálogo lido de uma vez, e a versão do arquivo quando foi lido. */
+/** O catálogo lido de uma vez, e a revisão da tabela quando foi lido. */
 interface ICatalogRead {
   version: number
   all: ICatalogModel[]
@@ -65,7 +77,8 @@ export class SqliteModelCatalogRepository implements IModelCatalogRepository {
     this.db.exec('PRAGMA journal_mode = WAL')
     this.db.exec(SCHEMA)
     this.migrate()
-    this.version = this.db.prepare('PRAGMA data_version')
+    this.db.exec(REVISION)
+    this.version = this.db.prepare('SELECT n FROM provider_models_revision WHERE id = 1')
   }
 
   private migrate(): void {
@@ -87,12 +100,15 @@ export class SqliteModelCatalogRepository implements IModelCatalogRepository {
   /**
    * ⚡ O catálogo inteiro, já convertido e GUARDADO até alguém gravar. A lista de agentes pergunta por modelo de cada agente
    * (preço, raciocínio, janela), e cada pergunta relia e convertia a tabela: em 28/12, na .4, era 15% da CPU do gateway num
-   * minuto a 88%. `data_version` acusa a gravação feita por OUTRA conexão ao arquivo; a desta limpa em `changed`.
+   * minuto a 88%.
+   * ⚖️ Antes a validade era o `PRAGMA data_version`, que muda com qualquer gravação no ARQUIVO: as conversas e o registro das
+   * permissões gravam o tempo todo, e os ~750 modelos eram relidos a cada conferência de permissão. Decisão: um contador da
+   * própria tabela, mantido por gatilho, que vale também para a gravação de outra conexão.
    * ⛔ As linhas são as mesmas para todos: ninguém as altera, troca-se pelo `update`.
    * Sinal de falha: `toModel` na amostra do `[vigia]`, ou o modelo recém-ativado que não aparece na lista.
    */
   private read(): ICatalogRead {
-    const version = Number((this.version.get() as TRow).data_version)
+    const version = Number((this.version.get() as TRow).n)
     if (this.known?.version === version) return this.known
     const all = (this.db.prepare('SELECT * FROM provider_models ORDER BY provider_id ASC, enabled DESC, model_id ASC').all() as TRow[]).map(toModel)
     const byProvider = new Map<string, Map<string, ICatalogModel>>()

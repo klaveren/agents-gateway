@@ -49,9 +49,11 @@ export class SqliteAgentRepository implements IAgentRepository {
    */
   private cached?: { version: string; agents: IStoredAgent[] }
 
-  /** A assinatura da tabela: quantos, a última alteração e o tamanho somado dos documentos. Uma linha, sem ler documento. */
+  /** A assinatura da tabela: quantos, a última alteração e o tamanho somado dos documentos. Uma linha, sem ler documento.
+   * ⚡ `octet_length`, nunca `length`: em texto, `length` conta caracteres e lê todos os documentos (na .4, 560 KB e 0,5 ms a
+   * cada conferência de permissão, contra 0,02 ms). */
   private dataVersion(): string {
-    const row = this.db.prepare('SELECT count(*) AS n, max(updated_at) AS at, total(length(document)) AS size FROM agents').get() as TRow | undefined
+    const row = this.db.prepare('SELECT count(*) AS n, max(updated_at) AS at, total(octet_length(document)) AS size FROM agents').get() as TRow | undefined
     return `${String(row?.n)}|${String(row?.at)}|${String(row?.size)}`
   }
 
