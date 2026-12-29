@@ -2,6 +2,7 @@ import assert from 'node:assert'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, it } from 'node:test'
 import type { ICatalogModel } from '@domain/models/ModelCatalog.Model'
 import { SqliteModelCatalogRepository } from './Sqlite.ModelCatalogRepository'
@@ -53,6 +54,24 @@ describe('SqliteModelCatalogRepository — o catálogo guardado entre leituras',
       assert.strictEqual(one.list().length, 1)
       other.update('a', 'm1', { label: 'Novo' })
       assert.strictEqual(one.get('a', 'm1')?.label, 'Novo')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('⚡ a gravação de outra tabela no mesmo arquivo não faz reler o catálogo', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'catalogo-'))
+    try {
+      const repository = new SqliteModelCatalogRepository(join(dir, 'c.db'))
+      repository.insert(model('a', 'm1'))
+      const before = repository.get('a', 'm1')
+      const other = new DatabaseSync(join(dir, 'c.db'))
+      other.exec('CREATE TABLE conversa (texto TEXT)')
+      other.prepare('INSERT INTO conversa VALUES (?)').run('oi')
+      assert.strictEqual(repository.get('a', 'm1'), before)
+      other.prepare("DELETE FROM provider_models WHERE model_id = 'm1'").run()
+      assert.strictEqual(repository.get('a', 'm1'), undefined)
+      other.close()
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

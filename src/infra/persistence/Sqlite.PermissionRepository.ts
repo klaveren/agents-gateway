@@ -58,7 +58,29 @@ export class SqlitePermissionRepository implements IPermissionRepository {
       .run(projectId, JSON.stringify(rules), new Date().toISOString(), by)
   }
 
+  /**
+   * ⚡ O registro não espera o disco confirmar. Antes eram duas gravações (a linha e a poda), cada uma parando o servidor inteiro por
+   * ~6 ms na .4 (medido em 28/12), a cada comando de agente. Decisão: uma transação, com `synchronous = NORMAL` só aqui.
+   * ⚖️ Queda de energia pode levar as últimas linhas deste registro (que já guarda só as recentes); queda do processo, não. As REGRAS
+   * seguem com a gravação confirmada.
+   */
   logDecision(decision: IPermissionDecision): void {
+    this.db.exec('PRAGMA synchronous = NORMAL')
+    try {
+      this.db.exec('BEGIN IMMEDIATE')
+      try {
+        this.insertDecision(decision)
+        this.db.exec('COMMIT')
+      } catch (error) {
+        this.db.exec('ROLLBACK')
+        throw error
+      }
+    } finally {
+      this.db.exec('PRAGMA synchronous = FULL')
+    }
+  }
+
+  private insertDecision(decision: IPermissionDecision): void {
     const project = decision.projectId ?? ''
     this.db
       .prepare('INSERT INTO permission_decisions (at, project_id, agent_id, session_id, category, subject, allowed, layer, pattern) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
