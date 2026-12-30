@@ -738,6 +738,9 @@ export class ProjectSandbox implements IProjectSandbox {
  * pasta lá dentro, e as outras ~1.380 entravam no plano uma a uma — 1.630 fechamentos × 189 leituras conferidos pelo runtime a
  * cada comando (28/12, na .4: 56% da CPU num pico de 75%), crescendo a cada conversa nova. Sinal de falha: milhares de
  * `--tmpfs` num comando, ou `generateFilesystemArgs` no topo de `[vigia] CPU`.
+ * ⚡ E toda pasta que o plano JÁ fecha por inteiro (`/tmp`, a casa). Antes (30/12, na .4): com a leitura fechada em `/`, os
+ * sockets da ponte reabertos no `/tmp` faziam cada item dele entrar no plano, por baixo do fechamento do próprio `/tmp`: 700
+ * dos 932 `--tmpfs` de cada comando, crescendo com o lixo do `/tmp`. O runtime já fecha a pasta e remonta o reaberto por cima.
  */
 export function forBubblewrap(plan: ICercoPlan, root: string, list: (dir: string) => string[], sealed: readonly string[] = []): ICercoPlan {
   const bare = (path: string) => path.replace(/\/\*\*$/, '') || '/'
@@ -745,7 +748,7 @@ export function forBubblewrap(plan: ICercoPlan, root: string, list: (dir: string
   const readAllow = whole ? plan.readAllow.filter((path) => bare(path) !== root) : plan.readAllow
   const keep = [root, ...readAllow.map(bare)]
   // Só a pasta sem a raiz dentro: com escrita lá, fechar e reabrir mataria a escrita (ver acima).
-  const closed = sealed.filter((dir) => !isAtOrUnder(root, dir))
+  const closed = new Set([...sealed, ...plan.readDeny.filter((path) => !/[*?[\]{}]/.test(path))].filter((dir) => !isAtOrUnder(root, dir)))
   const readDeny = plan.readDeny.flatMap((path) => {
     if (whole && path === root) return []
     return path !== root && isAtOrUnder(root, path) ? denyAllBut(path, keep, list, closed) : [path]
@@ -888,7 +891,7 @@ function existing(dirs: readonly string[]): string[] {
 const KERNEL_DIRS = new Set(['/proc', '/dev', '/sys'])
 
 /** Fecha tudo dentro de `dir` menos o que leva ao que fica aberto (`keep`). */
-function denyAllBut(dir: string, keep: readonly string[], list: (dir: string) => string[], sealed: readonly string[] = []): string[] {
+function denyAllBut(dir: string, keep: readonly string[], list: (dir: string) => string[], sealed: ReadonlySet<string> = new Set()): string[] {
   const open = new Set(keep)
   // ⚡ As pastas no caminho do que fica aberto, de uma vez: comparar cada vizinho com cada caminho aberto custava segundos.
   const ways = new Set<string>()
@@ -897,7 +900,7 @@ function denyAllBut(dir: string, keep: readonly string[], list: (dir: string) =>
     list(parent).flatMap((name) => {
       const child = join(parent, name)
       if (open.has(child) || KERNEL_DIRS.has(child)) return []
-      if (sealed.includes(child)) return [child]
+      if (sealed.has(child)) return [child]
       return ways.has(child) ? close(child) : [child]
     })
   return close(dir)
