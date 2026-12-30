@@ -13,7 +13,8 @@
 #
 # Gera, com o mesmo carimbo <AAAAMMDD-HHMMSS>:
 #   gateway-<carimbo>.db           cópia CONSISTENTE do banco (VACUUM INTO, vale com o serviço no ar, WAL)
-#   projects-<carimbo>.tar.gz      projects/ SEM os repositórios (clones git, voltam do remoto), .cache e .tmp
+#   projects-<carimbo>.tar.gz      projects/ SEM os repositórios (clones git, voltam do remoto), .cache, .tmp e o
+#                                  cache de pacotes do pnpm
 #   keys/gateway-<carimbo>.key     a chave do cofre, SEPARADA (0600): sem ela o banco não decifra
 # ⛔ O conteúdo da chave nunca é impresso nem vai para log.
 set -euo pipefail
@@ -79,10 +80,14 @@ fi
 chmod 600 "$OUT_KEY"
 log "chave -> $OUT_KEY (conteúdo não exibido)"
 
-# 3. Projetos, sem repositórios (clones git), .cache e .tmp.
+# 3. Projetos, sem repositórios (clones git), .cache, .tmp e o cache de pacotes do pnpm.
+# Antes (30/12): cada agente do Logiccus tinha ~1 GB em `.local/share/pnpm/store`, e cinco cópias iam em todo backup.
+# Decisão: fica fora, o pnpm baixa de novo o que faltar. O resto do `.local` continua no backup.
+# Sinal de falha: `projects-*.tar.gz` crescendo sem projeto novo.
 if [[ -d "$DATA/projects" ]]; then
   tar -C "$DATA" -czf "$OUT_TAR" \
-    --exclude='projects/*/repositories' --exclude='.cache' --exclude='.tmp' projects
+    --exclude='projects/*/repositories' --exclude='.cache' --exclude='.tmp' \
+    --exclude='.local/share/pnpm/store' projects
   chmod 600 "$OUT_TAR"
   log "projetos -> $OUT_TAR"
 fi
