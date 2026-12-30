@@ -83,6 +83,28 @@ describe('infra/debian/backup.sh', () => {
     assert.doesNotMatch(list, /repositories|\.cache|\.tmp/)
   })
 
+  it('o cache de pacotes do pnpm fica fora; o resto do .local do agente continua', () => {
+    const data = makeData('pnpm')
+    const local = join(data, 'projects/p1/.home/agente/.local')
+    for (const d of ['share/pnpm/store/v10', 'share/ferramenta', 'state/pnpm']) mkdirSync(join(local, d), { recursive: true })
+    writeFileSync(join(local, 'share/pnpm/store/v10/pacote'), 'cache')
+    writeFileSync(join(local, 'share/ferramenta/dado'), 'fica')
+    writeFileSync(join(local, 'state/pnpm/estado.json'), '{}')
+    const r = run(data)
+    assert.strictEqual(r.status, 0, r.stderr)
+    const dest = join(data, 'backups')
+    const list = execFileSync('tar', [
+      '-tzf',
+      join(
+        dest,
+        readdirSync(dest).find((f) => f.endsWith('.tar.gz'))!,
+      ),
+    ]).toString()
+    assert.doesNotMatch(list, /pnpm\/store/)
+    assert.match(list, /share\/ferramenta\/dado/)
+    assert.match(list, /state\/pnpm\/estado\.json/)
+  })
+
   it('usa SECRETS_KEY do ambiente quando não há secrets.key', () => {
     const data = makeData('env')
     rmSync(join(data, 'secrets.key'))
