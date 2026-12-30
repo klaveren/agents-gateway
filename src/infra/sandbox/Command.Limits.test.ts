@@ -1,6 +1,6 @@
 import assert from 'node:assert'
 import { describe, it } from 'node:test'
-import { CommandLimits, commandLimitValues, ICgroupFs, joinPrelude, limitFiles, ownCgroup } from './Command.Limits'
+import { CommandLimits, commandLimitValues, GATEWAY_CPU_WEIGHT, ICgroupFs, joinPrelude, limitFiles, ownCgroup } from './Command.Limits'
 
 /** Um cgroup de mentira: arquivos num mapa; `denied` recusa a escrita (sem delegação). */
 function fakeFs(files: Record<string, string>, denied: string[] = []) {
@@ -63,6 +63,24 @@ describe('teto por comando (cgroup v2)', () => {
     opened.close()
     assert.strictEqual(files[`${opened.dir}/cgroup.kill`], '1')
     assert.ok(!(`${opened.dir}/` in files))
+  })
+
+  it('o gateway pesa mais que os comandos na CPU, depois de ligar o controlador; os comandos ficam no padrão', () => {
+    const { fs, written, files } = fakeFs(delegated())
+    const opened = new CommandLimits(fs, values, 'linux', '/sys/fs/cgroup', () => undefined).open()!
+    assert.ok(GATEWAY_CPU_WEIGHT > 100)
+    assert.strictEqual(files[`${service}/gateway/cpu.weight`], String(GATEWAY_CPU_WEIGHT))
+    const order = written.map(([path]) => path)
+    assert.ok(order.indexOf(`${service}/gateway/cpu.weight`) > order.indexOf(`${service}/cgroup.subtree_control`))
+    assert.ok(!(`${opened.dir}/cpu.weight` in files))
+  })
+
+  it('a prioridade recusada não desliga o teto dos comandos', () => {
+    const logs: string[] = []
+    const { fs, files } = fakeFs(delegated(), [`${service}/gateway/cpu.weight`])
+    const opened = new CommandLimits(fs, values, 'linux', '/sys/fs/cgroup', (message) => logs.push(message)).open()!
+    assert.strictEqual(files[`${opened.dir}/cpu.max`], '200000 100000')
+    assert.match(logs[0]!, /prioridade do gateway não aplicada/)
   })
 
   it('sem delegação (o cgroup é do root) ou no Mac: sem teto, o comando roda como sempre', () => {
