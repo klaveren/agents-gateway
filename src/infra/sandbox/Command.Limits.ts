@@ -26,6 +26,16 @@ export interface ICommandLimitValues {
   pids: number
 }
 
+/**
+ * ⚖️ A PRIORIDADE DO GATEWAY sobre os comandos dos agentes (`cpu.weight`; cada comando fica com o padrão, 100).
+ * Antes (30/12): todos pesavam 100. Com 15 comandos abertos e a máquina cheia, o gateway disputava CPU como mais um.
+ * Decisão: peso, não teto. Só vale quando falta CPU; com o servidor folgado, os comandos usam tudo o que sobrar. O
+ * gateway usa menos de 1 núcleo, então o peso alto não tira a máquina dos comandos.
+ * `nice` não resolve: ele só ordena processos do mesmo cgroup, e cada comando tem o seu.
+ * Sinal de falha: `gateway/cpu.weight` em 100 na .4, ou a tela lenta com a carga alta.
+ */
+export const GATEWAY_CPU_WEIGHT = 1000
+
 export const DEFAULT_COMMAND_LIMITS: ICommandLimitValues = { cpus: 2, memoryMb: 3072, pids: 4096 }
 
 /** Os tetos do ambiente: `GATEWAY_COMMAND_CPUS`, `GATEWAY_COMMAND_MEMORY_MB`, `GATEWAY_COMMAND_PIDS` (0 desliga o teto). */
@@ -119,6 +129,13 @@ export class CommandLimits {
         }
       }
       this.fs.write(join(base, 'cgroup.subtree_control'), '+cpu +memory +pids')
+      try {
+        // Depois de ligar o `cpu`: antes disso a folha não tem o arquivo.
+        this.fs.write(join(leaf, 'cpu.weight'), String(GATEWAY_CPU_WEIGHT))
+      } catch (error: unknown) {
+        // Sem a prioridade, o teto por comando continua valendo.
+        this.log(`[cerco] prioridade do gateway não aplicada: ${error instanceof Error ? error.message : String(error)}`)
+      }
       this.base = base
       const values = this.values()
       console.log(`[cerco] teto por comando ligado: ${values.cpus} núcleo(s), ${values.memoryMb} MB, ${values.pids} processos`)
