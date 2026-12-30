@@ -931,6 +931,22 @@ describe('forBubblewrap — o cerco no Linux', () => {
     assert.ok(linux.readAllow.includes(own))
   })
 
+  it('⚡ a pasta que o plano já fecha inteira não entra item a item, mesmo com um socket reaberto dentro (o /tmp com a leitura fechada em `/`)', () => {
+    const socket = '/tmp/ponte.sock'
+    const junk = Array.from({ length: 700 }, (_, index) => `lixo-${index}`)
+    const system: Record<string, string[]> = { ...tree, '/': ['data', 'etc', 'tmp', 'usr', 'proc'], '/tmp': ['ponte.sock', ...junk], '/etc': ['shadow', 'hosts'] }
+    const base = plan(['/usr', '/etc/hosts', '/data/tools', `${root}/**`, socket])
+    const linux = forBubblewrap({ ...base, readDeny: ['/', '/tmp', ...base.readDeny] }, root, (dir) => system[dir] ?? [])
+    assert.deepStrictEqual(
+      linux.readDeny.filter((path) => path.startsWith('/tmp')),
+      ['/tmp'],
+    )
+    assert.ok(linux.readAllow.includes(socket))
+    // ⛔ O resto segue fechado: o que o plano não fecha inteiro continua vizinho a vizinho, e a pasta com a raiz também.
+    for (const path of ['/etc/shadow', '/data/secrets.key', '/data/projects/outro']) assert.ok(linux.readDeny.includes(path), path)
+    assert.ok(!linux.readDeny.includes('/data') && !linux.readDeny.includes('/etc'))
+  })
+
   it('a vedação não vale para a pasta que contém a raiz (a escrita lá dentro morreria)', () => {
     const linux = forBubblewrap(plan(['/data/tools', `${root}/**`]), root, list, ['/data/projects'])
     assert.ok(!linux.readDeny.includes('/data/projects') && linux.readDeny.includes('/data/projects/outro'))
